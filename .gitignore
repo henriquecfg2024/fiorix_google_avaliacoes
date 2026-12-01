@@ -68,4 +68,7 @@ scratch/
 # Sandbox local da Agenda Inteligente V1.0
 .fiorix-agenda-sandbox/
 
+# Sandbox local do FIORIX GEO
+.fiorix-geo-sandbox/
+
 
