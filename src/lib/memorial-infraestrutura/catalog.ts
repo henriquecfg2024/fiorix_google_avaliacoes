@@ -15,8 +15,8 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     currentHealthSummary: 'Saudável · CPU ~13% · PLE > 7.900 s · 0 bloqueios pelo FIORIX',
     keyMetrics: [
       { label: 'CPU Total / SQL', value: '~13% (pico anterior: 72%)' },
-      { label: 'PLE (Cache RAM)', value: '> 7.900 s' },
-      { label: 'Max Server Memory', value: '40.000 MB (Buffer ~49 GB)' },
+      { label: 'PLE (Cache RAM)', value: '> 13.000 s' },
+      { label: 'Max Server Memory', value: '44.032 MB (43 GB · ~8,7 GB livres no SO)' },
       { label: 'Acesso FIORIX', value: '[fiorix_connector] Read-Only' },
     ],
   },
@@ -99,6 +99,43 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-01-srvsql-max-server-memory-43gb',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'PERFORMANCE',
+    status: 'ATIVO',
+    title: 'Rebalanceamento Online de Max Server Memory no SRVSQL (48 GB → 43 GB)',
+    implementedAt: '2026-12-01',
+    connectorVersion: 'v2.6.32',
+    summarySimple:
+      'Liberamos cerca de 4,5 GB extras de memória RAM para o Windows Server do SRVSQL sem reiniciar nenhum serviço e sem desconectar usuários. O SQL Server tinha teto de 48 GB de um total de 72,3 GB, enquanto outros processos no mesmo servidor (como DCExportacao.Service, 4 instâncias Java e o IIS do WebRI) usavam cerca de 20 GB, deixando apenas 4,25 GB livres. Reduzindo o limite do SQL Server para 43 GB em execução, a memória livre dobrou para 8,70 GB mantendo o cache do banco super folgado (PLE > 13.200 s).',
+    problemBefore:
+      'O Briefing Matinal sinalizou atenção preventiva para memória livre baixa no Windows do SRVSQL: restavam apenas 4.353 MB (4,25 GB) livres de 72,3 GB físicos (uso de 94%, pressão ALTA e Commit em 87,4%), porque o SQL Server ocupava 49.227 MB (teto max server memory = 49.152 MB / 48 GB) ao lado de processos concorrentes no servidor.',
+    solutionApplied:
+      '1) Mapeamento dos maiores consumidores no Windows do SRVSQL (DCExportacao.Service: 5,48 GB; 4× java: 4,10 GB somados; IIS w3wp: 1,01 GB; mysqld: 0,97 GB; Siplan_eREG: 0,95 GB; Microsoft.PowerBI.EnterpriseGateway: 0,78 GB); 2) Ajuste dinâmico online via sp_configure para max server memory (MB) = 44032 (43 GB) com RECONFIGURE em execução no SSMS, devolvendo ~4,5 GB imediatos ao Windows sem reinício do SQL Server.',
+    metricBefore: 'RAM livre SO: 4,25 GB (94% uso · ALTA) · Commit 87,4% · Max SQL 49.152 MB (48 GB)',
+    metricAfter: 'RAM livre SO: 8,70 GB (88% uso · MODERADA) · Commit 82,8% · PLE 13.230 s · Max SQL 44.032 MB (43 GB)',
+    impactBadge: '+4,5 GB Livres no Windows (Online)',
+    technicalDetails:
+      'Na telemetria coletada logo após o RECONFIGURE (17:17:22 UTC), totalServerMemoryMb caiu de 49.227 MB para 44.623 MB (target 44.032 MB), availablePhysicalMb subiu de 4.353 MB para 8.906 MB, usedPercent caiu de 94% para 88%, commitPercent reduziu de 87,4% para 82,8%, Buffer Cache Hit manteve 99,81%, PLE em 13.230 s, Memory Grants Pending = 0 e CPU em 8%. Em powershell Get-Process, sqlservr.exe aparece com Working Set ~0,48 GB por operar com Lock Pages in Memory (AWE).',
+    commandsSnippet: `-- Ajuste online no SRVSQL (sem reinício do SQL Server):
+EXEC sp_configure 'show advanced options', 1;
+RECONFIGURE;
+EXEC sp_configure 'max server memory (MB)', 44032;
+RECONFIGURE;
+
+SELECT name, value_in_use AS MB_em_uso
+FROM sys.configurations
+WHERE name = 'max server memory (MB)';
+
+-- Levantamento somente leitura de processos no Windows do SRVSQL:
+-- Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 12 Name, Id, @{N='RAM_GB';E={[math]::Round($_.WorkingSet64/1GB,2)}}`,
+    rollbackPlan:
+      'Reverter online sem reinício via EXEC sp_configure \'max server memory (MB)\', 49152; RECONFIGURE; caso o PLE caia abaixo de 1.000 s ou ocorram Memory Grants pendentes.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-01T17:18:00.000Z',
+  },
   {
     id: 'imp-2026-11-25-srvfiles-connector-v2-6-32-wal-chunk-bytes',
     source: 'OFICIAL_CODIGO',
