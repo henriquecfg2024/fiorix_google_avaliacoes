@@ -21,6 +21,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import {
+  bucketTimelinePoints,
   buildSiplanIncidentReport,
   formatMetricOrMissing,
   sortCostlyQueries,
@@ -148,6 +149,14 @@ type RealDiagnosticFocusId =
   | 'LIVE_MEMORIA_SERVICOS'
   | 'LIVE_INCIDENTES'
   | 'LIVE_PERMISSOES';
+
+const WINDOW_LABEL_MAP: Record<TimeWindowPreset, string> = {
+  '15m': 'Últimos 15 minutos',
+  '30m': 'Últimos 30 minutos',
+  '1h': 'Última 1 hora',
+  '6h': 'Últimas 6 horas',
+  '24h': 'Últimas 24 horas',
+};
 
 const REAL_FOCUS_TO_TAB: Record<RealDiagnosticFocusId, ActiveTabId> = {
   LIVE_GERAL: 'visao_geral',
@@ -732,6 +741,14 @@ export function PerformanceSrvsqlClient({
     [activeDiagnostics, snapshot.diagnostics],
   );
 
+  const chartBuckets = useMemo(
+    () => bucketTimelinePoints(snapshot.timeline, 20),
+    [snapshot.timeline],
+  );
+  const windowStats = snapshot.windowSummary;
+  const activeWindowLabel =
+    windowStats?.windowLabel || WINDOW_LABEL_MAP[snapshot.activeWindow] || snapshot.activeWindow;
+
   return (
     <div className="min-h-screen bg-[#070d17] text-slate-100 font-sans pb-16">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6 lg:px-8 pt-5 space-y-6">
@@ -891,7 +908,15 @@ export function PerformanceSrvsqlClient({
                 </span>
               )}
             </div>
-            <span className="text-xs text-slate-400">{snapshot.kpis.serverCpuSubtitle}</span>
+            <div className="space-y-1">
+              <span className="block text-xs text-slate-400">{snapshot.kpis.serverCpuSubtitle}</span>
+              {windowStats && (
+                <span className="block border-t border-slate-800/70 pt-1 text-[11px] text-cyan-300/90">
+                  Janela ({snapshot.activeWindow}): média {formatMetricOrMissing(windowStats.avgCpuPercent, '%')} · pico{' '}
+                  {formatMetricOrMissing(windowStats.maxCpuPercent, '%')}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Card 2: Memória em uso */}
@@ -906,7 +931,15 @@ export function PerformanceSrvsqlClient({
                 </span>
               )}
             </div>
-            <span className="text-xs text-slate-400">{snapshot.kpis.memorySubtitle}</span>
+            <div className="space-y-1">
+              <span className="block text-xs text-slate-400">{snapshot.kpis.memorySubtitle}</span>
+              {windowStats && windowStats.minMemoryUsedPercent !== null && (
+                <span className="block border-t border-slate-800/70 pt-1 text-[11px] text-cyan-300/90">
+                  Janela ({snapshot.activeWindow}): mín {formatMetricOrMissing(windowStats.minMemoryUsedPercent, '%')} · máx{' '}
+                  {formatMetricOrMissing(windowStats.maxMemoryUsedPercent, '%')}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Card 3: Disco · latência de escrita */}
@@ -927,7 +960,15 @@ export function PerformanceSrvsqlClient({
                 </span>
               )}
             </div>
-            <span className="text-xs text-slate-400">{snapshot.kpis.diskSubtitle}</span>
+            <div className="space-y-1">
+              <span className="block text-xs text-slate-400">{snapshot.kpis.diskSubtitle}</span>
+              {windowStats && (
+                <span className="block border-t border-slate-800/70 pt-1 text-[11px] text-cyan-300/90">
+                  Janela ({snapshot.activeWindow}): média {formatMetricOrMissing(windowStats.avgDiskWriteLatencyMs, ' ms', 1)} · pico{' '}
+                  {formatMetricOrMissing(windowStats.maxDiskWriteLatencyMs, ' ms', 1)}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Card 4: Sessões bloqueadas */}
@@ -946,7 +987,16 @@ export function PerformanceSrvsqlClient({
                 </span>
               )}
             </div>
-            <span className="text-xs text-slate-400">{snapshot.kpis.blockedSubtitle}</span>
+            <div className="space-y-1">
+              <span className="block text-xs text-slate-400">{snapshot.kpis.blockedSubtitle}</span>
+              {windowStats && (
+                <span className="block border-t border-slate-800/70 pt-1 text-[11px] text-cyan-300/90">
+                  {(windowStats.maxBlockedSessionsCount ?? 0) > 0
+                    ? `Janela (${snapshot.activeWindow}): pico ${windowStats.maxBlockedSessionsCount} · maior espera ${windowStats.maxBlockedWaitSeconds ?? 0}s`
+                    : `Janela (${snapshot.activeWindow}): 0 bloqueios registrados`}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1001,7 +1051,12 @@ export function PerformanceSrvsqlClient({
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-base font-bold text-white">Atividade no período</h2>
-                    <span className="text-xs text-slate-400">Escala de 0 a 100%</span>
+                    <div className="flex items-center gap-2 text-xs text-slate-400">
+                      <span className="rounded border border-cyan-500/30 bg-cyan-950/30 px-2 py-0.5 text-[11px] font-medium text-cyan-200">
+                        {activeWindowLabel}
+                      </span>
+                      <span>Escala de 0 a 100%</span>
+                    </div>
                   </div>
 
                   <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-slate-300">
@@ -1019,12 +1074,13 @@ export function PerformanceSrvsqlClient({
                       {formatMetricOrMissing(
                         snapshot.previousPeriodComparison.avgWriteLatencyPreviousMs,
                         ' ms',
+                        1,
                       )}
                     </span>
                   </div>
 
-                  {/* Barras verticais duplas sincronizadas (padrão fiel ao print) */}
-                  {snapshot.timeline.every((pt) => pt.cpuPercent === null && pt.memoryUsedPercent === null) ? (
+                  {/* Barras verticais duplas sincronizadas (20 blocos distribuídos na janela completa) */}
+                  {chartBuckets.every((pt) => pt.cpuPercent === null && pt.memoryUsedPercent === null) ? (
                     <div className="my-8 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-800 bg-[#09101b] py-12 text-center">
                       <AlertTriangle className="h-6 w-6 text-amber-400 mb-2" />
                       <p className="text-sm font-semibold text-slate-200">
@@ -1037,13 +1093,13 @@ export function PerformanceSrvsqlClient({
                   ) : (
                     <div className="mt-5 pt-2">
                       <div className="h-48 flex items-end justify-between gap-1.5 px-1 border-b border-slate-800/80 pb-2">
-                        {snapshot.timeline.slice(-20).map((pt) => {
-                          const cpuH = Math.max(4, Math.min(100, pt.cpuPercent ?? 0));
-                          const memH = Math.max(4, Math.min(100, pt.memoryUsedPercent ?? 0));
+                        {chartBuckets.map((bucket) => {
+                          const cpuH = Math.max(4, Math.min(100, bucket.cpuPercent ?? 0));
+                          const memH = Math.max(4, Math.min(100, bucket.memoryUsedPercent ?? 0));
                           return (
                             <div
-                              key={pt.timestampIso}
-                              title={`${pt.timeLabel} · CPU: ${formatMetricOrMissing(pt.cpuPercent, '%')} · Memória: ${formatMetricOrMissing(pt.memoryUsedPercent, '%')} · Escrita: ${formatMetricOrMissing(pt.diskWriteLatencyMs, ' ms')} · Bloqueadas: ${formatMetricOrMissing(pt.blockedSessionsCount)}`}
+                              key={bucket.key}
+                              title={`${bucket.rangeLabel}${bucket.sampleCount > 1 ? ` (${bucket.sampleCount} amostras)` : ''} · CPU média: ${formatMetricOrMissing(bucket.cpuPercent, '%')} (pico: ${formatMetricOrMissing(bucket.maxCpuPercent, '%')}) · Memória: ${formatMetricOrMissing(bucket.memoryUsedPercent, '%')} · Escrita pico: ${formatMetricOrMissing(bucket.maxDiskWriteLatencyMs, ' ms', 1)} · Bloqueios pico: ${formatMetricOrMissing(bucket.blockedSessionsCount)}`}
                               className="flex-1 flex items-end justify-center gap-[3px] h-full group"
                             >
                               <div
@@ -1060,13 +1116,14 @@ export function PerformanceSrvsqlClient({
                       </div>
 
                       <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
-                        <span>{snapshot.timeline[0]?.timeLabel || '14:00'}</span>
+                        <span>{snapshot.timeline[0]?.timeLabel || chartBuckets[0]?.timeLabel || '—'}</span>
                         <span>
-                          {snapshot.timeline[Math.floor(snapshot.timeline.length / 2)]?.timeLabel ||
-                            '14:15'}
+                          {chartBuckets[Math.floor(chartBuckets.length / 2)]?.timeLabel || '—'}
                         </span>
                         <span>
-                          {snapshot.timeline[snapshot.timeline.length - 1]?.timeLabel || '14:30'}
+                          {snapshot.timeline[snapshot.timeline.length - 1]?.timeLabel ||
+                            chartBuckets[chartBuckets.length - 1]?.timeLabel ||
+                            '—'}
                         </span>
                       </div>
                     </div>
@@ -1117,7 +1174,12 @@ export function PerformanceSrvsqlClient({
               {/* Card Direito: Esperas SQL no intervalo (5 colunas) */}
               <div className="lg:col-span-5 rounded-xl border border-slate-800/90 bg-[#0c1422] p-5 flex flex-col justify-between">
                 <div>
-                  <h2 className="text-base font-bold text-white">Esperas SQL no intervalo</h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-white">Esperas SQL no intervalo</h2>
+                    <span className="text-[11px] font-medium text-cyan-300/90">
+                      {windowStats?.deltaSpanLabel || activeWindowLabel}
+                    </span>
+                  </div>
 
                   {snapshot.waitStatsDelta.length === 0 ? (
                     <div className="my-8 rounded-lg border border-dashed border-slate-800 bg-[#09101b] p-6 text-center">
@@ -1335,6 +1397,14 @@ export function PerformanceSrvsqlClient({
                   <p className="mt-1 text-[11px] text-slate-400">
                     Medido via sys.dm_exec_requests (requisições ativas/retidas em LCK_M_* / I/O).
                   </p>
+                  {windowStats && windowStats.maxSqlElapsedMsInWindow !== null && (
+                    <p className="mt-1.5 text-[11px] font-medium text-cyan-300/90">
+                      Pico na janela ({snapshot.activeWindow}):{' '}
+                      {windowStats.maxSqlElapsedMsInWindow === 0
+                        ? '0,0 s'
+                        : `${(windowStats.maxSqlElapsedMsInWindow / 1000).toFixed(1).replace('.', ',')} s`}
+                    </p>
+                  )}
                 </div>
 
                 <div className="rounded-lg border border-slate-800 bg-[#09101b] p-3.5">
@@ -1345,6 +1415,12 @@ export function PerformanceSrvsqlClient({
                   <p className="mt-1 text-[11px] text-slate-400">
                     Testa apenas TCP/autenticação; não lê páginas bloqueadas do WEBRI.
                   </p>
+                  {windowStats && windowStats.avgPingMs !== null && (
+                    <p className="mt-1.5 text-[11px] font-medium text-cyan-300/90">
+                      Janela ({snapshot.activeWindow}): média {formatMetricOrMissing(windowStats.avgPingMs, ' ms')} · pico{' '}
+                      {formatMetricOrMissing(windowStats.maxPingMs, ' ms')}
+                    </p>
+                  )}
                 </div>
               </div>
 

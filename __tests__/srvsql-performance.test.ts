@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
+  bucketTimelinePoints,
   buildBlockingChains,
   buildProcessInstanceKey,
   buildSiplanIncidentReport,
@@ -1568,5 +1569,225 @@ describe('Módulo Performance do SRVSQL — Validação Técnica (Seção 11)', 
     expect(
       sortFileIoDeltas(files, 'databaseAndFile', 'asc').map((f) => f.databaseName),
     ).toEqual(['master', 'SemDelta', 'tempdb', 'tempdb', 'WEBRI']);
+  });
+
+  it('18. bucketTimelinePoints distribui toda a janela de 464 pontos em 20 blocos preservando médias e picos', () => {
+    const startMs = Date.parse('2026-12-01T00:00:00.000Z');
+    const points = Array.from({ length: 464 }, (_, idx) => {
+      const ts = new Date(startMs + idx * 60_000);
+      const hh = String(ts.getUTCHours()).padStart(2, '0');
+      const mm = String(ts.getUTCMinutes()).padStart(2, '0');
+      return {
+        timestampIso: ts.toISOString(),
+        timeLabel: `${hh}:${mm}`,
+        cpuPercent: idx === 10 ? 88 : 10,
+        memoryUsedPercent: 94,
+        diskWriteLatencyMs: idx === 10 ? 32 : 1,
+        diskReadLatencyMs: 2,
+        blockedSessionsCount: idx === 10 ? 3 : 0,
+        activeRequestsCount: 4,
+        sqlWaitTotalDeltaMs: null,
+        userPerceivedSlownessCount: 0,
+      };
+    });
+
+    const buckets = bucketTimelinePoints(points, 20);
+    expect(buckets).toHaveLength(20);
+    expect(buckets.reduce((sum, b) => sum + b.sampleCount, 0)).toBe(464);
+    // Primeiro bloco cobre desde 00:00 e preserva o pico histórico de CPU/Disco/Bloqueios
+    expect(buckets[0]?.rangeLabel.startsWith('00:00–')).toBe(true);
+    expect(buckets[0]?.maxCpuPercent).toBe(88);
+    expect(buckets[0]?.maxDiskWriteLatencyMs).toBe(32);
+    expect(buckets[0]?.blockedSessionsCount).toBe(3);
+    // Último bloco vai até a última amostra da janela
+    expect(buckets[19]?.timeLabel).toBe(points[463]!.timeLabel);
+  });
+
+  it('19. buildSrvsqlPerformanceSnapshot recalcula waitStatsDelta, fileIoDeltas, costlyQueries, windowSummary e janela anterior por janela selecionada (15m vs 6h)', () => {
+    const tId = `tenant-window-sync-${Date.now()}`;
+    const nowMs = Date.now();
+    const min = 60_000;
+
+    const makeSample = (params: {
+      offsetMin: number;
+      cpu: number;
+      memPct: number;
+      pingMs: number;
+      waitMs: number;
+      writes: number;
+      writeStallMs: number;
+      execs: number;
+      blocked: boolean;
+    }): RawCollectorIngestPayload => ({
+      observedAt: new Date(nowMs - params.offsetMin * min).toISOString(),
+      collectionDurationMs: 30,
+      simpleConnectivityPingMs: params.pingMs,
+      cpuTotalPercent: params.cpu,
+      sqlCpuPercent: Math.max(1, params.cpu - 3),
+      cpuCount: 10,
+      totalUserSessionsCount: 420,
+      sqlMetadata: {
+        serverName: 'SRVSQL',
+        machineName: 'SRVSQL',
+        instanceName: 'MSSQLSERVER',
+        edition: 'Standard Edition (64-bit)',
+        productVersion: '11.0.7507.2',
+        productLevel: 'SP4',
+        majorVersion: 11,
+        sqlServerStartTime: '2026-11-11T16:11:46.083',
+        loginUsed: 'fiorix_connector',
+        hasViewServerState: true,
+        hasViewServerPerformanceState: false,
+        hasViewAnyDefinition: true,
+        queryStoreSupported: false,
+        queryStoreEnabled: null,
+        requiredPermissionLabel: 'VIEW SERVER STATE ativo',
+      },
+      windowsMemory: {
+        totalPhysicalMb: 73999.6,
+        availablePhysicalMb: 8192,
+        usedPhysicalMb: 65807.6,
+        usedPercent: params.memPct,
+        committedMb: 67000,
+        commitLimitMb: 85000,
+        commitPercent: 78,
+        pagesPerSec: 0,
+        pageInputsPerSec: 0,
+        pageFaultsPerSec: 0,
+        windowsMemoryPressure: 'NORMAL',
+      },
+      windowsVolumes: [],
+      windowsNetwork: [],
+      windowsProcesses: [],
+      windowsServices: [],
+      concurrentEvents: [],
+      activeSessions: params.blocked
+        ? [
+            {
+              sessionId: 80,
+              loginName: 'webri',
+              hostName: 'EST-01',
+              programName: 'WEBRI',
+              databaseName: 'WEBRI',
+              sessionStatus: 'suspended',
+              requestStatus: 'suspended',
+              command: 'SELECT',
+              waitType: 'LCK_M_S',
+              waitTimeMs: 12_000,
+              waitResource: 'KEY',
+              blockingSessionId: 50,
+              cpuTimeMs: 5,
+              elapsedTimeMs: 12_000,
+              logicalReads: 10,
+              writes: 0,
+              openTransactionCount: 0,
+              transactionBeginTimeIso: null,
+              lastRequestStartTimeIso: null,
+              lastRequestEndTimeIso: null,
+              queryHash: null,
+              queryPlanHash: null,
+              operationSummary: 'Blocked',
+              isWebriAssociated: true,
+              webriConfidence: 'ALTA',
+              webriMatchReason: 'WEBRI',
+            },
+          ]
+        : [],
+      waitStatsRaw: [
+        {
+          waitType: 'CXPACKET',
+          waitingTasksCount: Math.round(params.waitMs / 2),
+          waitTimeMs: params.waitMs,
+          maxWaitTimeMs: 100,
+          signalWaitTimeMs: 10,
+        },
+      ],
+      fileIoRaw: [
+        {
+          databaseId: 5,
+          databaseName: 'WEBRI',
+          fileId: 1,
+          logicalName: 'WebRI_Data',
+          fileType: 'ROWS',
+          volumeMountPoint: 'D:\\',
+          sampleMs: 1_000_000 - params.offsetMin * min,
+          numOfReads: 10_000 + params.writes,
+          numOfBytesRead: 81_920_000,
+          ioStallReadMs: 10_000,
+          numOfWrites: params.writes,
+          numOfBytesWritten: params.writes * 8192,
+          ioStallWriteMs: params.writeStallMs,
+        },
+      ],
+      sqlMemory: {
+        totalServerMemoryMb: 40960,
+        targetServerMemoryMb: 40960,
+        maxServerMemoryConfigMb: 40960,
+        minServerMemoryConfigMb: 0,
+        sqlProcessWorkingSetMb: 41000,
+        sqlProcessPrivateMb: 40960,
+        pageLifeExpectancySec: 5000,
+        bufferCacheHitRatioPercent: 99.9,
+        memoryGrantsPending: 0,
+        memoryGrantsActive: 0,
+        grantedWorkspaceMemoryMb: 0,
+        maxWorkspaceMemoryMb: null,
+        processPhysicalMemoryLow: false,
+        processVirtualMemoryLow: false,
+      },
+      databaseSpaces: [],
+      costlyQueries: [
+        {
+          queryHash: '0xAABBCC',
+          databaseName: 'WEBRI',
+          executionCountDelta: params.execs,
+          totalElapsedTimeDeltaMs: params.execs * 12,
+          avgElapsedTimeMs: 12,
+          baselineAvgElapsedTimeMs: 10,
+          regressionRatio: 1.2,
+          totalCpuTimeDeltaMs: params.execs * 5,
+          totalLogicalReadsDelta: params.execs * 50,
+          totalWritesDelta: params.execs,
+          lastWaitTypeHint: 'CXPACKET',
+          operationKind: 'CONSULTA',
+        },
+      ],
+    });
+
+    // Amostras na janela anterior a 15m (entre -28m e -16m) e dentro de 6h (-120m com pico)
+    ingestCollectorSample(tId, makeSample({ offsetMin: 120, cpu: 65, memPct: 91, pingMs: 14, waitMs: 1000, writes: 100, writeStallMs: 100, execs: 100, blocked: true }));
+    ingestCollectorSample(tId, makeSample({ offsetMin: 25, cpu: 30, memPct: 92, pingMs: 10, waitMs: 2000, writes: 200, writeStallMs: 300, execs: 200, blocked: false }));
+    ingestCollectorSample(tId, makeSample({ offsetMin: 18, cpu: 34, memPct: 93, pingMs: 10, waitMs: 2600, writes: 240, writeStallMs: 380, execs: 240, blocked: true }));
+    ingestCollectorSample(tId, makeSample({ offsetMin: 10, cpu: 12, memPct: 94, pingMs: 6, waitMs: 3000, writes: 300, writeStallMs: 420, execs: 300, blocked: false }));
+    ingestCollectorSample(tId, makeSample({ offsetMin: 5, cpu: 14, memPct: 94, pingMs: 8, waitMs: 3100, writes: 310, writeStallMs: 430, execs: 310, blocked: false }));
+    ingestCollectorSample(tId, makeSample({ offsetMin: 0, cpu: 8, memPct: 95, pingMs: 7, waitMs: 3300, writes: 350, writeStallMs: 470, execs: 350, blocked: false }));
+
+    const snap15m = buildSrvsqlPerformanceSnapshot(tId, 'LIVE_OR_REAL', '15m');
+    const snap6h = buildSrvsqlPerformanceSnapshot(tId, 'LIVE_OR_REAL', '6h');
+
+    // Esperas, I/O e Queries acompanham o delta da janela selecionada (15m: base -10m -> 0m vs 6h: base -120m -> 0m)
+    expect(snap15m.waitStatsDelta[0]?.waitTimeDeltaMs).toBe(300);
+    expect(snap6h.waitStatsDelta[0]?.waitTimeDeltaMs).toBe(2300);
+
+    expect(snap15m.fileIoDeltas[0]?.writesDelta).toBe(50);
+    expect(snap6h.fileIoDeltas[0]?.writesDelta).toBe(250);
+
+    expect(snap15m.costlyQueries[0]?.executionCountDelta).toBe(50);
+    expect(snap6h.costlyQueries[0]?.executionCountDelta).toBe(250);
+
+    // Resumos e timeline também refletem a janela
+    expect(snap15m.windowSummary?.sampleCount).toBe(3);
+    expect(snap6h.windowSummary?.sampleCount).toBe(6);
+    expect(snap15m.windowSummary?.maxCpuPercent).toBe(14);
+    expect(snap6h.windowSummary?.maxCpuPercent).toBe(65);
+    expect(snap15m.windowSummary?.maxBlockedSessionsCount).toBe(0);
+    expect(snap6h.windowSummary?.maxBlockedSessionsCount).toBe(1);
+    expect(snap15m.windowSummary?.avgPingMs).toBe(7);
+    expect(snap6h.windowSummary?.avgPingMs).toBe(9);
+
+    // Comparativo real da janela anterior para 15m usa amostras entre -30m e -15m
+    expect(snap15m.previousPeriodComparison.avgCpuPrevious).toBe(32);
+    expect(snap15m.previousPeriodComparison.blockedEventsPrevious).toBe(1);
+    expect(snap15m.previousPeriodComparison.sqlWaitTotalPreviousMs).toBe(600);
   });
 });

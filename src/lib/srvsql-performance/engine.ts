@@ -40,7 +40,9 @@ import type {
   SqlWaitStatDeltaItem,
   SqlWaitStatRawSample,
   SrvsqlPerformanceDashboardSnapshot,
+  SrvsqlTimelinePoint,
   TimeWindowPreset,
+  TimelineChartBucket,
   WaitCategory,
   WebriAssociationConfig,
   WindowsConcurrentEvent,
@@ -1940,6 +1942,70 @@ export function formatMetricOrMissing(
       ? value.toFixed(fractionDigits).replace('.', ',')
       : String(Math.round(value));
   return unit ? `${formatted}${unit}` : formatted;
+}
+
+/**
+ * Distribui a série temporal da janela selecionada em até `maxBuckets` barras contínuas
+ * (preservando todo o intervalo da janela em vez de recortar apenas as últimas N amostras).
+ */
+export function bucketTimelinePoints(
+  timeline: SrvsqlTimelinePoint[],
+  maxBuckets = 20,
+): TimelineChartBucket[] {
+  if (!Array.isArray(timeline) || timeline.length === 0) {
+    return [];
+  }
+  const safeMaxBuckets = Math.max(1, Math.floor(maxBuckets));
+  if (timeline.length <= safeMaxBuckets) {
+    return timeline.map((pt, idx) => ({
+      key: `${pt.timestampIso}::${idx}`,
+      timeLabel: pt.timeLabel,
+      rangeLabel: pt.timeLabel,
+      sampleCount: 1,
+      cpuPercent: pt.cpuPercent,
+      maxCpuPercent: pt.cpuPercent,
+      memoryUsedPercent: pt.memoryUsedPercent,
+      diskWriteLatencyMs: pt.diskWriteLatencyMs,
+      maxDiskWriteLatencyMs: pt.diskWriteLatencyMs,
+      blockedSessionsCount: pt.blockedSessionsCount,
+    }));
+  }
+
+  const buckets: TimelineChartBucket[] = [];
+  for (let i = 0; i < safeMaxBuckets; i += 1) {
+    const start = Math.floor((i * timeline.length) / safeMaxBuckets);
+    const end = Math.floor(((i + 1) * timeline.length) / safeMaxBuckets);
+    if (end <= start) continue;
+    const slice = timeline.slice(start, end);
+    const first = slice[0]!;
+    const last = slice[slice.length - 1]!;
+
+    const cpus = slice.map((p) => p.cpuPercent).filter((v): v is number => v !== null && Number.isFinite(v));
+    const mems = slice
+      .map((p) => p.memoryUsedPercent)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    const writes = slice
+      .map((p) => p.diskWriteLatencyMs)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    const blockeds = slice
+      .map((p) => p.blockedSessionsCount)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+
+    buckets.push({
+      key: `${first.timestampIso}::${last.timestampIso}::${i}`,
+      timeLabel: last.timeLabel,
+      rangeLabel: first.timeLabel === last.timeLabel ? last.timeLabel : `${first.timeLabel}–${last.timeLabel}`,
+      sampleCount: slice.length,
+      cpuPercent: cpus.length > 0 ? Math.round(cpus.reduce((a, b) => a + b, 0) / cpus.length) : null,
+      maxCpuPercent: cpus.length > 0 ? Math.max(...cpus) : null,
+      memoryUsedPercent: mems.length > 0 ? Math.round(mems.reduce((a, b) => a + b, 0) / mems.length) : null,
+      diskWriteLatencyMs:
+        writes.length > 0 ? Math.round((writes.reduce((a, b) => a + b, 0) / writes.length) * 10) / 10 : null,
+      maxDiskWriteLatencyMs: writes.length > 0 ? Math.round(Math.max(...writes) * 10) / 10 : null,
+      blockedSessionsCount: blockeds.length > 0 ? Math.max(...blockeds) : null,
+    });
+  }
+  return buckets;
 }
 
 /**

@@ -374,6 +374,19 @@ export interface SrvsqlTimelinePoint {
   userPerceivedSlownessCount: number;
 }
 
+export interface TimelineChartBucket {
+  key: string;
+  timeLabel: string;
+  rangeLabel: string;
+  sampleCount: number;
+  cpuPercent: number | null;
+  maxCpuPercent: number | null;
+  memoryUsedPercent: number | null;
+  diskWriteLatencyMs: number | null;
+  maxDiskWriteLatencyMs: number | null;
+  blockedSessionsCount: number | null;
+}
+
 export interface EvidenceDiagnosticItem {
   id: string;
   severity: 'NORMAL' | 'ATENCAO' | 'CRITICO' | 'INFORMATIVO';
@@ -600,6 +613,22 @@ export interface SrvsqlPerformanceDashboardSnapshot {
   coverageSources: CoverageSourceItem[];
   collectorBudget: CollectorRuntimeBudget;
   counterResetNotice: string | null;
+  windowSummary?: {
+    windowLabel: string;
+    sampleCount: number;
+    avgCpuPercent: number | null;
+    maxCpuPercent: number | null;
+    minMemoryUsedPercent: number | null;
+    maxMemoryUsedPercent: number | null;
+    avgDiskWriteLatencyMs: number | null;
+    maxDiskWriteLatencyMs: number | null;
+    maxBlockedSessionsCount: number | null;
+    maxBlockedWaitSeconds: number | null;
+    maxSqlElapsedMsInWindow: number | null;
+    avgPingMs: number | null;
+    maxPingMs: number | null;
+    deltaSpanLabel: string;
+  };
 }
 
 export interface SiplanIncidentExportDossier {

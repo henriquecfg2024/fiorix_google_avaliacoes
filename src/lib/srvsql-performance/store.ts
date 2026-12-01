@@ -2124,34 +2124,161 @@ export function buildSrvsqlPerformanceSnapshot(
           ) / 10
           : 0;
 
-      // Delta real de Wait Stats entre amostras consecutivas (nunca usa acumulado desde o boot)
-      const waitDeltaComputed = previous
+      // Recorte temporal da janela selecionada (usado por timeline, deltas de DMVs, comparativo e resumo de KPIs)
+      const windowMinutesMap: Record<TimeWindowPreset, number> = {
+        '15m': 15,
+        '30m': 30,
+        '1h': 60,
+        '6h': 360,
+        '24h': 1440,
+      };
+      const windowLabelMap: Record<TimeWindowPreset, string> = {
+        '15m': 'Últimos 15 minutos',
+        '30m': 'Últimos 30 minutos',
+        '1h': 'Última 1 hora',
+        '6h': 'Últimas 6 horas',
+        '24h': 'Últimas 24 horas',
+      };
+      const windowMs = (windowMinutesMap[windowPreset] || 30) * 60 * 1000;
+      const refNowMs = Number.isFinite(observedMs) ? observedMs : Date.now();
+      const samplesInWindow = state.samples.filter((s) => {
+        const ts = Date.parse(s.observedAt);
+        return Number.isFinite(ts) && ts >= refNowMs - windowMs;
+      });
+      const sourceSamplesForTimeline = samplesInWindow.length > 0 ? samplesInWindow : state.samples.slice(-30);
+
+      const findWindowBaselineForDmv = (
+        samplesList: NormalizedCollectorSample[],
+        currentSample: NormalizedCollectorSample,
+        fallbackSample: NormalizedCollectorSample | null,
+        predicate: (s: NormalizedCollectorSample) => boolean,
+      ): NormalizedCollectorSample | null => {
+        const currentStartTime = currentSample.sqlMetadata?.sqlServerStartTime ?? null;
+        for (const candidate of samplesList) {
+          if (candidate === currentSample || candidate.observedAt === currentSample.observedAt) {
+            break;
+          }
+          const candStartTime = candidate.sqlMetadata?.sqlServerStartTime ?? null;
+          if (currentStartTime && candStartTime && currentStartTime !== candStartTime) {
+            continue;
+          }
+          if (predicate(candidate)) {
+            return candidate;
+          }
+        }
+        return fallbackSample;
+      };
+
+      const formatSpHm = (iso: string): string => {
+        const ts = Date.parse(iso);
+        return Number.isFinite(ts)
+          ? new Date(ts).toLocaleTimeString('pt-BR', {
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'America/Sao_Paulo',
+            })
+          : iso.slice(11, 16);
+      };
+
+      // Delta real de Wait Stats na janela selecionada (ou último par quando houver reset ou poucas amostras)
+      const waitBaseline = findWindowBaselineForDmv(
+        sourceSamplesForTimeline,
+        latest,
+        previous,
+        (s) => Array.isArray(s.waitStatsRaw) && s.waitStatsRaw.length > 0,
+      );
+      let waitDeltaComputed = waitBaseline
         ? computeWaitStatsDelta({
+            previousSample: waitBaseline.waitStatsRaw,
+            currentSample: latest.waitStatsRaw,
+            previousSqlStartTime: waitBaseline.sqlMetadata?.sqlServerStartTime,
+            currentSqlStartTime: latest.sqlMetadata?.sqlServerStartTime,
+          })
+        : null;
+      let effectiveWaitBaseline = waitBaseline;
+      if (
+        waitDeltaComputed?.counterResetDetected &&
+        waitDeltaComputed.items.length === 0 &&
+        previous &&
+        waitBaseline !== previous
+      ) {
+        waitDeltaComputed = computeWaitStatsDelta({
           previousSample: previous.waitStatsRaw,
           currentSample: latest.waitStatsRaw,
           previousSqlStartTime: previous.sqlMetadata?.sqlServerStartTime,
           currentSqlStartTime: latest.sqlMetadata?.sqlServerStartTime,
-        })
-        : null;
+        });
+        effectiveWaitBaseline = previous;
+      }
 
       const waitItems = waitDeltaComputed?.items ?? [];
       const totalWaitDeltaMs = waitDeltaComputed?.totalWaitDeltaMs ?? 0;
 
-      // Delta real de I/O por arquivo (sem fallback para média acumulada desde o boot)
-      const fileDeltaComputed =
-        previous?.fileIoRaw && latest.fileIoRaw
+      // Delta de I/O por arquivo na janela selecionada (tabela + volumes) e delta instantâneo para alertas atuais
+      const fileBaseline = findWindowBaselineForDmv(
+        sourceSamplesForTimeline,
+        latest,
+        previous,
+        (s) => Array.isArray(s.fileIoRaw) && s.fileIoRaw.length > 0,
+      );
+      let fileDeltaComputed =
+        fileBaseline?.fileIoRaw && latest.fileIoRaw
           ? computeFileIoLatencyDelta({
-            previousFiles: previous.fileIoRaw,
-            currentFiles: latest.fileIoRaw,
-            previousSqlStartTime: previous.sqlMetadata?.sqlServerStartTime,
-            currentSqlStartTime: latest.sqlMetadata?.sqlServerStartTime,
-          })
+              previousFiles: fileBaseline.fileIoRaw,
+              currentFiles: latest.fileIoRaw,
+              previousSqlStartTime: fileBaseline.sqlMetadata?.sqlServerStartTime,
+              currentSqlStartTime: latest.sqlMetadata?.sqlServerStartTime,
+            })
           : null;
+      if (
+        fileDeltaComputed?.counterResetDetected &&
+        previous?.fileIoRaw &&
+        latest.fileIoRaw &&
+        fileBaseline !== previous
+      ) {
+        fileDeltaComputed = computeFileIoLatencyDelta({
+          previousFiles: previous.fileIoRaw,
+          currentFiles: latest.fileIoRaw,
+          previousSqlStartTime: previous.sqlMetadata?.sqlServerStartTime,
+          currentSqlStartTime: latest.sqlMetadata?.sqlServerStartTime,
+        });
+      }
 
       const fileIoDeltas =
         fileDeltaComputed && !fileDeltaComputed.counterResetDetected
           ? fileDeltaComputed.items
           : [];
+
+      const instantFileDeltaComputed =
+        previous?.fileIoRaw && latest.fileIoRaw && fileBaseline !== previous
+          ? computeFileIoLatencyDelta({
+              previousFiles: previous.fileIoRaw,
+              currentFiles: latest.fileIoRaw,
+              previousSqlStartTime: previous.sqlMetadata?.sqlServerStartTime,
+              currentSqlStartTime: latest.sqlMetadata?.sqlServerStartTime,
+            })
+          : fileDeltaComputed;
+      const instantFileIoDeltas =
+        instantFileDeltaComputed && !instantFileDeltaComputed.counterResetDetected
+          ? instantFileDeltaComputed.items
+          : [];
+      const instantReliableWriteItems = instantFileIoDeltas.filter(
+        (f) => f.writeLatencyDeltaMs !== null && (f.writesDelta >= 5 || (f.writeLatencyDeltaMs ?? 0) <= 25),
+      );
+      const instantReliableReadItems = instantFileIoDeltas.filter(
+        (f) => f.readLatencyDeltaMs !== null && (f.readsDelta >= 5 || (f.readLatencyDeltaMs ?? 0) <= 25),
+      );
+      const instantWebriDataFile =
+        instantReliableWriteItems.find((f) => f.databaseName.toUpperCase() === 'WEBRI' && f.fileType === 'ROWS') ||
+        instantReliableWriteItems[0] ||
+        null;
+      const instantWebriLogFile =
+        instantReliableWriteItems.find((f) => f.databaseName.toUpperCase() === 'WEBRI' && f.fileType === 'LOG') ||
+        null;
+      const instantWebriDataReadFile =
+        instantReliableReadItems.find((f) => f.databaseName.toUpperCase() === 'WEBRI' && f.fileType === 'ROWS') ||
+        instantReliableReadItems[0] ||
+        null;
 
       const reliableWriteItems = fileIoDeltas.filter(
         (f) => f.writeLatencyDeltaMs !== null && (f.writesDelta >= 5 || (f.writeLatencyDeltaMs ?? 0) <= 25),
@@ -2160,13 +2287,16 @@ export function buildSrvsqlPerformanceSnapshot(
         (f) => f.readLatencyDeltaMs !== null && (f.readsDelta >= 5 || (f.readLatencyDeltaMs ?? 0) <= 25),
       );
       const webriDataFile =
+        instantWebriDataFile ||
         reliableWriteItems.find((f) => f.databaseName.toUpperCase() === 'WEBRI' && f.fileType === 'ROWS') ||
         reliableWriteItems[0] ||
         null;
       const webriLogFile =
+        instantWebriLogFile ||
         reliableWriteItems.find((f) => f.databaseName.toUpperCase() === 'WEBRI' && f.fileType === 'LOG') ||
         null;
       const webriDataReadFile =
+        instantWebriDataReadFile ||
         reliableReadItems.find((f) => f.databaseName.toUpperCase() === 'WEBRI' && f.fileType === 'ROWS') ||
         reliableReadItems[0] ||
         null;
@@ -2214,21 +2344,7 @@ export function buildSrvsqlPerformanceSnapshot(
             ? Math.round(liveVolumes[0].readLatencyMs!)
             : null;
 
-      // Timeline dinâmica da janela selecionada
-      const windowMinutesMap: Record<TimeWindowPreset, number> = {
-        '15m': 15,
-        '30m': 30,
-        '1h': 60,
-        '6h': 360,
-        '24h': 1440,
-      };
-      const windowMs = (windowMinutesMap[windowPreset] || 30) * 60 * 1000;
-      const refNowMs = Number.isFinite(observedMs) ? observedMs : Date.now();
-      const samplesInWindow = state.samples.filter((s) => {
-        const ts = Date.parse(s.observedAt);
-        return Number.isFinite(ts) && ts >= refNowMs - windowMs;
-      });
-      const sourceSamplesForTimeline = samplesInWindow.length > 0 ? samplesInWindow : state.samples.slice(-30);
+      // Série temporal dinâmica da janela selecionada (calculada acima para unificar deltas)
 
       let dynamicTimeline: SrvsqlTimelinePoint[] = sourceSamplesForTimeline.map((s, idx) => {
         const ts = Date.parse(s.observedAt);
@@ -2472,14 +2588,28 @@ export function buildSrvsqlPerformanceSnapshot(
             ? `ATENÇÃO: amostra defasada há ${Math.round(delaySeconds / 60)} min (${observedSpLabel})`
             : `COLETOR SEM ENVIO HÁ ${Math.round(delaySeconds / 60)} MIN (${observedSpLabel})`;
 
-      const costlyQueriesDelta = previous
+      const queryBaseline = findWindowBaselineForDmv(
+        sourceSamplesForTimeline,
+        latest,
+        previous,
+        (s) => Array.isArray(s.costlyQueries) && s.costlyQueries.length > 0,
+      );
+      let costlyQueriesDelta = queryBaseline
         ? computeCostlyQueriesDelta({
-            previousQueries: previous.costlyQueries || null,
+            previousQueries: queryBaseline.costlyQueries || null,
             currentQueries: latest.costlyQueries || null,
-            previousSqlStartTime: previous.sqlMetadata?.sqlServerStartTime,
+            previousSqlStartTime: queryBaseline.sqlMetadata?.sqlServerStartTime,
             currentSqlStartTime: latest.sqlMetadata?.sqlServerStartTime,
           })
         : [];
+      if (costlyQueriesDelta.length === 0 && previous && queryBaseline !== previous) {
+        costlyQueriesDelta = computeCostlyQueriesDelta({
+          previousQueries: previous.costlyQueries || null,
+          currentQueries: latest.costlyQueries || null,
+          previousSqlStartTime: previous.sqlMetadata?.sqlServerStartTime,
+          currentSqlStartTime: latest.sqlMetadata?.sqlServerStartTime,
+        });
+      }
 
       const recentIncidentsInWindow = state.incidents.filter((inc) => {
         const ts = Date.parse(inc.occurredAt);
@@ -2505,6 +2635,137 @@ export function buildSrvsqlPerformanceSnapshot(
             )
           : 0;
       const sqlObservedElapsedMs = Math.max(Math.round(maxBlockedSec * 1000), maxActiveElapsedMs);
+
+      const memoryValuesInWindow = sourceSamplesForTimeline
+        .map((s) => s.windowsMemory?.usedPercent)
+        .filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v));
+      const pingValuesInWindow = sourceSamplesForTimeline
+        .map((s) => s.simpleConnectivityPingMs)
+        .filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v));
+      const sqlElapsedMsValuesInWindow = sourceSamplesForTimeline.map((s) => {
+        const reqs = (s.activeSessions || []).filter(
+          (sess) =>
+            sess.sessionStatus !== 'sleeping' &&
+            sess.sessionStatus !== 'background' &&
+            sess.loginName.trim().toUpperCase() !== 'FIORIX_CONNECTOR',
+        );
+        const maxReq = reqs.reduce(
+          (acc, sess) => Math.max(acc, Number(sess.elapsedTimeMs || 0), Number(sess.waitTimeMs || 0)),
+          0,
+        );
+        const maxBlockedMs = (s.activeSessions || [])
+          .filter((sess) => sess.blockingSessionId !== null && sess.blockingSessionId > 0)
+          .reduce((acc, sess) => Math.max(acc, Number(sess.waitTimeMs || 0)), 0);
+        return Math.max(maxReq, maxBlockedMs);
+      });
+
+      const avgCpuWindow =
+        cpuValuesInWindow.length > 0
+          ? Math.round(cpuValuesInWindow.reduce((a, b) => a + b, 0) / cpuValuesInWindow.length)
+          : null;
+      const maxCpuWindow = cpuValuesInWindow.length > 0 ? Math.max(...cpuValuesInWindow) : null;
+      const minMemWindow = memoryValuesInWindow.length > 0 ? Math.min(...memoryValuesInWindow) : null;
+      const maxMemWindow = memoryValuesInWindow.length > 0 ? Math.max(...memoryValuesInWindow) : null;
+      const avgWriteWindow =
+        writeLatencyValuesInWindow.length > 0
+          ? Math.round(
+              (writeLatencyValuesInWindow.reduce((a, b) => a + b, 0) / writeLatencyValuesInWindow.length) * 10,
+            ) / 10
+          : null;
+      const maxWriteWindow =
+        writeLatencyValuesInWindow.length > 0
+          ? Math.round(Math.max(...writeLatencyValuesInWindow) * 10) / 10
+          : null;
+      const maxBlockedCountWindow =
+        blockedCountsInWindow.length > 0 ? Math.max(...blockedCountsInWindow) : blockedCount;
+      const maxSqlElapsedMsInWindow =
+        sqlElapsedMsValuesInWindow.length > 0
+          ? Math.max(...sqlElapsedMsValuesInWindow)
+          : sqlObservedElapsedMs;
+      const avgPingWindow =
+        pingValuesInWindow.length > 0
+          ? Math.round(pingValuesInWindow.reduce((a, b) => a + b, 0) / pingValuesInWindow.length)
+          : null;
+      const maxPingWindow = pingValuesInWindow.length > 0 ? Math.max(...pingValuesInWindow) : null;
+
+      const deltaSpanLabel =
+        effectiveWaitBaseline && previous && effectiveWaitBaseline !== previous
+          ? `Delta da janela (${formatSpHm(effectiveWaitBaseline.observedAt)}–${formatSpHm(latest.observedAt)})`
+          : effectiveWaitBaseline
+            ? `Último intervalo (${formatSpHm(effectiveWaitBaseline.observedAt)}–${formatSpHm(latest.observedAt)})`
+            : windowLabelMap[windowPreset];
+
+      const previousWindowSamples = state.samples.filter((s) => {
+        const ts = Date.parse(s.observedAt);
+        return Number.isFinite(ts) && ts >= refNowMs - 2 * windowMs && ts < refNowMs - windowMs;
+      });
+      const prevWinCpuVals = previousWindowSamples
+        .map((s) => s.cpuTotalPercent)
+        .filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v));
+      const prevWinWriteVals: number[] = [];
+      for (let i = 1; i < previousWindowSamples.length; i += 1) {
+        const w = extractSampleDiskLatencyMs(previousWindowSamples, i, 'write');
+        if (w !== null) prevWinWriteVals.push(w);
+      }
+      const prevWinBlockedVals = previousWindowSamples.map(
+        (s) =>
+          (s.activeSessions || []).filter((sess) => sess.blockingSessionId !== null && sess.blockingSessionId > 0)
+            .length,
+      );
+      const prevFirstWaitSample = previousWindowSamples.find(
+        (s) => Array.isArray(s.waitStatsRaw) && s.waitStatsRaw.length > 0,
+      );
+      const prevLastWaitSample = [...previousWindowSamples]
+        .reverse()
+        .find((s) => Array.isArray(s.waitStatsRaw) && s.waitStatsRaw.length > 0);
+      const prevWaitDelta =
+        prevFirstWaitSample &&
+        prevLastWaitSample &&
+        prevFirstWaitSample !== prevLastWaitSample
+          ? computeWaitStatsDelta({
+              previousSample: prevFirstWaitSample.waitStatsRaw,
+              currentSample: prevLastWaitSample.waitStatsRaw,
+              previousSqlStartTime: prevFirstWaitSample.sqlMetadata?.sqlServerStartTime,
+              currentSqlStartTime: prevLastWaitSample.sqlMetadata?.sqlServerStartTime,
+            })
+          : null;
+
+      const previousPeriodComparison =
+        previousWindowSamples.length > 0
+          ? {
+              previousWindowLabel: `${windowPreset} anteriores (${formatSpHm(previousWindowSamples[0]!.observedAt)}–${formatSpHm(previousWindowSamples[previousWindowSamples.length - 1]!.observedAt)})`,
+              avgCpuCurrent: avgCpuWindow ?? latest.cpuTotalPercent,
+              avgCpuPrevious:
+                prevWinCpuVals.length > 0
+                  ? Math.round(prevWinCpuVals.reduce((a, b) => a + b, 0) / prevWinCpuVals.length)
+                  : null,
+              avgWriteLatencyCurrentMs: avgWriteWindow ?? diskWriteLatencyMs,
+              avgWriteLatencyPreviousMs:
+                prevWinWriteVals.length > 0
+                  ? Math.round((prevWinWriteVals.reduce((a, b) => a + b, 0) / prevWinWriteVals.length) * 10) / 10
+                  : null,
+              blockedEventsCurrent: maxBlockedCountWindow,
+              blockedEventsPrevious: prevWinBlockedVals.length > 0 ? Math.max(...prevWinBlockedVals) : null,
+              sqlWaitTotalCurrentMs: totalWaitDeltaMs,
+              sqlWaitTotalPreviousMs:
+                prevWaitDelta && !prevWaitDelta.counterResetDetected ? prevWaitDelta.totalWaitDeltaMs : null,
+            }
+          : {
+              previousWindowLabel: previous
+                ? `Amostra anterior (${formatSpHm(previous.observedAt)})`
+                : 'Aguardando histórico anterior',
+              avgCpuCurrent: avgCpuWindow ?? latest.cpuTotalPercent,
+              avgCpuPrevious: previous?.cpuTotalPercent ?? null,
+              avgWriteLatencyCurrentMs: avgWriteWindow ?? diskWriteLatencyMs,
+              avgWriteLatencyPreviousMs: previous?.windowsVolumes?.[0]?.writeLatencyMs ?? null,
+              blockedEventsCurrent: maxBlockedCountWindow,
+              blockedEventsPrevious: previous
+                ? (previous.activeSessions || []).filter((s) => s.blockingSessionId !== null && s.blockingSessionId > 0)
+                    .length
+                : null,
+              sqlWaitTotalCurrentMs: totalWaitDeltaMs,
+              sqlWaitTotalPreviousMs: null,
+            };
 
       return {
         generatedAt,
@@ -2579,20 +2840,7 @@ export function buildSrvsqlPerformanceSnapshot(
           }`,
         },
         timeline: dynamicTimeline,
-        previousPeriodComparison: {
-          previousWindowLabel: previous ? `Amostra anterior (${previous.observedAt.slice(11, 19)} UTC)` : 'Aguardando histórico anterior',
-          avgCpuCurrent: latest.cpuTotalPercent,
-          avgCpuPrevious: previous?.cpuTotalPercent ?? null,
-          avgWriteLatencyCurrentMs: diskWriteLatencyMs,
-          avgWriteLatencyPreviousMs: previous?.windowsVolumes?.[0]?.writeLatencyMs ?? null,
-          blockedEventsCurrent: blockedCount,
-          blockedEventsPrevious: previous
-            ? (previous.activeSessions || []).filter((s) => s.blockingSessionId !== null && s.blockingSessionId > 0)
-              .length
-            : null,
-          sqlWaitTotalCurrentMs: totalWaitDeltaMs,
-          sqlWaitTotalPreviousMs: null,
-        },
+        previousPeriodComparison,
         waitStatsDelta: waitItems,
         blockingChains,
         activeSessions: latest.activeSessions || [],
@@ -2658,6 +2906,22 @@ export function buildSrvsqlPerformanceSnapshot(
         }),
         collectorBudget: state.collectorBudget,
         counterResetNotice: waitDeltaComputed?.resetReason ?? null,
+        windowSummary: {
+          windowLabel: windowLabelMap[windowPreset],
+          sampleCount: sourceSamplesForTimeline.length,
+          avgCpuPercent: avgCpuWindow,
+          maxCpuPercent: maxCpuWindow,
+          minMemoryUsedPercent: minMemWindow,
+          maxMemoryUsedPercent: maxMemWindow,
+          avgDiskWriteLatencyMs: avgWriteWindow,
+          maxDiskWriteLatencyMs: maxWriteWindow,
+          maxBlockedSessionsCount: maxBlockedCountWindow,
+          maxBlockedWaitSeconds: maxBlockedWaitSecondsInWindow,
+          maxSqlElapsedMsInWindow,
+          avgPingMs: avgPingWindow,
+          maxPingMs: maxPingWindow,
+          deltaSpanLabel,
+        },
       };
     }
 
