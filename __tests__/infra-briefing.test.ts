@@ -555,4 +555,54 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     expect(dash.selectedBriefing.srvfiles.cpuPercent).toBe(34);
     expect(dash.selectedBriefing.isOfficial0715).toBe(true);
   });
+
+  it('8. Não emite destaque positivo "zero pressão de memória" quando RAM livre do Windows está em WARNING e propaga SQL LPIM + C:/D:/E:', () => {
+    const sample = buildHealthySample();
+    sample.srvsql!.freeRamMb = 4120; // ~4,02 GB -> WARNING (< 4608 MB)
+    sample.srvsql!.usedRamPercent = 94.3;
+    sample.srvsql!.pleSeconds = 25447;
+    sample.srvsql!.vcpuCount = 10;
+    sample.srvsql!.sqlMemoryInUseMb = 44623;
+    sample.srvsql!.sqlLockedPagesMb = 42100;
+    sample.srvsql!.sqlMaxServerMemoryMb = 44032;
+    sample.srvsql!.volumes = [
+      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 120, freeGb: 18, freePercent: 15.0 },
+      { mountPoint: 'D:\\', label: 'SQL', totalGb: 1599.9, freeGb: 1104.5, freePercent: 69.0 },
+      { mountPoint: 'E:\\', label: 'BKP_SQL', totalGb: 1000, freeGb: 85, freePercent: 8.5 },
+    ];
+
+    const warningBriefing = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-02',
+      generatedAt: '2026-12-02T10:15:00.000Z',
+      trigger: 'PERIODIC',
+      sample,
+    });
+
+    expect(warningBriefing.highlights.some((h) => h.includes('zero pressão de memória'))).toBe(false);
+    expect(warningBriefing.highlights.some((h) => h.includes('acompanhar folga de RAM no Windows'))).toBe(true);
+    expect(warningBriefing.srvsql.vcpuCount).toBe(10);
+    expect(warningBriefing.srvsql.sqlMemoryInUseMb).toBe(44623);
+    expect(warningBriefing.srvsql.sqlLockedPagesMb).toBe(42100);
+    expect(warningBriefing.srvsql.sqlMaxServerMemoryMb).toBe(44032);
+    expect(warningBriefing.srvsql.volumes.map((v) => v.status)).toEqual(['WARNING', 'HEALTHY', 'CRITICAL']);
+    expect(warningBriefing.checks.find((c) => c.id === 'srvsql-disk-E:\\')?.status).toBe('CRITICAL');
+    expect(warningBriefing.checks.find((c) => c.id === 'srvsql-disk-C:\\')?.status).toBe('WARNING');
+
+    // Quando Windows RAM normaliza (>= 4608 MB) e memoryGrantsPending = 0, destaque positivo completo retorna
+    const healthySample = buildHealthySample();
+    healthySample.srvsql!.freeRamMb = 9200;
+    healthySample.srvsql!.pleSeconds = 25447;
+    healthySample.srvsql!.memoryGrantsPending = 0;
+
+    const okBriefing = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-02',
+      generatedAt: '2026-12-02T10:20:00.000Z',
+      trigger: 'PERIODIC',
+      sample: healthySample,
+    });
+
+    expect(okBriefing.highlights.some((h) => h.includes('zero pressão de memória'))).toBe(true);
+  });
 });

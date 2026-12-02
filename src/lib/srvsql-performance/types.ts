@@ -299,6 +299,7 @@ export interface SqlMemoryHealthSample {
   minServerMemoryConfigMb: number | null;
   sqlProcessWorkingSetMb: number | null;
   sqlProcessPrivateMb: number | null;
+  lockedPagesMemoryMb?: number | null;
   pageLifeExpectancySec: number | null;
   bufferCacheHitRatioPercent: number | null;
   memoryGrantsPending: number | null;

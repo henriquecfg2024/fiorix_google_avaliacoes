@@ -1662,6 +1662,13 @@ export function PerformanceSrvsqlClient({
                       {formatMetricOrMissing(snapshot.sqlMemory.totalServerMemoryMb, ' MB')} /{' '}
                       {formatMetricOrMissing(snapshot.sqlMemory.maxServerMemoryConfigMb, ' MB')}
                     </div>
+                    {snapshot.sqlMemory.lockedPagesMemoryMb !== null &&
+                      snapshot.sqlMemory.lockedPagesMemoryMb !== undefined &&
+                      snapshot.sqlMemory.lockedPagesMemoryMb > 0 && (
+                        <div className="mt-1 text-[11px] text-cyan-300/90">
+                          LPIM ativo: {(snapshot.sqlMemory.lockedPagesMemoryMb / 1024).toFixed(1).replace('.', ',')} GB em páginas bloqueadas
+                        </div>
+                      )}
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-[#09101b] p-3">
                     <span className="text-slate-400">Memory Grants Pendentes</span>

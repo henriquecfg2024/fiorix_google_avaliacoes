@@ -124,6 +124,7 @@ const DEFAULT_EMPTY_SQL_MEMORY: SqlMemoryHealthSample = {
   minServerMemoryConfigMb: null,
   sqlProcessWorkingSetMb: null,
   sqlProcessPrivateMb: null,
+  lockedPagesMemoryMb: null,
   pageLifeExpectancySec: null,
   bufferCacheHitRatioPercent: null,
   memoryGrantsPending: null,

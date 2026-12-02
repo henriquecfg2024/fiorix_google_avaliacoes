@@ -146,6 +146,7 @@ export const DIAGNOSTIC_SQL_QUERIES = {
       osm.system_high_memory_signal_state,
       osm.system_low_memory_signal_state,
       CAST(pm.physical_memory_in_use_kb / 1024.0 AS DECIMAL(12, 1)) AS sql_physical_memory_in_use_mb,
+      CAST(pm.locked_page_allocations_kb / 1024.0 AS DECIMAL(12, 1)) AS sql_locked_pages_mb,
       pm.process_physical_memory_low,
       pm.process_virtual_memory_low,
       (SELECT CAST(value_in_use AS INT) FROM sys.configurations WHERE name = 'max server memory (MB)') AS max_server_memory_mb,
@@ -186,21 +187,42 @@ export const DIAGNOSTIC_SQL_QUERIES = {
       CONVERT(VARCHAR(33), s.last_request_end_time, 126) AS last_request_end_time_iso,
       CONVERT(VARCHAR(18), r.query_hash, 1) AS query_hash,
       CONVERT(VARCHAR(18), r.query_plan_hash, 1) AS query_plan_hash
-    FROM sys.dm_exec_sessions AS s
-    LEFT JOIN sys.dm_exec_requests AS r
+    FROM sys.dm_exec_sessions AS s WITH (NOLOCK)
+    LEFT JOIN sys.dm_exec_requests AS r WITH (NOLOCK)
       ON s.session_id = r.session_id
+     AND r.status <> 'background'
+     AND r.session_id <> @@SPID
+     AND UPPER(ISNULL(r.command, '')) NOT IN (
+       'BRKR TASK', 'BRKR EVENT HNDLR', 'CHECKPOINT', 'LAZY WRITER', 'LOG WRITER',
+       'RECOVERY WRITER', 'SIGNAL HANDLER', 'LOCK MONITOR', 'TASK MANAGER',
+       'TRACE QUEUE TASK', 'RESOURCE MONITOR', 'XE TIMER', 'XE DISPATCHER'
+     )
     WHERE s.is_user_process = 1
+      AND s.session_id <> @@SPID
       AND (
         r.session_id IS NOT NULL
         OR s.open_transaction_count > 0
         OR EXISTS (
           SELECT 1
-          FROM sys.dm_exec_requests AS r_blocked
+          FROM sys.dm_exec_requests AS r_blocked WITH (NOLOCK)
+          INNER JOIN sys.dm_exec_sessions AS sb WITH (NOLOCK) ON r_blocked.session_id = sb.session_id
           WHERE r_blocked.blocking_session_id = s.session_id
+            AND sb.is_user_process = 1
+            AND r_blocked.status <> 'background'
         )
       )
     ORDER BY
-      CASE WHEN EXISTS (SELECT 1 FROM sys.dm_exec_requests rb WHERE rb.blocking_session_id = s.session_id) THEN 0 ELSE 1 END,
+      CASE
+        WHEN EXISTS (
+          SELECT 1
+          FROM sys.dm_exec_requests rb WITH (NOLOCK)
+          INNER JOIN sys.dm_exec_sessions sb WITH (NOLOCK) ON rb.session_id = sb.session_id
+          WHERE rb.blocking_session_id = s.session_id
+            AND sb.is_user_process = 1
+            AND rb.status <> 'background'
+        ) THEN 0
+        ELSE 1
+      END,
       COALESCE(r.wait_time, 0) DESC,
       COALESCE(r.total_elapsed_time, 0) DESC;
   `,

@@ -53,6 +53,9 @@ export interface InfraBriefingSrvsqlRaw {
   freeRamMb: number | null;
   usedRamPercent: number | null;
   memoryStateDesc: string | null;
+  sqlMemoryInUseMb?: number | null;
+  sqlLockedPagesMb?: number | null;
+  sqlMaxServerMemoryMb?: number | null;
   pleSeconds: number | null;
   bufferCacheHitRatioPercent: number | null;
   userSessionsCount: number | null;
@@ -178,6 +181,9 @@ export interface SrvsqlBriefingSummary {
   freeRamMb: number | null;
   usedRamPercent: number | null;
   memoryStateDesc: string | null;
+  sqlMemoryInUseMb?: number | null;
+  sqlLockedPagesMb?: number | null;
+  sqlMaxServerMemoryMb?: number | null;
   pleSeconds: number | null;
   pleDeltaVsPrev: number | null;
   bufferCacheHitRatioPercent: number | null;

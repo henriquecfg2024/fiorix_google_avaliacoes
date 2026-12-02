@@ -155,6 +155,9 @@ function createEmptySrvsql(host = '10.0.0.25'): SrvsqlBriefingSummary {
     freeRamMb: null,
     usedRamPercent: null,
     memoryStateDesc: null,
+    sqlMemoryInUseMb: null,
+    sqlLockedPagesMb: null,
+    sqlMaxServerMemoryMb: null,
     pleSeconds: null,
     pleDeltaVsPrev: null,
     bufferCacheHitRatioPercent: null,
@@ -389,6 +392,9 @@ export function evaluateInfraMorningBriefing(params: {
     srvsql.freeRamMb = rawSql.freeRamMb;
     srvsql.usedRamPercent = rawSql.usedRamPercent;
     srvsql.memoryStateDesc = rawSql.memoryStateDesc;
+    srvsql.sqlMemoryInUseMb = rawSql.sqlMemoryInUseMb ?? null;
+    srvsql.sqlLockedPagesMb = rawSql.sqlLockedPagesMb ?? null;
+    srvsql.sqlMaxServerMemoryMb = rawSql.sqlMaxServerMemoryMb ?? null;
     srvsql.pleSeconds = rawSql.pleSeconds;
     srvsql.pleDeltaVsPrev =
       rawSql.pleSeconds !== null && previousBriefing?.srvsql.pleSeconds != null
@@ -475,6 +481,7 @@ export function evaluateInfraMorningBriefing(params: {
         });
       }
 
+      let srvsqlRamStatus: 'OK' | 'WARNING' | 'CRITICAL' | 'NO_DATA' = 'NO_DATA';
       if (rawSql.freeRamMb !== null) {
         const osMemLow = typeof rawSql.memoryStateDesc === 'string' && /low/i.test(rawSql.memoryStateDesc);
         const ramStatus = osMemLow
@@ -488,6 +495,7 @@ export function evaluateInfraMorningBriefing(params: {
           : rawSql.freeRamMb < 4608
           ? 'WARNING'
           : 'OK';
+        srvsqlRamStatus = ramStatus;
         if (ramStatus !== 'OK') {
           srvsql.status = elevateServerStatus(srvsql.status, ramStatus === 'CRITICAL' ? 'CRITICAL' : 'WARNING');
           preventiveActions.push(
@@ -516,7 +524,13 @@ export function evaluateInfraMorningBriefing(params: {
             `PLE (Page Life Expectancy) em ${rawSql.pleSeconds}s no SRVSQL: indica pressão ou varredura pesada recente no Buffer Pool.`,
           );
         } else if (rawSql.pleSeconds >= 900) {
-          highlights.push(`SRVSQL com PLE saudável em ${rawSql.pleSeconds.toLocaleString('pt-BR')}s e zero pressão de memória.`);
+          if (srvsqlRamStatus === 'OK' && (rawSql.memoryGrantsPending ?? 0) === 0) {
+            highlights.push(`SRVSQL com PLE saudável em ${rawSql.pleSeconds.toLocaleString('pt-BR')}s e zero pressão de memória.`);
+          } else {
+            highlights.push(
+              `SRVSQL com PLE saudável em ${rawSql.pleSeconds.toLocaleString('pt-BR')}s (cache SQL estável; acompanhar folga de RAM no Windows).`,
+            );
+          }
         }
         const deltaPle = srvsql.pleDeltaVsPrev;
         checks.push({

@@ -151,11 +151,13 @@ function RamProgressBar({
   freeMb,
   totalMb,
   variant = 'default',
+  footerRight,
 }: {
   usedPercent: number | null;
   freeMb: number | null;
   totalMb: number | null;
   variant?: 'default' | 'sql_server';
+  footerRight?: string;
 }) {
   const pct = usedPercent !== null ? Math.max(0, Math.min(100, usedPercent)) : null;
   const barColor =
@@ -190,7 +192,7 @@ function RamProgressBar({
       </div>
       <div className="flex items-center justify-between text-[11px] text-slate-500">
         <span>Uso atual: {pct !== null ? `${pct.toLocaleString('pt-BR')}%` : '--'}</span>
-        <span>{variant === 'sql_server' ? 'Reserva SO: >= 4,5 GB (Buffer SQL 48 GB)' : 'Meta: < 85%'}</span>
+        <span>{footerRight ?? (variant === 'sql_server' ? 'Reserva SO: >= 4,5 GB' : 'Meta: < 85%')}</span>
       </div>
     </div>
   );
@@ -604,6 +606,24 @@ export function BriefingMatinalClient({
                 freeMb={b.srvsql.freeRamMb}
                 totalMb={b.srvsql.totalRamMb}
                 variant="sql_server"
+                footerRight={(() => {
+                  const usedGb =
+                    b.srvsql.sqlMemoryInUseMb != null
+                      ? (b.srvsql.sqlMemoryInUseMb / 1024).toFixed(1).replace('.', ',')
+                      : null;
+                  const maxGb =
+                    b.srvsql.sqlMaxServerMemoryMb != null
+                      ? Math.round(b.srvsql.sqlMaxServerMemoryMb / 1024)
+                      : null;
+                  const lpim = (b.srvsql.sqlLockedPagesMb ?? 0) > 0 ? ' · LPIM' : '';
+                  if (usedGb && maxGb) {
+                    return `SQL: ${usedGb} / max ${maxGb} GB${lpim} · Meta SO >= 4,5 GB`;
+                  }
+                  if (maxGb) {
+                    return `Reserva SO: >= 4,5 GB (Max SQL ${maxGb} GB${lpim})`;
+                  }
+                  return 'Reserva SO: >= 4,5 GB';
+                })()}
               />
 
               <div className="rounded-xl border border-white/10 bg-[#070B16]/85 p-3 space-y-1.5 text-xs">
