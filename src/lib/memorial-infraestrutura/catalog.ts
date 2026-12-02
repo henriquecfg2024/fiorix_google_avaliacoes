@@ -10,7 +10,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     name: 'SRVSQL',
     ip: '10.0.0.25',
     roleTitle: 'Banco Principal WEBRI & IIS WebRI',
-    specs: 'Windows Server · 10 vCPUs · 72,3 GB RAM · Vol D:\\ SQL (1,6 TB, ~60% livre)',
+    specs: 'Windows Server · 10 vCPUs · 72,3 GB RAM · C:\\ (300 GB SO), D:\\ (1,6 TB SQL), E:\\ (2 TB BKP_SQL)',
     engines: 'SQL Server 2012 SP4 (11.0.7507.2) + IIS (w3wp.exe)',
     currentHealthSummary: 'Saudável · CPU ~13% · PLE > 7.900 s · 0 bloqueios pelo FIORIX',
     keyMetrics: [
@@ -113,12 +113,12 @@ export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
     problemBefore:
       '1) Após reinício do SQL Server 2012 SP4, 3 threads internas do Service Broker (BRKR TASK em status background, SPIDs 51–53, QueryText NULL) dispararam falso alerta crítico "3 query(s) rodando há mais de 2 minutos"; 2) O banner Destaques Positivos exibia "zero pressão de memória" mesmo quando o checklist de RAM do Windows estava em WARNING; 3) A barra de memória do Briefing exibia texto fixo "(Buffer SQL 48 GB)" após a redução online para 43 GB; 4) Apenas o volume D:\\ vinha via DMVs do SQL Server, deixando C:\\ e E:\\ (BKP_SQL) de fora; 5) Faltava evidenciar locked_page_allocations_kb (LPIM ativo) nos painéis.',
     solutionApplied:
-      '1) Filtro explícito em todas as DMVs de sys.dm_exec_requests (INNER JOIN sys.dm_exec_sessions s com s.is_user_process = 1, r.status <> \'background\', r.session_id <> @@SPID e exclusão de comandos internos como BRKR TASK/CHECKPOINT/LAZY WRITER); 2) Coerência no motor de Destaques Positivos exigindo status OK de RAM no Windows e Memory Grants Pending = 0; 3) Novo cliente passivo Zabbix Agent 2 (porta TCP 10050, ZBXD\\x01 para vfs.fs.size[C:|D:|E:,total|free]) + mesclagem com CIM em infra-briefing-telemetry.ts e srvsql-telemetry.ts; 4) Uso consistente de physical_memory_in_use_kb e exposição de locked_page_allocations_kb (LPIM) no Briefing Matinal e Performance do SRVSQL.',
+      '1) Filtro explícito em todas as DMVs de sys.dm_exec_requests (INNER JOIN sys.dm_exec_sessions s com s.is_user_process = 1, r.status <> \'background\', r.session_id <> @@SPID e exclusão de comandos internos como BRKR TASK/CHECKPOINT/LAZY WRITER); 2) Coerência no motor de Destaques Positivos exigindo status OK de RAM no Windows e Memory Grants Pending = 0; 3) Novo cliente passivo Zabbix Agent 2 (porta TCP 10050, ZBXD\\x01 para vfs.fs.size[C:|D:|E:,total|free]) + whitelist aplicada no SRVSQL em zabbix_agent2.conf (Server=10.0.0.63,10.0.0.40) e mesclagem com CIM em infra-briefing-telemetry.ts e srvsql-telemetry.ts; 4) Uso consistente de physical_memory_in_use_kb e exposição de locked_page_allocations_kb (LPIM) no Briefing Matinal e Performance do SRVSQL.',
     metricBefore: 'Falso crítico: 3 queries > 2m (SPIDs 51–53 BRKR TASK) · Banner contraditório · Somente D:\\ via DMV',
-    metricAfter: '0 falsos positivos (is_user_process=1 + <> background) · Resumo RAM coerente · Suporte C:\\, D:\\ e E:\\ + LPIM',
-    impactBadge: 'Zero Falsos Alertas · v2.6.33 OTA',
+    metricAfter: '0 falsos positivos · Zabbix CONNECTED · Volumes C:\\ (59,5/299,5 GB · 19,9%), D:\\ (1.103,9/1.599,9 GB · 69%) e E:\\ (1.870,1/1.999,9 GB · 93,5%) + LPIM',
+    impactBadge: 'Zero Falsos Alertas + C:/D:/E: · v2.6.33 OTA',
     technicalDetails:
-      'Em fiorix-connector v2.6.33 (zabbix-client.ts, infra-briefing-telemetry.ts e srvsql-telemetry.ts) o coletor passa a distinguir sessões de usuário de tarefas internas de sistema, utiliza exclusivamente pm.physical_memory_in_use_kb para workingSetMb/sqlProcessWorkingSetMb (em vez de espaço virtual committed_mb) e coleta volumes C:\\ e E:\\ via Zabbix :10050 ou fallback CIM/WMI sem descartar os demais volumes quando D:\\ vier do SQL Server. Para que o Zabbix do SRVSQL responda diretamente ao SRVFILES (10.0.0.40) na porta 10050, basta manter 10.0.0.40 na diretiva Server= do arquivo zabbix_agent2.conf.',
+      'Em fiorix-connector v2.6.33 (zabbix-client.ts, infra-briefing-telemetry.ts e srvsql-telemetry.ts) o coletor passa a distinguir sessões de usuário de tarefas internas de sistema, utiliza exclusivamente pm.physical_memory_in_use_kb para workingSetMb/sqlProcessWorkingSetMb (em vez de espaço virtual committed_mb) e coleta volumes C:\\ e E:\\ via Zabbix :10050 ou fallback CIM/WMI sem descartar os demais volumes quando D:\\ vier do SQL Server. Após inclusão de 10.0.0.40 (SRVFILES) na diretiva Server= de C:\\Program Files\\Zabbix Agent 2\\zabbix_agent2.conf em 02/12/2026 (com backup .bak preservado), o probe no FIORIX passou para CONNECTED com leitura em tempo real dos 3 volumes.',
     commandsSnippet: `-- Filtro obrigatório em DMVs de execução no SRVSQL (somente leitura):
 SELECT COUNT(*) AS zombie_queries_count
 FROM sys.dm_exec_requests r WITH (NOLOCK)
@@ -132,13 +132,14 @@ WHERE s.is_user_process = 1
   )
   AND r.total_elapsed_time >= 120000;
 
-# No SRVSQL (10.0.0.25), garantir whitelist do SRVFILES em C:\\Program Files\\Zabbix Agent 2\\zabbix_agent2.conf:
-# Server=<IP_SERVIDOR_ZABBIX>,10.0.0.40
-# Restart-Service "Zabbix Agent 2"`,
+# Whitelist aplicada no SRVSQL (10.0.0.25) em C:\\Program Files\\Zabbix Agent 2\\zabbix_agent2.conf (backup em .bak):
+# Server=10.0.0.63,10.0.0.40
+# ServerActive=10.0.0.61
+# Start-Service "Zabbix Agent 2"`,
     rollbackPlan:
-      'Reverter target_version para v2.6.32 no catálogo HA do conector (public.fiorix_connector_ha_nodes) e reverter o commit correspondente no repositório SaaS caso haja qualquer regressão de coleta.',
+      'Restaurar zabbix_agent2.conf.bak no SRVSQL se necessário (Copy-Item "...zabbix_agent2.conf.bak" "...zabbix_agent2.conf" -Force; Restart-Service "Zabbix Agent 2") e reverter target_version para v2.6.32 no catálogo HA do conector caso haja qualquer regressão de coleta.',
     authorName: 'Henrique C. F. Gama + Antigravity',
-    updatedAtIso: '2026-12-02T13:00:00.000Z',
+    updatedAtIso: '2026-12-02T13:26:00.000Z',
   },
   {
     id: 'imp-2026-12-01-srvsql-max-server-memory-43gb',
