@@ -100,6 +100,38 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
   {
+    id: 'imp-2026-12-02-srvsql-limpeza-logs-disco-c',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'PERFORMANCE',
+    status: 'ATIVO',
+    title: 'Higienização Segura de Logs Antigos e Lixeira no Volume C:\\ do SRVSQL (+7,02 GB livres)',
+    implementedAt: '2026-12-02',
+    connectorVersion: 'v2.6.33',
+    summarySimple:
+      'Liberamos 7,02 GB de espaço em disco no volume C:\\ (SO / PageFile) do SRVSQL removendo apenas logs com mais de 90 dias do IIS e do Power BI Gateway e esvaziando a Lixeira do Windows, sem interromper nenhum serviço e preservando integralmente o MySQL local e demais sistemas.',
+    problemBefore:
+      'Após a habilitação da leitura dos volumes C:\\ e E:\\ via Zabbix Agent 2, o Briefing Matinal sinalizou C:\\ com 59,47 GB livres de 299,51 GB (19,9%), abaixo da meta preventiva de 20%, devido a acúmulo de logs antigos (> 90 dias) em C:\\inetpub\\logs (6,33 GB) e Power BI Gateway (2,32 GB) + Lixeira (3,11 GB).',
+    solutionApplied:
+      '1) Auditoria somente leitura com robocopy /L /XJ preservando integralmente C:\\SPCM\\mysql-5.7.22-winx64 (49,81 GB); 2) Remoção exclusiva de arquivos *.log com mais de 90 dias em C:\\inetpub\\logs e C:\\Users\\PBIEgwService\\AppData\\Local\\Microsoft\\On-premises data gateway; 3) Esvaziamento da Lixeira via Clear-RecycleBin.',
+    metricBefore: 'C:\\ 59,47 GB livres / 299,51 GB (19,9% · Atenção Preventiva)',
+    metricAfter: 'C:\\ 66,49 GB livres / 299,51 GB (22,2% · Saudável · +7,02 GB livres)',
+    impactBadge: '+7,02 GB Livres em C:\\ (Online)',
+    technicalDetails:
+      'Operação online em horário comercial sem reinício de serviços. Pastas de aplicação ativa (C:\\SPCM\\mysql-5.7.22-winx64, C:\\SPCM\\wildfly, C:\\Siplan, C:\\temp) não foram modificadas; foram removidos somente arquivos *.log anteriores a 90 dias nos diretórios de log do IIS e On-premises Data Gateway.',
+    commandsSnippet: `# Limpeza segura em C:\\ no SRVSQL (somente *.log > 90 dias + Lixeira):
+$cut = (Get-Date).AddDays(-90)
+Clear-RecycleBin -Force -EA 0
+Get-ChildItem C:\\inetpub\\logs -Recurse -File -Filter *.log -EA 0 |
+  Where-Object { $_.LastWriteTime -lt $cut } | Remove-Item -Force -EA 0
+Get-ChildItem 'C:\\Users\\PBIEgwService\\AppData\\Local\\Microsoft\\On-premises data gateway' -Recurse -File -Filter *.log -EA 0 |
+  Where-Object { $_.LastWriteTime -lt $cut } | Remove-Item -Force -EA 0`,
+    rollbackPlan:
+      'Não aplicável para logs históricos (> 90 dias); os serviços IIS e Power BI Gateway seguem gerando novos arquivos de log normalmente para o período corrente.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-02T13:52:00.000Z',
+  },
+  {
     id: 'imp-2026-12-02-srvsql-hardening-briefing-zabbix-lpim-v2-6-33',
     source: 'OFICIAL_CODIGO',
     server: 'SRVSQL',
