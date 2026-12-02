@@ -8,6 +8,11 @@ import { AGENT_VERSION } from '../config/version.js';
 import { logger } from '../utils/logger.js';
 import { runtimeDirective } from './runtime-directive.js';
 import { sendSrvsqlPerformanceSample } from './api.js';
+import {
+  SQL_BACKGROUND_COMMANDS_IN_CLAUSE,
+  collectZabbixWindowsVolumes,
+  normalizeDriveKey,
+} from './zabbix-client.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -329,6 +334,7 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
 
   try {
     const zabbixPromise = probeZabbixAgent(host, 10050, 1200);
+    const zabbixVolsPromise = collectZabbixWindowsVolumes(host, ['C:', 'D:', 'E:'], 10050, 1500);
     const osProbePromise = probeWindowsOsServicesAndProcesses(host);
 
     pool = await new sql.ConnectionPool({
@@ -370,7 +376,16 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
     const hasViewAnyDefinition = Boolean(metaRow.has_view_any_definition);
     const productVersion = String(metaRow.product_version || '');
     const majorVersion = Number(productVersion.split('.')[0]) || null;
-    const [zabbix, osProbe] = await Promise.all([zabbixPromise, osProbePromise]);
+    const [zabbix, zabbixVols, osProbe] = await Promise.all([
+      zabbixPromise,
+      zabbixVolsPromise,
+      osProbePromise,
+    ]);
+    if (zabbixVols.length > 0 && !zabbix.passiveAccepted) {
+      zabbix.reachable = true;
+      zabbix.passiveAccepted = true;
+      zabbix.detail = `Zabbix Agent 2 ativo em ${host}:10050 (coleta de volumes ${zabbixVols.map((v) => v.mountPoint).join(', ')} operacional).`;
+    }
     const observedAt = new Date().toISOString();
 
     if (!hasViewServerState) {
@@ -440,6 +455,7 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
           minServerMemoryConfigMb: null,
           sqlProcessWorkingSetMb: null,
           sqlProcessPrivateMb: null,
+          lockedPagesMemoryMb: null,
           pageLifeExpectancySec: null,
           bufferCacheHitRatioPercent: null,
           memoryGrantsPending: null,
@@ -470,6 +486,7 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
             CAST((osm.total_page_file_kb - osm.available_page_file_kb) / 1024.0 AS FLOAT) AS committed_mb,
             CAST(osm.system_memory_state_desc AS VARCHAR(128)) AS system_memory_state_desc,
             CAST(pm.physical_memory_in_use_kb / 1024.0 AS FLOAT) AS sql_physical_memory_in_use_mb,
+            CAST(pm.locked_page_allocations_kb / 1024.0 AS FLOAT) AS sql_locked_pages_mb,
             CAST(pm.virtual_address_space_committed_kb / 1024.0 AS FLOAT) AS sql_committed_mb,
             pm.process_physical_memory_low,
             pm.process_virtual_memory_low,
@@ -545,17 +562,32 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
             CONVERT(VARCHAR(33), s.last_request_end_time, 126) AS last_request_end_time_iso,
             CONVERT(VARCHAR(18), r.query_hash, 1) AS query_hash,
             CONVERT(VARCHAR(18), r.query_plan_hash, 1) AS query_plan_hash
-          FROM sys.dm_exec_sessions AS s
-          LEFT JOIN sys.dm_exec_requests AS r ON s.session_id = r.session_id
+          FROM sys.dm_exec_sessions AS s WITH (NOLOCK)
+          LEFT JOIN sys.dm_exec_requests AS r WITH (NOLOCK)
+            ON s.session_id = r.session_id
+           AND r.status <> 'background'
+           AND r.session_id <> @@SPID
+           AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
           OUTER APPLY (
             SELECT MIN(at.transaction_begin_time) AS tran_begin_time
-            FROM sys.dm_tran_session_transactions AS st
-            INNER JOIN sys.dm_tran_active_transactions AS at ON st.transaction_id = at.transaction_id
+            FROM sys.dm_tran_session_transactions AS st WITH (NOLOCK)
+            INNER JOIN sys.dm_tran_active_transactions AS at WITH (NOLOCK) ON st.transaction_id = at.transaction_id
             WHERE st.session_id = s.session_id
           ) AS tr
           WHERE s.is_user_process = 1
+            AND s.session_id <> @@SPID
           ORDER BY
-            CASE WHEN EXISTS (SELECT 1 FROM sys.dm_exec_requests rb WHERE rb.blocking_session_id = s.session_id) THEN 0 ELSE 1 END,
+            CASE
+              WHEN EXISTS (
+                SELECT 1
+                FROM sys.dm_exec_requests rb WITH (NOLOCK)
+                INNER JOIN sys.dm_exec_sessions sb WITH (NOLOCK) ON rb.session_id = sb.session_id
+                WHERE rb.blocking_session_id = s.session_id
+                  AND sb.is_user_process = 1
+                  AND rb.status <> 'background'
+              ) THEN 0
+              ELSE 1
+            END,
             CASE WHEN r.blocking_session_id > 0 THEN 0 ELSE 1 END,
             COALESCE(r.open_transaction_count, s.open_transaction_count, 0) DESC,
             COALESCE(r.wait_time, 0) DESC,
@@ -839,7 +871,20 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
     previousFileIoMap = nextFileIoMap;
     previousSqlStartIso = sqlStartForIo;
 
-    const windowsVolumes = Array.from(volumeByMount.entries()).map(([mount, v]) => {
+    const windowsVolumes: Array<{
+      volume: string;
+      label: string;
+      role: 'SQL_DATA' | 'SQL_LOG' | 'TEMPDB' | 'OS_E_APLICACOES';
+      readLatencyMs: number | null;
+      writeLatencyMs: number | null;
+      readsPerSec: number | null;
+      writesPerSec: number | null;
+      throughputMbPerSec: number | null;
+      queueLength: number | null;
+      freeSpaceGb: number | null;
+      totalSpaceGb: number | null;
+      freePercent: number | null;
+    }> = Array.from(volumeByMount.entries()).map(([mount, v]) => {
       const freePercent =
         v.totalGb && v.freeGb !== null ? Math.round((v.freeGb / v.totalGb) * 1000) / 10 : null;
       return {
@@ -866,6 +911,28 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
         freePercent,
       };
     });
+
+    const knownVolumeDrives = new Set(windowsVolumes.map((w) => normalizeDriveKey(w.volume)));
+    for (const zv of zabbixVols) {
+      const driveKey = normalizeDriveKey(zv.mountPoint);
+      if (!driveKey || knownVolumeDrives.has(driveKey)) continue;
+      knownVolumeDrives.add(driveKey);
+      windowsVolumes.push({
+        volume: driveKey,
+        label: zv.label ? `${zv.label} (${driveKey})` : `Volume Windows ${driveKey}`,
+        role: 'OS_E_APLICACOES',
+        readLatencyMs: null,
+        writeLatencyMs: null,
+        readsPerSec: null,
+        writesPerSec: null,
+        throughputMbPerSec: null,
+        queueLength: null,
+        freeSpaceGb: Math.round(zv.freeGb * 10) / 10,
+        totalSpaceGb: Math.round(zv.totalGb * 10) / 10,
+        freePercent: zv.freePercent,
+      });
+    }
+    windowsVolumes.sort((a, b) => normalizeDriveKey(a.volume).localeCompare(normalizeDriveKey(b.volume)));
 
     const activeSessions = (sessionsRes.recordset || []).map((s: any) => {
       const dbName = String(s.database_name || 'master');
@@ -1116,6 +1183,10 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
     }
 
     const sqlPhysMb = Number(sys.sql_physical_memory_in_use_mb) || null;
+    const sqlLockedPagesMb =
+      typeof sys.sql_locked_pages_mb === 'number'
+        ? Math.round(Number(sys.sql_locked_pages_mb) * 10) / 10
+        : null;
     const sqlStartIso = sys.sqlserver_start_time_iso
       ? String(sys.sqlserver_start_time_iso)
       : observedAt;
@@ -1154,7 +1225,7 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
         startTimeIso: sqlStartIso,
         cpuPercent: sqlCpuPercent,
         privateWorkingSetMb: sqlPhysMb,
-        workingSetMb: Number(sys.sql_committed_mb) || sqlPhysMb,
+        workingSetMb: sqlPhysMb,
         associatedServiceName: 'MSSQLSERVER',
         associatedServiceDisplayName: 'SQL Server (MSSQLSERVER)',
         category: 'SQL_SERVER',
@@ -1452,8 +1523,9 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
         targetServerMemoryMb: Number(sys.max_server_memory_mb) || null,
         maxServerMemoryConfigMb: Number(sys.max_server_memory_mb) || null,
         minServerMemoryConfigMb: Number(sys.min_server_memory_mb) || null,
-        sqlProcessWorkingSetMb: Number(sys.sql_committed_mb) || sqlPhysMb,
+        sqlProcessWorkingSetMb: sqlPhysMb,
         sqlProcessPrivateMb: sqlPhysMb,
+        lockedPagesMemoryMb: sqlLockedPagesMb,
         pageLifeExpectancySec:
           sys.page_life_expectancy_sec !== null && sys.page_life_expectancy_sec !== undefined
             ? Number(sys.page_life_expectancy_sec)

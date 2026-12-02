@@ -16,6 +16,11 @@ import {
   coletarTelemetriaPostgresSiplanIaReadOnly,
   type SiplanIaPostgresTelemetry,
 } from '../db/siplania-readonly.js';
+import {
+  SQL_BACKGROUND_COMMANDS_IN_CLAUSE,
+  collectZabbixWindowsVolumes,
+  mergeWindowsVolumes,
+} from './zabbix-client.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -55,6 +60,9 @@ export interface InfraBriefingSrvsqlRaw {
   freeRamMb: number | null;
   usedRamPercent: number | null;
   memoryStateDesc: string | null;
+  sqlMemoryInUseMb?: number | null;
+  sqlLockedPagesMb?: number | null;
+  sqlMaxServerMemoryMb?: number | null;
   pleSeconds: number | null;
   bufferCacheHitRatioPercent: number | null;
   userSessionsCount: number | null;
@@ -527,6 +535,9 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
     freeRamMb: null,
     usedRamPercent: null,
     memoryStateDesc: null,
+    sqlMemoryInUseMb: null,
+    sqlLockedPagesMb: null,
+    sqlMaxServerMemoryMb: null,
     pleSeconds: null,
     bufferCacheHitRatioPercent: null,
     userSessionsCount: null,
@@ -551,6 +562,7 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
   };
 
   const iisTcpPromise = probeTcpPort(host, 80, 1800);
+  const zabbixVolsPromise = collectZabbixWindowsVolumes(host, ['C:', 'D:', 'E:'], 10050, 1500);
   const cimPromise = probeWindowsHostViaCim({
     host,
     svcRegex: '^(MSSQL|SQLAgent|SQLSERVERAGENT|W3SVC|Zabbix|Veeam|AVP|klnagent)',
@@ -594,6 +606,9 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
           CAST(osm.total_physical_memory_kb / 1024.0 AS FLOAT) AS total_ram_mb,
           CAST(osm.available_physical_memory_kb / 1024.0 AS FLOAT) AS free_ram_mb,
           CAST(osm.system_memory_state_desc AS VARCHAR(128)) AS memory_state_desc,
+          CAST(pm.physical_memory_in_use_kb / 1024.0 AS FLOAT) AS sql_memory_in_use_mb,
+          CAST(pm.locked_page_allocations_kb / 1024.0 AS FLOAT) AS sql_locked_pages_mb,
+          (SELECT CAST(value_in_use AS INT) FROM sys.configurations WITH (NOLOCK) WHERE name = 'max server memory (MB)') AS sql_max_server_memory_mb,
           (SELECT TOP 1 CAST(cntr_value AS INT)
            FROM sys.dm_os_performance_counters
            WHERE counter_name = 'Page life expectancy' AND object_name LIKE '%Buffer Manager%') AS ple_seconds,
@@ -606,13 +621,41 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
               AND b.object_name LIKE '%Buffer Manager%'
               AND b.counter_name = 'Buffer cache hit ratio base'
           ) AS buffer_cache_hit_ratio_pct,
-          (SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE is_user_process = 1) AS user_sessions_count,
-          (SELECT COUNT(*) FROM sys.dm_exec_requests WHERE session_id > 50 AND session_id <> @@SPID) AS active_requests_count,
-          (SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id > 0 AND wait_time >= 5000) AS blocked_requests_count,
-          (SELECT COUNT(*) FROM sys.dm_exec_requests WHERE session_id > 50 AND session_id <> @@SPID AND total_elapsed_time > 120000) AS zombie_queries_count,
-          (SELECT COUNT(*) FROM sys.dm_exec_query_memory_grants WHERE grant_time IS NULL) AS memory_grants_pending
+          (SELECT COUNT(*) FROM sys.dm_exec_sessions WITH (NOLOCK) WHERE is_user_process = 1) AS user_sessions_count,
+          (
+            SELECT COUNT(*)
+            FROM sys.dm_exec_requests r WITH (NOLOCK)
+            INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
+            WHERE s.is_user_process = 1
+              AND r.status <> 'background'
+              AND r.session_id <> @@SPID
+              AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
+          ) AS active_requests_count,
+          (
+            SELECT COUNT(*)
+            FROM sys.dm_exec_requests r WITH (NOLOCK)
+            INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
+            WHERE s.is_user_process = 1
+              AND r.status <> 'background'
+              AND r.session_id <> @@SPID
+              AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
+              AND r.blocking_session_id > 0
+              AND r.wait_time >= 5000
+          ) AS blocked_requests_count,
+          (
+            SELECT COUNT(*)
+            FROM sys.dm_exec_requests r WITH (NOLOCK)
+            INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
+            WHERE s.is_user_process = 1
+              AND r.status <> 'background'
+              AND r.session_id <> @@SPID
+              AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
+              AND r.total_elapsed_time >= 120000
+          ) AS zombie_queries_count,
+          (SELECT COUNT(*) FROM sys.dm_exec_query_memory_grants WITH (NOLOCK) WHERE grant_time IS NULL) AS memory_grants_pending
         FROM sys.dm_os_sys_info osi
-        CROSS JOIN sys.dm_os_sys_memory osm;
+        CROSS JOIN sys.dm_os_sys_memory osm
+        CROSS JOIN sys.dm_os_process_memory pm;
       `),
       pool.request().query(`
         SET NOCOUNT ON;
@@ -735,6 +778,12 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
     result.usedRamPercent =
       totalRamMb && freeRamMb !== null ? Math.round(((totalRamMb - freeRamMb) / totalRamMb) * 1000) / 10 : null;
     result.memoryStateDesc = v.memory_state_desc ? String(v.memory_state_desc) : null;
+    result.sqlMemoryInUseMb =
+      typeof v.sql_memory_in_use_mb === 'number' ? Math.round(Number(v.sql_memory_in_use_mb) * 10) / 10 : null;
+    result.sqlLockedPagesMb =
+      typeof v.sql_locked_pages_mb === 'number' ? Math.round(Number(v.sql_locked_pages_mb) * 10) / 10 : null;
+    result.sqlMaxServerMemoryMb =
+      typeof v.sql_max_server_memory_mb === 'number' ? Number(v.sql_max_server_memory_mb) : null;
     result.pleSeconds = typeof v.ple_seconds === 'number' ? Number(v.ple_seconds) : null;
     result.bufferCacheHitRatioPercent =
       typeof v.buffer_cache_hit_ratio_pct === 'number'
@@ -797,14 +846,26 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
     }
   }
 
-  const [iisTcp, cim] = await Promise.all([iisTcpPromise, cimPromise]);
+  const [iisTcp, zabbixVols, cim] = await Promise.all([iisTcpPromise, zabbixVolsPromise, cimPromise]);
   result.iisReachable = iisTcp.reachable;
   result.iisLatencyMs = iisTcp.latencyMs;
+  if (zabbixVols.length > 0) {
+    result.volumes = mergeWindowsVolumes(
+      result.volumes,
+      zabbixVols.map((zv) => ({
+        mountPoint: zv.mountPoint,
+        label: zv.label,
+        totalGb: zv.totalGb,
+        freeGb: zv.freeGb,
+        freePercent: zv.freePercent,
+      }))
+    );
+  }
   if (cim.cimAvailable) {
     result.w3wpWorkingSetMb = cim.w3wpWorkingSetMb;
     result.services = cim.services;
-    if (result.volumes.length === 0 && cim.volumes.length > 0) {
-      result.volumes = cim.volumes;
+    if (cim.volumes.length > 0) {
+      result.volumes = mergeWindowsVolumes(result.volumes, cim.volumes);
     }
   }
 
