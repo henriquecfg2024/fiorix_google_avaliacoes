@@ -604,5 +604,23 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     });
 
     expect(okBriefing.highlights.some((h) => h.includes('zero pressão de memória'))).toBe(true);
+
+    // Quando apenas C:\ está em WARNING (19,9% livre), o subtítulo do card deve citar Disco C: explicitamente
+    const diskWarnSample = buildHealthySample();
+    diskWarnSample.srvsql!.freeRamMb = 8320;
+    diskWarnSample.srvsql!.volumes = [
+      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 299.5, freeGb: 59.5, freePercent: 19.9 },
+      { mountPoint: 'D:\\', label: 'SQL', totalGb: 1599.9, freeGb: 1103.9, freePercent: 69.0 },
+    ];
+    const diskWarnBriefing = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-02',
+      generatedAt: '2026-12-02T10:30:00.000Z',
+      trigger: 'PERIODIC',
+      sample: diskWarnSample,
+    });
+    expect(diskWarnBriefing.srvsql.status).toBe('WARNING');
+    expect(diskWarnBriefing.srvsql.headline).toContain('Disco C:');
+    expect(diskWarnBriefing.srvsql.headline).not.toContain('IIS/CPU/PLE');
   });
 });

@@ -745,13 +745,50 @@ export function evaluateInfraMorningBriefing(params: {
       srvsql.status = elevateServerStatus(srvsql.status, sqlDiskStatus);
     }
 
+    const sqlAlertReasons = Array.from(
+      new Set(
+        checks
+          .filter((c) => c.server === 'SRVSQL' && (c.status === 'WARNING' || c.status === 'CRITICAL'))
+          .map((c) => {
+            if (c.id.startsWith('srvsql-disk-')) {
+              return `Disco ${c.id.slice('srvsql-disk-'.length).replace(/\\+$/, '')}`;
+            }
+            switch (c.id) {
+              case 'srvsql-ram':
+                return 'RAM Windows';
+              case 'srvsql-cpu':
+                return 'CPU';
+              case 'srvsql-ple':
+                return 'PLE';
+              case 'srvsql-blocks':
+                return 'Bloqueios';
+              case 'srvsql-zombies':
+                return 'Consultas > 2m';
+              case 'srvsql-iis':
+                return 'IIS/w3wp';
+              case 'srvsql-log-backup':
+                return 'Log SQL';
+              case 'srvsql-db-state':
+                return 'Bancos SQL';
+              default:
+                return c.category;
+            }
+          }),
+      ),
+    );
+    const reasonsLabel = sqlAlertReasons.join(', ');
+
     srvsql.headline =
       srvsql.status === 'OFFLINE'
         ? 'SQL Server indisponível ou inacessível na rede'
         : srvsql.status === 'CRITICAL'
-        ? 'Atenção crítica no SRVSQL (bloqueio, memória ou disco)'
+        ? reasonsLabel
+          ? `Atenção crítica no SRVSQL (${reasonsLabel})`
+          : 'Atenção crítica no SRVSQL (bloqueio, memória ou disco)'
         : srvsql.status === 'WARNING'
-        ? 'Operacional com pontos preventivos (IIS/CPU/PLE ou Log)'
+        ? reasonsLabel
+          ? `Operacional com atenção preventiva (${reasonsLabel})`
+          : 'Operacional com pontos preventivos (IIS/CPU/PLE/Disco ou Log)'
         : `SQL & WebRI saudáveis · PLE ${srvsql.pleSeconds ?? '--'}s · ${srvsql.blockedRequestsCount ?? 0} bloqueios`;
   }
 

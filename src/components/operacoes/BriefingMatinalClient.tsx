@@ -190,9 +190,11 @@ function RamProgressBar({
       <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
         <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct ?? 0}%` }} />
       </div>
-      <div className="flex items-center justify-between text-[11px] text-slate-500">
-        <span>Uso atual: {pct !== null ? `${pct.toLocaleString('pt-BR')}%` : '--'}</span>
-        <span>{footerRight ?? (variant === 'sql_server' ? 'Reserva SO: >= 4,5 GB' : 'Meta: < 85%')}</span>
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span className="whitespace-nowrap">Uso atual: {pct !== null ? `${pct.toLocaleString('pt-BR')}%` : '--'}</span>
+        <span className="truncate text-right" title={footerRight}>
+          {footerRight ?? (variant === 'sql_server' ? 'Meta SO >= 4,5 GB' : 'Meta: < 85%')}
+        </span>
       </div>
     </div>
   );
@@ -617,12 +619,12 @@ export function BriefingMatinalClient({
                       : null;
                   const lpim = (b.srvsql.sqlLockedPagesMb ?? 0) > 0 ? ' · LPIM' : '';
                   if (usedGb && maxGb) {
-                    return `SQL: ${usedGb} / max ${maxGb} GB${lpim} · Meta SO >= 4,5 GB`;
+                    return `SQL ${usedGb}/${maxGb} GB${lpim}`;
                   }
                   if (maxGb) {
-                    return `Reserva SO: >= 4,5 GB (Max SQL ${maxGb} GB${lpim})`;
+                    return `Max SQL ${maxGb} GB${lpim}`;
                   }
-                  return 'Reserva SO: >= 4,5 GB';
+                  return 'Meta SO >= 4,5 GB';
                 })()}
               />
 
