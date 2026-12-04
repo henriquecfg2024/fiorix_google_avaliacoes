@@ -94,12 +94,12 @@ export interface InfraBriefingSrvsqlRaw {
 export interface InfraBriefingSrvfilesRaw {
   host: string;
   lanIp: string | null;
-  osUptimeSeconds: number;
-  vcpuCount: number;
+  osUptimeSeconds: number | null;
+  vcpuCount: number | null;
   cpuPercent: number | null;
-  totalRamMb: number;
-  freeRamMb: number;
-  usedRamPercent: number;
+  totalRamMb: number | null;
+  freeRamMb: number | null;
+  usedRamPercent: number | null;
   volumes: InfraBriefingVolumeRaw[];
   services: InfraBriefingServiceRaw[];
   mysqlPortReachable: boolean;
@@ -872,12 +872,87 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
   return result;
 }
 
+export function isLocalHostSrvfiles(
+  hostname: string,
+  lanIp: string | null,
+  targetHost: string,
+): boolean {
+  const hostUpper = String(hostname || '').trim().toUpperCase();
+  const targetTrimmed = String(targetHost || '').trim();
+  const targetUpper = targetTrimmed.toUpperCase();
+  if (hostUpper === 'SRVFILES' || (targetUpper && hostUpper === targetUpper)) {
+    return true;
+  }
+  if (lanIp && targetTrimmed && lanIp.trim() === targetTrimmed) {
+    return true;
+  }
+  return false;
+}
+
 async function collectSrvfilesSection(
   db?: DatabaseSync,
   preSampledCpuPct?: number | null,
 ): Promise<InfraBriefingSrvfilesRaw> {
   const remoteCfg = runtimeDirective.getRemoteConfig();
   const fileServerPort = Number(remoteCfg.fileServerPort || process.env.DOCUMENTAL_FILE_SERVER_PORT || 8765);
+  const targetHost = (process.env.SRVFILES_HOST || '10.0.0.40').trim();
+  const localHostname = os.hostname();
+  const localLanIp = getLocalLanIpv4();
+  const runningOnSrvfiles = isLocalHostSrvfiles(localHostname, localLanIp, targetHost);
+
+  let queuePending: number | null = null;
+  let queueFailed: number | null = null;
+  let queueQuarantined: number | null = null;
+  if (db) {
+    try {
+      const h = healthManager.getHealth(db, runtimeDirective.shouldRunSqlSync());
+      queuePending = h.queue.pending;
+      queueFailed = h.queue.failed;
+      queueQuarantined = h.queue.quarantined;
+    } catch {
+      // Ignora indisponibilidade eventual da leitura SQLite
+    }
+  }
+
+  if (!runningOnSrvfiles) {
+    const [cim, mysqlTcp, fileSrvTcp] = await Promise.all([
+      probeWindowsHostViaCim({
+        host: targetHost,
+        svcRegex: '^(MySQL|Veeam|Acronis|AVP|klnagent|KAVFS|Zabbix|LanmanServer|Fiorix)',
+        timeoutMs: 6000,
+      }),
+      probeTcpPort(targetHost, 3306, 1500),
+      probeTcpPort(targetHost, fileServerPort, 1500),
+    ]);
+
+    return {
+      host: 'SRVFILES',
+      lanIp: targetHost,
+      osUptimeSeconds: cim.osUptimeSeconds,
+      vcpuCount: cim.vcpuCount,
+      cpuPercent: preSampledCpuPct ?? cim.cpuPercent,
+      totalRamMb: cim.totalRamMb,
+      freeRamMb: cim.freeRamMb,
+      usedRamPercent: cim.usedRamPercent,
+      volumes: cim.volumes,
+      services: cim.services,
+      mysqlPortReachable: mysqlTcp.reachable,
+      mysqlLatencyMs: mysqlTcp.latencyMs,
+      fileServerPort,
+      fileServerReachable: fileSrvTcp.reachable,
+      fileServerLatencyMs: fileSrvTcp.latencyMs,
+      connectorVersion: AGENT_VERSION,
+      connectorUptimeSeconds: Math.floor(process.uptime()),
+      connectorOperationalState: runtimeDirective.getOperationalState(),
+      queuePending,
+      queueFailed,
+      queueQuarantined,
+      cimAvailable: cim.cimAvailable,
+      cimError: cim.cimAvailable
+        ? null
+        : `Coleta remota de SRVFILES (${targetHost}) via ${localHostname}: ${cim.cimError || 'CIM/WMI indisponível'}`,
+    };
+  }
 
   const totalRamMb = Math.round((os.totalmem() / 1024 / 1024) * 10) / 10;
   const freeRamMb = Math.round((os.freemem() / 1024 / 1024) * 10) / 10;
@@ -897,23 +972,9 @@ async function collectSrvfilesSection(
     probeTcpPort('127.0.0.1', fileServerPort, 1500),
   ]);
 
-  let queuePending: number | null = null;
-  let queueFailed: number | null = null;
-  let queueQuarantined: number | null = null;
-  if (db) {
-    try {
-      const h = healthManager.getHealth(db, runtimeDirective.shouldRunSqlSync());
-      queuePending = h.queue.pending;
-      queueFailed = h.queue.failed;
-      queueQuarantined = h.queue.quarantined;
-    } catch {
-      // Ignora indisponibilidade eventual da leitura SQLite
-    }
-  }
-
   return {
-    host: os.hostname(),
-    lanIp: getLocalLanIpv4(),
+    host: localHostname,
+    lanIp: localLanIp,
     osUptimeSeconds: Math.floor(os.uptime()),
     vcpuCount: Math.max(1, os.cpus()?.length || 1),
     cpuPercent: localCpuPct ?? cim.cpuPercent,
@@ -1042,10 +1103,15 @@ export async function collectAndSendInfraBriefing(
     const candidatePorts = parseCandidatePorts(env.SIPLANIA_HTTP_PORTS);
     const pgPort = env.SIPLANIA_POSTGRES_PORT || 5432;
 
-    // Mede CPU local do SRVFILES antes do Promise.all para evitar auto-interferência dos powershell.exe paralelos
-    const preSampledSrvfilesCpu = overrides?.collectSrvfiles
-      ? undefined
-      : await (overrides?.sampleLocalCpu ? overrides.sampleLocalCpu() : sampleIsolatedLocalCpuPercent(600));
+    // Mede CPU local do SRVFILES antes do Promise.all apenas quando executando no próprio SRVFILES
+    const targetSrvfilesHost = (process.env.SRVFILES_HOST || '10.0.0.40').trim();
+    const shouldSampleLocalSrvfilesCpu =
+      !overrides?.collectSrvfiles &&
+      (Boolean(overrides?.sampleLocalCpu) ||
+        isLocalHostSrvfiles(os.hostname(), getLocalLanIpv4(), targetSrvfilesHost));
+    const preSampledSrvfilesCpu = shouldSampleLocalSrvfilesCpu
+      ? await (overrides?.sampleLocalCpu ? overrides.sampleLocalCpu() : sampleIsolatedLocalCpuPercent(600))
+      : undefined;
 
     const [srvsql, srvfiles, srvsiplania] = await Promise.all([
       overrides?.collectSrvsql ? overrides.collectSrvsql() : collectSrvsqlSection(sqlHost, sqlDatabase),
