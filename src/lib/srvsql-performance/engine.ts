@@ -700,7 +700,17 @@ export function buildBlockingChains(
     }
   }
 
-  const refNowMs = referenceNowIso ? Date.parse(referenceNowIso) : Date.now();
+  const parseIsoAssumeBrtIfNaive = (iso: string): number => {
+    const trimmed = String(iso || '').trim();
+    if (!trimmed) return Number.NaN;
+    if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+      return Date.parse(trimmed);
+    }
+    // Timestamps nativos do SQL Server (CONVERT(..., 126)) não trazem offset e estão em BRT (-03:00)
+    return Date.parse(`${trimmed}-03:00`);
+  };
+
+  const refNowMs = referenceNowIso ? parseIsoAssumeBrtIfNaive(referenceNowIso) : Date.now();
   const summaries: SqlBlockingChainSummary[] = [];
 
   for (const rootId of rootBlockerIds) {
@@ -711,15 +721,20 @@ export function buildBlockingChains(
 
     const calcTxDurationSec = (s: SqlActiveSessionSample | undefined): number | null => {
       if (!s) return null;
-      const refIso = s.transactionBeginTimeIso || s.lastRequestStartTimeIso;
-      if (refIso) {
-        const parsed = Date.parse(refIso);
+      if (s.transactionBeginTimeIso) {
+        const parsed = parseIsoAssumeBrtIfNaive(s.transactionBeginTimeIso);
         if (Number.isFinite(parsed) && refNowMs >= parsed) {
           return Math.round((refNowMs - parsed) / 1000);
         }
       }
       if (s.elapsedTimeMs !== null && s.elapsedTimeMs > 0) {
         return Math.round(s.elapsedTimeMs / 1000);
+      }
+      if (s.lastRequestStartTimeIso) {
+        const parsed = parseIsoAssumeBrtIfNaive(s.lastRequestStartTimeIso);
+        if (Number.isFinite(parsed) && refNowMs >= parsed) {
+          return Math.round((refNowMs - parsed) / 1000);
+        }
       }
       return null;
     };
