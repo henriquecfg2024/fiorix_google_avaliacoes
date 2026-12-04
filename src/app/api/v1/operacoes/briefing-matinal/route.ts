@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth-helpers';
 import { authenticateConnector } from '@/lib/connectorAuth';
+import { prisma } from '@/lib/prisma';
 import {
   ingestInfraBriefingSample,
   loadInfraBriefingDashboard,
@@ -53,6 +54,33 @@ export async function POST(req: NextRequest) {
       }
       if (!body?.sample || typeof body.sample !== 'object' || Array.isArray(body.sample)) {
         return NextResponse.json({ error: 'Amostra do briefing matinal inválida.' }, { status: 400 });
+      }
+      // Impede que um nó em STANDBY/PAUSED sobrescreva a telemetria de produção do Briefing Matinal
+      try {
+        const haRows = await prisma.$queryRawUnsafe<Array<{ operational_state: string | null }>>(
+          `SELECT operational_state
+           FROM public.fiorix_connector_ha_nodes
+           WHERE tenant_id = $1 AND connector_id = $2
+           LIMIT 1`,
+          authResult.tenant.id,
+          connectorId,
+        );
+        const opState = haRows[0]?.operational_state
+          ? String(haRows[0].operational_state).toUpperCase()
+          : null;
+        if (opState && opState !== 'ACTIVE') {
+          return NextResponse.json(
+            {
+              ok: true,
+              ignored: true,
+              reason: 'connector_not_active',
+              operationalState: opState,
+            },
+            { status: 202, headers: { 'Cache-Control': 'private, no-store' } },
+          );
+        }
+      } catch {
+        // Segue em ambientes sem tabela HA inicializada
       }
       const result = await ingestInfraBriefingSample(authResult.tenant.id, body.sample);
       return NextResponse.json(

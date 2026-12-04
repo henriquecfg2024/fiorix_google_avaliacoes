@@ -623,4 +623,43 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     expect(diskWarnBriefing.srvsql.headline).toContain('Disco C:');
     expect(diskWarnBriefing.srvsql.headline).not.toContain('IIS/CPU/PLE');
   });
+
+  it('9. Bloqueia ingestão M2M do Briefing Matinal quando o conector remetente está em STANDBY no HA', async () => {
+    const route = await import('@/app/api/v1/operacoes/briefing-matinal/route');
+    const prismaMod = await import('@/lib/prisma');
+    const querySpy = vi.spyOn(prismaMod.prisma, '$queryRawUnsafe').mockResolvedValueOnce([
+      { operational_state: 'STANDBY' },
+    ] as never);
+
+    mockAuthenticateConnector.mockResolvedValueOnce({
+      success: true,
+      tenant: { id: 'tenant-standby-guard' },
+      connector: { id: 'conn-standby' },
+    });
+
+    const standbySample = buildHealthySample();
+    standbySample.srvfiles!.host = 'HCFG-001';
+    standbySample.srvfiles!.lanIp = '10.0.0.143';
+    standbySample.srvfiles!.freeRamMb = 1600;
+
+    const req = new NextRequest('https://fiorix.app/api/v1/operacoes/briefing-matinal', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer standby-secret',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        connectorId: 'conn-standby',
+        action: 'ingest_infra_briefing',
+        sample: standbySample,
+      }),
+    });
+
+    const res = await route.POST(req);
+    expect(res.status).toBe(202);
+    const json = await res.json();
+    expect(json.ignored).toBe(true);
+    expect(json.reason).toBe('connector_not_active');
+    expect(querySpy).toHaveBeenCalled();
+  });
 });

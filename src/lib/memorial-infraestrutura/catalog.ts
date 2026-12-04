@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.33 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.34 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -99,6 +99,35 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-04-srvfiles-ha-isolation-failover-v2-6-34',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVFILES',
+    category: 'ALTA_DISPONIBILIDADE',
+    status: 'ATIVO',
+    title: 'Retorno do SrvFiles para ACTIVE e Isolamento de Telemetria em Failover (v2.6.34)',
+    implementedAt: '2026-12-04',
+    connectorVersion: 'v2.6.34',
+    summarySimple:
+      'Restabelecemos o servidor oficial SrvFiles (10.0.0.40) como conector ACTIVE (deixando HCFG-001 apenas como Hot-Standby) e blindamos o FIORIX e o FIORIX Connector v2.6.34 para que, mesmo se uma estação reserva assumir temporariamente, os recursos da estação (como RAM livre e disco B:\\) nunca sejam exibidos como se fossem do servidor SRVFILES.',
+    problemBefore:
+      'Em 04/12/2026, o nó secundário HCFG-001 (10.0.0.143) estava promovido como ACTIVE enquanto SrvFiles (10.0.0.40) permanecia em STANDBY. Como collectSrvfilesSection() lia os.freemem() e volumes locais do host ativo, o Briefing Matinal exibiu falso alerta crítico ("Memória livre baixa no SRVFILES: 1,6 GB livres" e disco B: 86,6 GB), além de os badges Crítico/Saudável sobreporem o IP nos mini-cards da Central de Operações.',
+    solutionApplied:
+      '1) Chaveamento imediato de SrvFiles (10.0.0.40) para ACTIVE e HCFG-001 (10.0.0.143) para STANDBY mantido em Seletor Manual; 2) Atualização do fiorix-connector para v2.6.34 com detecção de host local em infra-briefing-telemetry.ts (isLocalHostSrvfiles): quando em failover, consulta SRVFILES (10.0.0.40) remotamente por CIM/TCP sem usar métricas locais da estação; 3) Trava no endpoint POST /api/v1/operacoes/briefing-matinal rejeitando ingestão de nós em STANDBY/PAUSED (HTTP 202); 4) Ajuste de layout truncate em MorningBriefingSummaryCard.tsx.',
+    metricBefore: 'HCFG-001 (10.0.0.143) como ACTIVE · falso crítico 1,6 GB RAM / disco B:\\ no card SRVFILES',
+    metricAfter: 'SrvFiles (10.0.0.40) ACTIVE · HCFG-001 STANDBY · Failover isolado em v2.6.34 + trava ACTIVE-only na API',
+    impactBadge: 'HA Restaurado + v2.6.34 OTA',
+    technicalDetails:
+      'A trava backend em src/app/api/v1/operacoes/briefing-matinal/route.ts consulta public.fiorix_connector_ha_nodes antes de chamar ingestInfraBriefingSample, retornando HTTP 202 (ignored: true) se operational_state <> ACTIVE. No conector v2.6.34, collectSrvfilesSection usa targetHost = process.env.SRVFILES_HOST || 10.0.0.40 sempre que o host executor não for o próprio SRVFILES.',
+    commandsSnippet: `-- Verificação do estado HA dos conectores (somente leitura):
+SELECT connector_id, hostname, role, operational_state, priority, update_status, updated_at
+FROM public.fiorix_connector_ha_nodes
+ORDER BY priority ASC;`,
+    rollbackPlan:
+      'Caso seja necessário chaveamento manual de emergência, clicar em "Tornar Ativo" no nó HCFG-001 na Central de Operações (mantendo v2.6.34 para consulta remota do SRVFILES) ou reverter target_version para v2.6.33 se houver regressão.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-04T12:35:00.000Z',
+  },
   {
     id: 'imp-2026-12-02-srvsql-limpeza-logs-disco-c',
     source: 'OFICIAL_CODIGO',
