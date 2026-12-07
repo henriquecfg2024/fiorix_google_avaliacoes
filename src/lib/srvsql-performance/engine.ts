@@ -1121,27 +1121,58 @@ export function generateEvidenceDiagnostics(params: {
   const worstWriteVolume = [...windowsVolumes]
     .filter((v) => v.writeLatencyMs !== null)
     .sort((a, b) => (b.writeLatencyMs ?? 0) - (a.writeLatencyMs ?? 0))[0];
-  const worstWriteFile = [...fileIoDeltas]
-    .filter((f) => f.writeLatencyDeltaMs !== null && f.writesDelta >= 5)
+  const worstLogWriteFile = [...fileIoDeltas]
+    .filter((f) => f.fileType === 'LOG' && f.writeLatencyDeltaMs !== null && f.writesDelta >= 5)
+    .sort((a, b) => (b.writeLatencyDeltaMs ?? 0) - (a.writeLatencyDeltaMs ?? 0))[0];
+  const worstWebriDataWriteFile = [...fileIoDeltas]
+    .filter(
+      (f) =>
+        f.fileType === 'ROWS' &&
+        f.databaseName.trim().toUpperCase() === 'WEBRI' &&
+        f.writeLatencyDeltaMs !== null &&
+        f.writesDelta >= 20,
+    )
+    .sort((a, b) => (b.writeLatencyDeltaMs ?? 0) - (a.writeLatencyDeltaMs ?? 0))[0];
+  const worstAuxDataWriteFile = [...fileIoDeltas]
+    .filter(
+      (f) =>
+        f.fileType === 'ROWS' &&
+        f.databaseName.trim().toUpperCase() !== 'WEBRI' &&
+        f.writeLatencyDeltaMs !== null &&
+        f.writesDelta >= 5,
+    )
     .sort((a, b) => (b.writeLatencyDeltaMs ?? 0) - (a.writeLatencyDeltaMs ?? 0))[0];
   const worstReadFile = [...fileIoDeltas]
     .filter((f) => f.readLatencyDeltaMs !== null && f.readsDelta >= 5)
     .sort((a, b) => (b.readLatencyDeltaMs ?? 0) - (a.readLatencyDeltaMs ?? 0))[0];
   const activeBackupOrAv = concurrentEvents.filter((e) => e.status === 'EM_ANDAMENTO');
-  const observedWriteLatencyMs = worstWriteFile?.writeLatencyDeltaMs ?? worstWriteVolume?.writeLatencyMs ?? null;
+  const observedLogWriteLatencyMs = worstLogWriteFile?.writeLatencyDeltaMs ?? worstWriteVolume?.writeLatencyMs ?? null;
 
   if (
     (writelogWait && writelogWait.sharePercent >= 25 && writelogWait.waitTimeDeltaMs >= 1000) ||
-    (observedWriteLatencyMs !== null && observedWriteLatencyMs >= writeThresh.warn)
+    (observedLogWriteLatencyMs !== null && observedLogWriteLatencyMs >= writeThresh.warn)
   ) {
+    const isOnlyAuxLogFile =
+      Boolean(worstLogWriteFile) &&
+      worstLogWriteFile!.databaseName.trim().toUpperCase() !== 'WEBRI' &&
+      !(writelogWait && writelogWait.sharePercent >= 15) &&
+      (worstWriteVolume?.writeLatencyMs ?? 0) < writeThresh.warn;
+    const writelogSeverity: EvidenceDiagnosticItem['severity'] = isOnlyAuxLogFile
+      ? 'ATENCAO'
+      : (observedLogWriteLatencyMs ?? 0) >= writeThresh.crit
+        ? 'CRITICO'
+        : 'ATENCAO';
+
     diagnostics.push({
       id: 'diag-writelog-latency',
-      severity: (observedWriteLatencyMs ?? 0) >= writeThresh.crit ? 'CRITICO' : 'ATENCAO',
+      severity: writelogSeverity,
       title: 'Aumento de latência de gravação no log de transações (WRITELOG)',
-      observedSummary: `As gravações e confirmações de transação (COMMIT) enfrentam latência de escrita de ${observedWriteLatencyMs ?? '—'} ms no volume ${worstWriteVolume?.volume || worstWriteFile?.volumeMountPoint || 'de log'} acompanhada de espera WRITELOG (${writelogWait?.sharePercent ?? 0}% das esperas).`,
+      observedSummary: `As gravações e confirmações de transação (COMMIT) enfrentam latência de escrita de ${observedLogWriteLatencyMs ?? '—'} ms ${worstLogWriteFile ? `em ${worstLogWriteFile.databaseName} (${worstLogWriteFile.logicalName})` : `no volume ${worstWriteVolume?.volume || 'de log'}`} acompanhada de espera WRITELOG (${writelogWait?.sharePercent ?? 0}% das esperas).`,
       supportingInterval: intervalLabel,
       supportingMetrics: [
-        `Volume ${worstWriteVolume?.volume || worstWriteFile?.volumeMountPoint || 'L:'} (${worstWriteVolume?.label || worstWriteFile?.logicalName || 'Log'}): escrita em ${observedWriteLatencyMs ?? '—'} ms`,
+        worstLogWriteFile
+          ? `Arquivo ${worstLogWriteFile.databaseName} · ${worstLogWriteFile.logicalName} (LOG): escrita em ${worstLogWriteFile.writeLatencyDeltaMs} ms (${worstLogWriteFile.writesDelta} ops)`
+          : `Volume ${worstWriteVolume?.volume || 'D:'} (${worstWriteVolume?.label || 'Log'}): escrita em ${observedLogWriteLatencyMs ?? '—'} ms`,
         writelogWait
           ? `WRITELOG: ${writelogWait.waitTimeDeltaMs} ms acumulados no intervalo (${writelogWait.sharePercent}%)`
           : 'Elevação de io_stall_write_ms nos arquivos .ldf',
@@ -1155,6 +1186,56 @@ export function generateEvidenceDiagnostics(params: {
         'Verificar na aba Serviços/Eventos se há job de backup, antivírus ou cópia de volume concorrendo no mesmo disco físico dos arquivos .ldf e revisar a frequência de commits com a SIPLAN.',
       prohibitedAutomaticActionsNote:
         'Não alterar o Recovery Model das bases da SIPLAN nem desativar antivírus/backup automaticamente.',
+    });
+  } else if (
+    worstWebriDataWriteFile &&
+    (worstWebriDataWriteFile.writeLatencyDeltaMs ?? 0) >= writeThresh.warn
+  ) {
+    const dataWriteMs = worstWebriDataWriteFile.writeLatencyDeltaMs ?? 0;
+    diagnostics.push({
+      id: 'diag-data-write-latency',
+      severity: dataWriteMs >= writeThresh.crit ? 'CRITICO' : 'ATENCAO',
+      title: 'Aumento de latência de escrita em dados (.mdf) do WEBRI',
+      observedSummary: `O arquivo de dados ${worstWebriDataWriteFile.logicalName} (WEBRI) registrou média de escrita de ${dataWriteMs} ms em ${worstWebriDataWriteFile.writesDelta} operações no intervalo, enquanto os arquivos de log permanecem estáveis.`,
+      supportingInterval: intervalLabel,
+      supportingMetrics: [
+        `WEBRI · ${worstWebriDataWriteFile.logicalName} (ROWS): escrita em ${dataWriteMs} ms (${worstWebriDataWriteFile.writesDelta} ops)`,
+        `Volume ${worstWebriDataWriteFile.volumeMountPoint}: média geral ${worstWriteVolume?.writeLatencyMs ?? '—'} ms`,
+      ],
+      causalClassification: activeBackupOrAv.length > 0 ? 'CORRELACAO_FORTE' : 'HIPOTESE_SUSTENTADA',
+      confidenceLevel: 'MEDIA',
+      limitations: [
+        'Picos isolados de escrita em arquivos .mdf podem ocorrer durante checkpoints do SQL Server sem impactar confirmações de transação (COMMIT).',
+      ],
+      recommendedNextVerification:
+        'Verificar se houve checkpoint em lote ou atividade simultânea de backup/antivírus no volume D:\\.',
+      prohibitedAutomaticActionsNote:
+        'Nenhuma alteração de estrutura, checkpoint manual ou KILL automático é executado pelo FIORIX.',
+    });
+  } else if (
+    worstAuxDataWriteFile &&
+    (worstAuxDataWriteFile.writeLatencyDeltaMs ?? 0) >= writeThresh.crit
+  ) {
+    const auxWriteMs = worstAuxDataWriteFile.writeLatencyDeltaMs ?? 0;
+    diagnostics.push({
+      id: 'diag-aux-data-write-checkpoint',
+      severity: 'INFORMATIVO',
+      title: `Pico pontual de escrita em dados (.mdf) de banco auxiliar (${worstAuxDataWriteFile.databaseName})`,
+      observedSummary: `O arquivo ${worstAuxDataWriteFile.logicalName} do banco auxiliar ${worstAuxDataWriteFile.databaseName} registrou escrita média de ${auxWriteMs} ms (${worstAuxDataWriteFile.writesDelta} ops no intervalo), comportamento típico de flush/checkpoint sem impacto no log ou dados do WEBRI.`,
+      supportingInterval: intervalLabel,
+      supportingMetrics: [
+        `${worstAuxDataWriteFile.databaseName} · ${worstAuxDataWriteFile.logicalName} (ROWS): ${auxWriteMs} ms (${worstAuxDataWriteFile.writesDelta} ops)`,
+        `Log/Volume principal sem pressão WRITELOG (${writelogWait?.sharePercent ?? 0}%)`,
+      ],
+      causalClassification: 'HIPOTESE_SUSTENTADA',
+      confidenceLevel: 'MEDIA',
+      limitations: [
+        'Picos de escrita em .mdf de bancos auxiliares com poucas operações não configuram saturação do WEBRI.',
+      ],
+      recommendedNextVerification:
+        'Nenhuma intervenção necessária se o WEBRI e o arquivo .ldf seguirem abaixo de 5 ms.',
+      prohibitedAutomaticActionsNote:
+        'Monitoramento estritamente somente leitura.',
     });
   }
 
@@ -1261,7 +1342,7 @@ export function generateEvidenceDiagnostics(params: {
       : DEFAULT_WEBRI_DATABASE_SET;
   const hasActiveWriteLogContention =
     Boolean(writelogWait && writelogWait.sharePercent >= 25 && writelogWait.waitTimeDeltaMs >= 1000) ||
-    (observedWriteLatencyMs !== null && observedWriteLatencyMs >= writeThresh.warn);
+    (observedLogWriteLatencyMs !== null && observedLogWriteLatencyMs >= writeThresh.warn);
 
   const saturatedFullLogs = databaseSpaces.filter(
     (d) =>

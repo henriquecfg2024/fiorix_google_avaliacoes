@@ -1968,4 +1968,151 @@ describe('Módulo Performance do SRVSQL — Validação Técnica (Seção 11)', 
     const blockDiag = diags.find((d) => d.id === 'diag-blocking-session-366');
     expect(blockDiag?.severity).toBe('ATENCAO');
   });
+
+  it('23. Pico pontual de escrita em ROWS (.mdf) de banco auxiliar (ex.: GESTOR 80,1 ms) gera INFORMATIVO e não falso CRITICO WRITELOG', () => {
+    const baseInput = {
+      intervalLabel: '15m',
+      cpuPercent: 14,
+      windowsMemory: {
+        totalPhysicalMb: 73999,
+        availablePhysicalMb: 13800,
+        usedPhysicalMb: 60199,
+        usedPercent: 81,
+        committedMb: 61000,
+        commitLimitMb: 85000,
+        commitPercent: 71,
+        pagesPerSec: null,
+        pageInputsPerSec: null,
+        pageFaultsPerSec: null,
+        windowsMemoryPressure: 'NORMAL' as const,
+      },
+      sqlMemory: {
+        totalServerMemoryMb: 44000,
+        targetServerMemoryMb: 44032,
+        maxServerMemoryConfigMb: 44032,
+        minServerMemoryConfigMb: 16,
+        sqlProcessWorkingSetMb: 44000,
+        sqlProcessPrivateMb: 44000,
+        lockedPagesMemoryMb: 43500,
+        pageLifeExpectancySec: 23461,
+        bufferCacheHitRatioPercent: 100,
+        memoryGrantsPending: 0,
+        memoryGrantsActive: 0,
+        grantedWorkspaceMemoryMb: 0,
+        maxWorkspaceMemoryMb: null,
+        processPhysicalMemoryLow: false,
+        processVirtualMemoryLow: false,
+      },
+      windowsVolumes: [
+        {
+          volume: 'D:',
+          label: 'Volume SQL D:\\',
+          role: 'SQL_DATA' as const,
+          readLatencyMs: 0.5,
+          writeLatencyMs: 0.5,
+          readsPerSec: null,
+          writesPerSec: null,
+          throughputMbPerSec: null,
+          queueLength: null,
+          freeSpaceGb: 1100,
+          totalSpaceGb: 1600,
+          freePercent: 68.8,
+        },
+      ],
+      blockingChains: [],
+      waitStatsDelta: [
+        {
+          waitType: 'CXPACKET',
+          category: 'PARALELISMO' as const,
+          label: 'Paralelismo',
+          waitingTasksDelta: 20,
+          waitTimeDeltaMs: 120,
+          signalWaitTimeDeltaMs: 20,
+          resourceWaitTimeDeltaMs: 100,
+          sharePercent: 60,
+          avgWaitMsPerTask: 6,
+        },
+      ],
+      concurrentEvents: [],
+      windowsProcesses: [],
+      hasViewServerState: true,
+      collectorReachable: true,
+      alertRules: DEFAULT_ALERT_RULES,
+    };
+
+    const auxSpikeDiags = generateEvidenceDiagnostics({
+      ...baseInput,
+      fileIoDeltas: [
+        {
+          databaseName: 'GESTOR',
+          fileId: 1,
+          logicalName: 'GESTOR',
+          fileType: 'ROWS',
+          volumeMountPoint: 'D:\\',
+          readsDelta: 115,
+          writesDelta: 183,
+          readLatencyDeltaMs: 4.4,
+          writeLatencyDeltaMs: 80.1,
+          bytesReadDelta: 100000,
+          bytesWrittenDelta: 200000,
+          counterResetDetected: false,
+        },
+        {
+          databaseName: 'WEBRI',
+          fileId: 1,
+          logicalName: 'WebRI_Data',
+          fileType: 'ROWS',
+          volumeMountPoint: 'D:\\',
+          readsDelta: 400,
+          writesDelta: 250,
+          readLatencyDeltaMs: 0.2,
+          writeLatencyDeltaMs: 0,
+          bytesReadDelta: 500000,
+          bytesWrittenDelta: 200000,
+          counterResetDetected: false,
+        },
+        {
+          databaseName: 'WEBRI',
+          fileId: 2,
+          logicalName: 'WebRI_Log',
+          fileType: 'LOG',
+          volumeMountPoint: 'D:\\',
+          readsDelta: 0,
+          writesDelta: 220,
+          readLatencyDeltaMs: 0,
+          writeLatencyDeltaMs: 0.2,
+          bytesReadDelta: 0,
+          bytesWrittenDelta: 220000,
+          counterResetDetected: false,
+        },
+      ],
+    });
+
+    expect(auxSpikeDiags.some((d) => d.id === 'diag-writelog-latency')).toBe(false);
+    expect(auxSpikeDiags.some((d) => d.severity === 'CRITICO')).toBe(false);
+    const auxInfo = auxSpikeDiags.find((d) => d.id === 'diag-aux-data-write-checkpoint');
+    expect(auxInfo?.severity).toBe('INFORMATIVO');
+
+    // Quando o arquivo LOG real do WEBRI sofre latência crítica (>= 45ms), o alerta WRITELOG CRITICO continua disparando
+    const realLogCritDiags = generateEvidenceDiagnostics({
+      ...baseInput,
+      fileIoDeltas: [
+        {
+          databaseName: 'WEBRI',
+          fileId: 2,
+          logicalName: 'WebRI_Log',
+          fileType: 'LOG',
+          volumeMountPoint: 'D:\\',
+          readsDelta: 0,
+          writesDelta: 120,
+          readLatencyDeltaMs: 0,
+          writeLatencyDeltaMs: 58.4,
+          bytesReadDelta: 0,
+          bytesWrittenDelta: 120000,
+          counterResetDetected: false,
+        },
+      ],
+    });
+    expect(realLogCritDiags.find((d) => d.id === 'diag-writelog-latency')?.severity).toBe('CRITICO');
+  });
 });

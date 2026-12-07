@@ -1512,7 +1512,10 @@ export function PerformanceSrvsqlClient({
                             <div>
                               Espera:{' '}
                               <strong className="text-amber-300">
-                                {node.waitType || 'Nenhuma (sleeping com lock)'}
+                                {node.waitType ||
+                                  (node.sessionStatus === 'sleeping'
+                                    ? 'Nenhuma (sleeping com lock)'
+                                    : 'Nenhuma (em execução / CPU)')}
                               </strong>{' '}
                               {node.waitTimeMs ? `(${(node.waitTimeMs / 1000).toFixed(1)}s)` : ''}
                             </div>
