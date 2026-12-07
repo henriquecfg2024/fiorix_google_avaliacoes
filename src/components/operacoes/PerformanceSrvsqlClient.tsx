@@ -2570,28 +2570,37 @@ export function PerformanceSrvsqlClient({
                 </div>
               )}
 
-              {/* Guia opcional de integração Zabbix Agent 2 / API JSON-RPC */}
-              <details className="rounded-lg border border-slate-800 bg-[#09101b] p-3.5 text-xs">
-                <summary className="cursor-pointer font-semibold text-cyan-300 flex items-center justify-between gap-2">
-                  <span>
-                    Integração Zabbix opcional — clique para ver parâmetros do zabbix_agent2.conf ou API Zabbix
-                  </span>
-                  <span className="text-[11px] font-normal text-slate-400">Opcional (DMVs já ativas via FIORIXConnector)</span>
-                </summary>
-                <div className="mt-3 space-y-3 border-t border-slate-800 pt-3 text-slate-300">
-                  <p className="text-slate-400">
-                    As DMVs do SQL Server 2012 e os contadores expostos pelo conector já alimentam este painel sem depender do Zabbix. Caso deseje habilitar a sonda passiva ou a API JSON-RPC do Zabbix:
-                  </p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="rounded border border-slate-800 bg-[#0c1422] p-3 space-y-1.5">
+              {/* Status / guia de integração Zabbix Agent 2 / API JSON-RPC */}
+              {snapshot.zabbixProbe.status === 'CONNECTED' ? (
+                <details className="rounded-lg border border-emerald-500/20 bg-emerald-950/15 p-3.5 text-xs">
+                  <summary className="cursor-pointer font-semibold text-emerald-300 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                      Integração Zabbix Agent 2 já ativa em{' '}
+                      {snapshot.zabbixProbe.host || 'srvsql'}:{snapshot.zabbixProbe.port || 10050} (clique
+                      para consultar referência)
+                    </span>
+                    <span className="text-[11px] font-normal text-emerald-400/80">
+                      Ativo · Sonda Passiva (:10050)
+                    </span>
+                  </summary>
+                  <div className="mt-3 space-y-3 border-t border-emerald-500/20 pt-3 text-slate-300">
+                    <p className="text-slate-300">
+                      A sonda passiva do Zabbix Agent 2 (Opção A) já está ativa e coletando volumes e
+                      métricas do sistema operacional em modo somente leitura. Não é necessário
+                      configurar a API JSON-RPC (Opção B).
+                    </p>
+                    <div className="rounded border border-emerald-500/20 bg-[#0c1422] p-3 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <strong className="text-slate-200">Opção A · zabbix_agent2.conf (no SRVSQL)</strong>
+                        <strong className="text-slate-200">
+                          Opção A · zabbix_agent2.conf (Ativa em {snapshot.zabbixProbe.host || 'srvsql'})
+                        </strong>
                         <button
                           type="button"
                           onClick={() =>
                             handleCopyText(
-                              'Server=127.0.0.1,<IP_DO_SRVFILES>\n# Em seguida reiniciar o servico Windows "Zabbix Agent 2"',
-                              'Diretiva zabbix_agent2.conf copiada!',
+                              'Server=<SERVIDOR_ZABBIX>,<IP_DO_SRVFILES>\n# Servico Windows "Zabbix Agent 2" ativo na porta TCP 10050 (somente leitura)',
+                              'Referência zabbix_agent2.conf copiada!',
                             )
                           }
                           className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-cyan-300 hover:bg-slate-700 cursor-pointer"
@@ -2601,33 +2610,76 @@ export function PerformanceSrvsqlClient({
                         </button>
                       </div>
                       <pre className="text-[11px] font-mono text-slate-300 whitespace-pre-wrap">
-                        {'Server=127.0.0.1,<IP_DO_SRVFILES>\n# Reiniciar servico "Zabbix Agent 2" no SRVSQL'}
+                        {
+                          'Server=<SERVIDOR_ZABBIX>,<IP_DO_SRVFILES>\n# Servico Windows "Zabbix Agent 2" ativo na porta TCP 10050 (somente leitura)'
+                        }
                       </pre>
                     </div>
-                    <div className="rounded border border-slate-800 bg-[#0c1422] p-3 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <strong className="text-slate-200">Opção B · API JSON-RPC (no FIORIXConnector)</strong>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyText(
-                              'ZABBIX_API_URL=https://<servidor-zabbix>/api_jsonrpc.php\nZABBIX_API_TOKEN=<token-somente-leitura>',
-                              'Variáveis ZABBIX_API copiadas!',
-                            )
-                          }
-                          className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-cyan-300 hover:bg-slate-700 cursor-pointer"
-                        >
-                          <Copy className="h-3 w-3" />
-                          Copiar
-                        </button>
+                    <p className="text-[11px] text-slate-400">
+                      Nota: a Opção B (API JSON-RPC via ZABBIX_API_URL / ZABBIX_API_TOKEN) é
+                      dispensável enquanto a sonda passiva na porta 10050 estiver respondendo.
+                    </p>
+                  </div>
+                </details>
+              ) : (
+                <details className="rounded-lg border border-slate-800 bg-[#09101b] p-3.5 text-xs">
+                  <summary className="cursor-pointer font-semibold text-cyan-300 flex items-center justify-between gap-2">
+                    <span>
+                      Integração Zabbix opcional — clique para ver parâmetros do zabbix_agent2.conf ou API Zabbix
+                    </span>
+                    <span className="text-[11px] font-normal text-slate-400">Opcional (DMVs já ativas via FIORIXConnector)</span>
+                  </summary>
+                  <div className="mt-3 space-y-3 border-t border-slate-800 pt-3 text-slate-300">
+                    <p className="text-slate-400">
+                      As DMVs do SQL Server 2012 e os contadores expostos pelo conector já alimentam este painel sem depender do Zabbix. Caso deseje habilitar a sonda passiva ou a API JSON-RPC do Zabbix:
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="rounded border border-slate-800 bg-[#0c1422] p-3 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-slate-200">Opção A · zabbix_agent2.conf (no SRVSQL)</strong>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText(
+                                'Server=127.0.0.1,<IP_DO_SRVFILES>\n# Em seguida reiniciar o servico Windows "Zabbix Agent 2"',
+                                'Diretiva zabbix_agent2.conf copiada!',
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-cyan-300 hover:bg-slate-700 cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3" />
+                            Copiar
+                          </button>
+                        </div>
+                        <pre className="text-[11px] font-mono text-slate-300 whitespace-pre-wrap">
+                          {'Server=127.0.0.1,<IP_DO_SRVFILES>\n# Reiniciar servico "Zabbix Agent 2" no SRVSQL'}
+                        </pre>
                       </div>
-                      <pre className="text-[11px] font-mono text-slate-300 whitespace-pre-wrap">
-                        {'ZABBIX_API_URL=https://<servidor-zabbix>/api_jsonrpc.php\nZABBIX_API_TOKEN=<token-somente-leitura>'}
-                      </pre>
+                      <div className="rounded border border-slate-800 bg-[#0c1422] p-3 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-slate-200">Opção B · API JSON-RPC (no FIORIXConnector)</strong>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText(
+                                'ZABBIX_API_URL=https://<servidor-zabbix>/api_jsonrpc.php\nZABBIX_API_TOKEN=<token-somente-leitura>',
+                                'Variáveis ZABBIX_API copiadas!',
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-cyan-300 hover:bg-slate-700 cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3" />
+                            Copiar
+                          </button>
+                        </div>
+                        <pre className="text-[11px] font-mono text-slate-300 whitespace-pre-wrap">
+                          {'ZABBIX_API_URL=https://<servidor-zabbix>/api_jsonrpc.php\nZABBIX_API_TOKEN=<token-somente-leitura>'}
+                        </pre>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </details>
+                </details>
+              )}
             </div>
 
             {/* Vínculo Auditado do Ambiente WEBRI / SIPLAN (somente leitura) */}
