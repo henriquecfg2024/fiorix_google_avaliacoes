@@ -19,9 +19,39 @@ import { toast } from 'sonner';
 import { formatRamGb } from '@/lib/infra-briefing/engine';
 import type {
   InfraBriefingDashboardSnapshot,
+  InfraBriefingVolumeEvaluated,
   InfraOverallStatus,
   InfraServerStatus,
 } from '@/lib/infra-briefing/types';
+
+function pickLowestVolume(
+  volumes: InfraBriefingVolumeEvaluated[],
+): InfraBriefingVolumeEvaluated | null {
+  const candidates = volumes.filter((v) => v.freePercent !== null || v.freeGb !== null);
+  if (candidates.length === 0) return null;
+  return [...candidates].sort((a, b) => (a.freePercent ?? 100) - (b.freePercent ?? 100))[0] ?? null;
+}
+
+function formatShortDisk(
+  vol: InfraBriefingVolumeEvaluated | null,
+  missingTitle = 'Coleta de disco do SO pendente',
+): { label: string; value: string; title: string; missing: boolean } {
+  if (!vol) {
+    return { label: 'Disco', value: '—', title: missingTitle, missing: true };
+  }
+  const drive = vol.mountPoint.replace(/\\+$/, '');
+  return {
+    label: `Disco ${drive}`,
+    value:
+      vol.freePercent !== null
+        ? `${Math.round(vol.freePercent)}%`
+        : vol.freeGb !== null
+          ? `${vol.freeGb} GB`
+          : '—',
+    title: `${vol.mountPoint}: ${vol.freeGb ?? '--'} GB livres de ${vol.totalGb ?? '--'} GB (${vol.freePercent ?? '--'}%)`,
+    missing: false,
+  };
+}
 
 function formatShortTimeBrt(iso: string | null | undefined): string {
   if (!iso) return 'Aguardando';
@@ -178,16 +208,29 @@ export function MorningBriefingSummaryCard() {
   const HeroIcon = style.Icon;
   const isWaitingConnector = refreshing || data.pendingConnectorRefresh;
 
-  const filesLowestVol = [...b.srvfiles.volumes]
-    .filter((v) => v.freeGb !== null)
-    .sort((a, c) => (a.freePercent ?? 100) - (c.freePercent ?? 100))[0];
+  const sqlLowestVol = pickLowestVolume(b.srvsql.volumes);
+  const filesLowestVol = pickLowestVolume(b.srvfiles.volumes);
+  const siplaniaLowestVol = pickLowestVolume(b.srvsiplania.volumes);
+
+  type HostMetricSlot = {
+    label: string;
+    value: string;
+    title: string;
+    missing?: boolean;
+  };
+
+  const buildDiskSlot = (
+    vol: InfraBriefingVolumeEvaluated | null,
+    missingTitle?: string,
+  ): HostMetricSlot => formatShortDisk(vol, missingTitle);
 
   const serverCards: Array<{
     key: string;
     title: string;
     ip: string;
     status: InfraServerStatus;
-    summary: string;
+    hostMetrics: [HostMetricSlot, HostMetricSlot, HostMetricSlot];
+    serviceLine: string;
     Icon: React.ComponentType<{ className?: string }>;
   }> = [
     {
@@ -196,8 +239,23 @@ export function MorningBriefingSummaryCard() {
       ip: b.srvsql.host || '10.0.0.25',
       status: b.srvsql.status,
       Icon: Database,
-      summary: b.srvsql.sqlReachable
-        ? `CPU ${b.srvsql.cpuTotalPercent ?? '--'}% · PLE ${b.srvsql.pleSeconds ?? '--'}s · Bloq ${b.srvsql.blockedRequestsCount ?? 0}`
+      hostMetrics: [
+        {
+          label: 'CPU',
+          value: b.srvsql.cpuTotalPercent !== null ? `${Math.round(b.srvsql.cpuTotalPercent)}%` : '—',
+          title: `CPU Total ${b.srvsql.cpuTotalPercent ?? '--'}% · SQL ${b.srvsql.sqlCpuPercent ?? '--'}%`,
+          missing: b.srvsql.cpuTotalPercent === null,
+        },
+        {
+          label: 'RAM livre',
+          value: b.srvsql.freeRamMb !== null ? formatRamGb(b.srvsql.freeRamMb) : '—',
+          title: `${formatRamGb(b.srvsql.freeRamMb)} livres de ${formatRamGb(b.srvsql.totalRamMb)}`,
+          missing: b.srvsql.freeRamMb === null,
+        },
+        buildDiskSlot(sqlLowestVol),
+      ],
+      serviceLine: b.srvsql.sqlReachable
+        ? `SQL · PLE ${b.srvsql.pleSeconds !== null ? b.srvsql.pleSeconds.toLocaleString('pt-BR') : '--'}s · Bloq ${b.srvsql.blockedRequestsCount ?? 0}`
         : b.srvsql.headline,
     },
     {
@@ -206,8 +264,23 @@ export function MorningBriefingSummaryCard() {
       ip: b.srvfiles.lanIp || '10.0.0.40',
       status: b.srvfiles.status,
       Icon: HardDrive,
-      summary: b.srvfiles.available
-        ? `RAM livre ${formatRamGb(b.srvfiles.freeRamMb)}${filesLowestVol ? ` · ${filesLowestVol.mountPoint} ${filesLowestVol.freeGb}GB` : ''}`
+      hostMetrics: [
+        {
+          label: 'CPU',
+          value: b.srvfiles.cpuPercent !== null ? `${Math.round(b.srvfiles.cpuPercent)}%` : '—',
+          title: `CPU local ${b.srvfiles.cpuPercent ?? '--'}% (${b.srvfiles.vcpuCount ?? '--'} vCPUs)`,
+          missing: b.srvfiles.cpuPercent === null,
+        },
+        {
+          label: 'RAM livre',
+          value: b.srvfiles.freeRamMb !== null ? formatRamGb(b.srvfiles.freeRamMb) : '—',
+          title: `${formatRamGb(b.srvfiles.freeRamMb)} livres de ${formatRamGb(b.srvfiles.totalRamMb)}`,
+          missing: b.srvfiles.freeRamMb === null,
+        },
+        buildDiskSlot(filesLowestVol),
+      ],
+      serviceLine: b.srvfiles.available
+        ? `Connector ${b.srvfiles.connectorVersion || 'ativo'} · Fila ${b.srvfiles.queuePending ?? 0} pend · ${b.srvfiles.queueFailed ?? 0} err`
         : b.srvfiles.headline,
     },
     {
@@ -216,13 +289,34 @@ export function MorningBriefingSummaryCard() {
       ip: b.srvsiplania.host || '10.0.0.6',
       status: b.srvsiplania.status,
       Icon: Cpu,
-      summary: b.srvsiplania.available
+      hostMetrics: [
+        {
+          label: 'CPU',
+          value: b.srvsiplania.cpuPercent !== null ? `${Math.round(b.srvsiplania.cpuPercent)}%` : '—',
+          title:
+            b.srvsiplania.cpuPercent !== null
+              ? `CPU ${b.srvsiplania.cpuPercent}%`
+              : 'WMI/CIM ou Zabbix pendente em 10.0.0.6',
+          missing: b.srvsiplania.cpuPercent === null,
+        },
+        {
+          label: 'RAM livre',
+          value: b.srvsiplania.freeRamMb !== null ? formatRamGb(b.srvsiplania.freeRamMb) : '—',
+          title:
+            b.srvsiplania.freeRamMb !== null
+              ? `${formatRamGb(b.srvsiplania.freeRamMb)} livres de ${formatRamGb(b.srvsiplania.totalRamMb)}`
+              : 'WMI/CIM ou Zabbix pendente em 10.0.0.6',
+          missing: b.srvsiplania.freeRamMb === null,
+        },
+        buildDiskSlot(siplaniaLowestVol, 'WMI/CIM ou Zabbix pendente em 10.0.0.6'),
+      ],
+      serviceLine: b.srvsiplania.available
         ? b.srvsiplania.postgresSqlAuthenticated && b.srvsiplania.postgresDbSizeMb != null
-          ? `${b.srvsiplania.postgresVersion || 'PG 18'} · ${(b.srvsiplania.postgresDbSizeMb / 1024).toFixed(1)}GB · Hit ${b.srvsiplania.postgresCacheHitPercent ?? '--'}% · ${b.srvsiplania.postgresTotalConnections ?? 0} conns`
+          ? `${(b.srvsiplania.postgresVersion || 'PG 18').replace(/^PostgreSQL\s+/i, 'PG ')} · ${(b.srvsiplania.postgresDbSizeMb / 1024).toFixed(1)} GB · Hit ${b.srvsiplania.postgresCacheHitPercent != null ? Math.round(b.srvsiplania.postgresCacheHitPercent) : '--'}% · ${b.srvsiplania.postgresTotalConnections ?? 0} conns`
           : b.srvsiplania.webReachable
           ? `Portal ${b.srvsiplania.webLatencyMs ?? 0}ms · PG ${b.srvsiplania.postgresReachable ? `${b.srvsiplania.postgresLatencyMs ?? 0}ms` : 'OFF'}`
           : b.srvsiplania.postgresReachable
-          ? `PostgreSQL :${b.srvsiplania.postgresPort} Online (${b.srvsiplania.postgresLatencyMs ?? 0}ms)`
+          ? `PG :${b.srvsiplania.postgresPort} Online (${b.srvsiplania.postgresLatencyMs ?? 0}ms)`
           : 'Portal e PostgreSQL indisponíveis'
         : b.srvsiplania.headline,
     },
@@ -290,21 +384,41 @@ export function MorningBriefingSummaryCard() {
             <Link
               key={srv.key}
               href="/sistema/briefing-matinal"
-              className="rounded-xl border border-white/10 bg-[#070B16]/85 hover:border-white/20 p-3 flex items-start justify-between gap-2 transition-colors"
+              className="rounded-xl border border-white/10 bg-[#070B16]/85 hover:border-white/20 p-3 flex flex-col gap-2 transition-colors"
             >
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0" title={`${srv.title} (${srv.ip})`}>
                   <SrvIcon className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                   <span className="text-xs font-bold text-white shrink-0">{srv.title}</span>
                   <span className="text-[11px] font-mono text-slate-500 truncate">({srv.ip})</span>
                 </div>
-                <div className="text-xs text-slate-300 truncate" title={srv.summary}>
-                  {srv.summary}
-                </div>
+                <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${pill.className}`}>
+                  {pill.label}
+                </span>
               </div>
-              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${pill.className}`}>
-                {pill.label}
-              </span>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {srv.hostMetrics.map((m) => (
+                  <div
+                    key={m.label}
+                    title={m.title}
+                    className="rounded-lg bg-white/[0.03] border border-white/5 px-2 py-1 min-w-0"
+                  >
+                    <div className="text-[10px] text-slate-500 truncate">{m.label}</div>
+                    <div
+                      className={`text-xs font-mono font-semibold truncate ${
+                        m.missing ? 'text-slate-500' : 'text-slate-100'
+                      }`}
+                    >
+                      {m.value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="text-[11px] text-slate-300 truncate" title={srv.serviceLine}>
+                {srv.serviceLine}
+              </div>
             </Link>
           );
         })}
