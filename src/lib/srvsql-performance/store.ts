@@ -2263,6 +2263,8 @@ export function buildSrvsqlPerformanceSnapshot(
         instantFileDeltaComputed && !instantFileDeltaComputed.counterResetDetected
           ? instantFileDeltaComputed.items
           : [];
+      const diagnosticFileIoDeltas =
+        instantFileIoDeltas.length > 0 ? instantFileIoDeltas : fileIoDeltas;
       const instantReliableWriteItems = instantFileIoDeltas.filter(
         (f) => f.writeLatencyDeltaMs !== null && (f.writesDelta >= 5 || (f.writeLatencyDeltaMs ?? 0) <= 25),
       );
@@ -2305,7 +2307,7 @@ export function buildSrvsqlPerformanceSnapshot(
       // Normaliza latência dos volumes usando exclusivamente o delta do intervalo atual (evita falso positivo acumulado desde o boot)
       const liveVolumes: WindowsVolumeIoSample[] = (latest.windowsVolumes || []).map((vol) => {
         const volPrefix = vol.volume.replace(/\\+$/, '').toUpperCase();
-        const matchingFiles = fileIoDeltas.filter(
+        const matchingFiles = diagnosticFileIoDeltas.filter(
           (f) => f.volumeMountPoint.replace(/\\+$/, '').toUpperCase() === volPrefix,
         );
         if (matchingFiles.length === 0) {
@@ -2436,7 +2438,7 @@ export function buildSrvsqlPerformanceSnapshot(
         windowsMemory: latest.windowsMemory,
         sqlMemory: latest.sqlMemory,
         windowsVolumes: liveVolumes,
-        fileIoDeltas,
+        fileIoDeltas: diagnosticFileIoDeltas,
         blockingChains,
         waitStatsDelta: waitItems,
         concurrentEvents: latest.concurrentEvents || [],

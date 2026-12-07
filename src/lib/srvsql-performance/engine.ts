@@ -1146,7 +1146,9 @@ export function generateEvidenceDiagnostics(params: {
     .filter((f) => f.readLatencyDeltaMs !== null && f.readsDelta >= 5)
     .sort((a, b) => (b.readLatencyDeltaMs ?? 0) - (a.readLatencyDeltaMs ?? 0))[0];
   const activeBackupOrAv = concurrentEvents.filter((e) => e.status === 'EM_ANDAMENTO');
-  const observedLogWriteLatencyMs = worstLogWriteFile?.writeLatencyDeltaMs ?? worstWriteVolume?.writeLatencyMs ?? null;
+  const observedLogWriteLatencyMs =
+    worstLogWriteFile?.writeLatencyDeltaMs ??
+    (fileIoDeltas.length === 0 ? worstWriteVolume?.writeLatencyMs ?? null : null);
 
   if (
     (writelogWait && writelogWait.sharePercent >= 25 && writelogWait.waitTimeDeltaMs >= 1000) ||
@@ -1192,11 +1194,28 @@ export function generateEvidenceDiagnostics(params: {
     (worstWebriDataWriteFile.writeLatencyDeltaMs ?? 0) >= writeThresh.warn
   ) {
     const dataWriteMs = worstWebriDataWriteFile.writeLatencyDeltaMs ?? 0;
+    const hasConcurrentIoPressure =
+      Boolean(pageIoWait && pageIoWait.sharePercent >= 15 && pageIoWait.waitTimeDeltaMs >= 1000) ||
+      Boolean(writelogWait && writelogWait.sharePercent >= 15 && writelogWait.waitTimeDeltaMs >= 1000) ||
+      (worstReadFile?.readLatencyDeltaMs ?? 0) >= readThresh.warn ||
+      (worstLogWriteFile?.writeLatencyDeltaMs ?? 0) >= 10;
+    const dataWriteSeverity: EvidenceDiagnosticItem['severity'] =
+      dataWriteMs >= 100 || (dataWriteMs >= 50 && hasConcurrentIoPressure)
+        ? 'CRITICO'
+        : dataWriteMs >= 50 || hasConcurrentIoPressure
+          ? 'ATENCAO'
+          : 'INFORMATIVO';
+    const isBenignCheckpoint = dataWriteSeverity === 'INFORMATIVO';
+
     diagnostics.push({
       id: 'diag-data-write-latency',
-      severity: dataWriteMs >= writeThresh.crit ? 'CRITICO' : 'ATENCAO',
-      title: 'Aumento de latência de escrita em dados (.mdf) do WEBRI',
-      observedSummary: `O arquivo de dados ${worstWebriDataWriteFile.logicalName} (WEBRI) registrou média de escrita de ${dataWriteMs} ms em ${worstWebriDataWriteFile.writesDelta} operações no intervalo, enquanto os arquivos de log permanecem estáveis.`,
+      severity: dataWriteSeverity,
+      title: isBenignCheckpoint
+        ? 'Checkpoint periódico em dados (.mdf) do WEBRI sem impacto em transações'
+        : 'Aumento de latência de escrita em dados (.mdf) do WEBRI',
+      observedSummary: isBenignCheckpoint
+        ? `O arquivo de dados ${worstWebriDataWriteFile.logicalName} (WEBRI) executou flush assíncrono (checkpoint) com média de ${dataWriteMs} ms em ${worstWebriDataWriteFile.writesDelta} operações, enquanto o log (.ldf) e as leituras seguem estáveis.`
+        : `O arquivo de dados ${worstWebriDataWriteFile.logicalName} (WEBRI) registrou média de escrita de ${dataWriteMs} ms em ${worstWebriDataWriteFile.writesDelta} operações no intervalo, enquanto os arquivos de log permanecem estáveis.`,
       supportingInterval: intervalLabel,
       supportingMetrics: [
         `WEBRI · ${worstWebriDataWriteFile.logicalName} (ROWS): escrita em ${dataWriteMs} ms (${worstWebriDataWriteFile.writesDelta} ops)`,

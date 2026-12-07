@@ -2115,4 +2115,303 @@ describe('Módulo Performance do SRVSQL — Validação Técnica (Seção 11)', 
     });
     expect(realLogCritDiags.find((d) => d.id === 'diag-writelog-latency')?.severity).toBe('CRITICO');
   });
+
+  it('24. Checkpoint isolado em WebRI_Data (.mdf 26,5 ms com Log 0,3 ms) gera INFORMATIVO e usa delta instantâneo nos alertas de disco', () => {
+    const baseInput = {
+      intervalLabel: '30m',
+      cpuPercent: 5,
+      windowsMemory: {
+        totalPhysicalMb: 73999,
+        availablePhysicalMb: 13516,
+        usedPhysicalMb: 60483,
+        usedPercent: 82,
+        committedMb: 61000,
+        commitLimitMb: 85000,
+        commitPercent: 71,
+        pagesPerSec: null,
+        pageInputsPerSec: null,
+        pageFaultsPerSec: null,
+        windowsMemoryPressure: 'NORMAL' as const,
+      },
+      sqlMemory: {
+        totalServerMemoryMb: 44032,
+        targetServerMemoryMb: 44032,
+        maxServerMemoryConfigMb: 44032,
+        minServerMemoryConfigMb: 16,
+        sqlProcessWorkingSetMb: 44000,
+        sqlProcessPrivateMb: 44000,
+        lockedPagesMemoryMb: 43500,
+        pageLifeExpectancySec: 23461,
+        bufferCacheHitRatioPercent: 100,
+        memoryGrantsPending: 0,
+        memoryGrantsActive: 0,
+        grantedWorkspaceMemoryMb: 0,
+        maxWorkspaceMemoryMb: null,
+        processPhysicalMemoryLow: false,
+        processVirtualMemoryLow: false,
+      },
+      windowsVolumes: [
+        {
+          volume: 'D:',
+          label: 'Volume SQL D:\\',
+          role: 'SQL_DATA' as const,
+          readLatencyMs: 0.4,
+          writeLatencyMs: 26.5,
+          readsPerSec: null,
+          writesPerSec: null,
+          throughputMbPerSec: null,
+          queueLength: null,
+          freeSpaceGb: 1112,
+          totalSpaceGb: 1600,
+          freePercent: 69.5,
+        },
+      ],
+      blockingChains: [],
+      waitStatsDelta: [
+        {
+          waitType: 'CXPACKET',
+          category: 'PARALELISMO' as const,
+          label: 'Paralelismo',
+          waitingTasksDelta: 20,
+          waitTimeDeltaMs: 120,
+          signalWaitTimeDeltaMs: 20,
+          resourceWaitTimeDeltaMs: 100,
+          sharePercent: 60,
+          avgWaitMsPerTask: 6,
+        },
+      ],
+      concurrentEvents: [],
+      windowsProcesses: [],
+      hasViewServerState: true,
+      collectorReachable: true,
+      alertRules: DEFAULT_ALERT_RULES,
+    };
+
+    // a) Checkpoint isolado de 26.5 ms em WebRI_Data (.mdf) com Log 0.3 ms e sem PAGEIOLATCH -> INFORMATIVO
+    const checkpointDiags = generateEvidenceDiagnostics({
+      ...baseInput,
+      fileIoDeltas: [
+        {
+          databaseName: 'WEBRI',
+          fileId: 1,
+          logicalName: 'WebRI_Data',
+          fileType: 'ROWS',
+          volumeMountPoint: 'D:\\',
+          readsDelta: 150,
+          writesDelta: 2051,
+          readLatencyDeltaMs: 0.4,
+          writeLatencyDeltaMs: 26.5,
+          bytesReadDelta: 1200000,
+          bytesWrittenDelta: 25128000,
+          counterResetDetected: false,
+        },
+        {
+          databaseName: 'WEBRI',
+          fileId: 2,
+          logicalName: 'WebRI_Log',
+          fileType: 'LOG',
+          volumeMountPoint: 'D:\\',
+          readsDelta: 0,
+          writesDelta: 1019,
+          readLatencyDeltaMs: 0,
+          writeLatencyDeltaMs: 0.3,
+          bytesReadDelta: 0,
+          bytesWrittenDelta: 1024000,
+          counterResetDetected: false,
+        },
+      ],
+    });
+    const benignDataDiag = checkpointDiags.find((d) => d.id === 'diag-data-write-latency');
+    expect(benignDataDiag?.severity).toBe('INFORMATIVO');
+    expect(benignDataDiag?.title).toContain('Checkpoint periódico');
+    expect(checkpointDiags.some((d) => d.severity === 'ATENCAO' || d.severity === 'CRITICO')).toBe(false);
+
+    // b) Pressão concorrente ou latência alta (28 ms com PAGEIOLATCH ou >= 50 ms) continua alertando ATENCAO/CRITICO
+    const concurrentPressureDiags = generateEvidenceDiagnostics({
+      ...baseInput,
+      waitStatsDelta: [
+        {
+          waitType: 'PAGEIOLATCH_EX',
+          category: 'DISCO_PAGINA' as const,
+          label: 'Disco · PAGEIOLATCH_EX',
+          waitingTasksDelta: 200,
+          waitTimeDeltaMs: 2500,
+          signalWaitTimeDeltaMs: 50,
+          resourceWaitTimeDeltaMs: 2450,
+          sharePercent: 45,
+          avgWaitMsPerTask: 12.5,
+        },
+      ],
+      fileIoDeltas: [
+        {
+          databaseName: 'WEBRI',
+          fileId: 1,
+          logicalName: 'WebRI_Data',
+          fileType: 'ROWS',
+          volumeMountPoint: 'D:\\',
+          readsDelta: 300,
+          writesDelta: 400,
+          readLatencyDeltaMs: 12,
+          writeLatencyDeltaMs: 28,
+          bytesReadDelta: 2000000,
+          bytesWrittenDelta: 4000000,
+          counterResetDetected: false,
+        },
+      ],
+    });
+    expect(concurrentPressureDiags.find((d) => d.id === 'diag-data-write-latency')?.severity).toBe('ATENCAO');
+
+    const highLatencyDiags = generateEvidenceDiagnostics({
+      ...baseInput,
+      fileIoDeltas: [
+        {
+          databaseName: 'WEBRI',
+          fileId: 1,
+          logicalName: 'WebRI_Data',
+          fileType: 'ROWS',
+          volumeMountPoint: 'D:\\',
+          readsDelta: 100,
+          writesDelta: 500,
+          readLatencyDeltaMs: 1,
+          writeLatencyDeltaMs: 62,
+          bytesReadDelta: 500000,
+          bytesWrittenDelta: 5000000,
+          counterResetDetected: false,
+        },
+      ],
+    });
+    expect(highLatencyDiags.find((d) => d.id === 'diag-data-write-latency')?.severity).toBe('ATENCAO');
+
+    // c) E2E na janela de 30m: checkpoint 26,5 ms há 10 min e última amostra em 0 ms -> overallHealth === 'NORMAL'
+    const tId = `tenant-checkpoint-instant-${Date.now()}`;
+    const now = Date.now();
+    const makeSample = (offsetMs: number, sampleMs: number, dataWrites: number, dataStallMs: number, logWrites: number, logStallMs: number) => ({
+      observedAt: new Date(now - offsetMs).toISOString(),
+      collectionDurationMs: 35,
+      simpleConnectivityPingMs: 2,
+      cpuTotalPercent: 5,
+      sqlCpuPercent: 1,
+      cpuCount: 10,
+      totalUserSessionsCount: 162,
+      sqlMetadata: {
+        serverName: 'SRVSQL',
+        machineName: 'SRVSQL',
+        instanceName: 'MSSQLSERVER',
+        edition: 'Standard Edition (64-bit)',
+        productVersion: '11.0.7507.2',
+        productLevel: 'SP4',
+        majorVersion: 11,
+        sqlServerStartTime: '2026-12-01T10:00:00.000',
+        loginUsed: 'fiorix_connector',
+        hasViewServerState: true,
+        hasViewServerPerformanceState: false,
+        hasViewAnyDefinition: true,
+        queryStoreSupported: false,
+        queryStoreEnabled: null,
+        requiredPermissionLabel: 'VIEW SERVER STATE ativo',
+      },
+      windowsMemory: {
+        totalPhysicalMb: 73999.6,
+        availablePhysicalMb: 13516.8,
+        usedPhysicalMb: 60482.8,
+        usedPercent: 82,
+        committedMb: 61000,
+        commitLimitMb: 85000,
+        commitPercent: 71.8,
+        pagesPerSec: null,
+        pageInputsPerSec: null,
+        pageFaultsPerSec: null,
+        windowsMemoryPressure: 'NORMAL' as const,
+      },
+      windowsVolumes: [
+        {
+          volume: 'D:',
+          label: 'Volume SQL D:\\',
+          role: 'SQL_DATA' as const,
+          readLatencyMs: 0,
+          writeLatencyMs: 26,
+          readsPerSec: null,
+          writesPerSec: null,
+          throughputMbPerSec: null,
+          queueLength: null,
+          freeSpaceGb: 1112,
+          totalSpaceGb: 1600,
+          freePercent: 69.5,
+        },
+      ],
+      windowsNetwork: [],
+      windowsProcesses: [],
+      windowsServices: [],
+      concurrentEvents: [],
+      activeSessions: [],
+      waitStatsRaw: [
+        {
+          waitType: 'CXPACKET',
+          waitingTasksCount: 1000,
+          waitTimeMs: 5000,
+          maxWaitTimeMs: 10,
+          signalWaitTimeMs: 100,
+        },
+      ],
+      fileIoRaw: [
+        {
+          databaseId: 5,
+          databaseName: 'WEBRI',
+          fileId: 1,
+          logicalName: 'WebRI_Data',
+          fileType: 'ROWS' as const,
+          volumeMountPoint: 'D:\\',
+          sampleMs,
+          numOfReads: 50000,
+          numOfBytesRead: 409600000,
+          ioStallReadMs: 10000,
+          numOfWrites: dataWrites,
+          numOfBytesWritten: dataWrites * 8192,
+          ioStallWriteMs: dataStallMs,
+        },
+        {
+          databaseId: 5,
+          databaseName: 'WEBRI',
+          fileId: 2,
+          logicalName: 'WebRI_Log',
+          fileType: 'LOG' as const,
+          volumeMountPoint: 'D:\\',
+          sampleMs,
+          numOfReads: 100,
+          numOfBytesRead: 819200,
+          ioStallReadMs: 10,
+          numOfWrites: logWrites,
+          numOfBytesWritten: logWrites * 4096,
+          ioStallWriteMs: logStallMs,
+        },
+      ],
+      sqlMemory: {
+        totalServerMemoryMb: 44032,
+        targetServerMemoryMb: 44032,
+        maxServerMemoryConfigMb: 44032,
+        minServerMemoryConfigMb: 0,
+        sqlProcessWorkingSetMb: 44032,
+        sqlProcessPrivateMb: 44032,
+        pageLifeExpectancySec: 23461,
+        bufferCacheHitRatioPercent: 100,
+        memoryGrantsPending: 0,
+        memoryGrantsActive: 0,
+        grantedWorkspaceMemoryMb: 0,
+        maxWorkspaceMemoryMb: null,
+        processPhysicalMemoryLow: false,
+        processVirtualMemoryLow: false,
+      },
+      databaseSpaces: [],
+      costlyQueries: [],
+    });
+
+    ingestCollectorSample(tId, makeSample(1_200_000, 1_000_000, 10_000, 10_000, 5_000, 1_500));
+    ingestCollectorSample(tId, makeSample(600_000, 1_600_000, 12_051, 64_407, 5_500, 1_650)); // checkpoint +2051 writes, +54407 ms (26,5ms)
+    ingestCollectorSample(tId, makeSample(10_000, 2_190_000, 12_051, 64_407, 6_019, 1_806)); // últimas amostras 0 ms em WebRI_Data
+
+    const snap = buildSrvsqlPerformanceSnapshot(tId, 'LIVE_OR_REAL', '30m');
+    expect(snap.kpis.diskWriteLatencyMs).toBe(0);
+    expect(snap.overallHealth).toBe('NORMAL');
+    expect(snap.bannerMessage).not.toContain('Aumento de latência de escrita em dados (.mdf) do WEBRI');
+  });
 });
