@@ -41,13 +41,15 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.6',
     roleTitle: 'Motor de IA & Índice Full-Text OCR (Livro 2)',
     specs: 'Windows Server · 4 vCPUs · 22 GB RAM · SSD 300 GB NVMe/SATA',
-    engines: 'PostgreSQL 18 (Base SiplanIA, 17,8 GB, porta :5432)',
-    currentHealthSummary: 'Saudável · 96,6% Cache Hit · Buscas GIN em < 350 ms',
+    engines:
+      'PostgreSQL 18 (Base SiplanIA, 18,7 GB, porta :5432) + Zabbix Agent 2 7.0 LTS (:10050 passivo, restrito a 10.0.0.40)',
+    currentHealthSummary:
+      'Saudável · CPU 39,2% · RAM livre 17,2 / 21,5 GB · SSD C:\\ 72,8% livre · 97,62% Cache Hit',
     keyMetrics: [
-      { label: 'Acervo OCR Indexado', value: '268.949 matrículas LV2' },
-      { label: 'Páginas c/ Coordenadas', value: '867.185 páginas mapeadas' },
-      { label: 'Cache Hit PostgreSQL', value: '96,6% · Busca < 350 ms' },
-      { label: 'Acesso FIORIX', value: 'fiorix_reader Read-Only' },
+      { label: 'CPU / vCPUs (Zabbix)', value: '39,2% (4 vCPUs · Uptime 56,3 h)' },
+      { label: 'RAM Livre / SSD C:\\', value: '17,2 / 21,5 GB · SSD 217,87 / 299,45 GB (72,8%)' },
+      { label: 'Acervo OCR Indexado', value: '268.949 matrículas LV2 · 867.185 páginas' },
+      { label: 'Cache Hit PG / Acesso', value: '97,62% · fiorix_reader Read-Only' },
     ],
   },
 ];
@@ -72,7 +74,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     mode: '100% Somente Leitura',
     protection: 'default_transaction_read_only=on · statement_timeout=10000 ms',
     notes:
-      'Leitura restrita a public.matricula e public.matricula_pagina com consultas materializadas no índice GIN (LIMIT 250). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6.',
+      'Leitura restrita a public.matricula e public.matricula_pagina com consultas materializadas no índice GIN (LIMIT 250). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6; a telemetria de SO usa exclusivamente Zabbix Agent 2 passivo (TCP 10050) com firewall restrito ao IP do SRVFILES (10.0.0.40) e sem credenciais Windows.',
   },
   {
     id: 'gov-srvfiles-connector',
@@ -105,27 +107,29 @@ export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
     server: 'SRVSIPLANIA',
     category: 'OBSERVABILIDADE',
     status: 'ATIVO',
-    title: 'Suporte a Telemetria OS (CPU, RAM, Uptime e SSD C:\\) no SRVSIPLANIA via Zabbix Agent 2 (:10050) — v2.6.35',
+    title:
+      'Telemetria OS (CPU, RAM, Uptime e SSD C:\\) Ativa no SRVSIPLANIA via Zabbix Agent 2 7.0 LTS (:10050) — v2.6.35',
     implementedAt: '2026-12-07',
     connectorVersion: 'v2.6.35',
     summarySimple:
-      'Padronizamos os 3 mini-cards da Central de Operações (CPU, RAM livre e Menor Disco + sinal de serviço) e preparamos o FIORIX Connector v2.6.35 para ler CPU, RAM, Uptime e SSD C:\\ do SRVSIPLANIA (10.0.0.6) via Zabbix Agent 2 na porta 10050, sem abrir WMI/WinRM na rede e sem salvar senhas do Windows.',
+      'Padronizamos os 3 mini-cards da Central de Operações (CPU, RAM livre e Menor Disco + sinal de serviço) e concluímos a instalação e validação ao vivo do Zabbix Agent 2 7.0 LTS no SRVSIPLANIA (10.0.0.6). Agora o FIORIX Connector v2.6.35 lê em tempo real CPU, memória RAM, Uptime e SSD C:\\ do SRVSIPLANIA pela porta TCP 10050 restrita ao IP do SRVFILES (10.0.0.40), sem abrir WMI/WinRM e sem salvar senhas do Windows.',
     problemBefore:
-      'No SRVSIPLANIA (10.0.0.6), apenas o PostgreSQL (:5432) respondia ao Briefing Matinal, mantendo WinRM/WMI fechados no firewall e sem agente Zabbix instalado — deixando CPU, RAM e SSD C:\\ (299,4 GB) sem leitura nos painéis.',
+      'No SRVSIPLANIA (10.0.0.6), apenas o PostgreSQL (:5432) respondia ao Briefing Matinal, mantendo WinRM/WMI fechados no firewall e sem agente Zabbix instalado — deixando CPU, RAM e SSD C:\\ (299,45 GB) sem leitura nos painéis.',
     solutionApplied:
-      '1) Padronização visual dos 3 servidores em MorningBriefingSummaryCard.tsx no formato internacional USE + Golden Signal (CPU | RAM livre | Menor Disco + linha de serviço); 2) Nova função collectZabbixWindowsHostTelemetry em zabbix-client.ts integrada a collectSrvsiplaniaSection (v2.6.35) consultando agent.ping, system.cpu.util, system.cpu.num, vm.memory.size[total|available], system.uptime e vfs.fs.size[C:,total|free] via TCP 10050 restrito ao IP do SRVFILES (10.0.0.40).',
+      '1) Padronização visual dos 3 servidores em MorningBriefingSummaryCard.tsx no formato internacional USE + Golden Signal (CPU | RAM livre | Menor Disco + linha de serviço); 2) Nova função collectZabbixWindowsHostTelemetry em zabbix-client.ts integrada a collectSrvsiplaniaSection (v2.6.35) consultando agent.ping, system.cpu.util, system.cpu.num, vm.memory.size[total|available], system.uptime e vfs.fs.size[C:,total|free] via TCP 10050; 3) Instalação do Zabbix Agent 2 7.0 LTS no SRVSIPLANIA (SERVER=10.0.0.40, HOSTNAME=SRVSIPLANIA, LISTENPORT=10050) com regra de firewall restrita a RemoteAddress 10.0.0.40 e validação ao vivo em produção.',
     metricBefore: 'SRVSIPLANIA: somente métricas PostgreSQL :5432 (CPU/RAM/Disco OS sem leitura)',
-    metricAfter: 'Cards padronizados nos 3 servidores + suporte nativo Zabbix :10050 no SRVSIPLANIA (v2.6.35)',
-    impactBadge: 'Simetria NOC + v2.6.35 OTA',
+    metricAfter:
+      'Zabbix CONNECTED (cimAvailable=true) · CPU 39,2% (4 vCPUs) · RAM livre 17,2 / 21,5 GB (20% uso) · SSD C:\\ 217,87 / 299,45 GB (72,8%) · Uptime 202.510 s',
+    impactBadge: '3/3 Servidores 100% Medidos · v2.6.35',
     technicalDetails:
-      'Com Zabbix Agent 2 instalado no SRVSIPLANIA com Server=10.0.0.40 e regra de firewall TCP 10050 restrita a RemoteAddress 10.0.0.40, o conector v2.6.35 preenche automaticamente cpuPercent, vcpuCount, totalRamMb, freeRamMb, osUptimeSeconds e volume C:\\ (299,4 GB) sem alterar as regras rígidas de WinRM/DCOM.',
+      'Validação ao vivo registrada em 2026-12-07T21:17:00.804Z pelo SrvFiles (v2.6.35 ACTIVE) em infra_briefing_live_state: cimAvailable=true (cimError=null), osCaption="Windows Server (via Zabbix Agent 2)", vcpuCount=4, cpuPercent=39.2, totalRamMb=21999, freeRamMb=17601.9 (usedRamPercent=20), osUptimeSeconds=202510, volume C:\\ ("SSD SiplanIA") com 217,87 GB livres de 299,45 GB (72,8%), ao lado de PostgreSQL 18.7 (18,7 GB, Cache Hit 97,62%, 11 conexões). Portas WMI/WinRM seguem fechadas, system.run[*] bloqueado por padrão e nenhuma senha Windows é armazenada.',
     commandsSnippet: `# Instalação oficial somente-leitura passiva do Zabbix Agent 2 no SRVSIPLANIA (10.0.0.6) restrita ao SRVFILES (10.0.0.40):
 # msiexec /i zabbix_agent2-7.0-latest-windows-amd64-openssl.msi /qn SERVER=10.0.0.40 HOSTNAME=SRVSIPLANIA LISTENPORT=10050
-# New-NetFirewallRule -DisplayName "Zabbix Agent 2 (FIORIX SRVFILES)" -Direction Inbound -Protocol TCP -LocalPort 10050 -RemoteAddress 10.0.0.40 -Action Allow`,
+# New-NetFirewallRule -DisplayName "Zabbix Agent 2 (FIORIX SRVFILES 10.0.0.40)" -Direction Inbound -Protocol TCP -LocalPort 10050 -RemoteAddress 10.0.0.40 -Action Allow`,
     rollbackPlan:
       'Remover a regra de firewall/serviço Zabbix Agent 2 em 10.0.0.6 ou reverter target_version para v2.6.34; sem WMI/Zabbix, o FIORIX volta a exibir apenas métricas PostgreSQL sem erros.',
     authorName: 'Henrique C. F. Gama + Antigravity',
-    updatedAtIso: '2026-12-07T20:50:00.000Z',
+    updatedAtIso: '2026-12-07T21:18:00.000Z',
   },
   {
     id: 'imp-2026-12-04-srvfiles-ha-isolation-failover-v2-6-34',
