@@ -320,3 +320,89 @@ export async function collectZabbixWindowsVolumes(
 
   return collectZabbixVolumesViaApi(host, drives, timeoutMs);
 }
+
+export interface ZabbixWindowsHostTelemetry {
+  available: boolean;
+  vcpuCount: number | null;
+  cpuPercent: number | null;
+  totalRamMb: number | null;
+  freeRamMb: number | null;
+  usedRamPercent: number | null;
+  osUptimeSeconds: number | null;
+  volumes: ZabbixVolumeSample[];
+}
+
+function parsePositiveFiniteNumber(raw: string | null): number | null {
+  if (!raw) return null;
+  const val = Number(raw);
+  return Number.isFinite(val) && val >= 0 ? val : null;
+}
+
+/**
+ * Coleta métricas básicas de sistema operacional Windows (CPU, vCPUs, RAM, uptime e volumes)
+ * via Zabbix Agent 2 passivo (TCP 10050), ideal para servidores sem WinRM/WMI aberto como o SRVSIPLANIA.
+ * Faz sondagem rápida (`agent.ping`) para retornar em <= 1,5s sem penalizar hosts sem Zabbix ativo.
+ */
+export async function collectZabbixWindowsHostTelemetry(
+  host: string,
+  drives: string[] = ['C:'],
+  port = 10050,
+  timeoutMs = 1500
+): Promise<ZabbixWindowsHostTelemetry> {
+  const empty: ZabbixWindowsHostTelemetry = {
+    available: false,
+    vcpuCount: null,
+    cpuPercent: null,
+    totalRamMb: null,
+    freeRamMb: null,
+    usedRamPercent: null,
+    osUptimeSeconds: null,
+    volumes: [],
+  };
+  if (!host) return empty;
+
+  const pingRaw = await queryZabbixAgentKey(host, 'agent.ping', port, timeoutMs);
+  if (pingRaw !== '1') {
+    return empty;
+  }
+
+  const [cpuUtilRaw, cpuNumRaw, totalMemRaw, availMemRaw, uptimeRaw, volumes] = await Promise.all([
+    queryZabbixAgentKey(host, 'system.cpu.util', port, timeoutMs),
+    queryZabbixAgentKey(host, 'system.cpu.num', port, timeoutMs),
+    queryZabbixAgentKey(host, 'vm.memory.size[total]', port, timeoutMs),
+    queryZabbixAgentKey(host, 'vm.memory.size[available]', port, timeoutMs),
+    queryZabbixAgentKey(host, 'system.uptime', port, timeoutMs),
+    collectZabbixWindowsVolumes(host, drives, port, timeoutMs),
+  ]);
+
+  const cpuRawNum = parsePositiveFiniteNumber(cpuUtilRaw);
+  const cpuPercent = cpuRawNum !== null ? round1(Math.max(0, Math.min(100, cpuRawNum))) : null;
+  const vcpuRawNum = parsePositiveFiniteNumber(cpuNumRaw);
+  const vcpuCount = vcpuRawNum !== null && vcpuRawNum > 0 ? Math.round(vcpuRawNum) : null;
+
+  const bytesPerMb = 1024 ** 2;
+  const totalBytes = parsePositiveFiniteNumber(totalMemRaw);
+  const availBytes = parsePositiveFiniteNumber(availMemRaw);
+  const totalRamMb = totalBytes !== null && totalBytes > 0 ? round1(totalBytes / bytesPerMb) : null;
+  const freeRamMb = availBytes !== null ? round1(availBytes / bytesPerMb) : null;
+  const usedRamPercent =
+    totalRamMb && freeRamMb !== null ? round1(Math.max(0, Math.min(100, ((totalRamMb - freeRamMb) / totalRamMb) * 100))) : null;
+
+  const uptimeRawNum = parsePositiveFiniteNumber(uptimeRaw);
+  const osUptimeSeconds = uptimeRawNum !== null ? Math.floor(uptimeRawNum) : null;
+
+  const available = Boolean(
+    totalRamMb !== null || freeRamMb !== null || cpuPercent !== null || volumes.length > 0
+  );
+
+  return {
+    available,
+    vcpuCount,
+    cpuPercent,
+    totalRamMb,
+    freeRamMb,
+    usedRamPercent,
+    osUptimeSeconds,
+    volumes,
+  };
+}

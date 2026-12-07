@@ -18,6 +18,7 @@ import {
 } from '../db/siplania-readonly.js';
 import {
   SQL_BACKGROUND_COMMANDS_IN_CLAUSE,
+  collectZabbixWindowsHostTelemetry,
   collectZabbixWindowsVolumes,
   mergeWindowsVolumes,
 } from './zabbix-client.js';
@@ -1017,7 +1018,7 @@ async function collectSrvsiplaniaSection(
   postgresPort: number,
   collectPostgresSql?: () => Promise<SiplanIaPostgresTelemetry>,
 ): Promise<InfraBriefingSrvsiplaniaRaw> {
-  const [pgTcp, webTcpResults, cim] = await Promise.all([
+  const [pgTcp, webTcpResults, cim, zabbixHost] = await Promise.all([
     probeTcpPort(host, postgresPort, 2200),
     Promise.all(candidatePorts.map(async (port) => ({ port, ...(await probeTcpPort(host, port, 1800)) }))),
     probeWindowsHostViaCim({
@@ -1025,6 +1026,7 @@ async function collectSrvsiplaniaSection(
       svcRegex: '^(postgresql|W3SVC|IISADMIN|nginx|Siplan|Docker|Zabbix|Veeam|Acronis|AVP|klnagent|node|pm2)',
       timeoutMs: 6500,
     }),
+    collectZabbixWindowsHostTelemetry(host, ['C:'], 10050, 1500),
   ]);
 
   const pgSqlStats: SiplanIaPostgresTelemetry | null = pgTcp.reachable
@@ -1048,6 +1050,16 @@ async function collectSrvsiplaniaSection(
     }
   }
 
+  const zabbixVolumesRaw: InfraBriefingVolumeRaw[] = zabbixHost.volumes.map((zv) => ({
+    mountPoint: zv.mountPoint,
+    label: zv.mountPoint.toUpperCase().startsWith('C:') ? 'SSD SiplanIA' : zv.label,
+    totalGb: zv.totalGb,
+    freeGb: zv.freeGb,
+    freePercent: zv.freePercent,
+  }));
+
+  const useZabbixFallback = !cim.cimAvailable && zabbixHost.available;
+
   return {
     host,
     name,
@@ -1059,16 +1071,20 @@ async function collectSrvsiplaniaSection(
     postgresReachable: pgTcp.reachable,
     postgresLatencyMs: pgTcp.latencyMs,
     ...(pgSqlStats ?? { postgresSqlAuthenticated: false }),
-    cimAvailable: cim.cimAvailable,
-    cimError: cim.cimError,
-    osCaption: cim.osCaption,
-    osUptimeSeconds: cim.osUptimeSeconds,
-    vcpuCount: cim.vcpuCount,
-    cpuPercent: cim.cpuPercent,
-    totalRamMb: cim.totalRamMb,
-    freeRamMb: cim.freeRamMb,
-    usedRamPercent: cim.usedRamPercent,
-    volumes: cim.volumes,
+    cimAvailable: useZabbixFallback ? true : cim.cimAvailable,
+    cimError: useZabbixFallback ? null : cim.cimError,
+    osCaption: useZabbixFallback ? 'Windows Server (via Zabbix Agent 2)' : cim.osCaption,
+    osUptimeSeconds: useZabbixFallback ? zabbixHost.osUptimeSeconds : cim.osUptimeSeconds,
+    vcpuCount: useZabbixFallback ? zabbixHost.vcpuCount : cim.vcpuCount,
+    cpuPercent: useZabbixFallback ? zabbixHost.cpuPercent : cim.cpuPercent,
+    totalRamMb: useZabbixFallback ? zabbixHost.totalRamMb : cim.totalRamMb,
+    freeRamMb: useZabbixFallback ? zabbixHost.freeRamMb : cim.freeRamMb,
+    usedRamPercent: useZabbixFallback ? zabbixHost.usedRamPercent : cim.usedRamPercent,
+    volumes: useZabbixFallback
+      ? zabbixVolumesRaw
+      : zabbixVolumesRaw.length > 0
+        ? mergeWindowsVolumes(cim.volumes, zabbixVolumesRaw)
+        : cim.volumes,
     services: cim.services,
   };
 }

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   SQL_BACKGROUND_SYSTEM_COMMANDS,
+  collectZabbixWindowsHostTelemetry,
   encodeZabbixPassiveRequest,
   mergeWindowsVolumes,
   parseZabbixPassiveResponse,
@@ -75,5 +76,26 @@ describe('srvsql-hardening-and-zabbix', () => {
     expect(srvsqlSrc).toContain('SQL_BACKGROUND_COMMANDS_IN_CLAUSE');
     expect(srvsqlSrc).toContain('physical_memory_in_use_kb');
     expect(srvsqlSrc).toContain('locked_page_allocations_kb');
+  });
+
+  it('suporta telemetria Windows completa (CPU, RAM, Uptime, Disco C:) via Zabbix Agent 2 no SRVSIPLANIA', () => {
+    expect(typeof collectZabbixWindowsHostTelemetry).toBe('function');
+
+    const zabbixSrc = readFileSync(
+      join(process.cwd(), 'src', 'services', 'zabbix-client.ts'),
+      'utf8'
+    );
+    expect(zabbixSrc).toContain('system.cpu.util');
+    expect(zabbixSrc).toContain('system.cpu.num');
+    expect(zabbixSrc).toContain('vm.memory.size[total]');
+    expect(zabbixSrc).toContain('vm.memory.size[available]');
+    expect(zabbixSrc).toContain('system.uptime');
+
+    const briefingSrc = readFileSync(
+      join(process.cwd(), 'src', 'services', 'infra-briefing-telemetry.ts'),
+      'utf8'
+    );
+    expect(briefingSrc).toContain('collectZabbixWindowsHostTelemetry');
+    expect(briefingSrc).toContain("Windows Server (via Zabbix Agent 2)");
   });
 });
