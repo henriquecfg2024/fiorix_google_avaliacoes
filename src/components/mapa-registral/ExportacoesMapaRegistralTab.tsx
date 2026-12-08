@@ -401,68 +401,112 @@ export function ExportacoesMapaRegistralTab({
       </div>
 
       {/* Declaração de Ausência de Atos */}
-      {previa && (
-        <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <FileX2 className="h-4 w-4 text-cyan-400" />
-              <h3 className="text-sm font-bold text-white">
-                Declaração Formal de Ausência de Atos ({String(mes).padStart(2, '0')}/{ano})
-              </h3>
-            </div>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                previa.podeDeclararAusencia
-                  ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
-                  : 'border-rose-500/35 bg-rose-500/15 text-rose-200'
-              }`}
-            >
-              {previa.podeDeclararAusencia ? 'Elegível' : 'Bloqueada'}
-            </span>
-          </div>
+      {previa &&
+        (() => {
+          const totalAtosAtivos = previa.rural.qtdItensTotal + previa.urbano.qtdItensTotal;
+          const lotesOficiaisEnviados = historico.filter(
+            (e) =>
+              e.modoGeracao === 'OFICIAL' &&
+              e.escopo !== 'AUSENCIA_ATOS' &&
+              (e.statusEnvio === 'ENVIADO' || Boolean(e.enviadoEm)),
+          );
+          const protocolosEnviados = [
+            ...new Set(
+              lotesOficiaisEnviados
+                .map((e) => e.protocoloOnr?.trim())
+                .filter((p): p is string => Boolean(p)),
+            ),
+          ];
 
-          {!previa.podeDeclararAusencia ? (
-            <p className="text-xs text-rose-200">{previa.motivoBloqueioAusencia}</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-              <div className="md:col-span-7">
-                <label className="block text-[11px] text-slate-400 mb-1">
-                  Justificativa de auditoria ({previa.descartadosCount} candidato(s) descartados documentados)
-                </label>
-                <input
-                  type="text"
-                  value={ausenciaJustificativa}
-                  onChange={(e) => setAusenciaJustificativa(e.target.value)}
-                  placeholder="Ex.: Auditoria SiplanIA+WEBRI concluiu ausência de atos rurais e federais no mês..."
-                  className="w-full rounded-xl border border-white/15 bg-[#080C17] px-3 py-2 text-xs text-white"
-                />
+          const envioRealizado = lotesOficiaisEnviados.length > 0;
+          const temAtosPendentes = !envioRealizado && totalAtosAtivos > 0;
+          const ausenciaDisponivel = !envioRealizado && totalAtosAtivos === 0 && previa.podeDeclararAusencia;
+
+          const badgeClass = envioRealizado || ausenciaDisponivel
+            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+            : temAtosPendentes
+              ? 'border-sky-500/30 bg-sky-500/10 text-sky-200'
+              : 'border-slate-500/35 bg-slate-500/15 text-slate-300';
+
+          const badgeLabel = envioRealizado
+            ? 'Dispensada (Envio realizado)'
+            : temAtosPendentes
+              ? 'Não aplicável'
+              : ausenciaDisponivel
+                ? 'Disponível'
+                : 'Aguardando encerramento';
+
+          return (
+            <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FileX2 className="h-4 w-4 text-cyan-400" />
+                  <h3 className="text-sm font-bold text-white">
+                    Declaração Formal de Ausência de Atos ({String(mes).padStart(2, '0')}/{ano})
+                  </h3>
+                </div>
+                <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
+                  {badgeLabel}
+                </span>
               </div>
-              <div className="md:col-span-3">
-                <label className="block text-[11px] text-slate-400 mb-1">
-                  Protocolo ONR (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={ausenciaProtocolo}
-                  onChange={(e) => setAusenciaProtocolo(e.target.value)}
-                  placeholder="Ex.: Protocolo Portal ONR"
-                  className="w-full rounded-xl border border-white/15 bg-[#080C17] px-3 py-2 text-xs text-white"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <button
-                  type="button"
-                  disabled={!permissoes.canExportJson || permissoes.isReadOnly || Boolean(busyEscopo)}
-                  onClick={registrarAusencia}
-                  className="w-full rounded-xl border border-emerald-400/50 bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
-                >
-                  Declarar Ausência
-                </button>
-              </div>
+
+              {envioRealizado ? (
+                <p className="text-xs text-slate-400">
+                  Competência regularizada via envio oficial ao Mapa ONR ({totalAtosAtivos} ato(s) elegíveis
+                  {protocolosEnviados.length > 0
+                    ? ` · Protocolo ${protocolosEnviados.join(', ')}`
+                    : ''}
+                  ). A Declaração de Ausência aplica-se apenas a meses sem movimento.
+                </p>
+              ) : temAtosPendentes ? (
+                <p className="text-xs text-slate-400">
+                  Foram identificados {totalAtosAtivos} ato(s) elegíveis no período — esta competência deve ser
+                  regularizada pelo envio do JSON acima. A Declaração de Ausência só se aplica quando não há atos no
+                  mês.
+                </p>
+              ) : !ausenciaDisponivel ? (
+                <p className="text-xs text-slate-400">{previa.motivoBloqueioAusencia}</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                  <div className="md:col-span-7">
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Justificativa de auditoria ({previa.descartadosCount} candidato(s) descartados documentados)
+                    </label>
+                    <input
+                      type="text"
+                      value={ausenciaJustificativa}
+                      onChange={(e) => setAusenciaJustificativa(e.target.value)}
+                      placeholder="Ex.: Auditoria SiplanIA+WEBRI concluiu ausência de atos rurais e federais no mês..."
+                      className="w-full rounded-xl border border-white/15 bg-[#080C17] px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div className="md:col-span-3">
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Protocolo ONR (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={ausenciaProtocolo}
+                      onChange={(e) => setAusenciaProtocolo(e.target.value)}
+                      placeholder="Ex.: Protocolo Portal ONR"
+                      className="w-full rounded-xl border border-white/15 bg-[#080C17] px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <button
+                      type="button"
+                      disabled={!permissoes.canExportJson || permissoes.isReadOnly || Boolean(busyEscopo)}
+                      onClick={registrarAusencia}
+                      className="w-full rounded-xl border border-emerald-400/50 bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
+                    >
+                      Declarar Ausência
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          );
+        })()}
 
       {/* Histórico de Lotes Gerados e Comprovantes */}
       {(() => {
