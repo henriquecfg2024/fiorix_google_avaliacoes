@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -12,6 +12,7 @@ import {
   Search,
   ShieldAlert,
   Trees,
+  X,
 } from 'lucide-react';
 import type {
   MapaRegistralCompetenciaDTO,
@@ -25,6 +26,7 @@ import {
   labelCompetenciaStatus,
   labelItemStatus,
   labelNatureza,
+  type MapaSituacaoFiltro,
   MESES_MAPA,
 } from './mapa-registral-ui-helpers';
 
@@ -33,12 +35,16 @@ interface PainelMapaRegistralTabProps {
   mes: number;
   busca: string;
   natureza: 'TODOS' | MapaRegistralNatureza;
+  situacao: MapaSituacaoFiltro;
+  mostrarDescartados: boolean;
   refreshKey: number;
   onChangeFiltros: (patch: {
     ano?: number;
     mes?: number;
     busca?: string;
     natureza?: 'TODOS' | MapaRegistralNatureza;
+    situacao?: MapaSituacaoFiltro;
+    mostrarDescartados?: boolean;
   }) => void;
   onOpenDetalhe: (itemId: string, cns: string) => void;
 }
@@ -65,13 +71,19 @@ export function PainelMapaRegistralTab({
   mes,
   busca,
   natureza,
+  situacao,
+  mostrarDescartados,
   refreshKey,
   onChangeFiltros,
   onOpenDetalhe,
 }: PainelMapaRegistralTabProps) {
   const [loading, setLoading] = useState(true);
   const [painel, setPainel] = useState<MapaRegistralPainelDTO | null>(null);
-  const [mostrarDescartados, setMostrarDescartados] = useState(false);
+  const tabelaRef = useRef<HTMLDivElement | null>(null);
+
+  function scrollToTable() {
+    tabelaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 
   useEffect(() => {
     let active = true;
@@ -98,9 +110,21 @@ export function PainelMapaRegistralTab({
   }, [ano, mes, busca, natureza, refreshKey]);
 
   const anos = buildAnosMapa(ano);
+  const itensAtivosBase = painel?.itens ?? [];
+  const itensFiltrados = itensAtivosBase.filter((it) => {
+    if (situacao === 'APTO') return it.status === 'APTO';
+    if (situacao === 'PENDENCIA') return it.status !== 'APTO';
+    return true;
+  });
   const itemsToRender: MapaRegistralItemDTO[] = mostrarDescartados
     ? painel?.descartados ?? []
-    : painel?.itens ?? [];
+    : itensFiltrados;
+
+  const isRuralActive = !mostrarDescartados && natureza === 'RURAL';
+  const isUrbanoActive = !mostrarDescartados && natureza === 'URBANO_FEDERAL';
+  const isAptoActive = !mostrarDescartados && situacao === 'APTO';
+  const isPendenciaActive = !mostrarDescartados && situacao === 'PENDENCIA';
+  const hasFiltroAtivo = !mostrarDescartados && (natureza !== 'TODOS' || situacao !== 'TODAS');
 
   return (
     <div className="space-y-5">
@@ -199,7 +223,7 @@ export function PainelMapaRegistralTab({
                 key={comp.mes}
                 type="button"
                 onClick={() => onChangeFiltros({ mes: comp.mes })}
-                className={`rounded-xl border px-2.5 py-2 text-left transition ${getPillStyle(comp, isSel)}`}
+                className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer hover:brightness-110 ${getPillStyle(comp, isSel)}`}
               >
                 <div className="flex items-center justify-between text-[11px] font-bold">
                   <span>{comp.mesLabel}</span>
@@ -214,9 +238,25 @@ export function PainelMapaRegistralTab({
         </div>
       </div>
 
-      {/* 4 Cards KPI */}
+      {/* 4 Cards KPI interativos */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-emerald-500/20 bg-[#0D1322] p-4 space-y-1">
+        <button
+          type="button"
+          aria-pressed={isRuralActive}
+          onClick={() => {
+            if (isRuralActive && situacao === 'TODAS') {
+              onChangeFiltros({ natureza: 'TODOS', situacao: 'TODAS', mostrarDescartados: false });
+            } else {
+              onChangeFiltros({ natureza: 'RURAL', situacao: 'TODAS', mostrarDescartados: false });
+              scrollToTable();
+            }
+          }}
+          className={`text-left cursor-pointer transition-all hover:bg-[#11192E] hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-2xl border p-4 space-y-1 ${
+            isRuralActive
+              ? 'border-emerald-400/70 ring-2 ring-emerald-400/30 bg-emerald-950/25'
+              : 'border-emerald-500/20 bg-[#0D1322]'
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <span>IMÓVEIS RURAIS NO PERÍODO</span>
             <Trees className="h-4 w-4 text-emerald-400" />
@@ -225,9 +265,32 @@ export function PainelMapaRegistralTab({
             {painel?.kpis.ruraisPeriodo ?? 0}
           </div>
           <div className="text-[11px] text-slate-400">Escopo tipo_imovel = 2 (INCRA / CAR)</div>
-        </div>
+          <div className="text-[10px] font-semibold text-emerald-300/80 pt-1">
+            {isRuralActive && situacao === 'TODAS' ? 'Filtro ativo · clique para limpar' : 'Clique para filtrar'}
+          </div>
+        </button>
 
-        <div className="rounded-2xl border border-cyan-500/20 bg-[#0D1322] p-4 space-y-1">
+        <button
+          type="button"
+          aria-pressed={isUrbanoActive}
+          onClick={() => {
+            if (isUrbanoActive && situacao === 'TODAS') {
+              onChangeFiltros({ natureza: 'TODOS', situacao: 'TODAS', mostrarDescartados: false });
+            } else {
+              onChangeFiltros({
+                natureza: 'URBANO_FEDERAL',
+                situacao: 'TODAS',
+                mostrarDescartados: false,
+              });
+              scrollToTable();
+            }
+          }}
+          className={`text-left cursor-pointer transition-all hover:bg-[#11192E] hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-2xl border p-4 space-y-1 ${
+            isUrbanoActive
+              ? 'border-cyan-400/70 ring-2 ring-cyan-400/30 bg-cyan-950/25'
+              : 'border-cyan-500/20 bg-[#0D1322]'
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <span>URBANOS FEDERAIS NO PERÍODO</span>
             <Building2 className="h-4 w-4 text-cyan-400" />
@@ -236,9 +299,28 @@ export function PainelMapaRegistralTab({
             {painel?.kpis.urbanosFederaisPeriodo ?? 0}
           </div>
           <div className="text-[11px] text-slate-400">União, SPU, INSS, Fazenda Nacional</div>
-        </div>
+          <div className="text-[10px] font-semibold text-cyan-300/80 pt-1">
+            {isUrbanoActive && situacao === 'TODAS' ? 'Filtro ativo · clique para limpar' : 'Clique para filtrar'}
+          </div>
+        </button>
 
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/15 p-4 space-y-1">
+        <button
+          type="button"
+          aria-pressed={isAptoActive}
+          onClick={() => {
+            if (isAptoActive && natureza === 'TODOS') {
+              onChangeFiltros({ situacao: 'TODAS', mostrarDescartados: false });
+            } else {
+              onChangeFiltros({ natureza: 'TODOS', situacao: 'APTO', mostrarDescartados: false });
+              scrollToTable();
+            }
+          }}
+          className={`text-left cursor-pointer transition-all hover:bg-[#11192E] hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-2xl border p-4 space-y-1 ${
+            isAptoActive
+              ? 'border-emerald-400/80 ring-2 ring-emerald-400/35 bg-emerald-950/35'
+              : 'border-emerald-500/30 bg-emerald-950/15'
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-emerald-300">
             <span>APTOS À EXPORTAÇÃO (0 ERROS ONR)</span>
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
@@ -247,9 +329,28 @@ export function PainelMapaRegistralTab({
             {painel?.kpis.aptosExportacao ?? 0}
           </div>
           <div className="text-[11px] text-emerald-200/80">Validados pelo motor oficial ONR v1.3.0</div>
-        </div>
+          <div className="text-[10px] font-semibold text-emerald-300/80 pt-1">
+            {isAptoActive && natureza === 'TODOS' ? 'Filtro ativo · clique para limpar' : 'Clique para filtrar'}
+          </div>
+        </button>
 
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-950/10 p-4 space-y-1">
+        <button
+          type="button"
+          aria-pressed={isPendenciaActive}
+          onClick={() => {
+            if (isPendenciaActive && natureza === 'TODOS') {
+              onChangeFiltros({ situacao: 'TODAS', mostrarDescartados: false });
+            } else {
+              onChangeFiltros({ natureza: 'TODOS', situacao: 'PENDENCIA', mostrarDescartados: false });
+              scrollToTable();
+            }
+          }}
+          className={`text-left cursor-pointer transition-all hover:bg-[#11192E] hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-2xl border p-4 space-y-1 ${
+            isPendenciaActive
+              ? 'border-amber-400/80 ring-2 ring-amber-400/35 bg-amber-950/30'
+              : 'border-amber-500/30 bg-amber-950/10'
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-amber-300">
             <span>COM PENDÊNCIAS</span>
             <ShieldAlert className="h-4 w-4 text-amber-400" />
@@ -258,25 +359,63 @@ export function PainelMapaRegistralTab({
             {painel?.kpis.comPendencias ?? 0}
           </div>
           <div className="text-[11px] text-amber-200/80">Requerem CAR federal ou conferência</div>
-        </div>
+          <div className="text-[10px] font-semibold text-amber-300/80 pt-1">
+            {isPendenciaActive && natureza === 'TODOS' ? 'Filtro ativo · clique para limpar' : 'Clique para filtrar'}
+          </div>
+        </button>
       </div>
 
       {/* Alternador Ativos / Descartados */}
-      <div className="rounded-2xl border border-white/10 bg-[#0D1322] overflow-hidden">
+      <div ref={tabelaRef} className="rounded-2xl border border-white/10 bg-[#0D1322] overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
-          <div className="flex items-center gap-2 text-sm font-bold text-white">
+          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">
             <MapPin className="h-4 w-4 text-cyan-400" />
             <span>
               {mostrarDescartados
                 ? `Itens Descartados com Justificativa (${painel?.descartados.length ?? 0})`
-                : `Atos Elegíveis Extraídos — ${String(mes).padStart(2, '0')}/${ano} (${painel?.itens.length ?? 0})`}
+                : `Atos Elegíveis Extraídos — ${String(mes).padStart(2, '0')}/${ano} (${itemsToRender.length})`}
             </span>
+            {hasFiltroAtivo && (
+              <div className="flex flex-wrap items-center gap-1.5 ml-1">
+                {natureza !== 'TODOS' && (
+                  <span className="rounded-full border border-cyan-500/35 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
+                    {natureza === 'RURAL' ? 'Rurais' : 'Urbanos Federais'}
+                  </span>
+                )}
+                {situacao !== 'TODAS' && (
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      situacao === 'APTO'
+                        ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+                        : 'border-amber-500/35 bg-amber-500/15 text-amber-200'
+                    }`}
+                  >
+                    {situacao === 'APTO' ? 'Aptos (0 erros)' : 'Com Pendências'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeFiltros({
+                      natureza: 'TODOS',
+                      situacao: 'TODAS',
+                      busca: '',
+                      mostrarDescartados: false,
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                  Limpar filtros
+                </button>
+              </div>
+            )}
           </div>
 
           <button
             type="button"
-            onClick={() => setMostrarDescartados((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+            onClick={() => onChangeFiltros({ mostrarDescartados: !mostrarDescartados })}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               mostrarDescartados
                 ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
                 : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
@@ -299,13 +438,31 @@ export function PainelMapaRegistralTab({
             <p>
               {mostrarDescartados
                 ? 'Nenhum falso positivo ou item excluído registrado nesta competência.'
-                : 'Nenhum ato elegível localizado ainda nesta competência.'}
+                : (painel?.itens.length ?? 0) > 0 && hasFiltroAtivo
+                  ? 'Nenhum ato encontrado com o filtro aplicado.'
+                  : 'Nenhum ato elegível localizado ainda nesta competência.'}
             </p>
-            {!mostrarDescartados && (
+            {!mostrarDescartados && (painel?.itens.length ?? 0) > 0 && hasFiltroAtivo ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeFiltros({
+                    natureza: 'TODOS',
+                    situacao: 'TODAS',
+                    busca: '',
+                    mostrarDescartados: false,
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                Limpar filtros
+              </button>
+            ) : !mostrarDescartados ? (
               <p className="text-xs text-slate-500">
                 Clique em <strong className="text-cyan-300">Auditar Competência (SiplanIA)</strong> no topo para extrair atos de {String(mes).padStart(2, '0')}/{ano} em modo somente leitura.
               </p>
-            )}
+            ) : null}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -322,7 +479,11 @@ export function PainelMapaRegistralTab({
               </thead>
               <tbody className="divide-y divide-white/5">
                 {itemsToRender.map((it) => (
-                  <tr key={it.id} className="hover:bg-white/[0.02]">
+                  <tr
+                    key={it.id}
+                    onClick={() => onOpenDetalhe(it.id, painel?.cns || '124594')}
+                    className="cursor-pointer hover:bg-white/[0.04] transition-colors"
+                  >
                     <td className="px-4 py-3">
                       <div className="font-bold text-white">Mat. {it.matricula}</div>
                       <div className="font-mono text-[10px] text-slate-400">{it.cnm || '—'}</div>
@@ -396,8 +557,11 @@ export function PainelMapaRegistralTab({
                     <td className="px-4 py-3 text-right">
                       <button
                         type="button"
-                        onClick={() => onOpenDetalhe(it.id, painel?.cns || '124594')}
-                        className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenDetalhe(it.id, painel?.cns || '124594');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10 cursor-pointer"
                       >
                         <Eye className="h-3.5 w-3.5 text-cyan-400" />
                         Revisar / OCR

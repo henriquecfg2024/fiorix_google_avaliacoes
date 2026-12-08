@@ -15,9 +15,12 @@ import type {
   MapaRegistralExportacaoDTO,
   MapaRegistralNatureza,
 } from '@/lib/mapa-registral/types';
-import { ComprovanteMapaRegistralModal } from './ComprovanteMapaRegistralModal';
+import {
+  ComprovanteMapaRegistralModal,
+} from './ComprovanteMapaRegistralModal';
 import { ExportacoesMapaRegistralTab } from './ExportacoesMapaRegistralTab';
 import { MapaRegistralDetalheModal } from './MapaRegistralDetalheModal';
+import type { MapaSituacaoFiltro } from './mapa-registral-ui-helpers';
 import { PainelMapaRegistralTab } from './PainelMapaRegistralTab';
 import { RelatoriosMapaRegistralTab } from './RelatoriosMapaRegistralTab';
 
@@ -45,11 +48,33 @@ export function CentralMapaRegistralClient({
   const [relatorioMes, setRelatorioMes] = useState<number | 'todos'>(initialMes);
   const [busca, setBusca] = useState('');
   const [natureza, setNatureza] = useState<'TODOS' | MapaRegistralNatureza>('TODOS');
+  const [situacao, setSituacao] = useState<MapaSituacaoFiltro>('TODAS');
+  const [mostrarDescartados, setMostrarDescartados] = useState(false);
   const [auditando, setAuditando] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [detalheModal, setDetalheModal] = useState<{ itemId: string; cns: string } | null>(null);
   const [comprovanteModal, setComprovanteModal] = useState<MapaRegistralExportacaoDTO | null>(null);
+
+  function handleDrillDownPainel(patch: {
+    ano?: number;
+    mes?: number;
+    natureza?: 'TODOS' | MapaRegistralNatureza;
+    situacao?: MapaSituacaoFiltro;
+    mostrarDescartados?: boolean;
+    busca?: string;
+  }) {
+    if (patch.ano !== undefined) setAno(patch.ano);
+    if (patch.mes !== undefined) {
+      setMes(patch.mes);
+      setRelatorioMes(patch.mes);
+    }
+    if (patch.natureza !== undefined) setNatureza(patch.natureza);
+    if (patch.situacao !== undefined) setSituacao(patch.situacao);
+    if (patch.mostrarDescartados !== undefined) setMostrarDescartados(patch.mostrarDescartados);
+    if (patch.busca !== undefined) setBusca(patch.busca);
+    setAbaAtiva('painel');
+  }
 
   async function auditarCompetencia() {
     if (!permissoes.canEdit || permissoes.isReadOnly || auditando) return;
@@ -169,6 +194,8 @@ export function CentralMapaRegistralClient({
           mes={mes}
           busca={busca}
           natureza={natureza}
+          situacao={situacao}
+          mostrarDescartados={mostrarDescartados}
           refreshKey={refreshKey}
           onChangeFiltros={(patch) => {
             if (patch.ano !== undefined) setAno(patch.ano);
@@ -178,6 +205,8 @@ export function CentralMapaRegistralClient({
             }
             if (patch.busca !== undefined) setBusca(patch.busca);
             if (patch.natureza !== undefined) setNatureza(patch.natureza);
+            if (patch.situacao !== undefined) setSituacao(patch.situacao);
+            if (patch.mostrarDescartados !== undefined) setMostrarDescartados(patch.mostrarDescartados);
           }}
           onOpenDetalhe={(itemId, cns) => setDetalheModal({ itemId, cns })}
         />
@@ -191,6 +220,7 @@ export function CentralMapaRegistralClient({
           refreshKey={refreshKey}
           onRefresh={() => setRefreshKey((k) => k + 1)}
           onOpenComprovante={(exp) => setComprovanteModal(exp)}
+          onDrillDownPainel={handleDrillDownPainel}
         />
       )}
 
@@ -204,6 +234,8 @@ export function CentralMapaRegistralClient({
             setRelatorioMes(nextMes);
             if (nextMes !== 'todos') setMes(nextMes);
           }}
+          onDrillDownPainel={handleDrillDownPainel}
+          onOpenExportacoes={() => setAbaAtiva('exportacoes')}
         />
       )}
 

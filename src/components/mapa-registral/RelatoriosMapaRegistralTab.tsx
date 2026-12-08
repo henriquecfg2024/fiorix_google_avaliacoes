@@ -2,11 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { Download, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
-import type { MapaRegistralRelatorioDTO } from '@/lib/mapa-registral/types';
+import type {
+  MapaRegistralNatureza,
+  MapaRegistralRelatorioDTO,
+} from '@/lib/mapa-registral/types';
 import { gerarPdfRelatorioCorreicaoMapaRegistral } from './mapa-registral-comprovante-pdf';
 import {
   formatarDataBr,
   labelCompetenciaStatus,
+  type MapaSituacaoFiltro,
   MESES_MAPA,
   triggerDownloadBlob,
 } from './mapa-registral-ui-helpers';
@@ -16,6 +20,14 @@ interface RelatoriosMapaRegistralTabProps {
   mes: number | 'todos';
   refreshKey: number;
   onChangePeriodo: (ano: number, mes: number | 'todos') => void;
+  onDrillDownPainel: (patch: {
+    ano?: number;
+    mes?: number;
+    natureza?: 'TODOS' | MapaRegistralNatureza;
+    situacao?: MapaSituacaoFiltro;
+    mostrarDescartados?: boolean;
+  }) => void;
+  onOpenExportacoes: () => void;
 }
 
 export function RelatoriosMapaRegistralTab({
@@ -23,9 +35,12 @@ export function RelatoriosMapaRegistralTab({
   mes,
   refreshKey,
   onChangePeriodo,
+  onDrillDownPainel,
+  onOpenExportacoes,
 }: RelatoriosMapaRegistralTabProps) {
   const [loading, setLoading] = useState(true);
   const [relatorio, setRelatorio] = useState<MapaRegistralRelatorioDTO | null>(null);
+  const [somenteAtrasados, setSomenteAtrasados] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -126,25 +141,134 @@ export function RelatoriosMapaRegistralTab({
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
             {[
-              { label: 'Rurais', val: relatorio.totais.rurais },
-              { label: 'Urbanos Fed.', val: relatorio.totais.urbanosFederais },
-              { label: 'Aptos ONR', val: relatorio.totais.aptos },
-              { label: 'Pendências', val: relatorio.totais.comPendencias },
-              { label: 'Descartados', val: relatorio.totais.descartados },
-              { label: 'Lotes Enviados', val: relatorio.totais.lotesEnviados },
-              { label: 'Meses em Atraso', val: relatorio.totais.mesesEmAtraso },
+              {
+                label: 'Rurais',
+                val: relatorio.totais.rurais,
+                hint: 'Ver no painel',
+                active: false,
+                colorClass: 'text-emerald-300',
+                onClick: () =>
+                  onDrillDownPainel({
+                    ano,
+                    ...(mes !== 'todos' ? { mes } : {}),
+                    natureza: 'RURAL',
+                    situacao: 'TODAS',
+                    mostrarDescartados: false,
+                  }),
+              },
+              {
+                label: 'Urbanos Fed.',
+                val: relatorio.totais.urbanosFederais,
+                hint: 'Ver no painel',
+                active: false,
+                colorClass: 'text-cyan-300',
+                onClick: () =>
+                  onDrillDownPainel({
+                    ano,
+                    ...(mes !== 'todos' ? { mes } : {}),
+                    natureza: 'URBANO_FEDERAL',
+                    situacao: 'TODAS',
+                    mostrarDescartados: false,
+                  }),
+              },
+              {
+                label: 'Aptos ONR',
+                val: relatorio.totais.aptos,
+                hint: 'Ver no painel',
+                active: false,
+                colorClass: 'text-emerald-300',
+                onClick: () =>
+                  onDrillDownPainel({
+                    ano,
+                    ...(mes !== 'todos' ? { mes } : {}),
+                    natureza: 'TODOS',
+                    situacao: 'APTO',
+                    mostrarDescartados: false,
+                  }),
+              },
+              {
+                label: 'Pendências',
+                val: relatorio.totais.comPendencias,
+                hint: 'Ver no painel',
+                active: false,
+                colorClass: 'text-amber-300',
+                onClick: () =>
+                  onDrillDownPainel({
+                    ano,
+                    ...(mes !== 'todos' ? { mes } : {}),
+                    natureza: 'TODOS',
+                    situacao: 'PENDENCIA',
+                    mostrarDescartados: false,
+                  }),
+              },
+              {
+                label: 'Descartados',
+                val: relatorio.totais.descartados,
+                hint: 'Ver no painel',
+                active: false,
+                colorClass: 'text-slate-300',
+                onClick: () =>
+                  onDrillDownPainel({
+                    ano,
+                    ...(mes !== 'todos' ? { mes } : {}),
+                    natureza: 'TODOS',
+                    situacao: 'TODAS',
+                    mostrarDescartados: true,
+                  }),
+              },
+              {
+                label: 'Lotes Enviados',
+                val: relatorio.totais.lotesEnviados,
+                hint: 'Ver exportações',
+                active: false,
+                colorClass: 'text-cyan-300',
+                onClick: () => onOpenExportacoes(),
+              },
+              {
+                label: 'Meses em Atraso',
+                val: relatorio.totais.mesesEmAtraso,
+                hint: somenteAtrasados ? 'Filtro ativo' : 'Filtrar tabela',
+                active: somenteAtrasados,
+                colorClass: relatorio.totais.mesesEmAtraso > 0 ? 'text-rose-300' : 'text-white',
+                onClick: () => setSomenteAtrasados((v) => !v),
+              },
             ].map((k) => (
-              <div key={k.label} className="rounded-xl border border-white/10 bg-[#0D1322] p-3">
+              <button
+                key={k.label}
+                type="button"
+                aria-pressed={k.label === 'Meses em Atraso' ? somenteAtrasados : undefined}
+                onClick={k.onClick}
+                className={`text-left cursor-pointer transition-all hover:bg-[#11192E] hover:-translate-y-0.5 rounded-xl border p-3 ${
+                  k.active
+                    ? 'border-rose-400/70 ring-2 ring-rose-400/30 bg-rose-950/20'
+                    : 'border-white/10 bg-[#0D1322] hover:border-white/25'
+                }`}
+              >
                 <div className="text-[10px] uppercase text-slate-400 font-bold">{k.label}</div>
-                <div className="text-xl font-extrabold text-white mt-0.5">{k.val}</div>
-              </div>
+                <div className={`text-xl font-extrabold mt-0.5 ${k.colorClass}`}>{k.val}</div>
+                <div className="text-[9px] text-slate-400/80 mt-0.5">{k.hint}</div>
+              </button>
             ))}
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-[#0D1322] overflow-hidden">
-            <div className="border-b border-white/10 px-5 py-3.5 text-sm font-bold text-white flex items-center gap-2">
-              <Download className="h-4 w-4 text-emerald-400" />
-              Histórico Consolidado de Adimplência ({ano})
+            <div className="border-b border-white/10 px-5 py-3.5 text-sm font-bold text-white flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Download className="h-4 w-4 text-emerald-400" />
+                <span>
+                  Histórico Consolidado de Adimplência ({ano})
+                  {somenteAtrasados ? ' · Somente Meses em Atraso' : ''}
+                </span>
+              </div>
+              {somenteAtrasados && (
+                <button
+                  type="button"
+                  onClick={() => setSomenteAtrasados(false)}
+                  className="rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                >
+                  Mostrar todos os meses
+                </button>
+              )}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -162,35 +286,49 @@ export function RelatoriosMapaRegistralTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {relatorio.evolucaoMensal.map((c) => (
-                    <tr key={c.mes} className="hover:bg-white/[0.02]">
-                      <td className="px-4 py-2.5 font-semibold text-white">
-                        {String(c.mes).padStart(2, '0')} · {c.mesLabel}/{c.ano}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                            c.emAtraso
-                              ? 'border-rose-500/35 bg-rose-500/15 text-rose-200'
-                              : c.status === 'CONCLUIDO' || c.status === 'AUSENCIA_DECLARADA'
-                                ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
-                                : 'border-white/15 bg-white/5 text-slate-200'
-                          }`}
-                        >
-                          {labelCompetenciaStatus(c.status)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5 text-slate-300">{formatarDataBr(c.prazoLegal)}</td>
-                      <td className="px-4 py-2.5">{c.qtdRurais}</td>
-                      <td className="px-4 py-2.5">{c.qtdUrbanosFederais}</td>
-                      <td className="px-4 py-2.5 text-emerald-300 font-semibold">{c.qtdAptos}</td>
-                      <td className="px-4 py-2.5 text-amber-300">{c.qtdComPendencia}</td>
-                      <td className="px-4 py-2.5 text-slate-400">{c.qtdDescartados}</td>
-                      <td className="px-4 py-2.5 font-mono text-[11px] text-cyan-300">
-                        {c.ausenciaProtocoloOnr || '—'}
-                      </td>
-                    </tr>
-                  ))}
+                  {relatorio.evolucaoMensal
+                    .filter((c) => !somenteAtrasados || c.emAtraso)
+                    .map((c) => (
+                      <tr
+                        key={c.mes}
+                        onClick={() =>
+                          onDrillDownPainel({
+                            ano: c.ano,
+                            mes: c.mes,
+                            natureza: 'TODOS',
+                            situacao: 'TODAS',
+                            mostrarDescartados: false,
+                          })
+                        }
+                        className="cursor-pointer hover:bg-white/[0.04] transition-colors"
+                      >
+                        <td className="px-4 py-2.5 font-semibold text-white">
+                          {String(c.mes).padStart(2, '0')} · {c.mesLabel}/{c.ano}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                              c.emAtraso
+                                ? 'border-rose-500/35 bg-rose-500/15 text-rose-200'
+                                : c.status === 'CONCLUIDO' || c.status === 'AUSENCIA_DECLARADA'
+                                  ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+                                  : 'border-white/15 bg-white/5 text-slate-200'
+                            }`}
+                          >
+                            {labelCompetenciaStatus(c.status)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-300">{formatarDataBr(c.prazoLegal)}</td>
+                        <td className="px-4 py-2.5">{c.qtdRurais}</td>
+                        <td className="px-4 py-2.5">{c.qtdUrbanosFederais}</td>
+                        <td className="px-4 py-2.5 text-emerald-300 font-semibold">{c.qtdAptos}</td>
+                        <td className="px-4 py-2.5 text-amber-300">{c.qtdComPendencia}</td>
+                        <td className="px-4 py-2.5 text-slate-400">{c.qtdDescartados}</td>
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-cyan-300">
+                          {c.ausenciaProtocoloOnr || '—'}
+                        </td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>

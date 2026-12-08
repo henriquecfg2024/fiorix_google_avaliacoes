@@ -18,9 +18,10 @@ import { toast } from 'sonner';
 import type {
   MapaRegistralExportacaoDTO,
   MapaRegistralLotePreviaDTO,
+  MapaRegistralNatureza,
   MapaRegistralPreviaDTO,
 } from '@/lib/mapa-registral/types';
-import { formatarDataHoraBr } from './mapa-registral-ui-helpers';
+import { formatarDataHoraBr, type MapaSituacaoFiltro } from './mapa-registral-ui-helpers';
 
 interface ExportacoesMapaRegistralTabProps {
   ano: number;
@@ -33,6 +34,11 @@ interface ExportacoesMapaRegistralTabProps {
   refreshKey: number;
   onRefresh: () => void;
   onOpenComprovante: (exp: MapaRegistralExportacaoDTO) => void;
+  onDrillDownPainel: (patch: {
+    natureza?: 'TODOS' | MapaRegistralNatureza;
+    situacao?: MapaSituacaoFiltro;
+    mostrarDescartados?: boolean;
+  }) => void;
 }
 
 export function ExportacoesMapaRegistralTab({
@@ -42,6 +48,7 @@ export function ExportacoesMapaRegistralTab({
   refreshKey,
   onRefresh,
   onOpenComprovante,
+  onDrillDownPainel,
 }: ExportacoesMapaRegistralTabProps) {
   const [loading, setLoading] = useState(true);
   const [previa, setPrevia] = useState<MapaRegistralPreviaDTO | null>(null);
@@ -204,6 +211,7 @@ export function ExportacoesMapaRegistralTab({
 
   function renderLoteCard(lote: MapaRegistralLotePreviaDTO, titulo: string, subtitulo: string) {
     const isRural = lote.escopo === 'RURAL';
+    const scopeNat: MapaRegistralNatureza = isRural ? 'RURAL' : 'URBANO_FEDERAL';
     return (
       <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -229,18 +237,54 @@ export function ExportacoesMapaRegistralTab({
         </div>
 
         <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl border border-white/10 bg-[#080C17] p-2.5">
+          <button
+            type="button"
+            title={`Abrir no painel: todos os imóveis (${isRural ? 'Rurais' : 'Urbanos Federais'})`}
+            onClick={() =>
+              onDrillDownPainel({
+                natureza: scopeNat,
+                situacao: 'TODAS',
+                mostrarDescartados: false,
+              })
+            }
+            className="rounded-xl border border-white/10 bg-[#080C17] p-2.5 text-center cursor-pointer transition hover:brightness-125 hover:-translate-y-0.5 hover:border-white/25"
+          >
             <div className="text-[10px] text-slate-400 uppercase">Total</div>
             <div className="text-lg font-bold text-white">{lote.qtdItensTotal}</div>
-          </div>
-          <div className="rounded-xl border border-emerald-500/20 bg-emerald-950/15 p-2.5">
+            <div className="text-[9px] text-slate-400/80 mt-0.5">Ver no painel</div>
+          </button>
+          <button
+            type="button"
+            title={`Abrir no painel: aptos ONR (${isRural ? 'Rurais' : 'Urbanos Federais'})`}
+            onClick={() =>
+              onDrillDownPainel({
+                natureza: scopeNat,
+                situacao: 'APTO',
+                mostrarDescartados: false,
+              })
+            }
+            className="rounded-xl border border-emerald-500/20 bg-emerald-950/15 p-2.5 text-center cursor-pointer transition hover:brightness-125 hover:-translate-y-0.5 hover:border-emerald-400/50"
+          >
             <div className="text-[10px] text-emerald-300 uppercase">Aptos</div>
             <div className="text-lg font-bold text-emerald-300">{lote.qtdAptos}</div>
-          </div>
-          <div className="rounded-xl border border-amber-500/20 bg-amber-950/15 p-2.5">
+            <div className="text-[9px] text-emerald-300/75 mt-0.5">Ver no painel</div>
+          </button>
+          <button
+            type="button"
+            title={`Abrir no painel: com pendências (${isRural ? 'Rurais' : 'Urbanos Federais'})`}
+            onClick={() =>
+              onDrillDownPainel({
+                natureza: scopeNat,
+                situacao: 'PENDENCIA',
+                mostrarDescartados: false,
+              })
+            }
+            className="rounded-xl border border-amber-500/20 bg-amber-950/15 p-2.5 text-center cursor-pointer transition hover:brightness-125 hover:-translate-y-0.5 hover:border-amber-400/50"
+          >
             <div className="text-[10px] text-amber-300 uppercase">Pendências</div>
             <div className="text-lg font-bold text-amber-300">{lote.qtdComPendencia}</div>
-          </div>
+            <div className="text-[9px] text-amber-300/75 mt-0.5">Ver no painel</div>
+          </button>
         </div>
 
         {lote.errosOnr.length > 0 && (

@@ -5,6 +5,8 @@ import type {
   MapaRegistralNatureza,
 } from '@/lib/mapa-registral/types';
 
+export type MapaSituacaoFiltro = 'TODAS' | 'APTO' | 'PENDENCIA';
+
 export const MESES_MAPA = [
   { value: 1, label: 'Janeiro' },
   { value: 2, label: 'Fevereiro' },
