@@ -7,6 +7,7 @@ import type {
 import {
   formatarDataBr,
   formatarDataHoraBr,
+  formatarProtocoloOuAusenciaCompetencia,
   labelCompetenciaStatus,
   labelNatureza,
 } from './mapa-registral-ui-helpers';
@@ -148,7 +149,7 @@ export function gerarPdfRelatorioCorreicaoMapaRegistral(
       'Aptos ONR',
       'Pendências',
       'Descartados',
-      'Protocolo Ausência',
+      'Protocolo / Ausência',
     ]],
     body: relatorio.evolucaoMensal.map((c) => [
       `${String(c.mes).padStart(2, '0')} - ${c.mesLabel}`,
@@ -159,7 +160,7 @@ export function gerarPdfRelatorioCorreicaoMapaRegistral(
       String(c.qtdAptos),
       String(c.qtdComPendencia),
       String(c.qtdDescartados),
-      c.ausenciaProtocoloOnr || '—',
+      formatarProtocoloOuAusenciaCompetencia(c),
     ]),
     styles: { fontSize: 8, cellPadding: 2 },
     headStyles: { fillColor: [15, 23, 42] },
@@ -176,17 +177,19 @@ export function gerarPdfRelatorioCorreicaoMapaRegistral(
     margin: { left: marginX, right: marginX },
     head: [['Competência', 'Escopo', 'Arquivo', 'Imóveis', 'ONR v1.3.0', 'Protocolo ONR', 'SHA-256']],
     body:
-      relatorio.exportacoes.length > 0
-        ? relatorio.exportacoes.map((e) => [
-            `${String(e.mes).padStart(2, '0')}/${e.ano}`,
-            `${e.escopo} (${e.modoGeracao})`,
-            e.nomeArquivoJson,
-            String(e.qtdImoveis),
-            e.validadoOnr ? '0 erros' : `${e.errosOnrCount} erro(s)`,
-            e.protocoloOnr || (e.enviadoEm ? 'Confirmado' : 'Aguardando envio'),
-            e.sha256.slice(0, 24) + '...',
-          ])
-        : [['—', '—', 'Nenhuma exportação registrada no período', '0', '—', '—', '—']],
+      relatorio.exportacoes.filter((e) => e.statusEnvio !== 'SUBSTITUIDO').length > 0
+        ? relatorio.exportacoes
+            .filter((e) => e.statusEnvio !== 'SUBSTITUIDO')
+            .map((e) => [
+              `${String(e.mes).padStart(2, '0')}/${e.ano}`,
+              `${e.escopo} (${e.modoGeracao})`,
+              e.nomeArquivoJson,
+              String(e.qtdImoveis),
+              e.validadoOnr ? '0 erros' : `${e.errosOnrCount} erro(s)`,
+              e.protocoloOnr || (e.enviadoEm ? 'Confirmado' : 'Aguardando envio'),
+              e.sha256.slice(0, 24) + '...',
+            ])
+        : [['—', '—', 'Nenhuma exportação ativa registrada no período', '0', '—', '—', '—']],
     styles: { fontSize: 7.5, cellPadding: 1.8 },
     headStyles: { fillColor: [16, 185, 129] },
   });

@@ -61,10 +61,17 @@ function getPillStyle(comp: MapaRegistralCompetenciaDTO, isSelected: boolean): s
   if (comp.status === 'ANTERIOR_EXIGENCIA') {
     return `border-slate-500/30 bg-slate-500/10 text-slate-400 ${ring}`;
   }
-  if (comp.status === 'CONCLUIDO' || comp.status === 'AUSENCIA_DECLARADA') {
+  if (
+    comp.status === 'CONCLUIDO' ||
+    comp.status === 'ENVIO_RETROATIVO' ||
+    comp.status === 'AUSENCIA_DECLARADA'
+  ) {
     return `border-emerald-500/40 bg-emerald-500/15 text-emerald-200 ${ring}`;
   }
-  if (comp.status === 'VALIDADO_ONR' || comp.status === 'ENVIADO_PARCIAL') {
+  if (comp.status === 'ENVIADO_PARCIAL') {
+    return `border-amber-500/40 bg-amber-500/15 text-amber-200 ${ring}`;
+  }
+  if (comp.status === 'VALIDADO_ONR') {
     return `border-cyan-500/40 bg-cyan-500/15 text-cyan-200 ${ring}`;
   }
   if (comp.emAtraso || comp.status === 'EM_ATRASO') {
@@ -366,7 +373,19 @@ export function PainelMapaRegistralTab({
             <div className="text-[11px] text-slate-400">
               Competência selecionada: <strong className="text-white">{String(mes).padStart(2, '0')}/{ano}</strong> · Prazo legal:{' '}
               <strong className="text-cyan-300">{formatarDataBr(painel.competencia.prazoLegal)}</strong> ·{' '}
-              <span className={painel.competencia.emAtraso ? 'text-rose-300 font-semibold' : 'text-emerald-300'}>
+              <span
+                className={
+                  painel.competencia.status === 'CONCLUIDO' ||
+                  painel.competencia.status === 'ENVIO_RETROATIVO' ||
+                  painel.competencia.status === 'AUSENCIA_DECLARADA'
+                    ? 'text-emerald-300 font-semibold'
+                    : painel.competencia.status === 'ENVIADO_PARCIAL'
+                      ? 'text-amber-300 font-semibold'
+                      : painel.competencia.emAtraso
+                        ? 'text-rose-300 font-semibold'
+                        : 'text-emerald-300'
+                }
+              >
                 {labelCompetenciaStatus(painel.competencia.status)}
               </span>
             </div>

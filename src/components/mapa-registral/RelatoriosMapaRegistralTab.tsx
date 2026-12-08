@@ -9,6 +9,7 @@ import type {
 import { gerarPdfRelatorioCorreicaoMapaRegistral } from './mapa-registral-comprovante-pdf';
 import {
   formatarDataBr,
+  formatarProtocoloOuAusenciaCompetencia,
   labelCompetenciaStatus,
   type MapaSituacaoFiltro,
   MESES_MAPA,
@@ -282,55 +283,62 @@ export function RelatoriosMapaRegistralTab({
                     <th className="px-4 py-3">Aptos ONR</th>
                     <th className="px-4 py-3">Pendências</th>
                     <th className="px-4 py-3">Descartados</th>
-                    <th className="px-4 py-3">Protocolo Ausência</th>
+                    <th className="px-4 py-3">Protocolo / Ausência</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
                   {relatorio.evolucaoMensal
                     .filter((c) => !somenteAtrasados || c.emAtraso)
-                    .map((c) => (
-                      <tr
-                        key={c.mes}
-                        onClick={() =>
-                          onDrillDownPainel({
-                            ano: c.ano,
-                            mes: c.mes,
-                            natureza: 'TODOS',
-                            situacao: 'TODAS',
-                            mostrarDescartados: false,
-                          })
-                        }
-                        className="cursor-pointer hover:bg-white/[0.04] transition-colors"
-                      >
-                        <td className="px-4 py-2.5 font-semibold text-white">
-                          {String(c.mes).padStart(2, '0')} · {c.mesLabel}/{c.ano}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                              c.status === 'ANTERIOR_EXIGENCIA'
-                                ? 'border-slate-500/30 bg-slate-500/10 text-slate-400'
-                                : c.emAtraso
-                                  ? 'border-rose-500/35 bg-rose-500/15 text-rose-200'
-                                  : c.status === 'CONCLUIDO' || c.status === 'AUSENCIA_DECLARADA'
+                    .map((c) => {
+                      const protText = formatarProtocoloOuAusenciaCompetencia(c);
+                      return (
+                        <tr
+                          key={c.mes}
+                          onClick={() =>
+                            onDrillDownPainel({
+                              ano: c.ano,
+                              mes: c.mes,
+                              natureza: 'TODOS',
+                              situacao: 'TODAS',
+                              mostrarDescartados: false,
+                            })
+                          }
+                          className="cursor-pointer hover:bg-white/[0.04] transition-colors"
+                        >
+                          <td className="px-4 py-2.5 font-semibold text-white">
+                            {String(c.mes).padStart(2, '0')} · {c.mesLabel}/{c.ano}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                c.status === 'ANTERIOR_EXIGENCIA'
+                                  ? 'border-slate-500/30 bg-slate-500/10 text-slate-400'
+                                  : c.status === 'CONCLUIDO' ||
+                                      c.status === 'ENVIO_RETROATIVO' ||
+                                      c.status === 'AUSENCIA_DECLARADA'
                                     ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
-                                    : 'border-white/15 bg-white/5 text-slate-200'
-                            }`}
-                          >
-                            {labelCompetenciaStatus(c.status)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5 text-slate-300">{formatarDataBr(c.prazoLegal)}</td>
-                        <td className="px-4 py-2.5">{c.qtdRurais}</td>
-                        <td className="px-4 py-2.5">{c.qtdUrbanosFederais}</td>
-                        <td className="px-4 py-2.5 text-emerald-300 font-semibold">{c.qtdAptos}</td>
-                        <td className="px-4 py-2.5 text-amber-300">{c.qtdComPendencia}</td>
-                        <td className="px-4 py-2.5 text-slate-400">{c.qtdDescartados}</td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-cyan-300">
-                          {c.ausenciaProtocoloOnr || '—'}
-                        </td>
-                      </tr>
-                    ))}
+                                    : c.status === 'ENVIADO_PARCIAL'
+                                      ? 'border-amber-500/35 bg-amber-500/15 text-amber-200'
+                                      : c.emAtraso
+                                        ? 'border-rose-500/35 bg-rose-500/15 text-rose-200'
+                                        : 'border-white/15 bg-white/5 text-slate-200'
+                              }`}
+                            >
+                              {labelCompetenciaStatus(c.status)}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-slate-300">{formatarDataBr(c.prazoLegal)}</td>
+                          <td className="px-4 py-2.5">{c.qtdRurais}</td>
+                          <td className="px-4 py-2.5">{c.qtdUrbanosFederais}</td>
+                          <td className="px-4 py-2.5 text-emerald-300 font-semibold">{c.qtdAptos}</td>
+                          <td className="px-4 py-2.5 text-amber-300">{c.qtdComPendencia}</td>
+                          <td className="px-4 py-2.5 text-slate-400">{c.qtdDescartados}</td>
+                          <td className="px-4 py-2.5 font-mono text-[11px] text-cyan-300">
+                            {protText}
+                          </td>
+                        </tr>
+                      );
+                    })}
                 </tbody>
               </table>
             </div>

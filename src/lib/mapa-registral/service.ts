@@ -4,6 +4,7 @@ import { recordAuditLog, type AuditAcao } from '@/lib/audit';
 import { prisma } from '@/lib/prisma';
 import {
   garantirCompetenciaRegistro,
+  isCompetenciaRegularizadaStatus,
   mapItemRowToDto,
   recalcularCompetenciaNoBanco,
   resolverStatusCompetencia,
@@ -85,39 +86,48 @@ async function safeAudit(params: {
   }
 }
 
-function mapCompetenciaRowToDto(row: {
-  id: string;
-  ano: number;
-  mes: number;
-  cns: string;
-  status: string;
-  prazoLegal: Date;
-  ultimaAuditoriaEm: Date | null;
-  qtdRurais: number;
-  qtdUrbanosFederais: number;
-  qtdAptos: number;
-  qtdComPendencia: number;
-  qtdDescartados: number;
-  ausenciaDeclaradaEm: Date | null;
-  ausenciaDeclaradaPorNome: string | null;
-  ausenciaProtocoloOnr: string | null;
-  ausenciaJustificativa: string | null;
-}): MapaRegistralCompetenciaDTO {
+function mapCompetenciaRowToDto(
+  row: {
+    id: string;
+    ano: number;
+    mes: number;
+    cns: string;
+    status: string;
+    prazoLegal: Date;
+    ultimaAuditoriaEm: Date | null;
+    qtdRurais: number;
+    qtdUrbanosFederais: number;
+    qtdAptos: number;
+    qtdComPendencia: number;
+    qtdDescartados: number;
+    ausenciaDeclaradaEm: Date | null;
+    ausenciaDeclaradaPorNome: string | null;
+    ausenciaProtocoloOnr: string | null;
+    ausenciaJustificativa: string | null;
+  },
+  protocolosEnvioOnr: string[] = [],
+  resolvedStatusOverride?: MapaRegistralCompetenciaStatus,
+): MapaRegistralCompetenciaDTO {
   const anteriorExigencia = isCompetenciaAnteriorExigencia(row.ano, row.mes);
+  const rawStatus = resolvedStatusOverride ?? row.status;
+  const status = (
+    anteriorExigencia && !isCompetenciaRegularizadaStatus(rawStatus)
+      ? 'ANTERIOR_EXIGENCIA'
+      : rawStatus
+  ) as MapaRegistralCompetenciaStatus;
+
   return {
     id: row.id,
     ano: row.ano,
     mes: row.mes,
     mesLabel: MESES_NOMES_CURTOS[row.mes - 1] || String(row.mes),
     cns: row.cns,
-    status: (anteriorExigencia && !['CONCLUIDO', 'AUSENCIA_DECLARADA'].includes(row.status)
-      ? 'ANTERIOR_EXIGENCIA'
-      : row.status) as MapaRegistralCompetenciaStatus,
+    status,
     prazoLegal: row.prazoLegal.toISOString().slice(0, 10),
     emAtraso:
       !anteriorExigencia &&
       isCompetenciaEmAtraso(row.ano, row.mes) &&
-      !['CONCLUIDO', 'AUSENCIA_DECLARADA'].includes(row.status),
+      !isCompetenciaRegularizadaStatus(status),
     mesVigente: isCompetenciaMesVigente(row.ano, row.mes),
     ultimaAuditoriaEm: row.ultimaAuditoriaEm ? row.ultimaAuditoriaEm.toISOString() : null,
     qtdRurais: row.qtdRurais,
@@ -131,6 +141,7 @@ function mapCompetenciaRowToDto(row: {
     ausenciaDeclaradaPorNome: row.ausenciaDeclaradaPorNome,
     ausenciaProtocoloOnr: row.ausenciaProtocoloOnr,
     ausenciaJustificativa: row.ausenciaJustificativa,
+    protocolosEnvioOnr,
   };
 }
 
@@ -169,6 +180,7 @@ function buildSyntheticCompetenciaDto(
     ausenciaDeclaradaPorNome: null,
     ausenciaProtocoloOnr: null,
     ausenciaJustificativa: null,
+    protocolosEnvioOnr: [],
   };
 }
 
@@ -288,7 +300,15 @@ export async function carregarPainelMapaRegistral(params: {
     where: { tenantId, ano },
     include: {
       exportacoes: {
-        select: { escopo: true, modoGeracao: true, enviadoEm: true },
+        select: {
+          escopo: true,
+          modoGeracao: true,
+          enviadoEm: true,
+          statusEnvio: true,
+          qtdImoveis: true,
+          protocoloOnr: true,
+        },
+        orderBy: [{ enviadoEm: 'desc' }, { geradoEm: 'desc' }],
       },
     },
     orderBy: { mes: 'asc' },
@@ -300,17 +320,34 @@ export async function carregarPainelMapaRegistral(params: {
   for (let m = 1; m <= 12; m += 1) {
     const existing = compByMes.get(m);
     if (existing) {
-      const dto = mapCompetenciaRowToDto(existing);
-      dto.status = resolverStatusCompetencia({
+      const resolvedStatus = resolverStatusCompetencia({
         ano: existing.ano,
         mes: existing.mes,
         qtdAtivos: existing.qtdRurais + existing.qtdUrbanosFederais,
+        qtdRurais: existing.qtdRurais,
+        qtdUrbanosFederais: existing.qtdUrbanosFederais,
         qtdAptos: existing.qtdAptos,
         qtdComPendencia: existing.qtdComPendencia,
+        prazoLegal: existing.prazoLegal,
         ausenciaDeclaradaEm: existing.ausenciaDeclaradaEm,
         exportacoes: existing.exportacoes,
       }) as MapaRegistralCompetenciaStatus;
-      faixaAnual.push(dto);
+
+      const protocolosEnvioOnr = [
+        ...new Set(
+          existing.exportacoes
+            .filter(
+              (e) =>
+                e.modoGeracao === 'OFICIAL' &&
+                e.enviadoEm !== null &&
+                e.statusEnvio !== 'SUBSTITUIDO',
+            )
+            .map((e) => e.protocoloOnr?.trim())
+            .filter((p): p is string => Boolean(p)),
+        ),
+      ];
+
+      faixaAnual.push(mapCompetenciaRowToDto(existing, protocolosEnvioOnr, resolvedStatus));
     } else {
       faixaAnual.push(buildSyntheticCompetenciaDto(ano, m));
     }

@@ -1,4 +1,5 @@
 import type {
+  MapaRegistralCompetenciaDTO,
   MapaRegistralCompetenciaStatus,
   MapaRegistralExportacaoDTO,
   MapaRegistralItemStatus,
@@ -77,7 +78,9 @@ export function labelCompetenciaStatus(status: MapaRegistralCompetenciaStatus | 
     case 'ANTERIOR_EXIGENCIA':
       return 'Anterior à exigência';
     case 'CONCLUIDO':
-      return 'Concluído';
+      return 'Enviado';
+    case 'ENVIO_RETROATIVO':
+      return 'Envio Retroativo';
     case 'AUSENCIA_DECLARADA':
       return 'Ausência Declarada';
     case 'ENVIADO_PARCIAL':
@@ -93,6 +96,17 @@ export function labelCompetenciaStatus(status: MapaRegistralCompetenciaStatus | 
     default:
       return 'Aguardando Envio';
   }
+}
+
+export function formatarProtocoloOuAusenciaCompetencia(c: MapaRegistralCompetenciaDTO): string {
+  const protList = [
+    ...(Array.isArray(c.protocolosEnvioOnr) ? c.protocolosEnvioOnr : []),
+    ...(c.ausenciaProtocoloOnr ? [c.ausenciaProtocoloOnr] : []),
+  ]
+    .map((p) => String(p || '').trim())
+    .filter(Boolean);
+  const unicos = [...new Set(protList)];
+  return unicos.length > 0 ? unicos.join(' · ') : '—';
 }
 
 export function triggerDownloadBlob(

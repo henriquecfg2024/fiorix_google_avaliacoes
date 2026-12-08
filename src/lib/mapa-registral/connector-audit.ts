@@ -82,39 +82,99 @@ function parseSqlDateOnly(raw: string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+export function isCompetenciaRegularizadaStatus(status: string): boolean {
+  return status === 'CONCLUIDO' || status === 'ENVIO_RETROATIVO' || status === 'AUSENCIA_DECLARADA';
+}
+
+function toSaoPauloDateStr(d: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
 export function resolverStatusCompetencia(params: {
   ano: number;
   mes: number;
   qtdAtivos: number;
+  qtdRurais?: number;
+  qtdUrbanosFederais?: number;
   qtdAptos: number;
   qtdComPendencia: number;
+  prazoLegal?: Date | null;
   ausenciaDeclaradaEm: Date | null;
-  exportacoes: Array<{ escopo: string; modoGeracao: string; enviadoEm: Date | null }>;
+  exportacoes: Array<{
+    escopo: string;
+    modoGeracao: string;
+    enviadoEm: Date | null;
+    statusEnvio?: string | null;
+    qtdImoveis?: number | null;
+  }>;
 }): string {
-  const { ano, mes, qtdAtivos, qtdAptos, qtdComPendencia, ausenciaDeclaradaEm, exportacoes } = params;
+  const {
+    ano,
+    mes,
+    qtdAtivos,
+    qtdRurais,
+    qtdUrbanosFederais,
+    qtdAptos,
+    qtdComPendencia,
+    prazoLegal,
+    ausenciaDeclaradaEm,
+    exportacoes,
+  } = params;
 
   if (ausenciaDeclaradaEm) {
     return 'AUSENCIA_DECLARADA';
   }
 
-  if (isCompetenciaAnteriorExigencia(ano, mes)) {
-    const oficiaisEnviadasAnt = exportacoes.some(
-      (e) => e.modoGeracao === 'OFICIAL' && e.enviadoEm !== null,
-    );
-    return oficiaisEnviadasAnt ? 'CONCLUIDO' : 'ANTERIOR_EXIGENCIA';
-  }
-
+  // Ignora lotes SUBSTITUIDO ou ainda em "Aguardando upload" (`enviadoEm === null`)
   const oficiaisEnviadas = exportacoes.filter(
-    (e) => e.modoGeracao === 'OFICIAL' && e.enviadoEm !== null,
+    (e) =>
+      e.modoGeracao === 'OFICIAL' &&
+      e.enviadoEm !== null &&
+      e.statusEnvio !== 'SUBSTITUIDO',
   );
-  const enviouRural = oficiaisEnviadas.some((e) => e.escopo === 'RURAL');
-  const enviouUrbano = oficiaisEnviadas.some((e) => e.escopo === 'URBANO');
 
-  if (qtdAtivos > 0 && (enviouRural || enviouUrbano)) {
-    return enviouRural && enviouUrbano ? 'CONCLUIDO' : 'ENVIADO_PARCIAL';
+  if (isCompetenciaAnteriorExigencia(ano, mes)) {
+    return oficiaisEnviadas.length > 0 ? 'CONCLUIDO' : 'ANTERIOR_EXIGENCIA';
   }
-  if (oficiaisEnviadas.length > 0 && qtdAtivos === 0) {
-    return 'CONCLUIDO';
+
+  if (oficiaisEnviadas.length > 0) {
+    const ruraisCount = qtdRurais ?? qtdAtivos;
+    const urbanosCount = qtdUrbanosFederais ?? 0;
+    const precisaRural = ruraisCount > 0;
+    const precisaUrbano = urbanosCount > 0;
+
+    const ruralEnviados = oficiaisEnviadas.filter((e) => e.escopo === 'RURAL');
+    const urbanoEnviados = oficiaisEnviadas.filter((e) => e.escopo === 'URBANO');
+
+    const ruralCoberto =
+      !precisaRural ||
+      (ruralEnviados.length > 0 &&
+        ruralEnviados.some((e) => e.qtdImoveis == null || e.qtdImoveis >= ruraisCount));
+    const urbanoCoberto =
+      !precisaUrbano ||
+      (urbanoEnviados.length > 0 &&
+        urbanoEnviados.some((e) => e.qtdImoveis == null || e.qtdImoveis >= urbanosCount));
+
+    const todosEscoposCobertos =
+      (qtdAtivos === 0 && oficiaisEnviadas.length > 0) ||
+      (ruralCoberto && urbanoCoberto && qtdComPendencia === 0);
+
+    if (todosEscoposCobertos) {
+      const prazoDate = prazoLegal ?? calcularPrazoLegalCompetencia(ano, mes);
+      const prazoStr = prazoDate.toISOString().slice(0, 10);
+      const maxEnviadoMs = Math.max(
+        ...oficiaisEnviadas.map((e) => (e.enviadoEm ? e.enviadoEm.getTime() : 0)),
+      );
+      const enviadoStr = toSaoPauloDateStr(new Date(maxEnviadoMs));
+      return enviadoStr > prazoStr ? 'ENVIO_RETROATIVO' : 'CONCLUIDO';
+    }
+
+    return 'ENVIADO_PARCIAL';
   }
 
   if (isCompetenciaMesVigente(ano, mes)) {
@@ -140,7 +200,13 @@ export async function recalcularCompetenciaNoBanco(
     where: { id: competenciaId, tenantId },
     include: {
       exportacoes: {
-        select: { escopo: true, modoGeracao: true, enviadoEm: true },
+        select: {
+          escopo: true,
+          modoGeracao: true,
+          enviadoEm: true,
+          statusEnvio: true,
+          qtdImoveis: true,
+        },
       },
     },
   });
@@ -162,8 +228,11 @@ export async function recalcularCompetenciaNoBanco(
     ano: comp.ano,
     mes: comp.mes,
     qtdAtivos: ativos.length,
+    qtdRurais,
+    qtdUrbanosFederais,
     qtdAptos,
     qtdComPendencia,
+    prazoLegal: comp.prazoLegal,
     ausenciaDeclaradaEm: comp.ausenciaDeclaradaEm,
     exportacoes: comp.exportacoes,
   });

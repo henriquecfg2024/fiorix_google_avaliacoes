@@ -14,6 +14,7 @@ export type MapaRegistralCompetenciaStatus =
   | 'EM_REVISAO'
   | 'VALIDADO_ONR'
   | 'ENVIADO_PARCIAL'
+  | 'ENVIO_RETROATIVO'
   | 'CONCLUIDO'
   | 'AUSENCIA_DECLARADA';
 
@@ -52,6 +53,7 @@ export interface MapaRegistralCompetenciaDTO {
   ausenciaDeclaradaPorNome: string | null;
   ausenciaProtocoloOnr: string | null;
   ausenciaJustificativa: string | null;
+  protocolosEnvioOnr: string[];
 }
 
 export type CarMatchFonte =

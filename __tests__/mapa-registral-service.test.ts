@@ -41,6 +41,10 @@ vi.mock('@/lib/prisma', () => ({
 
 import { navigationGroups } from '@/components/fiorix/navigation';
 import {
+  isCompetenciaRegularizadaStatus,
+  resolverStatusCompetencia,
+} from '@/lib/mapa-registral/connector-audit';
+import {
   gerarBufferExcelMapaRegistral,
   sanitizeSpreadsheetCell,
 } from '@/lib/mapa-registral/excel-export';
@@ -359,5 +363,111 @@ describe('Mapa Registral — Navegação, Permissões, Ausência de Atos e Excel
     expect(prismaMock.mapaRegistralExportacao.delete).toHaveBeenCalledWith({
       where: { id: 'exp-draft' },
     });
+  });
+
+  it('resolve status ENVIADO / ENVIO_RETROATIVO vs ENVIADO_PARCIAL por escopo com atos ativos e ignora lotes SUBSTITUIDO', () => {
+    const prazoMar = new Date('2026-04-30T00:00:00.000Z');
+
+    // 1) 7 rurais, 0 urbanos, 0 pendências + lote RURAL oficial enviado após prazo (e 3 antigos SUBSTITUIDO) -> ENVIO_RETROATIVO
+    const stRetro = resolverStatusCompetencia({
+      ano: 2026,
+      mes: 3,
+      qtdAtivos: 7,
+      qtdRurais: 7,
+      qtdUrbanosFederais: 0,
+      qtdAptos: 7,
+      qtdComPendencia: 0,
+      prazoLegal: prazoMar,
+      ausenciaDeclaradaEm: null,
+      exportacoes: [
+        {
+          escopo: 'RURAL',
+          modoGeracao: 'OFICIAL',
+          enviadoEm: new Date('2026-12-08T20:58:24.000Z'),
+          statusEnvio: 'ENVIADO',
+          qtdImoveis: 7,
+        },
+        {
+          escopo: 'RURAL',
+          modoGeracao: 'OFICIAL',
+          enviadoEm: null,
+          statusEnvio: 'SUBSTITUIDO',
+          qtdImoveis: 7,
+        },
+      ],
+    });
+    expect(stRetro).toBe('ENVIO_RETROATIVO');
+    expect(isCompetenciaRegularizadaStatus(stRetro)).toBe(true);
+
+    // 2) Mesmo cenário enviado dentro do prazo legal -> CONCLUIDO ("Enviado")
+    const stNoPrazo = resolverStatusCompetencia({
+      ano: 2026,
+      mes: 3,
+      qtdAtivos: 7,
+      qtdRurais: 7,
+      qtdUrbanosFederais: 0,
+      qtdAptos: 7,
+      qtdComPendencia: 0,
+      prazoLegal: prazoMar,
+      ausenciaDeclaradaEm: null,
+      exportacoes: [
+        {
+          escopo: 'RURAL',
+          modoGeracao: 'OFICIAL',
+          enviadoEm: new Date('2026-04-30T18:00:00.000Z'),
+          statusEnvio: 'ENVIADO',
+          qtdImoveis: 7,
+        },
+      ],
+    });
+    expect(stNoPrazo).toBe('CONCLUIDO');
+    expect(isCompetenciaRegularizadaStatus(stNoPrazo)).toBe(true);
+
+    // 3) Ambos os escopos têm atos ativos (rurais=5, urbanos=2), mas apenas RURAL foi enviado -> ENVIADO_PARCIAL
+    const stParcialEscopo = resolverStatusCompetencia({
+      ano: 2026,
+      mes: 4,
+      qtdAtivos: 7,
+      qtdRurais: 5,
+      qtdUrbanosFederais: 2,
+      qtdAptos: 7,
+      qtdComPendencia: 0,
+      prazoLegal: new Date('2026-05-31T00:00:00.000Z'),
+      ausenciaDeclaradaEm: null,
+      exportacoes: [
+        {
+          escopo: 'RURAL',
+          modoGeracao: 'OFICIAL',
+          enviadoEm: new Date('2026-05-15T12:00:00.000Z'),
+          statusEnvio: 'ENVIADO',
+          qtdImoveis: 5,
+        },
+      ],
+    });
+    expect(stParcialEscopo).toBe('ENVIADO_PARCIAL');
+    expect(isCompetenciaRegularizadaStatus(stParcialEscopo)).toBe(false);
+
+    // 4) Apenas subconjunto "Somente Aptos" enviado restando itens ativos pendentes -> ENVIADO_PARCIAL
+    const stParcialAptos = resolverStatusCompetencia({
+      ano: 2026,
+      mes: 5,
+      qtdAtivos: 7,
+      qtdRurais: 7,
+      qtdUrbanosFederais: 0,
+      qtdAptos: 5,
+      qtdComPendencia: 2,
+      prazoLegal: new Date('2026-06-30T00:00:00.000Z'),
+      ausenciaDeclaradaEm: null,
+      exportacoes: [
+        {
+          escopo: 'RURAL',
+          modoGeracao: 'OFICIAL',
+          enviadoEm: new Date('2026-06-15T12:00:00.000Z'),
+          statusEnvio: 'ENVIADO',
+          qtdImoveis: 5,
+        },
+      ],
+    });
+    expect(stParcialAptos).toBe('ENVIADO_PARCIAL');
   });
 });

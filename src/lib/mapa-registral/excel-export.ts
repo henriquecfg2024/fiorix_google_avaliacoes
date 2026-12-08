@@ -29,11 +29,19 @@ function sanitizeRow(row: Record<string, unknown>): Record<string, string | numb
 export function gerarBufferExcelMapaRegistral(relatorio: MapaRegistralRelatorioDTO): Buffer {
   const wb = XLSX.utils.book_new();
 
-  const adimplenciaRows = relatorio.evolucaoMensal.map((c) =>
-    sanitizeRow({
+  const adimplenciaRows = relatorio.evolucaoMensal.map((c) => {
+    const protocolos = [
+      ...(Array.isArray(c.protocolosEnvioOnr) ? c.protocolosEnvioOnr : []),
+      ...(c.ausenciaProtocoloOnr ? [c.ausenciaProtocoloOnr] : []),
+    ]
+      .map((p) => String(p || '').trim())
+      .filter(Boolean);
+    const protocoloCol = [...new Set(protocolos)].join(' · ');
+
+    return sanitizeRow({
       Ano: c.ano,
       Mes: `${String(c.mes).padStart(2, '0')} - ${c.mesLabel}`,
-      Status: c.status,
+      Status: c.status === 'CONCLUIDO' ? 'ENVIADO' : c.status,
       'Em Atraso': c.emAtraso,
       'Prazo Legal': c.prazoLegal,
       'Rurais Ativos': c.qtdRurais,
@@ -42,9 +50,9 @@ export function gerarBufferExcelMapaRegistral(relatorio: MapaRegistralRelatorioD
       'Com Pendências': c.qtdComPendencia,
       Descartados: c.qtdDescartados,
       'Última Auditoria': c.ultimaAuditoriaEm || '',
-      'Protocolo Ausência': c.ausenciaProtocoloOnr || '',
-    }),
-  );
+      'Protocolo / Ausência': protocoloCol,
+    });
+  });
   XLSX.utils.book_append_sheet(
     wb,
     XLSX.utils.json_to_sheet(adimplenciaRows),
@@ -89,7 +97,9 @@ export function gerarBufferExcelMapaRegistral(relatorio: MapaRegistralRelatorioD
             'SHA-256': e.sha256,
             'Gerado Por': e.geradoPorNome || '',
             'Gerado Em': e.geradoEm,
-            'Enviado Em': e.enviadoEm || 'Pendente envio ONR',
+            'Enviado Em':
+              e.enviadoEm ||
+              (e.statusEnvio === 'SUBSTITUIDO' ? 'Substituído' : 'Pendente envio ONR'),
             'Protocolo ONR': e.protocoloOnr || '',
           }),
         )
