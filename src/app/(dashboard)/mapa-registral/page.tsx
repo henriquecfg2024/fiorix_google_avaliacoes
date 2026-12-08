@@ -28,7 +28,7 @@ export default async function CentralMapaRegistralPage() {
           <div className="max-w-md w-full rounded-2xl border border-rose-500/30 bg-[#0D1322] p-6 text-center space-y-3">
             <h1 className="text-lg font-bold text-rose-300">Acesso restrito</h1>
             <p className="text-sm text-slate-300">{err.message}</p>
-            <div className="pt-2 flex justify-center">
+            <div className="pt-2 flex justify-center print:hidden">
               <BotaoVoltarTelaAnterior />
             </div>
           </div>
@@ -63,7 +63,9 @@ export default async function CentralMapaRegistralPage() {
             </span>
           </div>
 
-          <BotaoVoltarTelaAnterior />
+          <div className="print:hidden">
+            <BotaoVoltarTelaAnterior />
+          </div>
         </div>
 
         <CentralMapaRegistralClient

@@ -199,7 +199,7 @@ export function PainelMapaRegistralTab({
       </div>
 
       {/* Faixa anual de adimplência (Jan-Dez) */}
-      <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-4 space-y-2.5">
+      <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-4 space-y-2.5 break-inside-avoid">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-bold text-slate-200">
             Faixa Anual de Adimplência ({ano}) — Provimento CNJ 195/2025
@@ -239,7 +239,7 @@ export function PainelMapaRegistralTab({
       </div>
 
       {/* 4 Cards KPI interativos */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 break-inside-avoid">
         <button
           type="button"
           aria-pressed={isRuralActive}
@@ -265,7 +265,7 @@ export function PainelMapaRegistralTab({
             {painel?.kpis.ruraisPeriodo ?? 0}
           </div>
           <div className="text-[11px] text-slate-400">Escopo tipo_imovel = 2 (INCRA / CAR)</div>
-          <div className="text-[10px] font-semibold text-emerald-300/80 pt-1">
+          <div className="text-[10px] font-semibold text-emerald-300/80 pt-1 print:hidden">
             {isRuralActive && situacao === 'TODAS' ? 'Filtro ativo · clique para limpar' : 'Clique para filtrar'}
           </div>
         </button>
@@ -299,7 +299,7 @@ export function PainelMapaRegistralTab({
             {painel?.kpis.urbanosFederaisPeriodo ?? 0}
           </div>
           <div className="text-[11px] text-slate-400">União, SPU, INSS, Fazenda Nacional</div>
-          <div className="text-[10px] font-semibold text-cyan-300/80 pt-1">
+          <div className="text-[10px] font-semibold text-cyan-300/80 pt-1 print:hidden">
             {isUrbanoActive && situacao === 'TODAS' ? 'Filtro ativo · clique para limpar' : 'Clique para filtrar'}
           </div>
         </button>
@@ -329,7 +329,7 @@ export function PainelMapaRegistralTab({
             {painel?.kpis.aptosExportacao ?? 0}
           </div>
           <div className="text-[11px] text-emerald-200/80">Validados pelo motor oficial ONR v1.3.0</div>
-          <div className="text-[10px] font-semibold text-emerald-300/80 pt-1">
+          <div className="text-[10px] font-semibold text-emerald-300/80 pt-1 print:hidden">
             {isAptoActive && natureza === 'TODOS' ? 'Filtro ativo · clique para limpar' : 'Clique para filtrar'}
           </div>
         </button>
@@ -359,7 +359,7 @@ export function PainelMapaRegistralTab({
             {painel?.kpis.comPendencias ?? 0}
           </div>
           <div className="text-[11px] text-amber-200/80">Requerem CAR federal ou conferência</div>
-          <div className="text-[10px] font-semibold text-amber-300/80 pt-1">
+          <div className="text-[10px] font-semibold text-amber-300/80 pt-1 print:hidden">
             {isPendenciaActive && natureza === 'TODOS' ? 'Filtro ativo · clique para limpar' : 'Clique para filtrar'}
           </div>
         </button>
@@ -403,7 +403,7 @@ export function PainelMapaRegistralTab({
                       mostrarDescartados: false,
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:bg-white/10 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:bg-white/10 cursor-pointer print:hidden"
                 >
                   <X className="h-3 w-3" />
                   Limpar filtros
@@ -415,7 +415,7 @@ export function PainelMapaRegistralTab({
           <button
             type="button"
             onClick={() => onChangeFiltros({ mostrarDescartados: !mostrarDescartados })}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer print:hidden ${
               mostrarDescartados
                 ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
                 : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
@@ -474,7 +474,7 @@ export function PainelMapaRegistralTab({
                   <th className="px-4 py-3">Ato / Data</th>
                   <th className="px-4 py-3">Identificadores / Alertas</th>
                   <th className="px-4 py-3">Situação ONR v1.3.0</th>
-                  <th className="px-4 py-3 text-right">Conferência</th>
+                  <th className="px-4 py-3 text-right print:hidden">Conferência</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -554,7 +554,7 @@ export function PainelMapaRegistralTab({
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right print:hidden">
                       <button
                         type="button"
                         onClick={(e) => {

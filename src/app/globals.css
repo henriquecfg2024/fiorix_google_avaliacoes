@@ -798,6 +798,44 @@ input:-webkit-autofill:active {
     print-color-adjust: exact !important;
   }
 
+  /* Campos de formulário e cards clicáveis legíveis no papel (sem caixas pretas) */
+  input,
+  select,
+  textarea {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-text-fill-color: #0f172a !important;
+    border: 1px solid #94a3b8 !important;
+    box-shadow: none !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #64748b !important;
+    -webkit-text-fill-color: #64748b !important;
+  }
+
+  [class*="bg-[#0"],
+  [class*="bg-[#1"],
+  [class*="bg-emerald-950"],
+  [class*="bg-amber-950"],
+  [class*="bg-cyan-950"],
+  [class*="bg-rose-950"],
+  [class*="bg-slate-900"],
+  [class*="bg-slate-950"] {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+
+  button,
+  a {
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+
   html,
   body {
     height: auto !important;
@@ -848,9 +886,9 @@ input:-webkit-autofill:active {
     color: #0f172a !important;
   }
 
-  .text-slate-400,
-  .text-slate-500 {
-    color: #475569 !important;
+  [class*="text-slate-400"],
+  [class*="text-slate-500"] {
+    color: #334155 !important;
   }
 
   .bg-[#070A12],
@@ -865,16 +903,16 @@ input:-webkit-autofill:active {
   }
 
   /* Cores de status e contraste para papel */
-  .text-emerald-200,
-  .text-emerald-300,
-  .text-emerald-400 {
-    color: #15803d !important;
+  [class*="text-emerald-200"],
+  [class*="text-emerald-300"],
+  [class*="text-emerald-400"] {
+    color: #065f46 !important;
     font-weight: 700 !important;
   }
-  .text-rose-200,
-  .text-rose-300,
-  .text-rose-400 {
-    color: #b91c1c !important;
+  [class*="text-rose-200"],
+  [class*="text-rose-300"],
+  [class*="text-rose-400"] {
+    color: #991b1b !important;
     font-weight: 700 !important;
   }
   .text-purple-200,
@@ -882,14 +920,23 @@ input:-webkit-autofill:active {
   .text-purple-400 {
     color: #475569 !important;
   }
-  .text-cyan-200,
-  .text-cyan-300,
-  .text-cyan-400 {
-    color: #0f172a !important;
+  [class*="text-cyan-100"],
+  [class*="text-cyan-200"],
+  [class*="text-cyan-300"],
+  [class*="text-cyan-400"] {
+    color: #0e7490 !important;
+    font-weight: 700 !important;
   }
-  .text-amber-200,
-  .text-amber-300,
-  .text-amber-400 {
+  [class*="text-blue-200"],
+  [class*="text-blue-300"],
+  [class*="text-indigo-200"],
+  [class*="text-indigo-300"] {
+    color: #1e40af !important;
+    font-weight: 700 !important;
+  }
+  [class*="text-amber-200"],
+  [class*="text-amber-300"],
+  [class*="text-amber-400"] {
     color: #92400e !important;
     font-weight: 700 !important;
   }

@@ -251,7 +251,7 @@ export function ExportacoesMapaRegistralTab({
           >
             <div className="text-[10px] text-slate-400 uppercase">Total</div>
             <div className="text-lg font-bold text-white">{lote.qtdItensTotal}</div>
-            <div className="text-[9px] text-slate-400/80 mt-0.5">Ver no painel</div>
+            <div className="text-[9px] text-slate-400/80 mt-0.5 print:hidden">Ver no painel</div>
           </button>
           <button
             type="button"
@@ -267,7 +267,7 @@ export function ExportacoesMapaRegistralTab({
           >
             <div className="text-[10px] text-emerald-300 uppercase">Aptos</div>
             <div className="text-lg font-bold text-emerald-300">{lote.qtdAptos}</div>
-            <div className="text-[9px] text-emerald-300/75 mt-0.5">Ver no painel</div>
+            <div className="text-[9px] text-emerald-300/75 mt-0.5 print:hidden">Ver no painel</div>
           </button>
           <button
             type="button"
@@ -283,7 +283,7 @@ export function ExportacoesMapaRegistralTab({
           >
             <div className="text-[10px] text-amber-300 uppercase">Pendências</div>
             <div className="text-lg font-bold text-amber-300">{lote.qtdComPendencia}</div>
-            <div className="text-[9px] text-amber-300/75 mt-0.5">Ver no painel</div>
+            <div className="text-[9px] text-amber-300/75 mt-0.5 print:hidden">Ver no painel</div>
           </button>
         </div>
 
@@ -295,7 +295,7 @@ export function ExportacoesMapaRegistralTab({
           </ul>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <button
             type="button"
             disabled={!permissoes.canExportJson || permissoes.isReadOnly || !lote.podeGerarOficial || Boolean(busyEscopo)}
@@ -445,7 +445,7 @@ export function ExportacoesMapaRegistralTab({
                   <th className="px-4 py-3">Validação ONR / SHA-256</th>
                   <th className="px-4 py-3">Geração</th>
                   <th className="px-4 py-3">Portal ONR (app.onr.org.br)</th>
-                  <th className="px-4 py-3 text-right">Ações</th>
+                  <th className="px-4 py-3 text-right print:hidden">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -491,7 +491,7 @@ export function ExportacoesMapaRegistralTab({
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right print:hidden">
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                         <a
                           href={`/api/mapa-registral/exportacoes/${encodeURIComponent(exp.id)}/download`}

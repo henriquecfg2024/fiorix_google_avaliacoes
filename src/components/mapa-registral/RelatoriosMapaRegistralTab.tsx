@@ -111,7 +111,7 @@ export function RelatoriosMapaRegistralTab({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <button
             type="button"
             disabled={!relatorio}
@@ -246,7 +246,7 @@ export function RelatoriosMapaRegistralTab({
               >
                 <div className="text-[10px] uppercase text-slate-400 font-bold">{k.label}</div>
                 <div className={`text-xl font-extrabold mt-0.5 ${k.colorClass}`}>{k.val}</div>
-                <div className="text-[9px] text-slate-400/80 mt-0.5">{k.hint}</div>
+                <div className="text-[9px] text-slate-400/80 mt-0.5 print:hidden">{k.hint}</div>
               </button>
             ))}
           </div>

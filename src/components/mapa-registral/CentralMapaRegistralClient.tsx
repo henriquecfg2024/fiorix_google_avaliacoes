@@ -119,7 +119,7 @@ export function CentralMapaRegistralClient({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           {permissoes.canEdit && !permissoes.isReadOnly && (
             <button
               type="button"
@@ -147,7 +147,7 @@ export function CentralMapaRegistralClient({
       </div>
 
       {/* 3 Abas Idênticas à Central REURB */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3 print:hidden">
         <button
           type="button"
           onClick={() => setAbaAtiva('painel')}
