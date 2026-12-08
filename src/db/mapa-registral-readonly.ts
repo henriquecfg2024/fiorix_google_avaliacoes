@@ -119,6 +119,10 @@ export function buildMapaRecordKey(
     .slice(0, 32);
 }
 
+function pad2(n: number): string {
+  return String(Math.trunc(n)).padStart(2, '0');
+}
+
 function isoToBrDate(iso: string | null | undefined): string | null {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
   const [y, m, d] = iso.split('-');
@@ -126,10 +130,115 @@ function isoToBrDate(iso: string | null | undefined): string | null {
 }
 
 function brDateToIso(br: string): string | null {
-  const m = br.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  const m = br.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (!m) return null;
-  const [, dd, mm, yyyy] = m;
-  return `${yyyy}-${mm}-${dd}`;
+  const dd = Number(m[1]);
+  const mm = Number(m[2]);
+  const yyyy = Number(m[3]);
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  return `${yyyy}-${pad2(mm)}-${pad2(dd)}`;
+}
+
+export interface ParsedActHeader {
+  start: number;
+  rawLabel: string;
+  numero: string;
+  tipoAto: number;
+  year: number;
+  month: number;
+  day: number;
+  dataAtoIso: string;
+}
+
+const ACT_HEADER_RE =
+  /(?:^|[\n\r\s])((?:AV|Av|av|R)\s*\.?\s*-?\s*(\d{1,3}))\s*[,.\-:]?\s*em\s+(?:(\d{1,2})[º°]?\s+de\s+([A-Za-zÀ-ÿ]+)\s+de\s+(\d\.?\d{3})|(\d{1,2})\/(\d{1,2})\/(\d{4}))\b/g;
+
+/**
+ * Localiza exclusivamente cabeçalhos reais de atos registrais (`Av. NN, em ...` / `R. NN, em ...`),
+ * ignorando citações internas no corpo do texto (ex.: `(adquirida conforme R.10)` ou `que originou o R.14`).
+ */
+export function parseActHeaderMatches(texto: string): ParsedActHeader[] {
+  const clean = String(texto || '').replace(/\r\n/g, '\n');
+  if (!clean.trim()) return [];
+
+  const re = new RegExp(ACT_HEADER_RE.source, 'g');
+  const out: ParsedActHeader[] = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = re.exec(clean)) !== null) {
+    const label = match[1]!;
+    const numero = match[2]!;
+    const tipoAto = /^av/i.test(label.trim()) ? 2 : 1;
+
+    let day = 0;
+    let month: number | undefined;
+    let year = 0;
+
+    if (match[3] && match[4] && match[5]) {
+      day = Number(match[3]);
+      const mesKey = norm(match[4]).toLowerCase();
+      month = MESES_PT[mesKey];
+      year = Number(String(match[5]).replace(/\./g, ''));
+    } else if (match[6] && match[7] && match[8]) {
+      day = Number(match[6]);
+      month = Number(match[7]);
+      year = Number(match[8]);
+    }
+
+    if (!month || month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) {
+      continue;
+    }
+
+    const leadWs = /^[\n\r\s]/.test(match[0]) ? 1 : 0;
+    out.push({
+      start: match.index + leadWs,
+      rawLabel: label.trim(),
+      numero,
+      tipoAto,
+      year,
+      month,
+      day,
+      dataAtoIso: `${year}-${pad2(month)}-${pad2(day)}`,
+    });
+  }
+
+  return out;
+}
+
+/**
+ * Extrai a data de abertura de matrícula (cabeçalho inicial) dentro de `ano/mes`,
+ * aceitando apenas marcadores explícitos de abertura (`São Paulo, ...`, `Abertura em ...`, `Data ...`).
+ */
+export function extrairDataAberturaNoPeriodo(
+  texto: string,
+  ano: number,
+  mes: number,
+): string | null {
+  const mmStr = pad2(mes);
+  const normalized = norm(texto).toLowerCase();
+  const mesNome = Object.entries(MESES_PT).find(([, n]) => n === mes)?.[0];
+
+  const reNum = new RegExp(
+    `(?:sao\\s+pa[un]lo|abertura(?:\\s+em)?|data(?:\\s+de\\s+abertura)?)[^\\d\\n\\r]{0,30}\\b(\\d{1,2})\\/${mmStr}\\/(${ano})\\b`,
+    'i',
+  );
+  const mNum = reNum.exec(normalized);
+  if (mNum) {
+    return `${ano}-${mmStr}-${pad2(Number(mNum[1]))}`;
+  }
+
+  if (mesNome) {
+    const reExt = new RegExp(
+      `(?:sao\\s+pa[un]lo|abertura(?:\\s+em)?|data(?:\\s+de\\s+abertura)?)[^\\d\\n\\r]{0,30}\\b(\\d{1,2})[º°]?\\s+de\\s+${mesNome}\\s+de\\s+${ano}\\b`,
+      'i',
+    );
+    const mExt = reExt.exec(normalized);
+    if (mExt) {
+      return `${ano}-${mmStr}-${pad2(Number(mExt[1]))}`;
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -140,11 +249,17 @@ export function extrairDataNoPeriodo(
   ano: number,
   mes: number,
 ): string | null {
-  const mmStr = String(mes).padStart(2, '0');
+  const header = parseActHeaderMatches(texto).find((h) => h.year === ano && h.month === mes);
+  if (header) return header.dataAtoIso;
+
+  const abertura = extrairDataAberturaNoPeriodo(texto, ano, mes);
+  if (abertura) return abertura;
+
+  const mmStr = pad2(mes);
   const reNum = new RegExp(`\\b(\\d{1,2})\\/${mmStr}\\/(${ano})\\b`, 'g');
   const mNum = reNum.exec(texto);
   if (mNum) {
-    return `${ano}-${mmStr}-${String(mNum[1]).padStart(2, '0')}`;
+    return `${ano}-${mmStr}-${pad2(Number(mNum[1]))}`;
   }
 
   const normalized = norm(texto).toLowerCase();
@@ -153,15 +268,15 @@ export function extrairDataNoPeriodo(
     const reExt = new RegExp(`\\b(\\d{1,2})\\s+de\\s+${mesNome}\\s+de\\s+${ano}\\b`, 'i');
     const mExt = reExt.exec(normalized);
     if (mExt) {
-      return `${ano}-${mmStr}-${String(mExt[1]).padStart(2, '0')}`;
+      return `${ano}-${mmStr}-${pad2(Number(mExt[1]))}`;
     }
   }
   return null;
 }
 
 /**
- * Segmenta o texto OCR em blocos de atos (`R.xx`, `Av.xx`, `Abertura`) e devolve os blocos
- * que possuam data praticada em `ano/mes`.
+ * Segmenta o texto OCR em blocos de atos (`R.xx`, `Av.xx`, `Abertura`) e devolve exclusivamente
+ * os blocos cuja DATA DA PRÁTICA DO ATO no cabeçalho pertence a `ano/mes` (jamais pela data da prenotação).
  */
 export function extrairBlocosAtosNoPeriodo(
   textoCompleto: string,
@@ -177,22 +292,7 @@ export function extrairBlocosAtosNoPeriodo(
   const clean = String(textoCompleto || '').replace(/\r\n/g, '\n');
   if (!clean.trim()) return [];
 
-  const headerRe = /(?:^|\n|\s)((?:AV|Av|R)\s*\.?\s*-?\s*\d{1,3})\b/g;
-  const indices: Array<{ index: number; rawLabel: string; numero: string; tipoAto: number }> = [];
-  let match: RegExpExecArray | null;
-  while ((match = headerRe.exec(clean)) !== null) {
-    const label = match[1]!;
-    const tipoAto = /^av/i.test(label.trim()) ? 2 : 1;
-    const numMatch = label.match(/\d+/);
-    const numero = numMatch ? numMatch[0] : '1';
-    indices.push({
-      index: match.index,
-      rawLabel: label.trim(),
-      numero,
-      tipoAto,
-    });
-  }
-
+  const allHeaders = parseActHeaderMatches(clean);
   const resultados: Array<{
     bloco: string;
     numeroAto: string | null;
@@ -201,9 +301,9 @@ export function extrairBlocosAtosNoPeriodo(
     ehAbertura: boolean;
   }> = [];
 
-  if (indices.length > 0) {
-    const cabecalho = clean.slice(0, indices[0]!.index).trim();
-    const dtCab = extrairDataNoPeriodo(cabecalho, ano, mes);
+  if (allHeaders.length > 0) {
+    const cabecalho = clean.slice(0, allHeaders[0]!.start).trim();
+    const dtCab = extrairDataAberturaNoPeriodo(cabecalho, ano, mes);
     if (dtCab && /MATR[IÍ]CULA|REGISTRO\s+GERAL|OF[IÍ]CIO\s+SEI/i.test(cabecalho)) {
       resultados.push({
         bloco: cabecalho,
@@ -214,23 +314,23 @@ export function extrairBlocosAtosNoPeriodo(
       });
     }
 
-    for (let i = 0; i < indices.length; i += 1) {
-      const start = indices[i]!.index;
-      const end = i + 1 < indices.length ? indices[i + 1]!.index : clean.length;
-      const bloco = clean.slice(start, end).trim();
-      const dt = extrairDataNoPeriodo(bloco, ano, mes);
-      if (dt) {
+    for (let i = 0; i < allHeaders.length; i += 1) {
+      const hdr = allHeaders[i]!;
+      const start = hdr.start;
+      const end = i + 1 < allHeaders.length ? allHeaders[i + 1]!.start : clean.length;
+      if (hdr.year === ano && hdr.month === mes) {
+        const bloco = clean.slice(start, end).trim();
         resultados.push({
           bloco,
-          numeroAto: indices[i]!.numero,
-          tipoAto: indices[i]!.tipoAto,
-          dataAtoIso: dt,
+          numeroAto: hdr.numero,
+          tipoAto: hdr.tipoAto,
+          dataAtoIso: hdr.dataAtoIso,
           ehAbertura: false,
         });
       }
     }
   } else {
-    const dt = extrairDataNoPeriodo(clean, ano, mes);
+    const dt = extrairDataAberturaNoPeriodo(clean, ano, mes);
     if (dt) {
       resultados.push({
         bloco: clean,
@@ -370,15 +470,16 @@ function extrairAreaM2(texto: string): number | null {
 }
 
 function extrairPrenotacao(textoAto: string): { protocolo: number | null; dataBr: string | null; dataIso: string | null } {
-  const m = textoAto.match(
-    /(?:prenotad[oa]|protocolo(?:\s+de\s+prenotacao)?|prenotacao)\s*(?:n[º°.]*|sob\s+o?\s*n[º°.]*)?[:\s]*(\d{3}\.\d{3}|\d{5,8})[^\d]{0,40}(\d{2}\/\d{2}\/\d{4})/i,
+  const m = norm(textoAto).match(
+    /(?:\bPRENOTAD[OA]|\bPROTOCOLO(?:\s+DE\s+PRENOTACAO)?|\bPRENOTACAO)\s*(?:SOB\s+O?\s*)?(?:N[º°.\s·]*[:\s·]*)?(\d{3}[.\s]\d{3}|\d{5,8})\b[^\d]{0,40}(\d{1,2}\/\d{1,2}\/\d{4})/,
   );
   if (!m) return { protocolo: null, dataBr: null, dataIso: null };
-  const num = Number(m[1]!.replace(/\./g, ''));
+  const num = Number(m[1]!.replace(/[.\s]/g, ''));
+  const dataIso = brDateToIso(m[2]!);
   return {
     protocolo: Number.isInteger(num) && num > 0 ? num : null,
-    dataBr: m[2]!,
-    dataIso: brDateToIso(m[2]!),
+    dataBr: dataIso ? isoToBrDate(dataIso) : m[2]!,
+    dataIso,
   };
 }
 
@@ -397,15 +498,19 @@ function detectarEntidadeFederalDireta(
   const ato = norm(textoAtoMes);
   const full = norm(textoCompleto);
 
-  // 1. Falsos positivos clássicos de menções indiretas
-  if (
-    /\b(?:CND\s+(?:DO\s+)?INSS|CERTIDAO\s+NEGATIVA\s+DE\s+DEBITO|REGULARIDADE\s+PREVIDENCIARIA|DISPENSA\s+(?:DE\s+)?CND|APRESENTADA\s+A\s+CND)\b/.test(
+  // 1. Falsos positivos clássicos de menções indiretas (CND de obra / regularidade previdenciária perante o INSS)
+  const mencaoCndObraInss =
+    /\b(?:CND\s+(?:DO\s+)?INSS|CND\s*\(\s*AFERICAO\s*\)|CONFORME\s+CND|CERTIDAO\s+NEGATIVA\s+DE\s+DEBITO|CERTIDAO\s+POSITIVA\s+COM\s+EFEITO\s+DE\s+NEGATIVA|REGULARIDADE\s+PREVIDENCIARIA|REGULAR(?:IDADE)?\s+PERANTE\s+O\s+INSS|OBRA\s+REGULAR\s+PERANTE\s+O\s+INSS|DISPENSA\s+(?:DE\s+)?CND|APRESENTADA\s+A\s+CND)\b/.test(
       ato,
-    ) &&
-    !/\b(?:OUTORGANTE|VENDEDOR|ADQUIRENTE|REQUERENTE|PROPRIETARIO|PROPRIETARIA|OFICIO\s+SEI)\b[\s\S]{0,80}\b(?:INSS|INSTITUTO\s+NACIONAL\s+DO\s+SEGURO\s+SOCIAL)\b/.test(
+    );
+  const inssParteDireta =
+    /\b(?:OUTORGANTE|VENDEDOR|COMPRADOR|ADQUIRENTE|REQUERENTE|PROPRIETARIO|PROPRIETARIA|TRANSMITENTE|OFICIO\s+SEI)\b[\s\S]{0,100}\b(?:INSS|INSTITUTO\s+NACIONAL\s+DO\s+SEGURO\s+SOCIAL)\b/.test(
       ato,
-    )
-  ) {
+    ) ||
+    /\b(?:INSS|INSTITUTO\s+NACIONAL\s+DO\s+SEGURO\s+SOCIAL)\b[\s\S]{0,60}\b(?:VENDEU|DOOU|TRANSFERIU|ALIENOU|OUTORGOU|ADQUIRIU)\b/.test(
+      ato,
+    );
+  if (mencaoCndObraInss && !inssParteDireta) {
     return {
       encontrada: false,
       entidade: null,
@@ -554,13 +659,18 @@ export function classificarAtoMapaRegistral(
   const cns = (input.cns || '124594').replace(/\D/g, '').padStart(6, '0').slice(-6);
   const textoCompleto = String(input.textoCompleto || '');
   let textoAto = String(input.textoAtoMes || '').trim();
+  let matchingBloco: ReturnType<typeof extrairBlocosAtosNoPeriodo>[number] | undefined;
+
   if (!textoAto) {
     const blocos = extrairBlocosAtosNoPeriodo(textoCompleto, input.ano, input.mes);
-    const matching =
-      blocos.find((b) => (input.numeroAto ? b.numeroAto === String(input.numeroAto) : true)) ||
-      blocos[0];
-    textoAto = matching ? matching.bloco : textoCompleto;
+    matchingBloco =
+      (input.numeroAto
+        ? blocos.find((b) => b.numeroAto !== null && Number(b.numeroAto) === Number(input.numeroAto))
+        : undefined) || blocos[0];
+    textoAto = matchingBloco ? matchingBloco.bloco : textoCompleto;
   }
+
+  const headerFromTextoAto = parseActHeaderMatches(textoAto)[0] ?? null;
 
   const exclusao = detectarExclusaoEscopoItn003(textoAto);
   const rural = detectarContextoRural(textoCompleto, textoAto);
@@ -578,13 +688,31 @@ export function classificarAtoMapaRegistral(
 
   const dataAtoIso =
     input.dataAtoIso ||
-    extrairDataNoPeriodo(textoAto, input.ano, input.mes) ||
-    `${input.ano}-${String(input.mes).padStart(2, '0')}-01`;
-  const ehAbertura =
-    !input.numeroAto &&
-    (input.tipoAto === 1 || /\bABERTURA\s+DE\s+MATRICULA|MATR[IÍ]CULA\s+N[º°.]*/i.test(textoAto));
-  const tipoAto = input.tipoAto ?? (/^av/i.test(String(input.numeroAto || '')) ? 2 : 1);
-  const numeroAto = input.numeroAto ? String(input.numeroAto) : null;
+    matchingBloco?.dataAtoIso ||
+    headerFromTextoAto?.dataAtoIso ||
+    extrairDataAberturaNoPeriodo(textoAto, input.ano, input.mes) ||
+    `${input.ano}-${pad2(input.mes)}-01`;
+  const numeroAtoResolvido =
+    input.numeroAto !== undefined
+      ? input.numeroAto
+        ? String(input.numeroAto)
+        : null
+      : matchingBloco
+        ? matchingBloco.numeroAto
+        : headerFromTextoAto
+          ? headerFromTextoAto.numero
+          : null;
+  const ehAbertura = numeroAtoResolvido
+    ? false
+    : matchingBloco
+      ? matchingBloco.ehAbertura
+      : input.tipoAto === 1 || /\bABERTURA\s+DE\s+MATRICULA|MATR[IÍ]CULA\s+N[º°.]*/i.test(textoAto);
+  const tipoAto =
+    input.tipoAto ??
+    matchingBloco?.tipoAto ??
+    headerFromTextoAto?.tipoAto ??
+    (ehAbertura ? 1 : /^av/i.test(String(numeroAtoResolvido || '')) ? 2 : 1);
+  const numeroAto = numeroAtoResolvido;
   const atoCode = inferirCodigoAtoItn003(textoAto, ehAbertura);
   const decisaoJud =
     /\b(?:SENTENCA|DECISAO\s+JUDICIAL|MANDADO\s+JUDICIAL|USUCAPIAO|JUIZ(?:A)?\s+DE\s+DIREITO|VARA\s+CIVEL|OFICIO\s+JUDICIAL)\b/.test(
@@ -618,7 +746,7 @@ export function classificarAtoMapaRegistral(
     statusInicial = 'DESCARTADO';
     motivoDescarte = rural.motivoDescarte;
     categoriaExclusao = 'RURAL_URBANIZADO';
-  } else if (!federal.encontrada && federal.motivoFalsoPositivo) {
+  } else if (natureza === 'URBANO_FEDERAL' && !federal.encontrada && federal.motivoFalsoPositivo) {
     statusInicial = 'DESCARTADO';
     motivoDescarte = federal.motivoFalsoPositivo;
     categoriaExclusao = 'FALSO_POSITIVO_URBANO_FEDERAL';
@@ -795,6 +923,7 @@ export async function auditarCompetenciaMapaRegistralReadOnly(params: {
     const mmStr = String(mes).padStart(2, '0');
     const dateToken = `/${mmStr}/${ano}`;
     const mesNome = Object.entries(MESES_PT).find(([, n]) => n === mes)?.[0] || '';
+    const mesPhrase = mesNome ? `${mesNome} de ${ano}` : String(ano);
 
     const candsRes = await pgPool.query<{ id: number; numero: number }>(
       `
@@ -803,41 +932,66 @@ export async function auditarCompetenciaMapaRegistralReadOnly(params: {
         FROM public.matricula m
         WHERE (m.tipos_de_documentos_id = 1 OR m.tipos_de_documentos_id IS NULL)
           AND m.numero BETWEEN 1 AND 99999999
-          AND m.textotsvector @@ to_tsquery('portuguese', 'INCRA | CCIR | NIRF | CIB | SIGEF | rural')
-        LIMIT 250
+          AND m.textotsvector @@ (
+            to_tsquery('portuguese', 'INCRA | CCIR | NIRF | CIB | SIGEF | rural')
+            && phraseto_tsquery('portuguese', $4)
+          )
+        LIMIT 300
+      ),
+      rural_filtered AS (
+        SELECT r.id, r.numero
+        FROM rural_cands r
+        WHERE EXISTS (
+          SELECT 1
+          FROM public.matricula_pagina mp
+          WHERE mp.matricula_id = r.id
+            AND mp.texto IS NOT NULL
+            AND (
+              mp.texto LIKE '%' || $1 || '%'
+              OR ($2 <> '' AND lower(unaccent(mp.texto)) LIKE '%' || $2 || '%' AND mp.texto LIKE '%' || $3 || '%')
+            )
+        )
       ),
       fed_cands AS MATERIALIZED (
         SELECT m.id::bigint AS id, m.numero::int AS numero
         FROM public.matricula m
         WHERE (m.tipos_de_documentos_id = 1 OR m.tipos_de_documentos_id IS NULL)
           AND m.numero BETWEEN 1 AND 99999999
-          AND m.textotsvector @@ to_tsquery(
-            'portuguese',
-            '(uniao & federal) | (patrimonio & uniao) | INSS | (seguro & social) | (fazenda & nacional) | SPU | RFFSA | DNIT | IBAMA | FUNAI | marinha | aforamento'
+          AND m.textotsvector @@ (
+            to_tsquery(
+              'portuguese',
+              '(uniao & federal) | (patrimonio & uniao) | INSS | (seguro & social) | (fazenda & nacional) | SPU | RFFSA | DNIT | IBAMA | FUNAI | marinha | aforamento'
+            )
+            && phraseto_tsquery('portuguese', $4)
           )
-        LIMIT 250
+        LIMIT 600
+      ),
+      fed_filtered AS (
+        SELECT f.id, f.numero
+        FROM fed_cands f
+        WHERE EXISTS (
+          SELECT 1
+          FROM public.matricula_pagina mp
+          WHERE mp.matricula_id = f.id
+            AND mp.texto IS NOT NULL
+            AND (
+              mp.texto LIKE '%' || $1 || '%'
+              OR ($2 <> '' AND lower(unaccent(mp.texto)) LIKE '%' || $2 || '%' AND mp.texto LIKE '%' || $3 || '%')
+            )
+            AND lower(unaccent(mp.texto)) ~ '(uniao\\s+federal|patrimonio\\s+da\\s+uniao|\\binss\\b|seguro\\s+social|fazenda\\s+nacional|\\bspu\\b|rffsa|dnit|ibama|funai|marinha|aforamento|oficio\\s+sei)'
+        )
       ),
       uniao AS (
-        SELECT id, numero FROM rural_cands
+        SELECT id, numero FROM rural_filtered
         UNION
-        SELECT id, numero FROM fed_cands
+        SELECT id, numero FROM fed_filtered
       )
       SELECT u.id, u.numero
       FROM uniao u
-      WHERE EXISTS (
-        SELECT 1
-        FROM public.matricula_pagina mp
-        WHERE mp.matricula_id = u.id
-          AND mp.texto IS NOT NULL
-          AND (
-            mp.texto LIKE '%' || $1 || '%'
-            OR ($2 <> '' AND lower(unaccent(mp.texto)) LIKE '%' || $2 || '%' AND mp.texto LIKE '%' || $3 || '%')
-          )
-      )
       ORDER BY u.numero ASC
-      LIMIT 120
+      LIMIT 300
       `,
-      [dateToken, mesNome ? `de ${mesNome} de ${ano}` : '', String(ano)],
+      [dateToken, mesNome ? `de ${mesNome} de ${ano}` : '', String(ano), mesPhrase],
     );
 
     const candRows = candsRes.rows || [];
@@ -879,13 +1033,13 @@ export async function auditarCompetenciaMapaRegistralReadOnly(params: {
       try {
         if (env.SQL_SERVER_HOST && env.SQL_SERVER_USER) {
           sqlPool = await new sql.ConnectionPool(getWebriReadOnlySqlConfig()).connect();
-          const matNums = candRows.map((c) => Number(c.numero)).filter((n) => n > 0).slice(0, 120);
+          const matNums = candRows.map((c) => Number(c.numero)).filter((n) => n > 0).slice(0, 300);
           if (matNums.length > 0) {
             const req = sqlPool.request();
             const qRes = await req.query<{ Matricula: number; DataAbertura: Date | null }>(`
               SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
               SET LOCK_TIMEOUT 2000;
-              SELECT TOP 120
+              SELECT TOP 300
                 CAST(m.MatNumero AS INT) AS Matricula,
                 m.MatData AS DataAbertura
               FROM dbo.tblMatriculas m WITH (NOLOCK)

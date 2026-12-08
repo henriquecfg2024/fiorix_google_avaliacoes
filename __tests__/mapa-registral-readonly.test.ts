@@ -236,4 +236,149 @@ describe('Mapa Registral ITN 003 v1.3.0 — Extrator & Filtro Read-Only (7º RIS
     expect(mUrbanizado?.statusInicial).toBe('DESCARTADO');
     expect(mUrbanizado?.categoriaExclusao).toBe('RURAL_URBANIZADO');
   });
+
+  it('usa exclusivamente a DATA DA PRÁTICA DO ATO no cabeçalho (não prenotação ou trânsito) e numero_ato do cabeçalho', () => {
+    // Mat. 237997: PRENOTAÇÃO nº 627.022 de 17/03/2026, mas atos praticados em 02/04/2026 -> NÃO entra em 03/2026, entra em 04/2026
+    const ocr237997 = `
+      MATRÍCULA Nº 237.997 CNM: 124594.2.0237997-33
+      Av. 01, em 13 de março de 2024. Imóvel considerado propriedade RURAL cadastrado no CAR-SP sob o nº 35503080341466.
+      Av. 03, em 02 de abril de 2026- (PRENOTAÇÃO nº 627.022 de 17/03/2026). Alteração de estado civil.
+      R. 05, em 02 de abril de 2026-(PRENOTAÇÃO nº 627.022 de 17/03/2026). Pela escritura de 05/02/2026, compra e venda.
+      Av. 06, em 02 de abril de 2026- (PRENOTAÇÃO nº 627.022 de 17/03/2026). O adquirente do R.05 declarou afetação.
+    `;
+    expect(extrairBlocosAtosNoPeriodo(ocr237997, 2026, 3)).toHaveLength(0);
+    const blocos237997Abril = extrairBlocosAtosNoPeriodo(ocr237997, 2026, 4);
+    expect(blocos237997Abril.map((b) => `${b.tipoAto}:${b.numeroAto}:${b.dataAtoIso}`)).toEqual([
+      '2:03:2026-04-02',
+      '1:05:2026-04-02',
+      '2:06:2026-04-02',
+    ]);
+    const item237997R05 = classificarAtoMapaRegistral({
+      matricula: 237997,
+      ano: 2026,
+      mes: 4,
+      cns: '124594',
+      textoCompleto: ocr237997,
+      textoAtoMes: blocos237997Abril[1]!.bloco,
+      dataAtoIso: blocos237997Abril[1]!.dataAtoIso,
+      numeroAto: blocos237997Abril[1]!.numeroAto,
+      tipoAto: blocos237997Abril[1]!.tipoAto,
+    });
+    expect(item237997R05?.dataAto).toBe('2026-04-02');
+    expect(item237997R05?.protocoloPrenotacao).toBe(627022);
+    expect(item237997R05?.dataProtocoloPrenotacao).toBe('2026-03-17');
+    expect(item237997R05?.payloadJson.data_ato).toBe('02/04/2026');
+    expect(item237997R05?.payloadJson.data_protocolo_prenotacao).toBe('17/03/2026');
+
+    // Mat. 7381: Av. 12 em 30/03/2026 com PRENOTAÇÃO nº·627.157 de 18/03/2026
+    const ocr7381 = `
+      MATRÍCULA Nº 7.381 CNM: 124594.2.0007381-77 Gleba C - Guaianases INCRA 638358410080.
+      Av. 12, em 30 de março de 2026- (PRENOTAÇÃO nº·627.157 de 18/03/2026).
+      Fica destacado por sentença judicial de usucapião.
+    `;
+    const blocos7381 = extrairBlocosAtosNoPeriodo(ocr7381, 2026, 3);
+    expect(blocos7381).toHaveLength(1);
+    const item7381 = classificarAtoMapaRegistral({
+      matricula: 7381,
+      ano: 2026,
+      mes: 3,
+      cns: '124594',
+      textoCompleto: ocr7381,
+      textoAtoMes: blocos7381[0]!.bloco,
+      dataAtoIso: blocos7381[0]!.dataAtoIso,
+      numeroAto: blocos7381[0]!.numeroAto,
+      tipoAto: blocos7381[0]!.tipoAto,
+    });
+    expect(item7381?.dataAto).toBe('2026-03-30');
+    expect(item7381?.protocoloPrenotacao).toBe(627157);
+    expect(item7381?.dataProtocoloPrenotacao).toBe('2026-03-18');
+    expect(item7381?.payloadJson.data_ato).toBe('30/03/2026');
+
+    // Mat. 162231: Av. 23 em 29/05/2026 citando "transitado em julgado em 19/03/2026" -> NÃO entra em 03/2026
+    const ocr162231 = `
+      MATRÍCULA Nº 162.231 CNM: 124594.2.0162231-60 Sítio INCRA 638.000.111.222-3.
+      Av. 23, em 29 de maio de 2026- (PRENOTAÇÃO nº 632.885 de 18/05/2026).
+      Usucapião conforme sentença transitada em julgado em 19/03/2026.
+    `;
+    expect(extrairBlocosAtosNoPeriodo(ocr162231, 2026, 3)).toHaveLength(0);
+    const blocos162231Mai = extrairBlocosAtosNoPeriodo(ocr162231, 2026, 5);
+    expect(blocos162231Mai).toHaveLength(1);
+    expect(blocos162231Mai[0]!.numeroAto).toBe('23');
+    expect(blocos162231Mai[0]!.dataAtoIso).toBe('2026-05-29');
+
+    // Mat. 209114: R. 14 cita "(adquirida conforme R.10)" no corpo -> deve extrair numero_ato = 14 e data 30/03/2026
+    const ocr209114 = `
+      MATRÍCULA Nº 209.114 CNM: 124594.2.0209114-61 Sítio Iguatemi INCRA 638.358.397.890-7.
+      R. 14, em 30 de março de 2026- (PRENOTAÇÃO nº 626.595 de 13/03/2026).
+      JOÃO MARCHETTI DOOU a parte ideal correspondente a 2,1585% do imóvel (adquirida conforme R.10).
+    `;
+    const blocos209114 = extrairBlocosAtosNoPeriodo(ocr209114, 2026, 3);
+    expect(blocos209114).toHaveLength(1);
+    expect(blocos209114[0]!.numeroAto).toBe('14');
+    const item209114 = classificarAtoMapaRegistral({
+      matricula: 209114,
+      ano: 2026,
+      mes: 3,
+      cns: '124594',
+      textoCompleto: ocr209114,
+      textoAtoMes: blocos209114[0]!.bloco,
+      dataAtoIso: blocos209114[0]!.dataAtoIso,
+      numeroAto: blocos209114[0]!.numeroAto,
+      tipoAto: blocos209114[0]!.tipoAto,
+    });
+    expect(item209114?.numeroAto).toBe('14');
+    expect(item209114?.atoTipo).toBe('R.14');
+    expect(item209114?.dataAto).toBe('2026-03-30');
+    expect(item209114?.protocoloPrenotacao).toBe(626595);
+    expect(item209114?.dataProtocoloPrenotacao).toBe('2026-03-13');
+
+    // Mat. 11628: Av. 37 em 10/09/2026 cita CND (aferição) de obra perante o INSS expedida em 18/03/2026 -> NÃO entra em 03/2026 e é descartado em 09/2026
+    const ocr11628 = `
+      MATRÍCULA Nº 11.628 CNM: 124594.2.0011628-43
+      Av. 37, em 10 de setembro de 2026- (PRENOTAÇÃO nº 641.625 de 10/08/2026).
+      Construção de prédio "CONDOMÍNIO RESIDENCIAL PORTO PRÍNCIPE", estando a obra regular perante o INSS, conforme CND (aferição) nº 90.027.50758/79-001, expedida em 18/03/2026.
+    `;
+    expect(extrairBlocosAtosNoPeriodo(ocr11628, 2026, 3)).toHaveLength(0);
+    const blocos11628Set = extrairBlocosAtosNoPeriodo(ocr11628, 2026, 9);
+    expect(blocos11628Set).toHaveLength(1);
+    const item11628 = classificarAtoMapaRegistral({
+      matricula: 11628,
+      ano: 2026,
+      mes: 9,
+      cns: '124594',
+      textoCompleto: ocr11628,
+      textoAtoMes: blocos11628Set[0]!.bloco,
+      dataAtoIso: blocos11628Set[0]!.dataAtoIso,
+      numeroAto: blocos11628Set[0]!.numeroAto,
+      tipoAto: blocos11628Set[0]!.tipoAto,
+    });
+    expect(item11628?.statusInicial).toBe('DESCARTADO');
+    expect(item11628?.categoriaExclusao).toBe('FALSO_POSITIVO_URBANO_FEDERAL');
+
+    // Mat. 6262: Rural com menção histórica ao IAPI/INSS em averbação anterior não pode ser descartada como falso positivo urbano
+    const ocr6262HistoricoInss = `
+      MATRÍCULA Nº 6.262 CNM: 124594.2.0006262-39 Fazenda Santa Etelvina INCRA 638.358.020.060-3.
+      Av. 10, em 10 de maio de 2012. Histórico antigo citando antigo IAPI / INSS.
+      Av. 32, em 24 de março de 2026- (PRENOTAÇÃO nº 625.499 de 04/03/2026).
+      DESMEMBRA-SE do imóvel constante desta matricula por sentença judicial de usucapião.
+    `;
+    const blocos6262 = extrairBlocosAtosNoPeriodo(ocr6262HistoricoInss, 2026, 3);
+    expect(blocos6262).toHaveLength(1);
+    const item6262 = classificarAtoMapaRegistral({
+      matricula: 6262,
+      ano: 2026,
+      mes: 3,
+      cns: '124594',
+      textoCompleto: ocr6262HistoricoInss,
+      textoAtoMes: blocos6262[0]!.bloco,
+      dataAtoIso: blocos6262[0]!.dataAtoIso,
+      numeroAto: blocos6262[0]!.numeroAto,
+      tipoAto: blocos6262[0]!.tipoAto,
+    });
+    expect(item6262?.natureza).toBe('RURAL');
+    expect(item6262?.statusInicial).toBe('PENDENTE_REVISAO');
+    expect(item6262?.decisaoJud).toBe(true);
+    expect(item6262?.dataAto).toBe('2026-03-24');
+    expect(item6262?.dataProtocoloPrenotacao).toBe('2026-03-04');
+  });
 });
