@@ -7,6 +7,7 @@ export type MapaRegistralItemStatus =
   | 'DESCARTADO';
 
 export type MapaRegistralCompetenciaStatus =
+  | 'ANTERIOR_EXIGENCIA'
   | 'MES_VIGENTE'
   | 'EM_ATRASO'
   | 'AGUARDANDO_ENVIO'

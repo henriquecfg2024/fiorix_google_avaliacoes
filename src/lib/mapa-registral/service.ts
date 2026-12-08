@@ -11,6 +11,7 @@ import {
 import {
   calcularCnmOficial,
   calcularPrazoLegalCompetencia,
+  isCompetenciaAnteriorExigencia,
   isCompetenciaEmAtraso,
   isCompetenciaMesVigente,
   isSicarSpEstadual,
@@ -101,15 +102,19 @@ function mapCompetenciaRowToDto(row: {
   ausenciaProtocoloOnr: string | null;
   ausenciaJustificativa: string | null;
 }): MapaRegistralCompetenciaDTO {
+  const anteriorExigencia = isCompetenciaAnteriorExigencia(row.ano, row.mes);
   return {
     id: row.id,
     ano: row.ano,
     mes: row.mes,
     mesLabel: MESES_NOMES_CURTOS[row.mes - 1] || String(row.mes),
     cns: row.cns,
-    status: row.status as MapaRegistralCompetenciaStatus,
+    status: (anteriorExigencia && !['CONCLUIDO', 'AUSENCIA_DECLARADA'].includes(row.status)
+      ? 'ANTERIOR_EXIGENCIA'
+      : row.status) as MapaRegistralCompetenciaStatus,
     prazoLegal: row.prazoLegal.toISOString().slice(0, 10),
     emAtraso:
+      !anteriorExigencia &&
       isCompetenciaEmAtraso(row.ano, row.mes) &&
       !['CONCLUIDO', 'AUSENCIA_DECLARADA'].includes(row.status),
     mesVigente: isCompetenciaMesVigente(row.ano, row.mes),
@@ -133,13 +138,16 @@ function buildSyntheticCompetenciaDto(
   mes: number,
   cns = '124594',
 ): MapaRegistralCompetenciaDTO {
+  const anteriorExigencia = isCompetenciaAnteriorExigencia(ano, mes);
   const mesVigente = isCompetenciaMesVigente(ano, mes);
-  const emAtraso = isCompetenciaEmAtraso(ano, mes);
-  const status: MapaRegistralCompetenciaStatus = mesVigente
-    ? 'MES_VIGENTE'
-    : emAtraso
-      ? 'EM_ATRASO'
-      : 'AGUARDANDO_ENVIO';
+  const emAtraso = !anteriorExigencia && isCompetenciaEmAtraso(ano, mes);
+  const status: MapaRegistralCompetenciaStatus = anteriorExigencia
+    ? 'ANTERIOR_EXIGENCIA'
+    : mesVigente
+      ? 'MES_VIGENTE'
+      : emAtraso
+        ? 'EM_ATRASO'
+        : 'AGUARDANDO_ENVIO';
   return {
     id: `virtual-${ano}-${String(mes).padStart(2, '0')}`,
     ano,
@@ -540,9 +548,16 @@ export async function atualizarItemMapaRegistral(params: {
     sinalizacaoIptu?: boolean;
     payloadJson?: Record<string, unknown>;
     salvarMemoria?: boolean;
+    aplicarMesmoSicar?: boolean;
     recalcularCnm?: boolean;
   };
-}): Promise<{ ok: boolean; statusHttp: number; item?: MapaRegistralItemDTO; error?: string }> {
+}): Promise<{
+  ok: boolean;
+  statusHttp: number;
+  item?: MapaRegistralItemDTO;
+  loteSicarAtualizados?: number;
+  error?: string;
+}> {
   const { ctx, itemId, patch } = params;
   const tenantId = ctx.user.tenantId;
 
@@ -670,12 +685,82 @@ export async function atualizarItemMapaRegistral(params: {
       areaTotalM2: areaObj && typeof areaObj.valor === 'number' ? areaObj.valor : null,
       logradouro: typeof end0.logradouro === 'string' ? end0.logradouro : null,
       complemento: typeof end0.complemento === 'string' ? end0.complemento : null,
+      cep: typeof end0.cep === 'string' && end0.cep.trim() ? end0.cep.trim() : null,
     });
+  }
+
+  let loteSicarAtualizados = 0;
+  const carInformado =
+    typeof nextPayload.car === 'string' ? nextPayload.car.trim().toUpperCase() : '';
+  if (
+    patch.aplicarMesmoSicar &&
+    existing.sicarEstadualDetectado &&
+    carInformado &&
+    validarFormatoCarFederal(carInformado)
+  ) {
+    const irmaos = await prisma.mapaRegistralItem.findMany({
+      where: {
+        tenantId,
+        sicarEstadualDetectado: existing.sicarEstadualDetectado,
+        decisaoJud: false,
+        status: { not: 'DESCARTADO' },
+        id: { not: existing.id },
+      },
+      include: { competencia: { select: { cns: true } } },
+    });
+
+    const competenciasAfetadas = new Set<string>();
+    const matriculasMemorizadas = new Set<number>([existing.matricula]);
+
+    for (const irmao of irmaos) {
+      const pIrmao =
+        irmao.payloadJson && typeof irmao.payloadJson === 'object' && !Array.isArray(irmao.payloadJson)
+          ? { ...(irmao.payloadJson as Record<string, unknown>), car: carInformado }
+          : { car: carInformado };
+      const cnsIrmao = irmao.competencia?.cns || cns;
+      const valIrmao = validarImovelIndividualOnrV130({
+        cns: cnsIrmao,
+        imovel: pIrmao,
+      });
+
+      await prisma.mapaRegistralItem.update({
+        where: { id: irmao.id },
+        data: {
+          payloadJson: pIrmao as Prisma.InputJsonValue,
+          status: valIrmao.valid ? 'APTO' : 'COM_PENDENCIA',
+          errosValidacaoJson: valIrmao.errors as unknown as Prisma.InputJsonValue,
+          qtdErrosOnr: valIrmao.errors.length,
+          revisadoPorUserId: ctx.user.id,
+          revisadoPorNome: ctx.user.name || ctx.user.email,
+          revisadoEm: new Date(),
+        },
+      });
+      competenciasAfetadas.add(irmao.competenciaId);
+      loteSicarAtualizados += 1;
+
+      if (!matriculasMemorizadas.has(irmao.matricula)) {
+        matriculasMemorizadas.add(irmao.matricula);
+        await salvarCadastroMemoriaImovel({
+          ctx,
+          matricula: irmao.matricula,
+          cnm: irmao.cnm,
+          naturezaConfirmada: irmao.natureza,
+          carFederal: carInformado,
+          sicarEstadual: existing.sicarEstadualDetectado,
+        });
+      }
+    }
+
+    for (const compId of competenciasAfetadas) {
+      if (compId !== existing.competenciaId) {
+        await recalcularCompetenciaNoBanco(tenantId, compId);
+      }
+    }
   }
 
   await recalcularCompetenciaNoBanco(tenantId, existing.competenciaId);
 
-  return { ok: true, statusHttp: 200, item: mapItemRowToDto(updated) };
+  return { ok: true, statusHttp: 200, item: mapItemRowToDto(updated), loteSicarAtualizados };
 }
 
 function buildLotePrevia(params: {

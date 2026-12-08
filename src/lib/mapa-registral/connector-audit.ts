@@ -5,6 +5,7 @@ import { createJob, readSearch } from '@/lib/documental/store';
 import { prisma } from '@/lib/prisma';
 import {
   calcularPrazoLegalCompetencia,
+  isCompetenciaAnteriorExigencia,
   isCompetenciaEmAtraso,
   isCompetenciaMesVigente,
   validarImovelIndividualOnrV130,
@@ -89,6 +90,13 @@ export function resolverStatusCompetencia(params: {
 
   if (ausenciaDeclaradaEm) {
     return 'AUSENCIA_DECLARADA';
+  }
+
+  if (isCompetenciaAnteriorExigencia(ano, mes)) {
+    const oficiaisEnviadasAnt = exportacoes.some(
+      (e) => e.modoGeracao === 'OFICIAL' && e.enviadoEm !== null,
+    );
+    return oficiaisEnviadasAnt ? 'CONCLUIDO' : 'ANTERIOR_EXIGENCIA';
   }
 
   const oficiaisEnviadas = exportacoes.filter(
@@ -189,11 +197,13 @@ export async function garantirCompetenciaRegistro(params: {
       ano,
       mes,
       cns,
-      status: isCompetenciaMesVigente(ano, mes)
-        ? 'MES_VIGENTE'
-        : isCompetenciaEmAtraso(ano, mes)
-          ? 'EM_ATRASO'
-          : 'AGUARDANDO_ENVIO',
+      status: isCompetenciaAnteriorExigencia(ano, mes)
+        ? 'ANTERIOR_EXIGENCIA'
+        : isCompetenciaMesVigente(ano, mes)
+          ? 'MES_VIGENTE'
+          : isCompetenciaEmAtraso(ano, mes)
+            ? 'EM_ATRASO'
+            : 'AGUARDANDO_ENVIO',
       prazoLegal: calcularPrazoLegalCompetencia(ano, mes),
     },
   });
@@ -214,15 +224,27 @@ export async function persistirResultadoAuditoriaCompetencia(params: {
     cns: params.cns,
   });
 
-  // Carrega memória permanente dos imóveis deste tenant para autopreenchimento
+  // Carrega memória permanente e exportações oficiais já enviadas desta competência
   const mats = [...new Set(params.candidatos.map((c) => c.matricula))];
-  const memoriaList =
+  const [memoriaList, exportacoesEnviadas] = await Promise.all([
     mats.length > 0
-      ? await prisma.mapaRegistralCadastroImovel.findMany({
+      ? prisma.mapaRegistralCadastroImovel.findMany({
           where: { tenantId: params.tenantId, matricula: { in: mats } },
         })
-      : [];
+      : Promise.resolve([]),
+    prisma.mapaRegistralExportacao.findMany({
+      where: {
+        tenantId: params.tenantId,
+        competenciaId: comp.id,
+        modoGeracao: 'OFICIAL',
+        enviadoEm: { not: null },
+      },
+      select: { escopo: true },
+    }),
+  ]);
   const memoriaByMat = new Map(memoriaList.map((m) => [m.matricula, m]));
+  const enviouRural = exportacoesEnviadas.some((e) => e.escopo === 'RURAL');
+  const enviouUrbano = exportacoesEnviadas.some((e) => e.escopo === 'URBANO');
 
   let count = 0;
   for (const cand of params.candidatos) {
@@ -241,6 +263,24 @@ export async function persistirResultadoAuditoriaCompetencia(params: {
         payload.nome_imovel = memoria.nomeImovel;
       }
       if (memoria.certificacaoIncra) payload.certificacao_incra = true;
+
+      const dadosImov = Array.isArray(payload.dados_imovel)
+        ? (payload.dados_imovel as Array<Record<string, unknown>>)
+        : [];
+      if (dadosImov[0]) {
+        if (memoria.logradouro && (!dadosImov[0].logradouro || dadosImov[0].logradouro === 'Endereço a confirmar no OCR')) {
+          dadosImov[0].logradouro = memoria.logradouro;
+        }
+        if (memoria.complemento && !dadosImov[0].complemento) {
+          dadosImov[0].complemento = memoria.complemento;
+        }
+        if (memoria.cep && (!dadosImov[0].cep || dadosImov[0].cep === '00000000')) {
+          dadosImov[0].cep = memoria.cep;
+        }
+        if (memoria.areaTotalM2 && cand.natureza === 'URBANO_FEDERAL' && !dadosImov[0].area_m2) {
+          dadosImov[0].area_m2 = memoria.areaTotalM2;
+        }
+      }
     }
 
     const val = validarImovelIndividualOnrV130({
@@ -333,13 +373,18 @@ export async function persistirResultadoAuditoriaCompetencia(params: {
     count += 1;
   }
 
-  // Remove itens não revisados manualmente que deixaram de fazer parte da competência após ajuste do extrator
+  // Remove itens não revisados manualmente e sem lote oficial já enviado que deixaram de fazer parte da competência
   const currentRecordKeys = params.candidatos.map((c) => c.recordKey);
+  const protectedNaturezas: MapaRegistralNatureza[] = [];
+  if (enviouRural) protectedNaturezas.push('RURAL');
+  if (enviouUrbano) protectedNaturezas.push('URBANO_FEDERAL');
+
   await prisma.mapaRegistralItem.deleteMany({
     where: {
       tenantId: params.tenantId,
       competenciaId: comp.id,
       revisadoEm: null,
+      ...(protectedNaturezas.length > 0 ? { natureza: { notIn: protectedNaturezas } } : {}),
       ...(currentRecordKeys.length > 0 ? { recordKey: { notIn: currentRecordKeys } } : {}),
     },
   });

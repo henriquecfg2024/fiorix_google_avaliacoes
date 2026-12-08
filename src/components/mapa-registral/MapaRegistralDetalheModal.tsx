@@ -6,10 +6,12 @@ import {
   BookmarkCheck,
   CheckCircle2,
   Loader2,
+  Plus,
   RotateCcw,
   Save,
   ShieldAlert,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -47,10 +49,17 @@ export function MapaRegistralDetalheModal({
 
   // Campos estruturados rápidos sincronizados com payloadJson
   const [carFederal, setCarFederal] = useState('');
+  const [aplicarMesmoSicar, setAplicarMesmoSicar] = useState(false);
   const [cib, setCib] = useState('');
   const [codSncr, setCodSncr] = useState('');
   const [cnm, setCnm] = useState('');
   const [nomeImovel, setNomeImovel] = useState('');
+  const [cif, setCif] = useState('');
+  const [cepUrbano, setCepUrbano] = useState('');
+  const [logradouroUrbano, setLogradouroUrbano] = useState('');
+  const [numeroUrbano, setNumeroUrbano] = useState('');
+  const [tipoLogradouroUrbano, setTipoLogradouroUrbano] = useState(250);
+  const [areaM2Urbano, setAreaM2Urbano] = useState('');
   const [decisaoJud, setDecisaoJud] = useState(false);
   const [sinalizacaoIptu, setSinalizacaoIptu] = useState(false);
   const [motivoDescarte, setMotivoDescarte] = useState('');
@@ -70,10 +79,25 @@ export function MapaRegistralDetalheModal({
         const p = loaded.payloadJson || {};
         setPayloadText(JSON.stringify(p, null, 2));
         setCarFederal(typeof p.car === 'string' ? p.car : '');
+        setAplicarMesmoSicar(Boolean(loaded.sicarEstadualDetectado));
         setCib(typeof p.cib === 'string' ? p.cib : '');
         setCodSncr(typeof p.cod_sncr === 'string' ? p.cod_sncr : '');
         setCnm(typeof p.cnm === 'string' ? p.cnm : loaded.cnm || '');
         setNomeImovel(typeof p.nome_imovel === 'string' ? p.nome_imovel : '');
+        setCif(typeof p.cif === 'string' ? p.cif : '');
+        const imovArr = Array.isArray(p.dados_imovel)
+          ? (p.dados_imovel as Array<Record<string, unknown>>)
+          : [];
+        const im0 = imovArr[0] || {};
+        setCepUrbano(typeof im0.cep === 'string' ? im0.cep : '');
+        setLogradouroUrbano(typeof im0.logradouro === 'string' ? im0.logradouro : '');
+        setNumeroUrbano(typeof im0.numero_logradouro === 'string' ? im0.numero_logradouro : '');
+        setTipoLogradouroUrbano(
+          typeof im0.tipo_logradouro === 'number' ? im0.tipo_logradouro : 250,
+        );
+        setAreaM2Urbano(
+          typeof im0.area_m2 === 'number' ? String(im0.area_m2) : '',
+        );
         setDecisaoJud(Boolean(p.decisao_jud ?? loaded.decisaoJud));
         setSinalizacaoIptu(Boolean(loaded.sinalizacaoIptu));
         setMotivoDescarte(loaded.motivoDescarte || '');
@@ -121,6 +145,73 @@ export function MapaRegistralDetalheModal({
     }
   }
 
+  function syncDadosImovelField(patch: Record<string, unknown>) {
+    try {
+      const base = JSON.parse(payloadText) as Record<string, unknown>;
+      const arr = Array.isArray(base.dados_imovel)
+        ? [...(base.dados_imovel as Array<Record<string, unknown>>)]
+        : [{}];
+      arr[0] = { ...(arr[0] || {}), ...patch };
+      if (patch.area_m2 === undefined) delete arr[0].area_m2;
+      base.dados_imovel = arr;
+      setPayloadText(JSON.stringify(base, null, 2));
+    } catch {
+      // ignora
+    }
+  }
+
+  const pessoasLista = useMemo(() => {
+    if (!parsedPayload || !Array.isArray(parsedPayload.dados_pessoa)) {
+      return [] as Array<Record<string, unknown>>;
+    }
+    return parsedPayload.dados_pessoa as Array<Record<string, unknown>>;
+  }, [parsedPayload]);
+
+  function updatePessoasLista(nextPessoas: Array<Record<string, unknown>>) {
+    syncQuickFieldToJson({ dados_pessoa: nextPessoas });
+  }
+
+  function addPessoa() {
+    const atoNum = Number(parsedPayload?.ato ?? 1);
+    const dataAtoStr =
+      typeof parsedPayload?.data_ato === 'string' && parsedPayload.data_ato
+        ? parsedPayload.data_ato
+        : '01/03/2026';
+    const nova: Record<string, unknown> = {
+      ...(atoNum === 4 ? { condicao_parte: 2 } : {}),
+      nome_completo: '',
+      estrangeiro: false,
+      nao_CPF: false,
+      cpf_cnpj: '',
+      estado_civil: 1,
+      relacao_juridica: 1,
+      data_inicio_rel_juridica: dataAtoStr,
+      percentual: 100,
+    };
+    updatePessoasLista([...pessoasLista, nova]);
+  }
+
+  function updatePessoaAt(idx: number, patch: Record<string, unknown>) {
+    const next = pessoasLista.map((p, i) => {
+      if (i !== idx) return p;
+      const merged = { ...p, ...patch };
+      if (merged.nao_CPF === true) {
+        delete merged.cpf_cnpj;
+      }
+      if (merged.estado_civil !== 2 && merged.estado_civil !== 6) {
+        delete merged.regime_bens;
+      } else if (!merged.regime_bens) {
+        merged.regime_bens = 1;
+      }
+      return merged;
+    });
+    updatePessoasLista(next);
+  }
+
+  function removePessoaAt(idx: number) {
+    updatePessoasLista(pessoasLista.filter((_, i) => i !== idx));
+  }
+
   async function salvarAlteracoes(salvarMemoria: boolean) {
     if (!item || !parsedPayload || saving) return;
     if (carFederal.trim() && isSicarSpEstadual(carFederal)) {
@@ -131,6 +222,13 @@ export function MapaRegistralDetalheModal({
     }
     setSaving(true);
     try {
+      const shouldAplicarLote =
+        item.natureza === 'RURAL' &&
+        Boolean(item.sicarEstadualDetectado) &&
+        !decisaoJud &&
+        aplicarMesmoSicar &&
+        Boolean(carFederal.trim());
+
       const res = await fetch(`/api/mapa-registral/itens/${encodeURIComponent(item.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -139,7 +237,8 @@ export function MapaRegistralDetalheModal({
           decisaoJud,
           sinalizacaoIptu,
           payloadJson: parsedPayload,
-          salvarMemoria,
+          salvarMemoria: salvarMemoria || shouldAplicarLote,
+          aplicarMesmoSicar: shouldAplicarLote,
         }),
       });
       const data = await res.json();
@@ -147,11 +246,18 @@ export function MapaRegistralDetalheModal({
         toast.error(data.error || 'Falha ao salvar alterações.');
         return;
       }
-      toast.success(
-        salvarMemoria
-          ? 'Alterações salvas e gravadas na memória permanente da matrícula!'
-          : 'Ato atualizado e revalidado pelo motor ONR v1.3.0.',
-      );
+      const extraLote = Number(data.loteSicarAtualizados ?? 0);
+      if (extraLote > 0) {
+        toast.success(
+          `CAR Federal salvo e replicado automaticamente para +${extraLote} ato(s) com o mesmo SICAR-SP!`,
+        );
+      } else {
+        toast.success(
+          salvarMemoria
+            ? 'Alterações salvas e gravadas na memória permanente da matrícula!'
+            : 'Ato atualizado e revalidado pelo motor ONR v1.3.0.',
+        );
+      }
       onUpdated();
       onClose();
     } catch {
@@ -387,24 +493,44 @@ export function MapaRegistralDetalheModal({
                   </label>
                 </div>
 
-                {item.natureza === 'RURAL' && (
+                {item.natureza === 'RURAL' ? (
                   <>
-                    <div className="md:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                        CAR Federal (41 caracteres: UF-0000000-32 alfanuméricos)
-                      </label>
-                      <input
-                        type="text"
-                        value={carFederal}
-                        disabled={!canEdit || decisaoJud}
-                        placeholder="Ex.: SP-3550308-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-                        onChange={(e) => {
-                          const v = e.target.value.toUpperCase();
-                          setCarFederal(v);
-                          syncQuickFieldToJson({ car: v.trim() || null });
-                        }}
-                        className="w-full rounded-lg border border-white/15 bg-[#0D1322] px-3 py-2 text-xs font-mono text-white disabled:opacity-50"
-                      />
+                    <div className="md:col-span-2 space-y-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                          CAR Federal (41 caracteres: UF-0000000-32 alfanuméricos)
+                        </label>
+                        <input
+                          type="text"
+                          value={carFederal}
+                          disabled={!canEdit || decisaoJud}
+                          placeholder="Ex.: SP-3550308-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+                          onChange={(e) => {
+                            const v = e.target.value.toUpperCase();
+                            setCarFederal(v);
+                            syncQuickFieldToJson({ car: v.trim() || null });
+                          }}
+                          className="w-full rounded-lg border border-white/15 bg-[#0D1322] px-3 py-2 text-xs font-mono text-white disabled:opacity-50"
+                        />
+                      </div>
+
+                      {item.sicarEstadualDetectado && !decisaoJud && canEdit && (
+                        <label className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-100 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={aplicarMesmoSicar}
+                            onChange={(e) => setAplicarMesmoSicar(e.target.checked)}
+                            className="mt-0.5 rounded border-emerald-400/50"
+                          />
+                          <span>
+                            Aplicar também a todas as matrículas com o mesmo{' '}
+                            <strong className="font-mono text-emerald-300">
+                              SICAR-SP ({item.sicarEstadualDetectado})
+                            </strong>{' '}
+                            e salvar na Memória do Imóvel
+                          </span>
+                        </label>
+                      )}
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-400 mb-1">
@@ -423,12 +549,13 @@ export function MapaRegistralDetalheModal({
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                        CIB / NIRF
+                        CIB / NIRF (envia null se ausente)
                       </label>
                       <input
                         type="text"
                         value={cib}
                         disabled={!canEdit}
+                        placeholder="Opcional (vazio = null)"
                         onChange={(e) => {
                           setCib(e.target.value);
                           syncQuickFieldToJson({ cib: e.target.value.trim() || null });
@@ -455,6 +582,301 @@ export function MapaRegistralDetalheModal({
                       />
                     </div>
                   </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                        CIF / Contribuinte Municipal
+                      </label>
+                      <input
+                        type="text"
+                        value={cif}
+                        disabled={!canEdit}
+                        placeholder="Ex.: 031.102.0102-1"
+                        onChange={(e) => {
+                          setCif(e.target.value);
+                          syncQuickFieldToJson({ cif: e.target.value.trim() });
+                        }}
+                        className="w-full rounded-lg border border-white/15 bg-[#0D1322] px-3 py-2 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                        CEP (8 dígitos)
+                      </label>
+                      <input
+                        type="text"
+                        value={cepUrbano}
+                        disabled={!canEdit}
+                        placeholder="Ex.: 03169-060"
+                        onChange={(e) => {
+                          setCepUrbano(e.target.value);
+                          syncDadosImovelField({ cep: e.target.value.trim() || '00000000' });
+                        }}
+                        className="w-full rounded-lg border border-white/15 bg-[#0D1322] px-3 py-2 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                        Logradouro (cód. tipo {tipoLogradouroUrbano})
+                      </label>
+                      <input
+                        type="text"
+                        value={logradouroUrbano}
+                        disabled={!canEdit}
+                        onChange={(e) => {
+                          setLogradouroUrbano(e.target.value);
+                          syncDadosImovelField({ logradouro: e.target.value });
+                        }}
+                        className="w-full rounded-lg border border-white/15 bg-[#0D1322] px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                          Número
+                        </label>
+                        <input
+                          type="text"
+                          value={numeroUrbano}
+                          disabled={!canEdit}
+                          onChange={(e) => {
+                            setNumeroUrbano(e.target.value);
+                            syncDadosImovelField({ numero_logradouro: e.target.value || 'S/N' });
+                          }}
+                          className="w-full rounded-lg border border-white/15 bg-[#0D1322] px-3 py-2 text-xs font-mono text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                          Área (m²)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={areaM2Urbano}
+                          disabled={!canEdit}
+                          onChange={(e) => {
+                            setAreaM2Urbano(e.target.value);
+                            const num = Number(e.target.value);
+                            syncDadosImovelField({
+                              area_m2: Number.isFinite(num) && num > 0 ? num : undefined,
+                            });
+                          }}
+                          className="w-full rounded-lg border border-white/15 bg-[#0D1322] px-3 py-2 text-xs font-mono text-white"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Editor Visual de Pessoas (dados_pessoa) */}
+              <div className="rounded-xl border border-white/10 bg-[#080C17] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                    <Users className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>Partes / Pessoas ({pessoasLista.length})</span>
+                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={addPessoa}
+                      className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Adicionar Pessoa
+                    </button>
+                  )}
+                </div>
+
+                {pessoasLista.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    Nenhuma parte cadastrada ainda. Clique em <strong>Adicionar Pessoa</strong> para
+                    preencher sem editar JSON manualmente.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                    {pessoasLista.map((p, idx) => {
+                      const ec = Number(p.estado_civil ?? 1);
+                      const needsRegime = ec === 2 || ec === 6;
+                      return (
+                        <div
+                          key={idx}
+                          className="rounded-lg border border-white/10 bg-[#0D1322] p-3 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-cyan-300">
+                              Pessoa #{idx + 1}
+                            </span>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => removePessoaAt(idx)}
+                                className="inline-flex items-center gap-1 rounded border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/20"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Remover
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                            <div className="md:col-span-6">
+                              <label className="block text-[10px] text-slate-400 mb-0.5">
+                                Nome Completo
+                              </label>
+                              <input
+                                type="text"
+                                value={String(p.nome_completo ?? '')}
+                                disabled={!canEdit}
+                                onChange={(e) =>
+                                  updatePessoaAt(idx, { nome_completo: e.target.value })
+                                }
+                                className="w-full rounded border border-white/15 bg-[#080C17] px-2 py-1 text-xs text-white"
+                              />
+                            </div>
+
+                            <div className="md:col-span-4">
+                              <label className="block text-[10px] text-slate-400 mb-0.5">
+                                CPF / CNPJ
+                              </label>
+                              <input
+                                type="text"
+                                value={String(p.cpf_cnpj ?? '')}
+                                disabled={!canEdit || Boolean(p.nao_CPF)}
+                                placeholder="Somente dígitos"
+                                onChange={(e) =>
+                                  updatePessoaAt(idx, {
+                                    cpf_cnpj: e.target.value.replace(/\D/g, ''),
+                                    nao_CPF: false,
+                                  })
+                                }
+                                className="w-full rounded border border-white/15 bg-[#080C17] px-2 py-1 text-xs font-mono text-white disabled:opacity-45"
+                              />
+                            </div>
+
+                            <div className="md:col-span-2 flex items-end pb-1">
+                              <label className="inline-flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(p.nao_CPF)}
+                                  disabled={!canEdit}
+                                  onChange={(e) =>
+                                    updatePessoaAt(idx, {
+                                      nao_CPF: e.target.checked,
+                                      cpf_cnpj: e.target.checked ? null : '',
+                                    })
+                                  }
+                                />
+                                <span>Sem CPF</span>
+                              </label>
+                            </div>
+
+                            {Number(parsedPayload?.ato ?? 0) === 4 && (
+                              <div className="md:col-span-3">
+                                <label className="block text-[10px] text-slate-400 mb-0.5">
+                                  Condição
+                                </label>
+                                <select
+                                  value={Number(p.condicao_parte ?? 2)}
+                                  disabled={!canEdit}
+                                  onChange={(e) =>
+                                    updatePessoaAt(idx, { condicao_parte: Number(e.target.value) })
+                                  }
+                                  className="w-full rounded border border-white/15 bg-[#080C17] px-2 py-1 text-xs text-white"
+                                >
+                                  <option value={1}>1 · Alienante</option>
+                                  <option value={2}>2 · Adquirente</option>
+                                </select>
+                              </div>
+                            )}
+
+                            <div className="md:col-span-3">
+                              <label className="block text-[10px] text-slate-400 mb-0.5">
+                                Estado Civil
+                              </label>
+                              <select
+                                value={ec}
+                                disabled={!canEdit}
+                                onChange={(e) =>
+                                  updatePessoaAt(idx, { estado_civil: Number(e.target.value) })
+                                }
+                                className="w-full rounded border border-white/15 bg-[#080C17] px-2 py-1 text-xs text-white"
+                              >
+                                <option value={1}>1 · Solteiro(a)</option>
+                                <option value={2}>2 · Casado(a)</option>
+                                <option value={3}>3 · Separado(a)</option>
+                                <option value={4}>4 · Divorciado(a)</option>
+                                <option value={5}>5 · Viúvo(a)</option>
+                                <option value={6}>6 · União Estável</option>
+                                <option value={7}>7 · Não se aplica (PJ)</option>
+                              </select>
+                            </div>
+
+                            {needsRegime && (
+                              <div className="md:col-span-3">
+                                <label className="block text-[10px] text-amber-300 mb-0.5 font-semibold">
+                                  Regime de Bens *
+                                </label>
+                                <select
+                                  value={Number(p.regime_bens ?? 1)}
+                                  disabled={!canEdit}
+                                  onChange={(e) =>
+                                    updatePessoaAt(idx, { regime_bens: Number(e.target.value) })
+                                  }
+                                  className="w-full rounded border border-amber-500/40 bg-[#080C17] px-2 py-1 text-xs text-white"
+                                >
+                                  <option value={1}>1 · Comunhão Parcial</option>
+                                  <option value={2}>2 · Comunhão Universal</option>
+                                  <option value={3}>3 · Separação Total</option>
+                                  <option value={4}>4 · Part. Final Aquestos</option>
+                                  <option value={5}>5 · Separação Obrigatória</option>
+                                </select>
+                              </div>
+                            )}
+
+                            <div className="md:col-span-3">
+                              <label className="block text-[10px] text-slate-400 mb-0.5">
+                                Data Início (DD/MM/AAAA)
+                              </label>
+                              <input
+                                type="text"
+                                value={String(p.data_inicio_rel_juridica ?? '')}
+                                disabled={!canEdit}
+                                onChange={(e) =>
+                                  updatePessoaAt(idx, {
+                                    data_inicio_rel_juridica: e.target.value,
+                                  })
+                                }
+                                className="w-full rounded border border-white/15 bg-[#080C17] px-2 py-1 text-xs font-mono text-white"
+                              />
+                            </div>
+
+                            <div className="md:col-span-2">
+                              <label className="block text-[10px] text-slate-400 mb-0.5">
+                                Percentual (%)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step="0.01"
+                                value={Number(p.percentual ?? 100)}
+                                disabled={!canEdit}
+                                onChange={(e) =>
+                                  updatePessoaAt(idx, {
+                                    percentual: Number(e.target.value) || 0,
+                                  })
+                                }
+                                className="w-full rounded border border-white/15 bg-[#080C17] px-2 py-1 text-xs font-mono text-white"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
 

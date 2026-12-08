@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calcularCnmOficial,
   calcularPrazoLegalCompetencia,
+  isCompetenciaAnteriorExigencia,
   isCompetenciaEmAtraso,
   isCompetenciaMesVigente,
   isSicarSpEstadual,
@@ -154,9 +155,172 @@ describe('Mapa Registral — Motor Oficial ONR ITN 003 v1.3.0 & Regras CNJ 195/2
     expect(prazoAbril.toISOString().slice(0, 10)).toBe('2026-05-29');
 
     const refDec2026 = new Date('2026-12-08T15:00:00.000Z');
+    expect(isCompetenciaAnteriorExigencia(2026, 1)).toBe(true);
+    expect(isCompetenciaAnteriorExigencia(2026, 2)).toBe(true);
+    expect(isCompetenciaAnteriorExigencia(2026, 3)).toBe(false);
+    expect(isCompetenciaEmAtraso(2026, 1, refDec2026)).toBe(false);
+    expect(isCompetenciaEmAtraso(2026, 2, refDec2026)).toBe(false);
     expect(isCompetenciaMesVigente(2026, 12, refDec2026)).toBe(true);
     expect(isCompetenciaMesVigente(2026, 11, refDec2026)).toBe(false);
     expect(isCompetenciaEmAtraso(2026, 10, refDec2026)).toBe(true); // prazo 30/11/2026 venceu
     expect(isCompetenciaEmAtraso(2026, 11, refDec2026)).toBe(false); // prazo 31/12/2026 ainda em curso em 08/12
+  });
+
+  it('valida com 0 erros no motor ONR Urbano v1.3.0 os casos reais de Abril/2026 (247706) e Dezembro/2026 (270531 e 270532)', () => {
+    const urbanoVal = validarJsonOnrV130({
+      version: '1.3.0',
+      cns: '124594',
+      imoveis: [
+        {
+          tipo_imovel: 1,
+          contexto_urbano: 1,
+          decisao_jud: false,
+          motivo_envio: 1,
+          tipo_matricula_transcricao: 1,
+          numero_matricula: '247706',
+          data_matricula: '26/03/2025',
+          cnm: calcularCnmOficial('124594', 247706),
+          situacao: '1',
+          georreferenciamento: false,
+          cif: '031.062.0037-5',
+          protocolo_prenotacao: 628765,
+          data_protocolo_prenotacao: '02/04/2026',
+          tipo_ato: 1,
+          numero_ato: '03',
+          ato: 4,
+          alteracao_titularidade: 1,
+          valor_transacao: 17203,
+          valor_imposto: 0,
+          data_ato: '15/04/2026',
+          dados_imovel: [
+            {
+              tipo_logradouro: 250,
+              logradouro: 'Padre Benedito Maria Cardoso',
+              numero_logradouro: '87',
+              complemento: 'APARTAMENTO nº 407',
+              cep: '00000000',
+              cod_ibge_municipio: 3550308,
+              uf: 35,
+              area_m2: 139.04,
+            },
+          ],
+          dados_pessoa: [
+            {
+              condicao_parte: 1,
+              nome_completo: 'INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS',
+              estrangeiro: false,
+              nao_CPF: false,
+              cpf_cnpj: '29979036033901',
+              estado_civil: 7,
+              relacao_juridica: 1,
+              data_inicio_rel_juridica: '26/03/2025',
+              data_fim_rel_juridica: '15/04/2026',
+              percentual: 100,
+            },
+            {
+              condicao_parte: 2,
+              nome_completo: 'SUELI ALVES JOAZEIRO',
+              estrangeiro: false,
+              nao_CPF: false,
+              cpf_cnpj: '06500286863',
+              estado_civil: 4,
+              relacao_juridica: 1,
+              data_inicio_rel_juridica: '15/04/2026',
+              percentual: 100,
+            },
+          ],
+        },
+        {
+          tipo_imovel: 1,
+          contexto_urbano: 1,
+          decisao_jud: false,
+          motivo_envio: 1,
+          tipo_matricula_transcricao: 1,
+          numero_matricula: '270531',
+          data_matricula: '01/12/2026',
+          cnm: calcularCnmOficial('124594', 270531),
+          situacao: '1',
+          georreferenciamento: false,
+          cif: '031.102.0102-1',
+          protocolo_prenotacao: 650684,
+          data_protocolo_prenotacao: '17/11/2026',
+          tipo_ato: 2,
+          numero_ato: '01',
+          ato: 1,
+          data_ato: '01/12/2026',
+          dados_imovel: [
+            {
+              tipo_logradouro: 250,
+              logradouro: 'Padre Benedito Maria Cardoso',
+              numero_logradouro: '20',
+              complemento: 'APARTAMENTO nº 406',
+              cep: '03169-060',
+              cod_ibge_municipio: 3550308,
+              uf: 35,
+              area_m2: 75.53,
+            },
+          ],
+          dados_pessoa: [
+            {
+              nome_completo: 'INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS',
+              estrangeiro: false,
+              nao_CPF: false,
+              cpf_cnpj: '29979036033901',
+              estado_civil: 7,
+              relacao_juridica: 1,
+              data_inicio_rel_juridica: '01/12/2026',
+              percentual: 100,
+            },
+          ],
+        },
+        {
+          tipo_imovel: 1,
+          contexto_urbano: 1,
+          decisao_jud: false,
+          motivo_envio: 1,
+          tipo_matricula_transcricao: 1,
+          numero_matricula: '270532',
+          data_matricula: '01/12/2026',
+          cnm: calcularCnmOficial('124594', 270532),
+          situacao: '1',
+          georreferenciamento: false,
+          cif: '031.062.0212-2',
+          protocolo_prenotacao: 650685,
+          data_protocolo_prenotacao: '17/11/2026',
+          tipo_ato: 2,
+          numero_ato: '01',
+          ato: 1,
+          data_ato: '01/12/2026',
+          dados_imovel: [
+            {
+              tipo_logradouro: 250,
+              logradouro: 'Padre Benedito Maria Cardoso',
+              numero_logradouro: 'S/N',
+              complemento: 'APARTAMENTO nº 408',
+              cep: '03169-060',
+              cod_ibge_municipio: 3550308,
+              uf: 35,
+              area_m2: 139.04,
+            },
+          ],
+          dados_pessoa: [
+            {
+              nome_completo: 'INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS',
+              estrangeiro: false,
+              nao_CPF: false,
+              cpf_cnpj: '29979036033901',
+              estado_civil: 7,
+              relacao_juridica: 1,
+              data_inicio_rel_juridica: '01/12/2026',
+              percentual: 100,
+            },
+          ],
+        },
+      ],
+    });
+    expect(urbanoVal.valid).toBe(true);
+    expect(urbanoVal.propertyType).toBe('urban');
+    expect(urbanoVal.total).toBe(3);
+    expect(urbanoVal.errors).toEqual([]);
   });
 });

@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.37 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.38 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -101,6 +101,37 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-08-mapa-registral-payload-onr-v130-pessoas-v2638',
+    source: 'OFICIAL_CODIGO',
+    server: 'GERAL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Mapa Registral v2.6.38: Payload Completo ONR v1.3.0 (Pessoas, CIB/CIF, Endereço Urbano, Condicionais) e CAR em Lote por SICAR-SP',
+    implementedAt: '2026-12-08',
+    connectorVersion: 'v2.6.38',
+    summarySimple:
+      'Eliminamos os erros estruturais automáticos no Validador ONR v1.3.0 para imóveis Rurais e Urbanos Federais: o extrator do conector agora preenche automaticamente dados_pessoa (incluindo estado civil, regime de bens e condição alienante/adquirente em transmissões), envia cib explícito (null quando ausente) e cif/endereço/CEP/área urbanos completos, aplica campos condicionais de ato 4 e ato 5, e permite replicar o CAR Federal de 41 caracteres para todas as matrículas com o mesmo SICAR-SP em 1 clique.',
+    problemBefore:
+      'Os payloads extraídos geravam pendências estruturais repetitivas no ONR v1.3.0 (CIB obrigatório ausente, pessoas obrigatório ausente, CIF/número do logradouro ausentes, alteração do imóvel/titularidade ausentes) e Jan–Fev/2026 apareciam como Em Atraso apesar da exigibilidade oficial iniciar em Março/2026.',
+    solutionApplied:
+      '1) No fiorix-connector v2.6.38 (src/db/mapa-registral-readonly.ts): extrator de qualificação de partes no OCR (extrairDadosPessoaDoOcr) com lookup em histórico da matrícula, cálculo de alteracao_titularidade/valor_transacao/alteracao_imovel, preenchimento obrigatório de cib, cif, dados_imovel urbano (tipo_logradouro, numero_logradouro, cep, area_m2) e exclusão de Cancelamento de Arrolamento (Mat. 165830); 2) No FIORIX: editor visual de pessoas e replicação em lote de CAR Federal por SICAR-SP em MapaRegistralDetalheModal.tsx, limpeza segura de obsoletos na reauditoria e classificação ANTERIOR_EXIGENCIA para Jan–Fev/2026.',
+    metricBefore:
+      'Erros estruturais automáticos em Rural e Urbano (cib/cif/dados_pessoa/alteracao_imovel) e Jan–Fev/2026 marcados como Em Atraso',
+    metricAfter:
+      '0 erros estruturais em Março/Abril/Dezembro 2026 (restante apenas CAR externo quando ausente no OCR) + replicação em lote por SICAR-SP',
+    impactBadge: 'ONR v1.3.0 Zero-Erro Estrutural · v2.6.38',
+    technicalDetails:
+      'Nenhuma alteração de privilégios ou acesso em SRVSIPLANIA (fiorix_reader read-only) ou SRVSQL (READ UNCOMMITTED + NOLOCK). Todos os novos parsers operam em memória sobre o texto OCR já coletado em somente leitura e respeitam rigorosamente imoveis-rurais-onr.schema.json e imoveis-urbanos-onr.schema.json (v1.3.0).',
+    commandsSnippet: `-- Validação estrita do JSON ITN 003 v1.3.0 executada em memória:
+-- Rural (tipo_imovel=2): cib explícito (string | null), dados_pessoa[], ato=4/5 condicionais
+-- Urbano (tipo_imovel=1): cif (string), dados_imovel[0] com tipo_logradouro/numero_logradouro/cep/area_m2, dados_pessoa[]`,
+    rollbackPlan:
+      'Reverter target_version para v2.6.37 em /sistema/operacoes caso necessário; dados já salvos na memória permanente de imóveis permanecem preservados.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-08T17:30:00.000Z',
+  },
   {
     id: 'imp-2026-12-08-mapa-registral-parser-data-ato-gin-v2637',
     source: 'OFICIAL_CODIGO',

@@ -308,11 +308,13 @@ export function RelatoriosMapaRegistralTab({
                         <td className="px-4 py-2.5">
                           <span
                             className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                              c.emAtraso
-                                ? 'border-rose-500/35 bg-rose-500/15 text-rose-200'
-                                : c.status === 'CONCLUIDO' || c.status === 'AUSENCIA_DECLARADA'
-                                  ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
-                                  : 'border-white/15 bg-white/5 text-slate-200'
+                              c.status === 'ANTERIOR_EXIGENCIA'
+                                ? 'border-slate-500/30 bg-slate-500/10 text-slate-400'
+                                : c.emAtraso
+                                  ? 'border-rose-500/35 bg-rose-500/15 text-rose-200'
+                                  : c.status === 'CONCLUIDO' || c.status === 'AUSENCIA_DECLARADA'
+                                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+                                    : 'border-white/15 bg-white/5 text-slate-200'
                             }`}
                           >
                             {labelCompetenciaStatus(c.status)}

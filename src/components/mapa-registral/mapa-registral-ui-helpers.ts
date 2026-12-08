@@ -74,6 +74,8 @@ export function labelItemStatus(status: MapaRegistralItemStatus | string): strin
 
 export function labelCompetenciaStatus(status: MapaRegistralCompetenciaStatus | string): string {
   switch (status) {
+    case 'ANTERIOR_EXIGENCIA':
+      return 'Anterior à exigência';
     case 'CONCLUIDO':
       return 'Concluído';
     case 'AUSENCIA_DECLARADA':

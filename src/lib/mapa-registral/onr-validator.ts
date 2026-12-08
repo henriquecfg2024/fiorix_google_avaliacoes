@@ -202,6 +202,13 @@ export function calcularPrazoLegalCompetencia(ano: number, mes: number): Date {
 }
 
 /**
+ * Início oficial da exigibilidade do Mapa Registral (ITN 003 / Prov. CNJ 195/2025): Março/2026.
+ */
+export function isCompetenciaAnteriorExigencia(ano: number, mes: number): boolean {
+  return ano < 2026 || (ano === 2026 && mes < 3);
+}
+
+/**
  * Verifica se a competência é o mês vigente (ou futuro) em `America/Sao_Paulo`.
  */
 export function isCompetenciaMesVigente(
@@ -221,6 +228,7 @@ export function isCompetenciaEmAtraso(
   mes: number,
   now: Date = new Date(),
 ): boolean {
+  if (isCompetenciaAnteriorExigencia(ano, mes)) return false;
   if (isCompetenciaMesVigente(ano, mes, now)) return false;
   const sp = getCompetenciaSaoPaulo(now);
   const todayUtc = Date.UTC(sp.ano, sp.mes - 1, sp.dia);

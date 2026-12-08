@@ -51,6 +51,9 @@ interface PainelMapaRegistralTabProps {
 
 function getPillStyle(comp: MapaRegistralCompetenciaDTO, isSelected: boolean): string {
   const ring = isSelected ? 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-[#070A12]' : '';
+  if (comp.status === 'ANTERIOR_EXIGENCIA') {
+    return `border-slate-500/30 bg-slate-500/10 text-slate-400 ${ring}`;
+  }
   if (comp.status === 'CONCLUIDO' || comp.status === 'AUSENCIA_DECLARADA') {
     return `border-emerald-500/40 bg-emerald-500/15 text-emerald-200 ${ring}`;
   }

@@ -19,6 +19,7 @@ const patchItemSchema = z.object({
   sinalizacaoIptu: z.boolean().optional(),
   payloadJson: z.record(z.string(), z.unknown()).optional(),
   salvarMemoria: z.boolean().optional(),
+  aplicarMesmoSicar: z.boolean().optional(),
   recalcularCnm: z.boolean().optional(),
 });
 
