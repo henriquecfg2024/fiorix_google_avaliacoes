@@ -333,6 +333,17 @@ export async function persistirResultadoAuditoriaCompetencia(params: {
     count += 1;
   }
 
+  // Remove itens não revisados manualmente que deixaram de fazer parte da competência após ajuste do extrator
+  const currentRecordKeys = params.candidatos.map((c) => c.recordKey);
+  await prisma.mapaRegistralItem.deleteMany({
+    where: {
+      tenantId: params.tenantId,
+      competenciaId: comp.id,
+      revisadoEm: null,
+      ...(currentRecordKeys.length > 0 ? { recordKey: { notIn: currentRecordKeys } } : {}),
+    },
+  });
+
   await prisma.mapaRegistralCompetencia.update({
     where: { id: comp.id },
     data: {

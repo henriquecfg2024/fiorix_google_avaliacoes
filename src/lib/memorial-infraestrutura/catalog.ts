@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.36 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.37 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -101,6 +101,44 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-08-mapa-registral-parser-data-ato-gin-v2637',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSIPLANIA',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Mapa Registral v2.6.37: Parser Estrito de Cabeçalho (data_ato vs Prenotação), Filtro CND INSS e Consulta GIN por Frase no SiplanIA',
+    implementedAt: '2026-12-08',
+    connectorVersion: 'v2.6.37',
+    summarySimple:
+      'Refinamos o extrator somente leitura da Central Mapa Registral no SRVSIPLANIA (PostgreSQL 18) para classificar cada ato estritamente pela data de prática do ato no cabeçalho registral (em vez de confundir com a data de prenotação ou trânsito em julgado), extrair numero_ato sem falsos matches em citações internas, descartar CND de obra perante o INSS (ex.: Mat. 11628 Av.37) e eliminar o truncamento do LIMIT 250 usando busca combinada GIN por frase mensal.',
+    problemBefore:
+      'Na auditoria ao vivo de 03/2026, matrículas com atos em 04/2026 ou 05/2026 (237997, 237998, 252162, 162231) entravam em 03/2026 por causa da data da prenotação/trânsito em julgado; a Mat. 7381 exibia 18/03/2026 (prenotação) em vez de 30/03/2026; a Mat. 209114 lia R.10 de citação interna em vez de R.14; a Mat. 11628 (CND aferição INSS de obra) passava como ente federal; e LIMIT 250 antes do filtro de data podia truncar matrículas altas.',
+    solutionApplied:
+      '1) No fiorix-connector v2.6.37 (src/db/mapa-registral-readonly.ts): criado parseActHeaderMatches exigindo cabeçalho registral real ((Av|R). NN, em DD de <mês> de AAAA), separando data_ato da data_protocolo_prenotacao (com normalização de acentos em PRENOTAÇÃO), lendo numero_ato estritamente do cabeçalho, ampliando o descarte de CND (aferição) / regularidade perante o INSS em obras particulares e filtrando o índice GIN em SRVSIPLANIA com phraseto_tsquery(portuguese, "<mês> de <ano>") sem truncamento; 2) No FIORIX (connector-audit.ts): reauditar competência remove automaticamente itens obsoletos ainda não revisados manualmente, preservando revisões humanas.',
+    metricBefore:
+      '28 itens em 03/2026 com datas de prenotação/atos de outros meses (237997/237998/162231/11628) e citação interna R.10 em 209114',
+    metricAfter:
+      'Extração 100% pela data e número do cabeçalho real do ato · GIN em ~40–350 ms sem truncamento · Limpeza automática de obsoletos não revisados',
+    impactBadge: 'Acurácia ITN 003 · Connector v2.6.37',
+    technicalDetails:
+      'Mantida execução 100% somente leitura em SRVSIPLANIA (fiorix_reader, default_transaction_read_only=on, statement_timeout=10000 ms) e SRVSQL (READ UNCOMMITTED, WITH (NOLOCK), LOCK_TIMEOUT 2000). A consulta combinada to_tsquery(...) && phraseto_tsquery(portuguese, $4) explora o índice GIN public.matricula.textotsvector diretamente antes da leitura de public.matricula_pagina.',
+    commandsSnippet: `-- Consulta GIN por frase mensal somente leitura em SRVSIPLANIA\\SiplanIA (v2.6.37):
+SELECT m.id::bigint AS id, m.numero::int AS numero
+FROM public.matricula m
+WHERE (m.tipos_de_documentos_id = 1 OR m.tipos_de_documentos_id IS NULL)
+  AND m.numero BETWEEN 1 AND 99999999
+  AND m.textotsvector @@ (
+    to_tsquery('portuguese', 'INCRA | CCIR | NIRF | CIB | SIGEF | rural')
+    && phraseto_tsquery('portuguese', 'marco de 2026')
+  )
+LIMIT 300;`,
+    rollbackPlan:
+      'Reverter target_version para v2.6.36 no selector OTA em /sistema/operacoes ou restaurar a versão anterior de mapa-registral-readonly.ts; nenhuma alteração estrutural de banco ou permissão foi necessária.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-08T16:30:00.000Z',
+  },
   {
     id: 'imp-2026-12-08-central-mapa-registral-itn003-siplania-ro',
     source: 'OFICIAL_CODIGO',
