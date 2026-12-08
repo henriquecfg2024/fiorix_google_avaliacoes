@@ -2035,6 +2035,10 @@ model MapaRegistralItem {
   payloadJson                Json                     @map("payload_json")
   errosValidacaoJson         Json?                    @map("erros_validacao_json")
   qtdErrosOnr                Int                      @default(0) @map("qtd_erros_onr")
+  carMatchScore              Int?                     @map("car_match_score")
+  carMatchFonte              String?                  @map("car_match_fonte")
+  carSuggestionsJson         Json?                    @map("car_suggestions_json")
+  geoMetadataJson            Json?                    @map("geo_metadata_json")
   revisadoPorUserId          String?                  @map("revisado_por_user_id")
   revisadoPorNome            String?                  @map("revisado_por_nome")
   revisadoEm                 DateTime?                @map("revisado_em")
@@ -2115,4 +2119,33 @@ model MapaRegistralExportacao {
   @@index([tenantId, competenciaId, geradoEm(sort: Desc)])
   @@index([tenantId, escopo])
   @@map("fiorix_mapa_registral_exportacoes")
+}
+
+model MapaRegistralCarBase {
+  id             String   @id @default(cuid())
+  codImovel      String   @unique @map("cod_imovel")
+  uf             String
+  municipio      String
+  indStatus      String   @map("ind_status")
+  desCondic      String?  @map("des_condic")
+  indTipo        String?  @map("ind_tipo")
+  numAreaHa      Float    @map("num_area_ha")
+  modFiscal      Float?   @map("mod_fiscal")
+  datCriacao     String?  @map("dat_criacao")
+  datAtualizacao String?  @map("dat_atualizacao")
+  numRetific     Int?     @map("num_retific")
+  centroidLat    Float    @map("centroid_lat")
+  centroidLon    Float    @map("centroid_lon")
+  bboxMinLat     Float    @map("bbox_min_lat")
+  bboxMaxLat     Float    @map("bbox_max_lat")
+  bboxMinLon     Float    @map("bbox_min_lon")
+  bboxMaxLon     Float    @map("bbox_max_lon")
+  ringsJson      Json     @map("rings_json")
+  arquivoOrigem  String?  @map("arquivo_origem")
+  importadoEm    DateTime @default(now()) @map("importado_em")
+  importadoPor   String?  @map("importado_por")
+
+  @@index([uf, indStatus, bboxMinLat, bboxMaxLat, bboxMinLon, bboxMaxLon])
+  @@index([datCriacao, numAreaHa])
+  @@map("fiorix_mapa_registral_car_base")
 }

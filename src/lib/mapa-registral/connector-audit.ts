@@ -11,10 +11,14 @@ import {
   validarImovelIndividualOnrV130,
 } from './onr-validator';
 import type {
+  CarMatchFonte,
+  CarSuggestionDTO,
+  GeoMetadataDTO,
   MapaRegistralItemDTO,
   MapaRegistralNatureza,
   OnrValidationErrorDTO,
 } from './types';
+import { cruzarCompetenciaComBaseSicar, parseGeoMetadataValue } from './sicar-matcher';
 
 export interface AuditoriaConnectorCandidato {
   recordKey: string;
@@ -36,6 +40,7 @@ export interface AuditoriaConnectorCandidato {
   motivoDescarte: string | null;
   categoriaExclusao: string | null;
   trechoOcr: string | null;
+  geoMetadata?: GeoMetadataDTO | null;
   payloadJson: Record<string, unknown>;
 }
 
@@ -226,10 +231,27 @@ export async function persistirResultadoAuditoriaCompetencia(params: {
 
   // Carrega memória permanente e exportações oficiais já enviadas desta competência
   const mats = [...new Set(params.candidatos.map((c) => c.matricula))];
-  const [memoriaList, exportacoesEnviadas] = await Promise.all([
+  const sicars = [
+    ...new Set(
+      params.candidatos
+        .map((c) => c.sicarEstadualDetectado?.trim())
+        .filter((s): s is string => Boolean(s)),
+    ),
+  ];
+  const [memoriaList, memoriaSicarList, exportacoesEnviadas, baseSicarCount] = await Promise.all([
     mats.length > 0
       ? prisma.mapaRegistralCadastroImovel.findMany({
           where: { tenantId: params.tenantId, matricula: { in: mats } },
+        })
+      : Promise.resolve([]),
+    sicars.length > 0
+      ? prisma.mapaRegistralCadastroImovel.findMany({
+          where: {
+            tenantId: params.tenantId,
+            sicarEstadual: { in: sicars },
+            carFederal: { not: null },
+          },
+          select: { sicarEstadual: true, carFederal: true },
         })
       : Promise.resolve([]),
     prisma.mapaRegistralExportacao.findMany({
@@ -241,33 +263,43 @@ export async function persistirResultadoAuditoriaCompetencia(params: {
       },
       select: { escopo: true },
     }),
+    prisma.mapaRegistralCarBase.count(),
   ]);
   const memoriaByMat = new Map(memoriaList.map((m) => [m.matricula, m]));
+  const carBySicarMem = new Map(
+    memoriaSicarList
+      .filter((m) => m.sicarEstadual && m.carFederal)
+      .map((m) => [m.sicarEstadual!.trim(), m.carFederal!]),
+  );
   const enviouRural = exportacoesEnviadas.some((e) => e.escopo === 'RURAL');
   const enviouUrbano = exportacoesEnviadas.some((e) => e.escopo === 'URBANO');
 
   let count = 0;
   for (const cand of params.candidatos) {
     const memoria = memoriaByMat.get(cand.matricula);
+    const carBySicar = cand.sicarEstadualDetectado
+      ? carBySicarMem.get(cand.sicarEstadualDetectado.trim())
+      : undefined;
     const payload: Record<string, unknown> = { ...(cand.payloadJson || {}) };
 
-    if (memoria) {
-      if (memoria.cnm) payload.cnm = memoria.cnm;
-      if (memoria.carFederal && cand.natureza === 'RURAL' && !cand.decisaoJud) {
-        payload.car = memoria.carFederal;
+    if (memoria || carBySicar) {
+      if (memoria?.cnm) payload.cnm = memoria.cnm;
+      const carMem = memoria?.carFederal || carBySicar;
+      if (carMem && cand.natureza === 'RURAL' && !cand.decisaoJud) {
+        payload.car = carMem;
       }
-      if (memoria.cib && !payload.cib) payload.cib = memoria.cib;
-      if (memoria.codSncr && !payload.cod_sncr) payload.cod_sncr = memoria.codSncr;
-      if (memoria.nomeImovel && !payload.nome_imovel) {
+      if (memoria?.cib && !payload.cib) payload.cib = memoria.cib;
+      if (memoria?.codSncr && !payload.cod_sncr) payload.cod_sncr = memoria.codSncr;
+      if (memoria?.nomeImovel && !payload.nome_imovel) {
         payload.imovel_possui_nome = true;
         payload.nome_imovel = memoria.nomeImovel;
       }
-      if (memoria.certificacaoIncra) payload.certificacao_incra = true;
+      if (memoria?.certificacaoIncra) payload.certificacao_incra = true;
 
       const dadosImov = Array.isArray(payload.dados_imovel)
         ? (payload.dados_imovel as Array<Record<string, unknown>>)
         : [];
-      if (dadosImov[0]) {
+      if (memoria && dadosImov[0]) {
         if (memoria.logradouro && (!dadosImov[0].logradouro || dadosImov[0].logradouro === 'Endereço a confirmar no OCR')) {
           dadosImov[0].logradouro = memoria.logradouro;
         }
@@ -347,6 +379,11 @@ export async function persistirResultadoAuditoriaCompetencia(params: {
         payloadJson: payload as Prisma.InputJsonValue,
         errosValidacaoJson: erros as unknown as Prisma.InputJsonValue,
         qtdErrosOnr: erros.length,
+        carMatchScore: (memoria?.carFederal || carBySicar) && cand.natureza === 'RURAL' ? 100 : null,
+        carMatchFonte: (memoria?.carFederal || carBySicar) && cand.natureza === 'RURAL' ? 'MEMORIA' : null,
+        geoMetadataJson: cand.geoMetadata
+          ? (cand.geoMetadata as unknown as Prisma.InputJsonValue)
+          : undefined,
       },
       update: {
         cnm: (typeof payload.cnm === 'string' ? payload.cnm : cand.cnm) || null,
@@ -368,6 +405,12 @@ export async function persistirResultadoAuditoriaCompetencia(params: {
         payloadJson: payload as Prisma.InputJsonValue,
         errosValidacaoJson: erros as unknown as Prisma.InputJsonValue,
         qtdErrosOnr: erros.length,
+        ...((memoria?.carFederal || carBySicar) && cand.natureza === 'RURAL'
+          ? { carMatchScore: 100, carMatchFonte: 'MEMORIA' }
+          : {}),
+        ...(cand.geoMetadata
+          ? { geoMetadataJson: cand.geoMetadata as unknown as Prisma.InputJsonValue }
+          : {}),
       },
     });
     count += 1;
@@ -396,7 +439,16 @@ export async function persistirResultadoAuditoriaCompetencia(params: {
     },
   });
 
-  await recalcularCompetenciaNoBanco(params.tenantId, comp.id);
+  if (baseSicarCount > 0) {
+    await cruzarCompetenciaComBaseSicar({
+      tenantId: params.tenantId,
+      ano: params.ano,
+      mes: params.mes,
+      apenasPendentes: true,
+    });
+  } else {
+    await recalcularCompetenciaNoBanco(params.tenantId, comp.id);
+  }
   return count;
 }
 
@@ -565,9 +617,17 @@ export function mapItemRowToDto(row: {
   payloadJson: unknown;
   errosValidacaoJson: unknown;
   qtdErrosOnr: number;
+  carMatchScore?: number | null;
+  carMatchFonte?: string | null;
+  carSuggestionsJson?: unknown;
+  geoMetadataJson?: unknown;
   revisadoPorNome: string | null;
   revisadoEm: Date | null;
 }): MapaRegistralItemDTO {
+  const payloadObj =
+    row.payloadJson && typeof row.payloadJson === 'object' && !Array.isArray(row.payloadJson)
+      ? (row.payloadJson as Record<string, unknown>)
+      : {};
   return {
     id: row.id,
     competenciaId: row.competenciaId,
@@ -592,14 +652,17 @@ export function mapItemRowToDto(row: {
     motivoDescarte: row.motivoDescarte,
     categoriaExclusao: row.categoriaExclusao,
     trechoOcr: row.trechoOcr,
-    payloadJson:
-      row.payloadJson && typeof row.payloadJson === 'object' && !Array.isArray(row.payloadJson)
-        ? (row.payloadJson as Record<string, unknown>)
-        : {},
+    payloadJson: payloadObj,
     errosValidacao: Array.isArray(row.errosValidacaoJson)
       ? (row.errosValidacaoJson as OnrValidationErrorDTO[])
       : [],
     qtdErrosOnr: row.qtdErrosOnr,
+    carMatchScore: typeof row.carMatchScore === 'number' ? row.carMatchScore : null,
+    carMatchFonte: (row.carMatchFonte as CarMatchFonte | null) ?? null,
+    carSuggestions: Array.isArray(row.carSuggestionsJson)
+      ? (row.carSuggestionsJson as CarSuggestionDTO[])
+      : [],
+    geoMetadata: parseGeoMetadataValue(row.geoMetadataJson, payloadObj, row.trechoOcr),
     revisadoPorNome: row.revisadoPorNome,
     revisadoEm: row.revisadoEm ? row.revisadoEm.toISOString() : null,
   };

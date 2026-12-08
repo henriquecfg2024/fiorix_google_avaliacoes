@@ -2,11 +2,12 @@
 const nextConfig = {
   poweredByHeader: false,
   experimental: {
-    serverComponentsExternalPackages: ['mssql', 'tedious', 'iconv-lite'],
+    serverComponentsExternalPackages: ['mssql', 'tedious', 'iconv-lite', 'sql.js'],
     outputFileTracingIncludes: {
       '/api/v1/connector/release': ['./src/lib/connector/release-artifact/**/*'],
       '/api/v1/operacoes/health': ['./src/lib/connector/release-artifact/manifest.json'],
       '/api/v1/operacoes/connectors': ['./src/lib/connector/release-artifact/manifest.json'],
+      '/api/mapa-registral/sicar-base/importar': ['./node_modules/sql.js/dist/sql-wasm.wasm'],
     },
     serverActions: {
       bodySizeLimit: '10mb',

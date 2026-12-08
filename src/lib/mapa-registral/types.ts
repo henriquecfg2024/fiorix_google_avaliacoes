@@ -53,6 +53,52 @@ export interface MapaRegistralCompetenciaDTO {
   ausenciaJustificativa: string | null;
 }
 
+export type CarMatchFonte =
+  | 'MEMORIA'
+  | 'SICAR_AUTO'
+  | 'SICAR_SUGESTAO'
+  | 'SEM_CAR_REGIAO'
+  | 'MANUAL';
+
+export interface GeoMetadataDTO {
+  utmPointsCount: number;
+  sampleLatLon: Array<[number, number]>;
+  centroidLatLon: [number, number] | null;
+  bboxMatricula: {
+    minLat: number;
+    maxLat: number;
+    minLon: number;
+    maxLon: number;
+  } | null;
+  areaHaExtraida: number | null;
+}
+
+export interface CarSuggestionDTO {
+  codImovel: string;
+  score: number;
+  numAreaHa: number;
+  areaDiffPct: number | null;
+  distM: number;
+  inside: boolean;
+  datCriacao: string | null;
+  indStatus: string;
+  desCondic: string | null;
+  municipio: string;
+  uf: string;
+  matchedGroupMatriculas?: number;
+  totalGroupMatriculas?: number;
+  motivos: string[];
+}
+
+export interface SicarBaseStatusDTO {
+  totalCarregados: number;
+  ativosCount: number;
+  municipios: Array<{ uf: string; municipio: string; count: number }>;
+  ultimaCargaEm: string | null;
+  arquivoOrigem: string | null;
+  importadoPor: string | null;
+}
+
 export interface MapaRegistralItemDTO {
   id: string;
   competenciaId: string;
@@ -78,6 +124,10 @@ export interface MapaRegistralItemDTO {
   payloadJson: Record<string, unknown>;
   errosValidacao: OnrValidationErrorDTO[];
   qtdErrosOnr: number;
+  carMatchScore: number | null;
+  carMatchFonte: CarMatchFonte | null;
+  carSuggestions: CarSuggestionDTO[];
+  geoMetadata: GeoMetadataDTO | null;
   revisadoPorNome: string | null;
   revisadoEm: string | null;
 }

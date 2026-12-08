@@ -271,6 +271,9 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/mapa-registral/painel/route.ts': api('PENDING_CATALOG', 'MEDIUM', { suggestedModuleId: 'mapa_registral.central', note: 'Painel mensal, faixa anual de adimplência e KPIs do Mapa Registral.' }),
   'app/api/mapa-registral/relatorios/excel/route.ts': api('PENDING_CATALOG', 'MEDIUM', { suggestedModuleId: 'mapa_registral.central', note: 'Exportação Excel (.xlsx) sanitizada de relatórios Mapa Registral.' }),
   'app/api/mapa-registral/relatorios/route.ts': api('PENDING_CATALOG', 'MEDIUM', { suggestedModuleId: 'mapa_registral.central', note: 'Relatórios anuais/mensais consolidados para correição CGJ-SP.' }),
+  'app/api/mapa-registral/sicar-base/route.ts': api('PENDING_CATALOG', 'MEDIUM', { suggestedModuleId: 'mapa_registral.central', note: 'Status consolidado da Base Oficial SICAR (.gpkg).' }),
+  'app/api/mapa-registral/sicar-base/importar/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Importa e atualiza polígonos do GeoPackage oficial SICAR (.gpkg).' }),
+  'app/api/mapa-registral/cruzar-sicar/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Executa cruzamento geodésico de CARs pendentes contra Base SICAR.' }),
 
   'app/actions/auth.ts': action('PUBLIC_AUTH', 'HIGH'),
   'app/actions/bi.ts': action('CANONICAL', 'MEDIUM', { moduleId: 'prazos.bi' }),

@@ -639,6 +639,11 @@ export async function atualizarItemMapaRegistral(params: {
   const nextStatus = val.valid ? 'APTO' : 'COM_PENDENCIA';
   const nextCnm = typeof nextPayload.cnm === 'string' ? nextPayload.cnm : existing.cnm;
 
+  const carNext =
+    typeof nextPayload.car === 'string' && validarFormatoCarFederal(nextPayload.car)
+      ? nextPayload.car.trim().toUpperCase()
+      : null;
+
   const updated = await prisma.mapaRegistralItem.update({
     where: { id: existing.id },
     data: {
@@ -655,6 +660,14 @@ export async function atualizarItemMapaRegistral(params: {
       categoriaExclusao: acao === 'REATIVAR' ? null : existing.categoriaExclusao,
       errosValidacaoJson: val.errors as unknown as Prisma.InputJsonValue,
       qtdErrosOnr: val.errors.length,
+      ...(carNext
+        ? {
+            carMatchScore: 100,
+            carMatchFonte: patch.salvarMemoria ? 'MEMORIA' : 'MANUAL',
+          }
+        : existing.natureza === 'RURAL'
+          ? { carMatchScore: null, carMatchFonte: null }
+          : {}),
       revisadoPorUserId: ctx.user.id,
       revisadoPorNome: ctx.user.name || ctx.user.email,
       revisadoEm: new Date(),
@@ -730,6 +743,8 @@ export async function atualizarItemMapaRegistral(params: {
           status: valIrmao.valid ? 'APTO' : 'COM_PENDENCIA',
           errosValidacaoJson: valIrmao.errors as unknown as Prisma.InputJsonValue,
           qtdErrosOnr: valIrmao.errors.length,
+          carMatchScore: 100,
+          carMatchFonte: 'MEMORIA',
           revisadoPorUserId: ctx.user.id,
           revisadoPorNome: ctx.user.name || ctx.user.email,
           revisadoEm: new Date(),

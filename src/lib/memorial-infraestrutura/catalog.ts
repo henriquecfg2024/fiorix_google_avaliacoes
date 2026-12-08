@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.38 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.39 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -101,6 +101,37 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-08-mapa-registral-sicar-gpkg-geodesic-v2639',
+    source: 'OFICIAL_CODIGO',
+    server: 'GERAL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Mapa Registral v2.6.39: Base Oficial SICAR (.gpkg · 2.428 CARs SP), Cruzamento Geodésico UTM 23S e Refino de Parser ITN 003',
+    implementedAt: '2026-12-08',
+    connectorVersion: 'v2.6.39',
+    summarySimple:
+      'Integramos ao FIORIX a base oficial de polígonos do SICAR (SP_São Paulo_AREA_IMOVEL.gpkg — 2.428 imóveis rurais de São Paulo/SP) com cruzamento geodésico automático (UTM Fuso 23S -> Lat/Lon -> Point-in-Polygon) capaz de identificar o CAR Federal de 41 caracteres das matrículas rurais e evoluímos o conector v2.6.39 para extrair coordenadas geodésicas do OCR e descartar automaticamente cláusulas restritivas e loteamentos urbanos/COHAB.',
+    problemBefore:
+      'Imóveis rurais com apenas o SICAR-SP estadual de 14 dígitos exigiam busca manual externa do CAR federal de 41 caracteres; além disso, a doação de Sorocaba ("deste Estado") vazava como nome de alienante em R.44/R.14, averbações acessórias de impenhorabilidade/incomunicabilidade (Av.45/Av.15) e desmembramentos de lotes urbanos do Conjunto Habitacional Sítio dos Franças (Mat. 71003 Av.99/Av.100) entravam na fila ativa.',
+    solutionApplied:
+      '1) No FIORIX (PostgreSQL/Prisma + Vercel): criada tabela fiorix_mapa_registral_car_base com RLS Deny-by-Default e carga inicial de 2.428 CARs de São Paulo/SP; parser GeoPackage/WKB via sql.js WASM (compatível com Vercel sem binário nativo); motor geodésico multi-sinal em TypeScript puro (utm-sirgas2000.ts + sicar-matcher.ts) com preenchimento seguro automático (score >= 90 e distância <= 65 m), Top 3 sugestões no modal e alerta Sem CAR no SICAR nesta região; endpoints /api/mapa-registral/sicar-base, /importar e /cruzar-sicar. 2) No fiorix-connector v2.6.39 (src/db/mapa-registral-readonly.ts): extração completa de vértices UTM 23S/LatLon/GMS em geoMetadata, filtragem de stop-phrases geográficas no alienante ("deste Estado"), descarte automático de averbações acessórias de cláusulas restritivas (CLAUSULA_RESTRITIVA) e descarte de loteamentos urbanos/COHAB em matrículas historicamente rurais (Mat. 71003).',
+    metricBefore:
+      '0 CARs federais cruzados automaticamente · alienante "deste Estado" · Av.15/Av.45 e Mat. 71003 (COHAB) na fila ativa',
+    metricAfter:
+      '2.428 polígonos SICAR carregados no banco · auto-match CAR na Mat. 161235 + ranqueamento #1 para grupo 209114..209116 · 0 falsos positivos em Av.15/Av.45/71003',
+    impactBadge: 'SICAR GeoPackage 2.428 CARs · Connector v2.6.39',
+    technicalDetails:
+      'Leitura do arquivo .gpkg em API serverless via sql.js (WASM empacotado via outputFileTracingIncludes), simplificação geométrica Douglas-Peucker armazenada em JSONB com índices bbox compostos, mantendo 100% somente leitura em SRVSIPLANIA (fiorix_reader) e SRVSQL (READ UNCOMMITTED + NOLOCK).',
+    commandsSnippet: `-- Base oficial SICAR (GeoPackage AREA_IMOVEL) em PostgreSQL + RLS Deny-by-Default:
+SELECT COUNT(*), COUNT(*) FILTER (WHERE ind_status = 'AT')
+FROM public.fiorix_mapa_registral_car_base; -- 2.428 CARs / 2.376 ativos (São Paulo/SP)`,
+    rollbackPlan:
+      'Reverter target_version para v2.6.38 em /sistema/operacoes caso necessário; a tabela fiorix_mapa_registral_car_base é aditiva e pode ser limpa sem afetar revisões ou exportações já confirmadas.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-08T20:10:00.000Z',
+  },
   {
     id: 'imp-2026-12-08-mapa-registral-payload-onr-v130-pessoas-v2638',
     source: 'OFICIAL_CODIGO',

@@ -197,6 +197,8 @@ export function CentralMapaRegistralClient({
           situacao={situacao}
           mostrarDescartados={mostrarDescartados}
           refreshKey={refreshKey}
+          canEdit={permissoes.canEdit && !permissoes.isReadOnly}
+          onRefresh={() => setRefreshKey((k) => k + 1)}
           onChangeFiltros={(patch) => {
             if (patch.ano !== undefined) setAno(patch.ano);
             if (patch.mes !== undefined) {

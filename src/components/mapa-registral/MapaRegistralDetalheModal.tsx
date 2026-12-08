@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   BookmarkCheck,
   CheckCircle2,
+  Compass,
+  ExternalLink,
   Loader2,
   Plus,
   RotateCcw,
@@ -513,6 +515,141 @@ export function MapaRegistralDetalheModal({
                           className="w-full rounded-lg border border-white/15 bg-[#0D1322] px-3 py-2 text-xs font-mono text-white disabled:opacity-50"
                         />
                       </div>
+
+                      {!decisaoJud && item.carMatchFonte === 'SICAR_AUTO' && carFederal && (
+                        <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-100 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <Compass className="h-3.5 w-3.5 text-emerald-300" />
+                            <span>
+                              <strong>CAR sugerido via SICAR (.gpkg) · {item.carMatchScore ?? 90}%</strong>{' '}
+                              — conferir antes do envio oficial.
+                            </span>
+                          </div>
+                          <a
+                            href={`https://car.gov.br/#/consultar/${encodeURIComponent(carFederal.trim())}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-emerald-300 underline hover:text-emerald-200"
+                          >
+                            Conferir no car.gov.br
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      )}
+
+                      {!decisaoJud && item.carMatchFonte === 'SEM_CAR_REGIAO' && !carFederal && (
+                        <div className="rounded-lg border border-slate-500/40 bg-slate-800/40 p-2.5 text-[11px] text-slate-200 space-y-1">
+                          <div className="font-bold text-slate-100">
+                            Sem CAR no SICAR nesta região
+                          </div>
+                          <p className="text-slate-300">
+                            Foram extraídos{' '}
+                            <strong>{item.geoMetadata?.utmPointsCount ?? 0}</strong> ponto(s)
+                            geodésico(s) da matrícula, porém nenhum polígono do SICAR está a até 1
+                            km (possível área urbanizada / loteamento sem CAR ativo).
+                          </p>
+                        </div>
+                      )}
+
+                      {!decisaoJud && item.carSuggestions.length > 0 && (
+                        <div className="rounded-xl border border-cyan-500/25 bg-[#050811] p-3 space-y-2">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-cyan-300">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Compass className="h-3.5 w-3.5" />
+                              Sugestões da Base SICAR (.gpkg)
+                            </span>
+                            <span className="text-[10px] font-normal text-slate-400">
+                              Top {item.carSuggestions.length} por proximidade UTM + área
+                            </span>
+                          </div>
+
+                          <div className="space-y-2">
+                            {item.carSuggestions.map((sug) => {
+                              const isApplied =
+                                carFederal.trim().toUpperCase() === sug.codImovel.toUpperCase();
+                              return (
+                                <div
+                                  key={sug.codImovel}
+                                  className={`rounded-lg border p-2.5 text-[11px] space-y-1.5 ${
+                                    isApplied
+                                      ? 'border-emerald-500/50 bg-emerald-950/25'
+                                      : 'border-white/10 bg-[#0D1322]'
+                                  }`}
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-mono font-bold text-white break-all">
+                                      {sug.codImovel}
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                      <span
+                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                          sug.score >= 90
+                                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                                            : 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
+                                        }`}
+                                      >
+                                        Score {sug.score}%
+                                      </span>
+                                      <span className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300">
+                                        {sug.indStatus}
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-300">
+                                    <span>
+                                      Área: <strong>{sug.numAreaHa.toFixed(2)} ha</strong>
+                                      {sug.areaDiffPct !== null
+                                        ? ` (diff ${sug.areaDiffPct.toFixed(1)}%)`
+                                        : ''}
+                                    </span>
+                                    <span>
+                                      Distância:{' '}
+                                      <strong>
+                                        {sug.inside ? 'Dentro do polígono' : `${sug.distM} m`}
+                                      </strong>
+                                    </span>
+                                    {sug.datCriacao && <span>Criação: {sug.datCriacao}</span>}
+                                    {sug.totalGroupMatriculas && sug.totalGroupMatriculas >= 2 && (
+                                      <span className="text-cyan-300">
+                                        Grupo: {sug.matchedGroupMatriculas ?? 0}/
+                                        {sug.totalGroupMatriculas} mats
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                    <a
+                                      href={`https://car.gov.br/#/consultar/${encodeURIComponent(sug.codImovel)}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-[10px] text-cyan-300 underline hover:text-cyan-200"
+                                    >
+                                      Consultar no car.gov.br
+                                      <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                    {canEdit && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCarFederal(sug.codImovel);
+                                          syncQuickFieldToJson({ car: sug.codImovel });
+                                          toast.info(
+                                            `CAR ${sug.codImovel} aplicado no formulário. Clique em Salvar para confirmar.`,
+                                          );
+                                        }}
+                                        className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                                      >
+                                        {isApplied ? 'CAR aplicado' : 'Aplicar este CAR'}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
 
                       {item.sicarEstadualDetectado && !decisaoJud && canEdit && (
                         <label className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-100 cursor-pointer">

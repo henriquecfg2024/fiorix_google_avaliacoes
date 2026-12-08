@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Compass,
+  Database,
   Eye,
   Filter,
   Loader2,
@@ -12,13 +14,16 @@ import {
   Search,
   ShieldAlert,
   Trees,
+  Upload,
   X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import type {
   MapaRegistralCompetenciaDTO,
   MapaRegistralItemDTO,
   MapaRegistralNatureza,
   MapaRegistralPainelDTO,
+  SicarBaseStatusDTO,
 } from '@/lib/mapa-registral/types';
 import {
   buildAnosMapa,
@@ -38,6 +43,8 @@ interface PainelMapaRegistralTabProps {
   situacao: MapaSituacaoFiltro;
   mostrarDescartados: boolean;
   refreshKey: number;
+  canEdit: boolean;
+  onRefresh: () => void;
   onChangeFiltros: (patch: {
     ano?: number;
     mes?: number;
@@ -77,12 +84,85 @@ export function PainelMapaRegistralTab({
   situacao,
   mostrarDescartados,
   refreshKey,
+  canEdit,
+  onRefresh,
   onChangeFiltros,
   onOpenDetalhe,
 }: PainelMapaRegistralTabProps) {
   const [loading, setLoading] = useState(true);
   const [painel, setPainel] = useState<MapaRegistralPainelDTO | null>(null);
+  const [sicarBase, setSicarBase] = useState<SicarBaseStatusDTO | null>(null);
+  const [importingGpkg, setImportingGpkg] = useState(false);
+  const [cruzandoSicar, setCruzandoSicar] = useState(false);
+  const gpkgInputRef = useRef<HTMLInputElement | null>(null);
   const tabelaRef = useRef<HTMLDivElement | null>(null);
+
+  function loadSicarBase() {
+    fetch('/api/mapa-registral/sicar-base')
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data.error) setSicarBase(data as SicarBaseStatusDTO);
+      })
+      .catch(() => {});
+  }
+
+  useEffect(() => {
+    loadSicarBase();
+  }, [refreshKey]);
+
+  async function handleImportGpkgChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || importingGpkg) return;
+    setImportingGpkg(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/mapa-registral/sicar-base/importar', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Falha ao importar GeoPackage SICAR (.gpkg).');
+        return;
+      }
+      toast.success(
+        `Base SICAR atualizada: ${data.inseridosOuAtualizados ?? 0} CARs importados (${data.ativos ?? 0} ativos).`,
+      );
+      loadSicarBase();
+      onRefresh();
+    } catch {
+      toast.error('Erro de comunicação ao enviar o arquivo .gpkg.');
+    } finally {
+      setImportingGpkg(false);
+    }
+  }
+
+  async function handleCruzarSicar() {
+    if (cruzandoSicar) return;
+    setCruzandoSicar(true);
+    try {
+      const res = await fetch('/api/mapa-registral/cruzar-sicar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ano, mes, apenasPendentes: false }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Falha ao cruzar imóveis pendentes com Base SICAR.');
+        return;
+      }
+      toast.success(
+        `Cruzamento SICAR concluído: ${data.autoPreenchidos ?? 0} auto-preenchido(s), ${data.memoriaAplicada ?? 0} via memória, ${data.sugestoes ?? 0} com sugestões, ${data.semCarRegiao ?? 0} sem CAR na região.`,
+      );
+      onRefresh();
+    } catch {
+      toast.error('Erro de comunicação ao cruzar Base SICAR.');
+    } finally {
+      setCruzandoSicar(false);
+    }
+  }
 
   function scrollToTable() {
     tabelaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -199,6 +279,81 @@ export function PainelMapaRegistralTab({
             />
           </div>
         </div>
+      </div>
+
+      {/* Barra Base SICAR (.gpkg) & Cruzamento Geodésico */}
+      <div className="rounded-2xl border border-emerald-500/20 bg-[#0D1322] px-4 py-3 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-bold text-emerald-300">
+            <Database className="h-3.5 w-3.5" />
+            Base SICAR (.gpkg)
+          </span>
+          {sicarBase && sicarBase.totalCarregados > 0 ? (
+            <span className="text-slate-300">
+              <strong className="text-white">
+                {sicarBase.totalCarregados.toLocaleString('pt-BR')} CARs
+              </strong>{' '}
+              · {sicarBase.municipios[0]?.municipio || 'São Paulo'}/
+              {sicarBase.municipios[0]?.uf || 'SP'} ({sicarBase.ativosCount.toLocaleString('pt-BR')}{' '}
+              ativos)
+              {sicarBase.ultimaCargaEm
+                ? ` · Carga: ${formatarDataBr(sicarBase.ultimaCargaEm.slice(0, 10))}`
+                : ''}
+            </span>
+          ) : (
+            <span className="text-amber-300">
+              Nenhuma base .gpkg carregada ainda (baixe em{' '}
+              <a
+                href="https://consulta.car.gov.br/geoservices"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-amber-200"
+              >
+                consulta.car.gov.br/geoservices
+              </a>
+              ).
+            </span>
+          )}
+        </div>
+
+        {canEdit && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={gpkgInputRef}
+              type="file"
+              accept=".gpkg"
+              onChange={handleImportGpkgChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={importingGpkg}
+              onClick={() => gpkgInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-50 cursor-pointer"
+            >
+              {importingGpkg ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5 text-emerald-300" />
+              )}
+              {importingGpkg ? 'Importando .gpkg...' : 'Importar / Atualizar .gpkg'}
+            </button>
+
+            <button
+              type="button"
+              disabled={cruzandoSicar || !sicarBase || sicarBase.totalCarregados === 0}
+              onClick={handleCruzarSicar}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-45 cursor-pointer"
+            >
+              {cruzandoSicar ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Compass className="h-3.5 w-3.5" />
+              )}
+              {cruzandoSicar ? 'Cruzando polígonos...' : 'Cruzar CARs pendentes com Base SICAR'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Faixa anual de adimplência (Jan-Dez) */}
@@ -512,6 +667,26 @@ export function PainelMapaRegistralTab({
                       <div className="text-[11px] text-slate-400">{formatarDataBr(it.dataAto)}</div>
                     </td>
                     <td className="px-4 py-3 space-y-1">
+                      {it.carMatchFonte === 'SICAR_AUTO' && Boolean(it.payloadJson.car) && (
+                        <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-200">
+                          <Compass className="h-3 w-3" />
+                          CAR sugerido via SICAR (.gpkg) · {it.carMatchScore ?? 90}% — conferir
+                        </span>
+                      )}
+                      {it.carMatchFonte === 'SICAR_SUGESTAO' &&
+                        !it.payloadJson.car &&
+                        it.carSuggestions.length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200">
+                            <Compass className="h-3 w-3" />
+                            {it.carSuggestions.length} sugestão(ões) SICAR (.gpkg) · topo{' '}
+                            {it.carMatchScore ?? it.carSuggestions[0]?.score ?? 0}%
+                          </span>
+                        )}
+                      {it.carMatchFonte === 'SEM_CAR_REGIAO' && !it.payloadJson.car && (
+                        <span className="inline-flex items-center gap-1 rounded border border-slate-500/40 bg-slate-500/15 px-1.5 py-0.5 text-[10px] text-slate-300">
+                          Sem CAR no SICAR nesta região
+                        </span>
+                      )}
                       {it.sicarEstadualDetectado && !it.payloadJson.car && (
                         <span className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">
                           <AlertTriangle className="h-3 w-3" />
