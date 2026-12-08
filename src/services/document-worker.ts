@@ -41,6 +41,7 @@ import {
   type InputPesquisaRegistral,
 } from '../db/pesquisa-registral-readonly.js';
 import { revalidarPrenotacoesReurbReadOnly } from '../db/reurb-readonly.js';
+import { auditarCompetenciaMapaRegistralReadOnly } from '../db/mapa-registral-readonly.js';
 
 interface ClaimedJob {
   id: string;
@@ -95,6 +96,7 @@ export interface DocumentWorkerTelemetry {
     pesquisa_registral: number;
     pesquisa_registral_catalogos: number;
     reurb_revalidar: number;
+    mapa_registral_auditar: number;
   };
   fileServer: EstatisticasServidorArquivos | null;
   searchEngine: DocumentSearchTelemetry | null;
@@ -281,6 +283,12 @@ function buildJobTargetIdentity(job: ClaimedJob): { key: string; label: string }
       label: 'Revalidação Central REURB (ONR)',
     };
   }
+  if (jobType === 'mapa_registral_auditar') {
+    return {
+      key: 'mapa_registral_auditar::itn003',
+      label: 'Auditoria Mapa Registral (ITN 003)',
+    };
+  }
   if (job.rootId && job.relativePath) {
     const cleanRel = job.relativePath.replace(/\\/g, '/').trim();
     const base = path.basename(cleanRel) || cleanRel;
@@ -344,6 +352,7 @@ const workerRuntime = {
     pesquisa_registral: 0,
     pesquisa_registral_catalogos: 0,
     reurb_revalidar: 0,
+    mapa_registral_auditar: 0,
   },
 };
 
@@ -788,6 +797,28 @@ export function startDocumentWorker(): () => void {
               throw new Error('Informe ao menos uma prenotação para revalidação REURB.');
             }
             result = await revalidarPrenotacoesReurbReadOnly(prenotacoes);
+          } else if (job.type === 'mapa_registral_auditar') {
+            let ano = 0;
+            let mes = 0;
+            let cns = '124594';
+            try {
+              const rawObj = JSON.parse(job.query || '{}') as {
+                ano?: unknown;
+                mes?: unknown;
+                cns?: unknown;
+              };
+              ano = Number(rawObj?.ano);
+              mes = Number(rawObj?.mes);
+              if (typeof rawObj?.cns === 'string' && rawObj.cns.trim()) {
+                cns = rawObj.cns.trim();
+              }
+            } catch {
+              throw new Error('Parâmetros de auditoria do Mapa Registral inválidos.');
+            }
+            if (!Number.isInteger(ano) || ano < 2009 || !Number.isInteger(mes) || mes < 1 || mes > 12) {
+              throw new Error('Informe ano e mês válidos (1 a 12) para auditoria do Mapa Registral.');
+            }
+            result = await auditarCompetenciaMapaRegistralReadOnly({ ano, mes, cns });
           } else {
             result = await searchDocuments(activeRoots, job.query || '');
           }

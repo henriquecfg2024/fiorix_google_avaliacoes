@@ -101,7 +101,7 @@ function sanitizePgErrorText(err: unknown): string {
     .slice(0, 220);
 }
 
-async function getSiplaniaReadOnlyPool(): Promise<Pool | null> {
+export async function getSiplaniaReadOnlyPool(): Promise<Pool | null> {
   if (process.env.VITEST || process.env.NODE_ENV === 'test') {
     return null;
   }
