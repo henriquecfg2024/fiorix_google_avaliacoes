@@ -42,7 +42,12 @@ export function isItemVisibleInLegacy(item: NavCatalogItem, role: string): boole
     const upper = String(role || '').toUpperCase();
     return ['MASTER', 'ADMIN', 'SUBSTITUTO', 'VISITANTE'].includes(upper);
   }
-  if (item.id === 'reurb_exportar_json' || item.id === 'reurb_confirmar_importacao') {
+  if (
+    item.id === 'reurb_exportar_json' ||
+    item.id === 'reurb_confirmar_importacao' ||
+    item.id === 'mapa_registral_exportar_json' ||
+    item.id === 'mapa_registral_confirmar_envio'
+  ) {
     const upper = String(role || '').toUpperCase();
     return ['MASTER', 'ADMIN', 'SUBSTITUTO'].includes(upper);
   }
@@ -691,7 +696,9 @@ export async function getEffectiveUserNavigation(user: {
       if (
         item.id === 'validacao_autenticidade_documental' ||
         item.id === 'reurb_exportar_json' ||
-        item.id === 'reurb_confirmar_importacao'
+        item.id === 'reurb_confirmar_importacao' ||
+        item.id === 'mapa_registral_exportar_json' ||
+        item.id === 'mapa_registral_confirmar_envio'
       ) {
         return false;
       }

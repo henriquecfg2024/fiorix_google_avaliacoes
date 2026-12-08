@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.35 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.36 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -101,6 +101,39 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-08-central-mapa-registral-itn003-siplania-ro',
+    source: 'OFICIAL_CODIGO',
+    server: 'GERAL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Central Mapa Registral (Prov. CNJ 195/2025 · ITN 003 v1.3.0) com Auditoria Somente Leitura no SiplanIA + WEBRI',
+    implementedAt: '2026-12-08',
+    connectorVersion: 'v2.6.36',
+    summarySimple:
+      'Criamos a Central Mapa Registral no FIORIX integrada em modo estritamente somente leitura ao OCR das matrículas no SRVSIPLANIA (PostgreSQL 18) e ao SRVSQL (WEBRI) para auditar atos rurais (INCRA/CCIR/CAR) e urbanos federais (União/INSS/SPU) exigidos pela ITN 003 v1.3.0 do ONR. O módulo embute o motor oficial do Validador ONR v1.3.0, mantém memória permanente por matrícula (evitando redigitar CAR federal nos próximos meses) e gera lotes JSON separados, comprovantes PDF com SHA-256 e declarações de ausência auditáveis.',
+    problemBefore:
+      'O módulo ITN 003 do Siplan WebRI (20.45.00) retornava falso zero para os meses de 2026 devido a bug no filtro de data e falta de classificação de imóveis rurais de Guaianases e operações diretas do INSS, gerando risco de atraso e Declaração de Ausência indevida no Portal Mapa ONR.',
+    solutionApplied:
+      '1) No fiorix-connector (src/db/mapa-registral-readonly.ts + worker mapa_registral_auditar): consultas FTS GIN em SRVSIPLANIA\\SiplanIA (fiorix_reader, default_transaction_read_only=on) combinadas com enriquecimento WEBRI (READ UNCOMMITTED, WITH (NOLOCK), LOCK_TIMEOUT 2000), filtrando garantias/penhoras/CND INSS/ex-IAPI/homônimos e nunca gravando SICAR-SP 14 dígitos no campo car; 2) No FIORIX (/mapa-registral): 4 tabelas PostgreSQL isoladas por tenantId com RLS Deny-by-Default, motor oficial offline ONR v1.3.0 (validatePropertyImport) encapsulado em TypeScript, separação estrita Rural (tipo 2) vs Urbano (tipo 1), cálculo automático de CNM (Prov. 143/2023), comprovantes PDF/Excel e controle anual de adimplência.',
+    metricBefore: 'Siplan WebRI 20.45.00: falso zero em Março–Dezembro/2026 · Sem validador ONR integrado',
+    metricAfter:
+      'Auditoria direta SiplanIA+WEBRI read-only · Validador oficial ONR v1.3.0 embarcado (0 erros) + trilha de comprovantes',
+    impactBadge: 'Prov. CNJ 195/2025 + ONR v1.3.0',
+    technicalDetails:
+      'A execução do job mapa_registral_auditar em SRVSIPLANIA (10.0.0.6) utiliza apenas fiorix_reader com default_transaction_read_only=on, statement_timeout=10000 ms, lock_timeout=2000 ms e CTEs MATERIALIZED com LIMIT seguro sobre public.matricula.textotsvector. O enriquecimento opcional em SRVSQL (10.0.0.25) opera sob SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED, LOCK_TIMEOUT 2000 e WITH (NOLOCK), sem chamar procedures que escrevam tblWRILogOcorrencias.',
+    commandsSnippet: `-- Consulta somente leitura no SRVSIPLANIA\\SiplanIA (fiorix_reader, default_transaction_read_only=on):
+SELECT m.id::bigint AS id, m.numero::int AS numero
+FROM public.matricula m
+WHERE (m.tipos_de_documentos_id = 1 OR m.tipos_de_documentos_id IS NULL)
+  AND m.textotsvector @@ to_tsquery('portuguese', 'INCRA | CCIR | NIRF | CIB | SIGEF | rural')
+LIMIT 250;`,
+    rollbackPlan:
+      'Desativar o item mapa_registral_central em Permissões de Navegação ou reverter a tag/versão do fiorix-connector; as 4 tabelas fiorix_mapa_registral_* são aditivas e isoladas por tenant_id.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-08T15:05:00.000Z',
+  },
   {
     id: 'imp-2026-12-07-srvsiplania-zabbix-os-telemetry-v2-6-35',
     source: 'OFICIAL_CODIGO',

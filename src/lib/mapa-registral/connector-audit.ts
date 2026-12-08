@@ -1,0 +1,550 @@
+import { randomUUID } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import { resolveEffectiveDocumentConnector } from '@/lib/connector/ha-manager';
+import { createJob, readSearch } from '@/lib/documental/store';
+import { prisma } from '@/lib/prisma';
+import {
+  calcularPrazoLegalCompetencia,
+  isCompetenciaEmAtraso,
+  isCompetenciaMesVigente,
+  validarImovelIndividualOnrV130,
+} from './onr-validator';
+import type {
+  MapaRegistralItemDTO,
+  MapaRegistralNatureza,
+  OnrValidationErrorDTO,
+} from './types';
+
+export interface AuditoriaConnectorCandidato {
+  recordKey: string;
+  matricula: number;
+  cnm: string;
+  cnmCalculadoAutomaticamente: boolean;
+  natureza: MapaRegistralNatureza;
+  atoTipo: string | null;
+  tipoAto: number | null;
+  numeroAto: string | null;
+  dataAto: string | null;
+  protocoloPrenotacao: number | null;
+  dataProtocoloPrenotacao: string | null;
+  decisaoJud: boolean;
+  sinalizacaoIptu: boolean;
+  sicarEstadualDetectado: string | null;
+  entidadeFederalDetectada: string | null;
+  statusInicial: 'PENDENTE_REVISAO' | 'DESCARTADO';
+  motivoDescarte: string | null;
+  categoriaExclusao: string | null;
+  trechoOcr: string | null;
+  payloadJson: Record<string, unknown>;
+}
+
+export interface AuditoriaConnectorResult {
+  sucesso?: boolean;
+  auditadoEm?: string;
+  duracaoMs?: number;
+  ano?: number;
+  mes?: number;
+  cns?: string;
+  totalCandidatosBrutos?: number;
+  fontes?: { siplaniaOk?: boolean; webriOk?: boolean };
+  itens?: AuditoriaConnectorCandidato[];
+  erro?: string | null;
+  error?: string | null;
+}
+
+export interface AuditCompetenciaOutcome {
+  ok: boolean;
+  statusHttp: number;
+  connectorId: string | null;
+  auditadoEm: string | null;
+  totalCandidatosBrutos: number;
+  inseridosOuAtualizados: number;
+  siplaniaOk: boolean;
+  webriOk: boolean;
+  error?: string;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseSqlDateOnly(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const iso = String(raw).trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const d = new Date(`${iso}T00:00:00.000Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function resolverStatusCompetencia(params: {
+  ano: number;
+  mes: number;
+  qtdAtivos: number;
+  qtdAptos: number;
+  qtdComPendencia: number;
+  ausenciaDeclaradaEm: Date | null;
+  exportacoes: Array<{ escopo: string; modoGeracao: string; enviadoEm: Date | null }>;
+}): string {
+  const { ano, mes, qtdAtivos, qtdAptos, qtdComPendencia, ausenciaDeclaradaEm, exportacoes } = params;
+
+  if (ausenciaDeclaradaEm) {
+    return 'AUSENCIA_DECLARADA';
+  }
+
+  const oficiaisEnviadas = exportacoes.filter(
+    (e) => e.modoGeracao === 'OFICIAL' && e.enviadoEm !== null,
+  );
+  const enviouRural = oficiaisEnviadas.some((e) => e.escopo === 'RURAL');
+  const enviouUrbano = oficiaisEnviadas.some((e) => e.escopo === 'URBANO');
+
+  if (qtdAtivos > 0 && (enviouRural || enviouUrbano)) {
+    return enviouRural && enviouUrbano ? 'CONCLUIDO' : 'ENVIADO_PARCIAL';
+  }
+  if (oficiaisEnviadas.length > 0 && qtdAtivos === 0) {
+    return 'CONCLUIDO';
+  }
+
+  if (isCompetenciaMesVigente(ano, mes)) {
+    return 'MES_VIGENTE';
+  }
+
+  if (qtdAtivos > 0 && qtdComPendencia === 0 && qtdAptos === qtdAtivos) {
+    return 'VALIDADO_ONR';
+  }
+
+  if (qtdAtivos > 0) {
+    return isCompetenciaEmAtraso(ano, mes) ? 'EM_ATRASO' : 'EM_REVISAO';
+  }
+
+  return isCompetenciaEmAtraso(ano, mes) ? 'EM_ATRASO' : 'AGUARDANDO_ENVIO';
+}
+
+export async function recalcularCompetenciaNoBanco(
+  tenantId: string,
+  competenciaId: string,
+): Promise<void> {
+  const comp = await prisma.mapaRegistralCompetencia.findFirst({
+    where: { id: competenciaId, tenantId },
+    include: {
+      exportacoes: {
+        select: { escopo: true, modoGeracao: true, enviadoEm: true },
+      },
+    },
+  });
+  if (!comp) return;
+
+  const itens = await prisma.mapaRegistralItem.findMany({
+    where: { tenantId, competenciaId },
+    select: { natureza: true, status: true, errosValidacaoJson: true },
+  });
+
+  const ativos = itens.filter((it) => it.status !== 'DESCARTADO');
+  const qtdRurais = ativos.filter((it) => it.natureza === 'RURAL').length;
+  const qtdUrbanosFederais = ativos.filter((it) => it.natureza === 'URBANO_FEDERAL').length;
+  const qtdAptos = ativos.filter((it) => it.status === 'APTO').length;
+  const qtdComPendencia = ativos.filter((it) => it.status !== 'APTO').length;
+  const qtdDescartados = itens.filter((it) => it.status === 'DESCARTADO').length;
+
+  const nextStatus = resolverStatusCompetencia({
+    ano: comp.ano,
+    mes: comp.mes,
+    qtdAtivos: ativos.length,
+    qtdAptos,
+    qtdComPendencia,
+    ausenciaDeclaradaEm: comp.ausenciaDeclaradaEm,
+    exportacoes: comp.exportacoes,
+  });
+
+  await prisma.mapaRegistralCompetencia.update({
+    where: { id: competenciaId },
+    data: {
+      qtdRurais,
+      qtdUrbanosFederais,
+      qtdAptos,
+      qtdComPendencia,
+      qtdDescartados,
+      status: nextStatus,
+    },
+  });
+}
+
+export async function garantirCompetenciaRegistro(params: {
+  tenantId: string;
+  ano: number;
+  mes: number;
+  cns?: string;
+}) {
+  const { tenantId, ano, mes, cns = '124594' } = params;
+  const existente = await prisma.mapaRegistralCompetencia.findUnique({
+    where: {
+      tenantId_ano_mes: { tenantId, ano, mes },
+    },
+  });
+  if (existente) return existente;
+
+  return prisma.mapaRegistralCompetencia.create({
+    data: {
+      id: randomUUID(),
+      tenantId,
+      ano,
+      mes,
+      cns,
+      status: isCompetenciaMesVigente(ano, mes)
+        ? 'MES_VIGENTE'
+        : isCompetenciaEmAtraso(ano, mes)
+          ? 'EM_ATRASO'
+          : 'AGUARDANDO_ENVIO',
+      prazoLegal: calcularPrazoLegalCompetencia(ano, mes),
+    },
+  });
+}
+
+export async function persistirResultadoAuditoriaCompetencia(params: {
+  tenantId: string;
+  ano: number;
+  mes: number;
+  cns: string;
+  auditadoEm: string;
+  candidatos: AuditoriaConnectorCandidato[];
+}): Promise<number> {
+  const comp = await garantirCompetenciaRegistro({
+    tenantId: params.tenantId,
+    ano: params.ano,
+    mes: params.mes,
+    cns: params.cns,
+  });
+
+  // Carrega memória permanente dos imóveis deste tenant para autopreenchimento
+  const mats = [...new Set(params.candidatos.map((c) => c.matricula))];
+  const memoriaList =
+    mats.length > 0
+      ? await prisma.mapaRegistralCadastroImovel.findMany({
+          where: { tenantId: params.tenantId, matricula: { in: mats } },
+        })
+      : [];
+  const memoriaByMat = new Map(memoriaList.map((m) => [m.matricula, m]));
+
+  let count = 0;
+  for (const cand of params.candidatos) {
+    const memoria = memoriaByMat.get(cand.matricula);
+    const payload: Record<string, unknown> = { ...(cand.payloadJson || {}) };
+
+    if (memoria) {
+      if (memoria.cnm) payload.cnm = memoria.cnm;
+      if (memoria.carFederal && cand.natureza === 'RURAL' && !cand.decisaoJud) {
+        payload.car = memoria.carFederal;
+      }
+      if (memoria.cib && !payload.cib) payload.cib = memoria.cib;
+      if (memoria.codSncr && !payload.cod_sncr) payload.cod_sncr = memoria.codSncr;
+      if (memoria.nomeImovel && !payload.nome_imovel) {
+        payload.imovel_possui_nome = true;
+        payload.nome_imovel = memoria.nomeImovel;
+      }
+      if (memoria.certificacaoIncra) payload.certificacao_incra = true;
+    }
+
+    const val = validarImovelIndividualOnrV130({
+      cns: params.cns,
+      imovel: payload,
+    });
+    const erros: OnrValidationErrorDTO[] = val.errors;
+
+    const existingItem = await prisma.mapaRegistralItem.findUnique({
+      where: {
+        tenantId_competenciaId_recordKey: {
+          tenantId: params.tenantId,
+          competenciaId: comp.id,
+          recordKey: cand.recordKey,
+        },
+      },
+      select: { id: true, status: true, revisadoEm: true },
+    });
+
+    // Preserva revisão manual já feita pelo operador; caso contrário calcula status pelo validador ONR
+    if (existingItem && existingItem.revisadoEm) {
+      count += 1;
+      continue;
+    }
+
+    const status =
+      cand.statusInicial === 'DESCARTADO'
+        ? 'DESCARTADO'
+        : erros.length === 0
+          ? 'APTO'
+          : 'COM_PENDENCIA';
+
+    await prisma.mapaRegistralItem.upsert({
+      where: {
+        tenantId_competenciaId_recordKey: {
+          tenantId: params.tenantId,
+          competenciaId: comp.id,
+          recordKey: cand.recordKey,
+        },
+      },
+      create: {
+        id: randomUUID(),
+        tenantId: params.tenantId,
+        competenciaId: comp.id,
+        recordKey: cand.recordKey,
+        matricula: cand.matricula,
+        cnm: (typeof payload.cnm === 'string' ? payload.cnm : cand.cnm) || null,
+        cnmCalculadoAutomaticamente: memoria?.cnm ? false : cand.cnmCalculadoAutomaticamente,
+        natureza: cand.natureza,
+        atoTipo: cand.atoTipo,
+        tipoAto: cand.tipoAto,
+        numeroAto: cand.numeroAto,
+        dataAto: parseSqlDateOnly(cand.dataAto),
+        protocoloPrenotacao: cand.protocoloPrenotacao,
+        dataProtocoloPrenotacao: parseSqlDateOnly(cand.dataProtocoloPrenotacao),
+        decisaoJud: cand.decisaoJud,
+        sinalizacaoIptu: cand.sinalizacaoIptu,
+        sicarEstadualDetectado: cand.sicarEstadualDetectado,
+        entidadeFederalDetectada: cand.entidadeFederalDetectada,
+        status,
+        motivoDescarte: cand.motivoDescarte,
+        categoriaExclusao: cand.categoriaExclusao,
+        trechoOcr: cand.trechoOcr,
+        payloadJson: payload as Prisma.InputJsonValue,
+        errosValidacaoJson: erros as unknown as Prisma.InputJsonValue,
+        qtdErrosOnr: erros.length,
+      },
+      update: {
+        cnm: (typeof payload.cnm === 'string' ? payload.cnm : cand.cnm) || null,
+        cnmCalculadoAutomaticamente: memoria?.cnm ? false : cand.cnmCalculadoAutomaticamente,
+        atoTipo: cand.atoTipo,
+        tipoAto: cand.tipoAto,
+        numeroAto: cand.numeroAto,
+        dataAto: parseSqlDateOnly(cand.dataAto),
+        protocoloPrenotacao: cand.protocoloPrenotacao,
+        dataProtocoloPrenotacao: parseSqlDateOnly(cand.dataProtocoloPrenotacao),
+        decisaoJud: cand.decisaoJud,
+        sinalizacaoIptu: cand.sinalizacaoIptu,
+        sicarEstadualDetectado: cand.sicarEstadualDetectado,
+        entidadeFederalDetectada: cand.entidadeFederalDetectada,
+        status,
+        motivoDescarte: cand.motivoDescarte,
+        categoriaExclusao: cand.categoriaExclusao,
+        trechoOcr: cand.trechoOcr,
+        payloadJson: payload as Prisma.InputJsonValue,
+        errosValidacaoJson: erros as unknown as Prisma.InputJsonValue,
+        qtdErrosOnr: erros.length,
+      },
+    });
+    count += 1;
+  }
+
+  await prisma.mapaRegistralCompetencia.update({
+    where: { id: comp.id },
+    data: {
+      ultimaAuditoriaEm: new Date(params.auditadoEm || Date.now()),
+    },
+  });
+
+  await recalcularCompetenciaNoBanco(params.tenantId, comp.id);
+  return count;
+}
+
+export async function auditarCompetenciaViaConnector(params: {
+  tenantId: string;
+  userId: string;
+  ano: number;
+  mes: number;
+  cns?: string;
+  maxWaitMs?: number;
+  pollIntervalMs?: number;
+}): Promise<AuditCompetenciaOutcome> {
+  const { tenantId, userId, ano, mes, cns = '124594' } = params;
+  const effective = await resolveEffectiveDocumentConnector(tenantId);
+  if (!effective) {
+    return {
+      ok: false,
+      statusHttp: 503,
+      connectorId: null,
+      auditadoEm: null,
+      totalCandidatosBrutos: 0,
+      inseridosOuAtualizados: 0,
+      siplaniaOk: false,
+      webriOk: false,
+      error:
+        'Auditoria bloqueada: nenhum Connector ATIVO online disponível para consultar SRVSIPLANIA\\SiplanIA e SRVSQL\\WEBRI.',
+    };
+  }
+
+  const created = await createJob(tenantId, userId, effective.connectorId, {
+    type: 'mapa_registral_auditar',
+    query: JSON.stringify({ ano, mes, cns }),
+    forceFresh: true,
+  });
+
+  if (!created) {
+    return {
+      ok: false,
+      statusHttp: 503,
+      connectorId: effective.connectorId,
+      auditadoEm: null,
+      totalCandidatosBrutos: 0,
+      inseridosOuAtualizados: 0,
+      siplaniaOk: false,
+      webriOk: false,
+      error: 'Não foi possível enfileirar a auditoria no Connector (fila ocupada ou rate-limit).',
+    };
+  }
+
+  const jobId = typeof created === 'string' ? created : created.id;
+  if (!jobId) {
+    return {
+      ok: false,
+      statusHttp: 503,
+      connectorId: effective.connectorId,
+      auditadoEm: null,
+      totalCandidatosBrutos: 0,
+      inseridosOuAtualizados: 0,
+      siplaniaOk: false,
+      webriOk: false,
+      error: 'Identificador da tarefa de auditoria não retornado.',
+    };
+  }
+
+  const maxWaitMs = params.maxWaitMs ?? 55_000;
+  const pollIntervalMs = params.pollIntervalMs ?? 600;
+  const startedAt = Date.now();
+
+  let currentStatus: 'queued' | 'running' | 'complete' | 'failed' =
+    typeof created === 'string' ? 'queued' : created.status;
+  let currentResult: unknown = typeof created === 'string' ? null : (created.result ?? null);
+
+  while (currentStatus !== 'complete' && currentStatus !== 'failed') {
+    if (Date.now() - startedAt >= maxWaitMs) {
+      return {
+        ok: false,
+        statusHttp: 504,
+        connectorId: effective.connectorId,
+        auditadoEm: null,
+        totalCandidatosBrutos: 0,
+        inseridosOuAtualizados: 0,
+        siplaniaOk: false,
+        webriOk: false,
+        error: 'Tempo limite excedido aguardando auditoria read-only no SRVSIPLANIA\\SiplanIA.',
+      };
+    }
+    await sleep(pollIntervalMs);
+    const fetched = await readSearch(jobId, tenantId, userId);
+    if (!fetched) {
+      return {
+        ok: false,
+        statusHttp: 503,
+        connectorId: effective.connectorId,
+        auditadoEm: null,
+        totalCandidatosBrutos: 0,
+        inseridosOuAtualizados: 0,
+        siplaniaOk: false,
+        webriOk: false,
+        error: 'Tarefa de auditoria expirou durante a execução.',
+      };
+    }
+    currentStatus = fetched.status;
+    currentResult = fetched.result;
+  }
+
+  const res = (currentResult || {}) as AuditoriaConnectorResult;
+  if (currentStatus === 'failed' || res.sucesso === false) {
+    return {
+      ok: false,
+      statusHttp: 503,
+      connectorId: effective.connectorId,
+      auditadoEm: res.auditadoEm ?? null,
+      totalCandidatosBrutos: Number(res.totalCandidatosBrutos || 0),
+      inseridosOuAtualizados: 0,
+      siplaniaOk: Boolean(res.fontes?.siplaniaOk),
+      webriOk: Boolean(res.fontes?.webriOk),
+      error: res.erro || res.error || 'Falha reportada pelo Connector na auditoria da competência.',
+    };
+  }
+
+  const candidatos = Array.isArray(res.itens) ? res.itens : [];
+  const auditadoEm = res.auditadoEm || new Date().toISOString();
+  const count = await persistirResultadoAuditoriaCompetencia({
+    tenantId,
+    ano,
+    mes,
+    cns: res.cns || cns,
+    auditadoEm,
+    candidatos,
+  });
+
+  return {
+    ok: true,
+    statusHttp: 200,
+    connectorId: effective.connectorId,
+    auditadoEm,
+    totalCandidatosBrutos: Number(res.totalCandidatosBrutos || candidatos.length),
+    inseridosOuAtualizados: count,
+    siplaniaOk: Boolean(res.fontes?.siplaniaOk ?? true),
+    webriOk: Boolean(res.fontes?.webriOk),
+  };
+}
+
+export function mapItemRowToDto(row: {
+  id: string;
+  competenciaId: string;
+  recordKey: string;
+  matricula: number;
+  cnm: string | null;
+  cnmCalculadoAutomaticamente: boolean;
+  natureza: string;
+  atoTipo: string | null;
+  tipoAto: number | null;
+  numeroAto: string | null;
+  dataAto: Date | null;
+  protocoloPrenotacao: number | null;
+  dataProtocoloPrenotacao: Date | null;
+  decisaoJud: boolean;
+  sinalizacaoIptu: boolean;
+  sicarEstadualDetectado: string | null;
+  entidadeFederalDetectada: string | null;
+  status: string;
+  motivoDescarte: string | null;
+  categoriaExclusao: string | null;
+  trechoOcr: string | null;
+  payloadJson: unknown;
+  errosValidacaoJson: unknown;
+  qtdErrosOnr: number;
+  revisadoPorNome: string | null;
+  revisadoEm: Date | null;
+}): MapaRegistralItemDTO {
+  return {
+    id: row.id,
+    competenciaId: row.competenciaId,
+    recordKey: row.recordKey,
+    matricula: row.matricula,
+    cnm: row.cnm,
+    cnmCalculadoAutomaticamente: row.cnmCalculadoAutomaticamente,
+    natureza: (row.natureza === 'URBANO_FEDERAL' ? 'URBANO_FEDERAL' : 'RURAL') as MapaRegistralNatureza,
+    atoTipo: row.atoTipo,
+    tipoAto: row.tipoAto,
+    numeroAto: row.numeroAto,
+    dataAto: row.dataAto ? row.dataAto.toISOString().slice(0, 10) : null,
+    protocoloPrenotacao: row.protocoloPrenotacao,
+    dataProtocoloPrenotacao: row.dataProtocoloPrenotacao
+      ? row.dataProtocoloPrenotacao.toISOString().slice(0, 10)
+      : null,
+    decisaoJud: row.decisaoJud,
+    sinalizacaoIptu: row.sinalizacaoIptu,
+    sicarEstadualDetectado: row.sicarEstadualDetectado,
+    entidadeFederalDetectada: row.entidadeFederalDetectada,
+    status: row.status as MapaRegistralItemDTO['status'],
+    motivoDescarte: row.motivoDescarte,
+    categoriaExclusao: row.categoriaExclusao,
+    trechoOcr: row.trechoOcr,
+    payloadJson:
+      row.payloadJson && typeof row.payloadJson === 'object' && !Array.isArray(row.payloadJson)
+        ? (row.payloadJson as Record<string, unknown>)
+        : {},
+    errosValidacao: Array.isArray(row.errosValidacaoJson)
+      ? (row.errosValidacaoJson as OnrValidationErrorDTO[])
+      : [],
+    qtdErrosOnr: row.qtdErrosOnr,
+    revisadoPorNome: row.revisadoPorNome,
+    revisadoEm: row.revisadoEm ? row.revisadoEm.toISOString() : null,
+  };
+}

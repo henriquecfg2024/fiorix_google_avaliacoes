@@ -79,6 +79,7 @@ export const navigationGroups = {
       { id: "arquivo_documental", label: "ARQUIVO", href: "/gestao-documental/arquivo", icon: FolderArchive },
       { id: "historico_documental", label: "ANDAMENTOS", href: "/gestao-documental/historico", icon: History },
       { id: "reurb_central", label: "REURB", href: "/reurb", icon: Building2 },
+      { id: "mapa_registral_central", label: "MAPA REGISTRAL", href: "/mapa-registral", icon: MapPin },
     ],
   },
   gestao: {

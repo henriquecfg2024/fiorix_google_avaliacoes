@@ -134,6 +134,12 @@ model Tenant {
   reurbPendencias     FiorixReurbPendencia[]
   reurbExportacoes    FiorixReurbExportacao[]
 
+  // CENTRAL MAPA REGISTRAL (PROV. CNJ 195/2025 • ITN 003 v1.3.0)
+  mapaRegistralCompetencias    MapaRegistralCompetencia[]
+  mapaRegistralItens           MapaRegistralItem[]
+  mapaRegistralCadastroImoveis MapaRegistralCadastroImovel[]
+  mapaRegistralExportacoes     MapaRegistralExportacao[]
+
   // AGENDA INTELIGENTE V1.0
   agendaCategories           AgendaCategory[]
   agendaEvents               AgendaEvent[]
@@ -1965,4 +1971,148 @@ model AgendaAuditLog {
   @@index([tenantId, createdAt(sort: Desc)])
   @@index([tenantId, eventId])
   @@map("agenda_audit_logs")
+}
+
+// ── CENTRAL MAPA REGISTRAL (PROV. CNJ 195/2025 • ITN 003 v1.3.0) ──────────
+
+model MapaRegistralCompetencia {
+  id                         String    @id @default(cuid())
+  tenantId                   String    @map("tenant_id")
+  tenant                     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ano                        Int
+  mes                        Int
+  cns                        String    @default("124594")
+  status                     String    @default("AGUARDANDO_ENVIO")
+  prazoLegal                 DateTime  @map("prazo_legal") @db.Date
+  ultimaAuditoriaEm          DateTime? @map("ultima_auditoria_em")
+  qtdRurais                  Int       @default(0) @map("qtd_rurais")
+  qtdUrbanosFederais         Int       @default(0) @map("qtd_urbanos_federais")
+  qtdAptos                   Int       @default(0) @map("qtd_aptos")
+  qtdComPendencia            Int       @default(0) @map("qtd_com_pendencia")
+  qtdDescartados             Int       @default(0) @map("qtd_descartados")
+  ausenciaDeclaradaEm        DateTime? @map("ausencia_declarada_em")
+  ausenciaDeclaradaPorUserId String?   @map("ausencia_declarada_por_user_id")
+  ausenciaDeclaradaPorNome   String?   @map("ausencia_declarada_por_nome")
+  ausenciaProtocoloOnr       String?   @map("ausencia_protocolo_onr")
+  ausenciaJustificativa      String?   @map("ausencia_justificativa") @db.Text
+  createdAt                  DateTime  @default(now()) @map("created_at")
+  updatedAt                  DateTime  @updatedAt @map("updated_at")
+
+  itens       MapaRegistralItem[]
+  exportacoes MapaRegistralExportacao[]
+
+  @@unique([tenantId, ano, mes])
+  @@index([tenantId, ano, mes])
+  @@index([tenantId, status])
+  @@map("fiorix_mapa_registral_competencias")
+}
+
+model MapaRegistralItem {
+  id                         String                   @id @default(cuid())
+  tenantId                   String                   @map("tenant_id")
+  tenant                     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  competenciaId              String                   @map("competencia_id")
+  competencia                MapaRegistralCompetencia @relation(fields: [competenciaId], references: [id], onDelete: Cascade)
+  recordKey                  String                   @map("record_key")
+  matricula                  Int
+  cnm                        String?
+  cnmCalculadoAutomaticamente Boolean                 @default(false) @map("cnm_calculado_automaticamente")
+  natureza                   String                   // RURAL | URBANO_FEDERAL
+  atoTipo                    String?                  @map("ato_tipo")
+  tipoAto                    Int?                     @map("tipo_ato")
+  numeroAto                  String?                  @map("numero_ato")
+  dataAto                    DateTime?                @map("data_ato") @db.Date
+  protocoloPrenotacao        Int?                     @map("protocolo_prenotacao")
+  dataProtocoloPrenotacao    DateTime?                @map("data_protocolo_prenotacao") @db.Date
+  decisaoJud                 Boolean                  @default(false) @map("decisao_jud")
+  sinalizacaoIptu            Boolean                  @default(false) @map("sinalizacao_iptu")
+  sicarEstadualDetectado     String?                  @map("sicar_estadual_detectado")
+  entidadeFederalDetectada   String?                  @map("entidade_federal_detectada")
+  status                     String                   @default("PENDENTE_REVISAO")
+  motivoDescarte             String?                  @map("motivo_descarte") @db.Text
+  categoriaExclusao          String?                  @map("categoria_exclusao")
+  trechoOcr                  String?                  @map("trecho_ocr") @db.Text
+  payloadJson                Json                     @map("payload_json")
+  errosValidacaoJson         Json?                    @map("erros_validacao_json")
+  qtdErrosOnr                Int                      @default(0) @map("qtd_erros_onr")
+  revisadoPorUserId          String?                  @map("revisado_por_user_id")
+  revisadoPorNome            String?                  @map("revisado_por_nome")
+  revisadoEm                 DateTime?                @map("revisado_em")
+  createdAt                  DateTime                 @default(now()) @map("created_at")
+  updatedAt                  DateTime                 @updatedAt @map("updated_at")
+
+  @@unique([tenantId, competenciaId, recordKey])
+  @@index([tenantId, competenciaId, status])
+  @@index([tenantId, competenciaId, natureza])
+  @@index([tenantId, matricula])
+  @@map("fiorix_mapa_registral_itens")
+}
+
+model MapaRegistralCadastroImovel {
+  id                 String   @id @default(cuid())
+  tenantId           String   @map("tenant_id")
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  matricula          Int
+  cnm                String?
+  naturezaConfirmada String   @default("RURAL") @map("natureza_confirmada")
+  carFederal         String?  @map("car_federal")
+  sicarEstadual      String?  @map("sicar_estadual")
+  cib                String?
+  codSncr            String?  @map("cod_sncr")
+  ccir               String?
+  certificacaoIncra  Boolean  @default(false) @map("certificacao_incra")
+  codigoIncra        String?  @map("codigo_incra")
+  nomeImovel         String?  @map("nome_imovel")
+  areaTotalM2        Float?   @map("area_total_m2")
+  logradouro         String?
+  complemento        String?
+  cep                String?
+  codIbgeMunicipio   Int      @default(3550308) @map("cod_ibge_municipio")
+  uf                 Int      @default(35)
+  atualizadoPorUserId String? @map("atualizado_por_user_id")
+  atualizadoPorNome  String?  @map("atualizado_por_nome")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, matricula])
+  @@index([tenantId, naturezaConfirmada])
+  @@map("fiorix_mapa_registral_cadastro_imoveis")
+}
+
+model MapaRegistralExportacao {
+  id                         String                   @id @default(cuid())
+  tenantId                   String                   @map("tenant_id")
+  tenant                     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  competenciaId              String                   @map("competencia_id")
+  competencia                MapaRegistralCompetencia @relation(fields: [competenciaId], references: [id], onDelete: Cascade)
+  escopo                     String                   // RURAL | URBANO | AUSENCIA_ATOS
+  modoGeracao                String                   @default("OFICIAL") @map("modo_geracao")
+  versaoSchema               String                   @default("1.3.0") @map("versao_schema")
+  nomeArquivoJson            String                   @map("nome_arquivo_json")
+  qtdImoveis                 Int                      @default(0) @map("qtd_imoveis")
+  qtdDescartadosNaCompetencia Int                     @default(0) @map("qtd_descartados_na_competencia")
+  sha256                     String
+  jsonConteudo               String                   @map("json_conteudo") @db.Text
+  itensResumoJson            Json?                    @map("itens_resumo_json")
+  descartadosResumoJson      Json?                    @map("descartados_resumo_json")
+  validadoOnr                Boolean                  @default(false) @map("validado_onr")
+  errosOnrCount              Int                      @default(0) @map("erros_onr_count")
+  errosOnrJson               Json?                    @map("erros_onr_json")
+  geradoPorUserId            String                   @map("gerado_por_user_id")
+  geradoPorNome              String?                  @map("gerado_por_nome")
+  geradoEm                   DateTime                 @default(now()) @map("gerado_em")
+  enviadoEm                  DateTime?                @map("enviado_em")
+  protocoloOnr               String?                  @map("protocolo_onr")
+  observacaoEnvio            String?                  @map("observacao_envio") @db.Text
+  comprovanteEnvioNome       String?                  @map("comprovante_envio_nome")
+  comprovanteEnvioMime       String?                  @map("comprovante_envio_mime")
+  comprovanteEnvioBase64     String?                  @map("comprovante_envio_base64") @db.Text
+  confirmadoPorUserId        String?                  @map("confirmado_por_user_id")
+  confirmadoPorNome          String?                  @map("confirmado_por_nome")
+  createdAt                  DateTime                 @default(now()) @map("created_at")
+  updatedAt                  DateTime                 @updatedAt @map("updated_at")
+
+  @@index([tenantId, competenciaId, geradoEm(sort: Desc)])
+  @@index([tenantId, escopo])
+  @@map("fiorix_mapa_registral_exportacoes")
 }

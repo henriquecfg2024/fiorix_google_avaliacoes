@@ -173,6 +173,12 @@ export const reurbRevalidarInput = z.object({
   query: z.string().min(2).max(2000),
 }).strict();
 
+export const mapaRegistralAuditarInput = z.object({
+  connectorId: connectorIdSchema,
+  type: z.literal('mapa_registral_auditar'),
+  query: z.string().min(2).max(2000),
+}).strict();
+
 export const documentJobInput = z.union([
   searchInput,
   extractPetitionInput,
