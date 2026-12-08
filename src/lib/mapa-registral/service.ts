@@ -104,6 +104,9 @@ function mapCompetenciaRowToDto(
     ausenciaDeclaradaPorNome: string | null;
     ausenciaProtocoloOnr: string | null;
     ausenciaJustificativa: string | null;
+    retificacaoAbertaEm?: Date | null;
+    retificacaoAbertaPorNome?: string | null;
+    retificacaoMotivo?: string | null;
   },
   protocolosEnvioOnr: string[] = [],
   resolvedStatusOverride?: MapaRegistralCompetenciaStatus,
@@ -115,6 +118,8 @@ function mapCompetenciaRowToDto(
       ? 'ANTERIOR_EXIGENCIA'
       : rawStatus
   ) as MapaRegistralCompetenciaStatus;
+  const emRetificacao = Boolean(row.retificacaoAbertaEm);
+  const fechada = isCompetenciaRegularizadaStatus(status) && !emRetificacao;
 
   return {
     id: row.id,
@@ -142,6 +147,11 @@ function mapCompetenciaRowToDto(
     ausenciaProtocoloOnr: row.ausenciaProtocoloOnr,
     ausenciaJustificativa: row.ausenciaJustificativa,
     protocolosEnvioOnr,
+    fechada,
+    emRetificacao,
+    retificacaoAbertaEm: row.retificacaoAbertaEm ? row.retificacaoAbertaEm.toISOString() : null,
+    retificacaoAbertaPorNome: row.retificacaoAbertaPorNome ?? null,
+    retificacaoMotivo: row.retificacaoMotivo ?? null,
   };
 }
 
@@ -181,7 +191,90 @@ function buildSyntheticCompetenciaDto(
     ausenciaProtocoloOnr: null,
     ausenciaJustificativa: null,
     protocolosEnvioOnr: [],
+    fechada: false,
+    emRetificacao: false,
+    retificacaoAbertaEm: null,
+    retificacaoAbertaPorNome: null,
+    retificacaoMotivo: null,
   };
+}
+
+export async function verificarCompetenciaFechadaNoBanco(params: {
+  tenantId: string;
+  ano: number;
+  mes: number;
+  escopo?: 'RURAL' | 'URBANO';
+}): Promise<{
+  fechadaCompetencia: boolean;
+  escopoEnviado: boolean;
+  emRetificacao: boolean;
+  protocoloEnviado: string | null;
+}> {
+  const comp = await prisma.mapaRegistralCompetencia.findUnique({
+    where: {
+      tenantId_ano_mes: {
+        tenantId: params.tenantId,
+        ano: params.ano,
+        mes: params.mes,
+      },
+    },
+    include: {
+      exportacoes: {
+        select: {
+          escopo: true,
+          modoGeracao: true,
+          enviadoEm: true,
+          statusEnvio: true,
+          qtdImoveis: true,
+          protocoloOnr: true,
+        },
+        orderBy: [{ enviadoEm: 'desc' }, { geradoEm: 'desc' }],
+      },
+    },
+  });
+
+  if (!comp) {
+    return {
+      fechadaCompetencia: false,
+      escopoEnviado: false,
+      emRetificacao: false,
+      protocoloEnviado: null,
+    };
+  }
+
+  const emRetificacao = Boolean(comp.retificacaoAbertaEm);
+  const resolved = resolverStatusCompetencia({
+    ano: comp.ano,
+    mes: comp.mes,
+    qtdAtivos: comp.qtdRurais + comp.qtdUrbanosFederais,
+    qtdRurais: comp.qtdRurais,
+    qtdUrbanosFederais: comp.qtdUrbanosFederais,
+    qtdAptos: comp.qtdAptos,
+    qtdComPendencia: comp.qtdComPendencia,
+    prazoLegal: comp.prazoLegal,
+    ausenciaDeclaradaEm: comp.ausenciaDeclaradaEm,
+    exportacoes: comp.exportacoes,
+  });
+
+  const fechadaCompetencia = isCompetenciaRegularizadaStatus(resolved) && !emRetificacao;
+
+  let escopoEnviado = false;
+  let protocoloEnviado: string | null = null;
+  if (params.escopo) {
+    const matchExp = comp.exportacoes.find(
+      (e) =>
+        e.escopo === params.escopo &&
+        e.modoGeracao === 'OFICIAL' &&
+        e.enviadoEm !== null &&
+        e.statusEnvio !== 'SUBSTITUIDO',
+    );
+    if (matchExp) {
+      escopoEnviado = true;
+      protocoloEnviado = matchExp.protocoloOnr ?? null;
+    }
+  }
+
+  return { fechadaCompetencia, escopoEnviado, emRetificacao, protocoloEnviado };
 }
 
 export function mapExportacaoRowToDto(row: {
@@ -611,10 +704,37 @@ export async function atualizarItemMapaRegistral(params: {
 
   const existing = await prisma.mapaRegistralItem.findFirst({
     where: { id: itemId, tenantId },
-    include: { competencia: { select: { cns: true } } },
+    include: {
+      competencia: {
+        select: {
+          ano: true,
+          mes: true,
+          cns: true,
+          retificacaoAbertaEm: true,
+        },
+      },
+    },
   });
   if (!existing) {
     return { ok: false, statusHttp: 404, error: 'Ato não encontrado no Mapa Registral.' };
+  }
+
+  if (existing.competencia) {
+    const escopoItem: 'RURAL' | 'URBANO' = existing.natureza === 'RURAL' ? 'RURAL' : 'URBANO';
+    const lock = await verificarCompetenciaFechadaNoBanco({
+      tenantId,
+      ano: existing.competencia.ano,
+      mes: existing.competencia.mes,
+      escopo: escopoItem,
+    });
+    if ((lock.fechadaCompetencia || lock.escopoEnviado) && !lock.emRetificacao) {
+      return {
+        ok: false,
+        statusHttp: 423,
+        error:
+          'Competência/escopo já enviado e regularizado no Mapa ONR. Para editar ou descartar atos, solicite ao perfil MASTER a reabertura para retificação.',
+      };
+    }
   }
 
   const acao = patch.acao || 'SALVAR';
@@ -830,8 +950,20 @@ function buildLotePrevia(params: {
   escopo: 'RURAL' | 'URBANO';
   cns: string;
   itens: MapaRegistralItemDTO[];
+  enviadoInfo?: {
+    enviadoOficial: boolean;
+    protocoloEnviado: string | null;
+    enviadoEm: string | null;
+    emRetificacao: boolean;
+  };
 }): MapaRegistralLotePreviaDTO {
-  const { escopo, cns, itens } = params;
+  const { escopo, cns, itens, enviadoInfo } = params;
+  const enviadoOficial = Boolean(enviadoInfo?.enviadoOficial);
+  const emRetificacao = Boolean(enviadoInfo?.emRetificacao);
+  const bloqueadoPorEnvio = enviadoOficial && !emRetificacao;
+  const protocoloEnviado = enviadoInfo?.protocoloEnviado ?? null;
+  const enviadoEm = enviadoInfo?.enviadoEm ?? null;
+
   if (itens.length === 0) {
     return {
       escopo,
@@ -844,6 +976,10 @@ function buildLotePrevia(params: {
       validadoOnr: false,
       errosOnr: [],
       matriculas: [],
+      enviadoOficial,
+      protocoloEnviado,
+      enviadoEm,
+      bloqueadoPorEnvio,
     };
   }
 
@@ -879,11 +1015,15 @@ function buildLotePrevia(params: {
     qtdAptos,
     qtdComPendencia,
     apenasPendenciaCarExterno,
-    podeGerarOficial: val.valid && sep.ok && itens.length > 0,
-    podeGerarRascunho: apenasPendenciaCarExterno,
+    podeGerarOficial: !bloqueadoPorEnvio && val.valid && sep.ok && itens.length > 0,
+    podeGerarRascunho: !bloqueadoPorEnvio && apenasPendenciaCarExterno,
     validadoOnr: val.valid && sep.ok,
     errosOnr: erros,
     matriculas: itens.map((i) => i.matricula),
+    enviadoOficial,
+    protocoloEnviado,
+    enviadoEm,
+    bloqueadoPorEnvio,
   };
 }
 
@@ -893,7 +1033,24 @@ export async function montarPreviaExportacaoMapaRegistral(params: {
   mes: number;
 }): Promise<MapaRegistralPreviaDTO> {
   const { tenantId, ano, mes } = params;
-  const painel = await carregarPainelMapaRegistral({ tenantId, ano, mes });
+  const [painel, expEnviadas] = await Promise.all([
+    carregarPainelMapaRegistral({ tenantId, ano, mes }),
+    prisma.mapaRegistralExportacao.findMany({
+      where: {
+        tenantId,
+        competencia: { ano, mes },
+        modoGeracao: 'OFICIAL',
+        enviadoEm: { not: null },
+        statusEnvio: { not: 'SUBSTITUIDO' },
+      },
+      orderBy: [{ enviadoEm: 'desc' }, { geradoEm: 'desc' }],
+      select: { escopo: true, protocoloOnr: true, enviadoEm: true },
+    }),
+  ]);
+
+  const ruralSent = expEnviadas.find((e) => e.escopo === 'RURAL');
+  const urbanoSent = expEnviadas.find((e) => e.escopo === 'URBANO');
+  const emRetificacao = painel.competencia.emRetificacao;
 
   const rurais = painel.itens.filter((i) => i.natureza === 'RURAL');
   const urbanos = painel.itens.filter((i) => i.natureza === 'URBANO_FEDERAL');
@@ -908,8 +1065,28 @@ export async function montarPreviaExportacaoMapaRegistral(params: {
     mes,
     cns: painel.cns,
     competencia: painel.competencia,
-    rural: buildLotePrevia({ escopo: 'RURAL', cns: painel.cns, itens: rurais }),
-    urbano: buildLotePrevia({ escopo: 'URBANO', cns: painel.cns, itens: urbanos }),
+    rural: buildLotePrevia({
+      escopo: 'RURAL',
+      cns: painel.cns,
+      itens: rurais,
+      enviadoInfo: {
+        enviadoOficial: Boolean(ruralSent),
+        protocoloEnviado: ruralSent?.protocoloOnr ?? null,
+        enviadoEm: ruralSent?.enviadoEm ? ruralSent.enviadoEm.toISOString() : null,
+        emRetificacao,
+      },
+    }),
+    urbano: buildLotePrevia({
+      escopo: 'URBANO',
+      cns: painel.cns,
+      itens: urbanos,
+      enviadoInfo: {
+        enviadoOficial: Boolean(urbanoSent),
+        protocoloEnviado: urbanoSent?.protocoloOnr ?? null,
+        enviadoEm: urbanoSent?.enviadoEm ? urbanoSent.enviadoEm.toISOString() : null,
+        emRetificacao,
+      },
+    }),
     podeDeclararAusencia: ausencia.podeDeclarar,
     motivoBloqueioAusencia: ausencia.motivoBloqueio,
     descartadosCount: painel.descartados.length,
@@ -931,6 +1108,15 @@ export async function gerarExportacaoMapaRegistral(params: {
 }> {
   const { ctx, ano, mes, escopo, modoGeracao = 'OFICIAL', apenasAptos = false } = params;
   const tenantId = ctx.user.tenantId;
+
+  const lock = await verificarCompetenciaFechadaNoBanco({ tenantId, ano, mes, escopo });
+  if ((lock.escopoEnviado || lock.fechadaCompetencia) && !lock.emRetificacao) {
+    return {
+      ok: false,
+      statusHttp: 423,
+      error: `O escopo ${escopo === 'RURAL' ? 'Rural' : 'Urbano Federal'} desta competência já foi enviado ao ONR${lock.protocoloEnviado ? ` (Protocolo ${lock.protocoloEnviado})` : ''}. Para gerar um lote retificador, o perfil MASTER deve acionar "Reabrir para retificação".`,
+    };
+  }
 
   const comp = await garantirCompetenciaRegistro({ tenantId, ano, mes });
   const allItemsDb = await prisma.mapaRegistralItem.findMany({
@@ -1280,6 +1466,21 @@ export async function confirmarEnvioExportacaoMapaRegistral(params: {
       },
     });
     substituidosCount = sup.count;
+
+    // Fecha modo retificação após confirmação do novo lote oficial enviado
+    await prisma.mapaRegistralCompetencia.updateMany({
+      where: {
+        id: saved.competenciaId,
+        tenantId,
+        retificacaoAbertaEm: { not: null },
+      },
+      data: {
+        retificacaoAbertaEm: null,
+        retificacaoAbertaPorUserId: null,
+        retificacaoAbertaPorNome: null,
+        retificacaoMotivo: null,
+      },
+    });
   }
 
   await recalcularCompetenciaNoBanco(tenantId, existing.competenciaId);
@@ -1365,6 +1566,97 @@ export async function excluirExportacaoNaoEnviadaMapaRegistral(params: {
   });
 
   return { ok: true, statusHttp: 200 };
+}
+
+export async function alterarRetificacaoCompetenciaMapaRegistral(params: {
+  ctx: MapaRegistralAccessContext;
+  ano: number;
+  mes: number;
+  acao: 'REABRIR' | 'FECHAR';
+  motivo?: string | null;
+}): Promise<{
+  ok: boolean;
+  statusHttp: number;
+  competencia?: MapaRegistralCompetenciaDTO;
+  error?: string;
+}> {
+  const { ctx, ano, mes, acao, motivo } = params;
+  if (!ctx.isMaster) {
+    return {
+      ok: false,
+      statusHttp: 403,
+      error: 'Apenas o perfil MASTER pode reabrir ou encerrar retificação de competência.',
+    };
+  }
+
+  const tenantId = ctx.user.tenantId;
+  const comp = await prisma.mapaRegistralCompetencia.findUnique({
+    where: { tenantId_ano_mes: { tenantId, ano, mes } },
+  });
+  if (!comp) {
+    return { ok: false, statusHttp: 404, error: 'Competência não encontrada.' };
+  }
+
+  const mesPad = String(mes).padStart(2, '0');
+  if (acao === 'REABRIR') {
+    const cleanMotivo = String(motivo || '').trim();
+    if (cleanMotivo.length < 10) {
+      return {
+        ok: false,
+        statusHttp: 400,
+        error: 'Informe uma justificativa com pelo menos 10 caracteres para reabrir para retificação.',
+      };
+    }
+
+    const now = new Date();
+    const updated = await prisma.mapaRegistralCompetencia.update({
+      where: { id: comp.id },
+      data: {
+        retificacaoAbertaEm: now,
+        retificacaoAbertaPorUserId: ctx.user.id,
+        retificacaoAbertaPorNome: ctx.user.name || ctx.user.email,
+        retificacaoMotivo: cleanMotivo,
+      },
+    });
+
+    await safeAudit({
+      ctx,
+      acao: 'ALTERACAO',
+      registroId: comp.id,
+      registroDescricao: `Reaberta competência ${mesPad}/${ano} para retificação (${cleanMotivo.slice(0, 80)})`,
+      detalhes: { ano, mes, acao: 'REABRIR_RETIFICACAO', motivo: cleanMotivo },
+    });
+
+    return {
+      ok: true,
+      statusHttp: 200,
+      competencia: mapCompetenciaRowToDto(updated),
+    };
+  }
+
+  const updated = await prisma.mapaRegistralCompetencia.update({
+    where: { id: comp.id },
+    data: {
+      retificacaoAbertaEm: null,
+      retificacaoAbertaPorUserId: null,
+      retificacaoAbertaPorNome: null,
+      retificacaoMotivo: null,
+    },
+  });
+
+  await safeAudit({
+    ctx,
+    acao: 'ALTERACAO',
+    registroId: comp.id,
+    registroDescricao: `Encerrada retificação da competência ${mesPad}/${ano}`,
+    detalhes: { ano, mes, acao: 'FECHAR_RETIFICACAO' },
+  });
+
+  return {
+    ok: true,
+    statusHttp: 200,
+    competencia: mapCompetenciaRowToDto(updated),
+  };
 }
 
 export async function listarExportacoesMapaRegistral(params: {

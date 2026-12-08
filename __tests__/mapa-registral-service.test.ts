@@ -25,15 +25,19 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     mapaRegistralExportacao: {
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
       delete: vi.fn(),
     },
     mapaRegistralCompetencia: {
       findFirst: vi.fn(),
+      findUnique: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
     mapaRegistralItem: {
+      findFirst: vi.fn(),
       findMany: vi.fn(),
     },
   },
@@ -57,9 +61,12 @@ import {
   requireMapaRegistralMasterAccess,
 } from '@/lib/mapa-registral/permissions';
 import {
+  alterarRetificacaoCompetenciaMapaRegistral,
+  atualizarItemMapaRegistral,
   avaliarElegibilidadeAusenciaAtos,
   confirmarEnvioExportacaoMapaRegistral,
   excluirExportacaoNaoEnviadaMapaRegistral,
+  gerarExportacaoMapaRegistral,
 } from '@/lib/mapa-registral/service';
 import { prisma } from '@/lib/prisma';
 import { ITEM_BY_ID } from '@/lib/nav-permissions/catalog';
@@ -469,5 +476,150 @@ describe('Mapa Registral — Navegação, Permissões, Ausência de Atos e Excel
       ],
     });
     expect(stParcialAptos).toBe('ENVIADO_PARCIAL');
+  });
+
+  it('bloqueia geração, edição e reabertura não-MASTER quando competência/escopo já enviado ao ONR e permite reabertura/fechamento MASTER', async () => {
+    const prismaMock = prisma as unknown as {
+      mapaRegistralCompetencia: {
+        findUnique: ReturnType<typeof vi.fn>;
+        update: ReturnType<typeof vi.fn>;
+      };
+      mapaRegistralItem: {
+        findFirst: ReturnType<typeof vi.fn>;
+      };
+    };
+
+    const masterCtx = {
+      user: {
+        id: 'u-master',
+        tenantId: 'tenant-1',
+        role: 'MASTER' as const,
+        name: 'Master',
+        email: 'master@test.local',
+      },
+      canView: true,
+      canEdit: true,
+      canExportJson: true,
+      canConfirmEnvio: true,
+      isReadOnly: false,
+      isMaster: true,
+    };
+
+    const compFechadaMock = {
+      id: 'comp-mar',
+      tenantId: 'tenant-1',
+      ano: 2026,
+      mes: 3,
+      cns: '124594',
+      status: 'ENVIO_RETROATIVO',
+      prazoLegal: new Date('2026-04-30T00:00:00.000Z'),
+      ultimaAuditoriaEm: null,
+      qtdRurais: 7,
+      qtdUrbanosFederais: 0,
+      qtdAptos: 7,
+      qtdComPendencia: 0,
+      qtdDescartados: 14,
+      ausenciaDeclaradaEm: null,
+      ausenciaDeclaradaPorNome: null,
+      ausenciaProtocoloOnr: null,
+      ausenciaJustificativa: null,
+      retificacaoAbertaEm: null,
+      retificacaoAbertaPorUserId: null,
+      retificacaoAbertaPorNome: null,
+      retificacaoMotivo: null,
+      exportacoes: [
+        {
+          escopo: 'RURAL',
+          modoGeracao: 'OFICIAL',
+          enviadoEm: new Date('2026-12-08T20:58:24.000Z'),
+          statusEnvio: 'ENVIADO',
+          qtdImoveis: 7,
+          protocoloOnr: '#029c717f',
+        },
+      ],
+    };
+
+    // 1. Bloqueia gerar JSON de escopo já enviado (423)
+    prismaMock.mapaRegistralCompetencia.findUnique.mockResolvedValueOnce(compFechadaMock);
+    const genBlocked = await gerarExportacaoMapaRegistral({
+      ctx: masterCtx,
+      ano: 2026,
+      mes: 3,
+      escopo: 'RURAL',
+    });
+    expect(genBlocked.ok).toBe(false);
+    expect(genBlocked.statusHttp).toBe(423);
+    expect(genBlocked.error).toContain('#029c717f');
+
+    // 2. Bloqueia editar item em competência fechada (423)
+    prismaMock.mapaRegistralItem.findFirst.mockResolvedValueOnce({
+      id: 'item-1',
+      natureza: 'RURAL',
+      competencia: { ano: 2026, mes: 3, cns: '124594', retificacaoAbertaEm: null },
+    });
+    prismaMock.mapaRegistralCompetencia.findUnique.mockResolvedValueOnce(compFechadaMock);
+    const editBlocked = await atualizarItemMapaRegistral({
+      ctx: masterCtx,
+      itemId: 'item-1',
+      patch: { acao: 'DESCARTAR', motivoDescarte: 'Tentativa indevida em mês fechado' },
+    });
+    expect(editBlocked.ok).toBe(false);
+    expect(editBlocked.statusHttp).toBe(423);
+
+    // 3. Reabertura exige MASTER (403) e motivo >= 10 chars (400)
+    const nonMasterRes = await alterarRetificacaoCompetenciaMapaRegistral({
+      ctx: { ...masterCtx, isMaster: false },
+      ano: 2026,
+      mes: 3,
+      acao: 'REABRIR',
+      motivo: 'Motivo válido suficiente',
+    });
+    expect(nonMasterRes.statusHttp).toBe(403);
+
+    prismaMock.mapaRegistralCompetencia.findUnique.mockResolvedValueOnce(compFechadaMock);
+    const shortMotivoRes = await alterarRetificacaoCompetenciaMapaRegistral({
+      ctx: masterCtx,
+      ano: 2026,
+      mes: 3,
+      acao: 'REABRIR',
+      motivo: 'curto',
+    });
+    expect(shortMotivoRes.statusHttp).toBe(400);
+
+    // 4. MASTER reabre e encerra retificação com sucesso
+    prismaMock.mapaRegistralCompetencia.findUnique.mockResolvedValueOnce(compFechadaMock);
+    prismaMock.mapaRegistralCompetencia.update.mockResolvedValueOnce({
+      ...compFechadaMock,
+      retificacaoAbertaEm: new Date('2026-12-08T21:30:00.000Z'),
+      retificacaoAbertaPorNome: 'Master',
+      retificacaoMotivo: 'Retificação solicitada pela Corregedoria',
+    });
+    const reopenOk = await alterarRetificacaoCompetenciaMapaRegistral({
+      ctx: masterCtx,
+      ano: 2026,
+      mes: 3,
+      acao: 'REABRIR',
+      motivo: 'Retificação solicitada pela Corregedoria',
+    });
+    expect(reopenOk.ok).toBe(true);
+    expect(reopenOk.competencia?.emRetificacao).toBe(true);
+    expect(reopenOk.competencia?.fechada).toBe(false);
+
+    prismaMock.mapaRegistralCompetencia.findUnique.mockResolvedValueOnce(compFechadaMock);
+    prismaMock.mapaRegistralCompetencia.update.mockResolvedValueOnce({
+      ...compFechadaMock,
+      retificacaoAbertaEm: null,
+      retificacaoAbertaPorNome: null,
+      retificacaoMotivo: null,
+    });
+    const closeOk = await alterarRetificacaoCompetenciaMapaRegistral({
+      ctx: masterCtx,
+      ano: 2026,
+      mes: 3,
+      acao: 'FECHAR',
+    });
+    expect(closeOk.ok).toBe(true);
+    expect(closeOk.competencia?.emRetificacao).toBe(false);
+    expect(closeOk.competencia?.fechada).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { handleMapaApiError, mapaJsonReply } from '@/lib/mapa-registral/api-helpers';
 import { requireMapaRegistralEditAccess } from '@/lib/mapa-registral/permissions';
+import { verificarCompetenciaFechadaNoBanco } from '@/lib/mapa-registral/service';
 import { cruzarCompetenciaComBaseSicar } from '@/lib/mapa-registral/sicar-matcher';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,22 @@ export async function POST(req: Request) {
     const parsed = cruzarSchema.safeParse(body);
     if (!parsed.success) {
       return mapaJsonReply({ error: 'Informe ano e mês válidos para cruzar com a Base SICAR.' }, 400);
+    }
+
+    const lock = await verificarCompetenciaFechadaNoBanco({
+      tenantId: ctx.user.tenantId,
+      ano: parsed.data.ano,
+      mes: parsed.data.mes,
+      escopo: 'RURAL',
+    });
+    if ((lock.fechadaCompetencia || lock.escopoEnviado) && !lock.emRetificacao) {
+      return mapaJsonReply(
+        {
+          error:
+            'Competência/escopo rural já enviado e regularizado no Mapa ONR. Reabra para retificação (MASTER) antes de executar novo cruzamento.',
+        },
+        423,
+      );
     }
 
     const res = await cruzarCompetenciaComBaseSicar({

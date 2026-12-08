@@ -31,6 +31,7 @@ interface MapaRegistralDetalheModalProps {
   itemId: string | null;
   cns: string;
   canEdit: boolean;
+  competenciaFechada?: boolean;
   onClose: () => void;
   onUpdated: () => void;
 }
@@ -38,10 +39,12 @@ interface MapaRegistralDetalheModalProps {
 export function MapaRegistralDetalheModal({
   itemId,
   cns,
-  canEdit,
+  canEdit: rawCanEdit,
+  competenciaFechada = false,
   onClose,
   onUpdated,
 }: MapaRegistralDetalheModalProps) {
+  const canEdit = rawCanEdit && !competenciaFechada;
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [item, setItem] = useState<MapaRegistralItemDTO | null>(null);
@@ -371,6 +374,14 @@ export function MapaRegistralDetalheModal({
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 p-6 overflow-y-auto">
+            {competenciaFechada && (
+              <div className="lg:col-span-12 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200 flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0" />
+                <span>
+                  Competência já enviada / encerrada no Mapa ONR — visualização em modo somente leitura.
+                </span>
+              </div>
+            )}
             {/* Coluna Esquerda: Trecho real do OCR + Alertas + Validador ONR ao vivo */}
             <div className="lg:col-span-5 space-y-4">
               {item.sicarEstadualDetectado && !carFederal && (

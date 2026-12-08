@@ -45,6 +45,7 @@ interface PainelMapaRegistralTabProps {
   refreshKey: number;
   canEdit: boolean;
   onRefresh: () => void;
+  onCompetenciaLoaded?: (comp: MapaRegistralCompetenciaDTO) => void;
   onChangeFiltros: (patch: {
     ano?: number;
     mes?: number;
@@ -93,6 +94,7 @@ export function PainelMapaRegistralTab({
   refreshKey,
   canEdit,
   onRefresh,
+  onCompetenciaLoaded,
   onChangeFiltros,
   onOpenDetalhe,
 }: PainelMapaRegistralTabProps) {
@@ -188,7 +190,9 @@ export function PainelMapaRegistralTab({
       .then((r) => r.json())
       .then((data) => {
         if (active && !data.error) {
-          setPainel(data as MapaRegistralPainelDTO);
+          const dto = data as MapaRegistralPainelDTO;
+          setPainel(dto);
+          onCompetenciaLoaded?.(dto.competencia);
         }
       })
       .finally(() => {
@@ -197,7 +201,7 @@ export function PainelMapaRegistralTab({
     return () => {
       active = false;
     };
-  }, [ano, mes, busca, natureza, refreshKey]);
+  }, [ano, mes, busca, natureza, refreshKey, onCompetenciaLoaded]);
 
   const anos = buildAnosMapa(ano);
   const itensAtivosBase = painel?.itens ?? [];
@@ -348,9 +352,19 @@ export function PainelMapaRegistralTab({
 
             <button
               type="button"
-              disabled={cruzandoSicar || !sicarBase || sicarBase.totalCarregados === 0}
+              disabled={
+                cruzandoSicar ||
+                !sicarBase ||
+                sicarBase.totalCarregados === 0 ||
+                Boolean(painel?.competencia.fechada)
+              }
+              title={
+                painel?.competencia.fechada
+                  ? 'Competência encerrada / enviada ao Mapa ONR — cruzamento bloqueado.'
+                  : 'Cruzar imóveis rurais pendentes com a Base SICAR (.gpkg)'
+              }
               onClick={handleCruzarSicar}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-45 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
             >
               {cruzandoSicar ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type {
+  MapaRegistralCompetenciaDTO,
   MapaRegistralExportacaoDTO,
   MapaRegistralLotePreviaDTO,
   MapaRegistralNatureza,
@@ -38,6 +39,7 @@ interface ExportacoesMapaRegistralTabProps {
   };
   refreshKey: number;
   onRefresh: () => void;
+  onCompetenciaLoaded?: (comp: MapaRegistralCompetenciaDTO) => void;
   onOpenComprovante: (exp: MapaRegistralExportacaoDTO) => void;
   onDrillDownPainel: (patch: {
     natureza?: 'TODOS' | MapaRegistralNatureza;
@@ -52,6 +54,7 @@ export function ExportacoesMapaRegistralTab({
   permissoes,
   refreshKey,
   onRefresh,
+  onCompetenciaLoaded,
   onOpenComprovante,
   onDrillDownPainel,
 }: ExportacoesMapaRegistralTabProps) {
@@ -84,7 +87,11 @@ export function ExportacoesMapaRegistralTab({
     ])
       .then(([prevData, histData]) => {
         if (!active) return;
-        if (!prevData.error) setPrevia(prevData as MapaRegistralPreviaDTO);
+        if (!prevData.error) {
+          const prevDto = prevData as MapaRegistralPreviaDTO;
+          setPrevia(prevDto);
+          onCompetenciaLoaded?.(prevDto.competencia);
+        }
         if (Array.isArray(histData.exportacoes)) {
           setHistorico(histData.exportacoes as MapaRegistralExportacaoDTO[]);
         }
@@ -95,7 +102,7 @@ export function ExportacoesMapaRegistralTab({
     return () => {
       active = false;
     };
-  }, [ano, mes, refreshKey]);
+  }, [ano, mes, refreshKey, onCompetenciaLoaded]);
 
   async function gerarLote(
     escopo: 'RURAL' | 'URBANO',
@@ -336,38 +343,64 @@ export function ExportacoesMapaRegistralTab({
           </ul>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <button
-            type="button"
-            disabled={!permissoes.canExportJson || permissoes.isReadOnly || !lote.podeGerarOficial || Boolean(busyEscopo)}
-            onClick={() => gerarLote(lote.escopo, 'OFICIAL', false)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
-          >
-            <FileJson className="h-3.5 w-3.5" />
-            Gerar JSON Oficial {isRural ? 'Rural' : 'Urbano'} (0 erros)
-          </button>
-
-          {lote.qtdAptos > 0 && !lote.podeGerarOficial && (
-            <button
-              type="button"
-              disabled={!permissoes.canExportJson || permissoes.isReadOnly || Boolean(busyEscopo)}
-              onClick={() => gerarLote(lote.escopo, 'OFICIAL', true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-600/20 px-3.5 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-600/35 disabled:opacity-40"
-            >
-              Gerar Oficial Somente Aptos ({lote.qtdAptos})
-            </button>
+        <div className="space-y-2.5 print:hidden">
+          {lote.bloqueadoPorEnvio && (
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <CheckCircle2 className="h-4 w-4 text-emerald-300" />
+                ✓ Lote enviado ao ONR
+                {lote.protocoloEnviado ? ` (${lote.protocoloEnviado})` : ''}
+              </span>
+              <span className="text-[11px] text-emerald-200/80">
+                Download disponível na tabela de Lotes Gerados abaixo.
+              </span>
+            </div>
           )}
 
-          {lote.podeGerarRascunho && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={!permissoes.canExportJson || permissoes.isReadOnly || Boolean(busyEscopo)}
-              onClick={() => gerarLote(lote.escopo, 'RASCUNHO_REVISAO', false)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-40"
+              disabled={
+                !permissoes.canExportJson ||
+                permissoes.isReadOnly ||
+                !lote.podeGerarOficial ||
+                lote.bloqueadoPorEnvio ||
+                Boolean(busyEscopo)
+              }
+              title={
+                lote.bloqueadoPorEnvio
+                  ? 'Este escopo já foi enviado ao ONR. Para gerar lote retificador, acione "Reabrir para retificação" (MASTER).'
+                  : undefined
+              }
+              onClick={() => gerarLote(lote.escopo, 'OFICIAL', false)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              Exportar Rascunho de Revisão (pendente CAR)
+              <FileJson className="h-3.5 w-3.5" />
+              Gerar JSON Oficial {isRural ? 'Rural' : 'Urbano'} (0 erros)
             </button>
-          )}
+
+            {lote.qtdAptos > 0 && !lote.podeGerarOficial && !lote.bloqueadoPorEnvio && (
+              <button
+                type="button"
+                disabled={!permissoes.canExportJson || permissoes.isReadOnly || Boolean(busyEscopo)}
+                onClick={() => gerarLote(lote.escopo, 'OFICIAL', true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-600/20 px-3.5 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-600/35 disabled:opacity-40"
+              >
+                Gerar Oficial Somente Aptos ({lote.qtdAptos})
+              </button>
+            )}
+
+            {lote.podeGerarRascunho && !lote.bloqueadoPorEnvio && (
+              <button
+                type="button"
+                disabled={!permissoes.canExportJson || permissoes.isReadOnly || Boolean(busyEscopo)}
+                onClick={() => gerarLote(lote.escopo, 'RASCUNHO_REVISAO', false)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-40"
+              >
+                Exportar Rascunho de Revisão (pendente CAR)
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );

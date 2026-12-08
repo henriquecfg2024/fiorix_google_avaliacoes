@@ -54,6 +54,11 @@ export interface MapaRegistralCompetenciaDTO {
   ausenciaProtocoloOnr: string | null;
   ausenciaJustificativa: string | null;
   protocolosEnvioOnr: string[];
+  fechada: boolean;
+  emRetificacao: boolean;
+  retificacaoAbertaEm: string | null;
+  retificacaoAbertaPorNome: string | null;
+  retificacaoMotivo: string | null;
 }
 
 export type CarMatchFonte =
@@ -234,6 +239,10 @@ export interface MapaRegistralLotePreviaDTO {
   validadoOnr: boolean;
   errosOnr: OnrValidationErrorDTO[];
   matriculas: number[];
+  enviadoOficial: boolean;
+  protocoloEnviado: string | null;
+  enviadoEm: string | null;
+  bloqueadoPorEnvio: boolean;
 }
 
 export interface MapaRegistralPreviaDTO {

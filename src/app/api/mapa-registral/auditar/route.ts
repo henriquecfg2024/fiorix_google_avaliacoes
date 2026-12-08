@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { handleMapaApiError, mapaJsonReply } from '@/lib/mapa-registral/api-helpers';
 import { auditarCompetenciaViaConnector } from '@/lib/mapa-registral/connector-audit';
 import { requireMapaRegistralEditAccess } from '@/lib/mapa-registral/permissions';
+import { verificarCompetenciaFechadaNoBanco } from '@/lib/mapa-registral/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,21 @@ export async function POST(req: Request) {
     const parsed = auditarSchema.safeParse(body);
     if (!parsed.success) {
       return mapaJsonReply({ error: 'Informe ano e mês válidos para auditar a competência.' }, 400);
+    }
+
+    const lock = await verificarCompetenciaFechadaNoBanco({
+      tenantId: ctx.user.tenantId,
+      ano: parsed.data.ano,
+      mes: parsed.data.mes,
+    });
+    if (lock.fechadaCompetencia && !lock.emRetificacao) {
+      return mapaJsonReply(
+        {
+          error:
+            'Competência já enviada/regularizada no Mapa ONR. Para reauditar no SiplanIA, o perfil MASTER deve acionar "Reabrir para retificação".',
+        },
+        423,
+      );
     }
 
     const res = await auditarCompetenciaViaConnector({

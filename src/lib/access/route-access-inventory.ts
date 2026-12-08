@@ -260,6 +260,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/reurb/relatorios/route.ts': api('PENDING_CATALOG', 'MEDIUM', { suggestedModuleId: 'reurb.central', note: 'Relatórios gerenciais e evolução mensal da Central REURB.' }),
 
   'app/api/mapa-registral/auditar/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Dispara auditoria read-only no Connector (SiplanIA + WEBRI) para competência ITN 003.' }),
+  'app/api/mapa-registral/competencias/retificacao/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Reabre ou encerra competência já enviada ao ONR para retificação excepcional (exclusivo MASTER).' }),
   'app/api/mapa-registral/cadastro-imovel/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Memória permanente por matrícula (CAR federal, CIB, SNCR, CNM).' }),
   'app/api/mapa-registral/exportacoes/[id]/confirmar-envio/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Confirma envio e anexa comprovante oficial do Portal Mapa ONR.' }),
   'app/api/mapa-registral/exportacoes/[id]/download/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Download seguro do JSON ITN 003 v1.3.0 ou declaração de ausência.' }),

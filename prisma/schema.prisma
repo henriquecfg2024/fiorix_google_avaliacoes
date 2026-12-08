@@ -1995,6 +1995,10 @@ model MapaRegistralCompetencia {
   ausenciaDeclaradaPorNome   String?   @map("ausencia_declarada_por_nome")
   ausenciaProtocoloOnr       String?   @map("ausencia_protocolo_onr")
   ausenciaJustificativa      String?   @map("ausencia_justificativa") @db.Text
+  retificacaoAbertaEm        DateTime? @map("retificacao_aberta_em")
+  retificacaoAbertaPorUserId String?   @map("retificacao_aberta_por_user_id")
+  retificacaoAbertaPorNome   String?   @map("retificacao_aberta_por_nome")
+  retificacaoMotivo          String?   @map("retificacao_motivo") @db.Text
   createdAt                  DateTime  @default(now()) @map("created_at")
   updatedAt                  DateTime  @updatedAt @map("updated_at")
 
