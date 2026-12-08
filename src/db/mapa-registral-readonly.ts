@@ -17,6 +17,19 @@ import { getSiplaniaReadOnlyPool } from './siplania-readonly.js';
 
 export type MapaRegistralNatureza = 'RURAL' | 'URBANO_FEDERAL';
 
+export interface GeoMetadataConnector {
+  utmPointsCount: number;
+  sampleLatLon: Array<[number, number]>;
+  centroidLatLon: [number, number] | null;
+  bboxMatricula: {
+    minLat: number;
+    maxLat: number;
+    minLon: number;
+    maxLon: number;
+  } | null;
+  areaHaExtraida: number | null;
+}
+
 export interface MapaRegistralCandidatoAuditado {
   recordKey: string;
   matricula: number;
@@ -37,6 +50,7 @@ export interface MapaRegistralCandidatoAuditado {
   motivoDescarte: string | null;
   categoriaExclusao: string | null;
   trechoOcr: string | null;
+  geoMetadata: GeoMetadataConnector | null;
   payloadJson: Record<string, unknown>;
 }
 
@@ -349,12 +363,35 @@ export function extrairBlocosAtosNoPeriodo(
  * Identifica atos expressamente excluídos do escopo da ITN 003
  * (garantias reais e constrições/gravames cautelares e seus cancelamentos).
  */
-export function detectarExclusaoEscopoItn003(textoAto: string): {
+export function detectarExclusaoEscopoItn003(
+  textoAto: string,
+  tipoAto?: number | null,
+): {
   excluido: boolean;
   categoriaExclusao: string | null;
   motivoDescarte: string | null;
 } {
   const t = norm(textoAto);
+
+  // Averbação acessória exclusiva de cláusulas restritivas (ex.: Av.15/Av.45 após R. de doação)
+  const ehAverbacao = tipoAto === 2 || /^\s*AV\s*\.?\s*\d+/i.test(textoAto);
+  const temClausulaRestritiva =
+    /\b(?:IMPENHORABILIDADE|INCOMUNICABILIDADE|INALIENABILIDADE|GRAVAME\s+DA\s+IMPENHORABILIDADE)\b/.test(
+      t,
+    );
+  const ehAtoPrincipalTransmissaoOuAlteracao =
+    /\b(?:VENDEU|VENDERAM|DOOU|DOARAM|TRANSFERIU|TRANSFERIRAM|ALIENOU|ALIENARAM|PERMUTOU|PERMUTARAM|ADJUDICOU|ARREMATACAO|DESMEMBRAMENTO|DESMEMBRA-SE|ABERTURA\s+DE\s+MATRICULA|USUCAPIAO|RETIFICACAO\s+DE\s+AREA|RETIFICACAO\s+(?:DO\s+)?INCRA)\b/.test(
+      t,
+    );
+  if (ehAverbacao && temClausulaRestritiva && !ehAtoPrincipalTransmissaoOuAlteracao) {
+    return {
+      excluido: true,
+      categoriaExclusao: 'CLAUSULA_RESTRITIVA',
+      motivoDescarte:
+        'Averbação acessória exclusiva de cláusulas restritivas (impenhorabilidade/incomunicabilidade/inalienabilidade) — fora do escopo da ITN 003.',
+    };
+  }
+
   const regras: Array<{ re: RegExp; categoria: string; motivo: string }> = [
     {
       re: /\bPENHORA\b|\bAUTO\s+DE\s+PENHORA\b/,
@@ -424,7 +461,197 @@ export function detectarExclusaoEscopoItn003(textoAto: string): {
     }
   }
 
-  return { excluido: false, categoriaExclusao: null, motivoDescarte: null };
+  return {
+    excluido: false,
+    categoriaExclusao: null,
+    motivoDescarte: null,
+  };
+}
+
+const UTM_WGS84_A = 6378137.0;
+const UTM_WGS84_F = 1 / 298.257223563;
+const UTM_WGS84_E2 = 2 * UTM_WGS84_F - UTM_WGS84_F * UTM_WGS84_F;
+const UTM_WGS84_EP2 = UTM_WGS84_E2 / (1 - UTM_WGS84_E2);
+const UTM_K0_23 = 0.9996;
+const UTM_FE_23 = 500000.0;
+const UTM_FN_23S = 10000000.0;
+const UTM_23_LON0 = (-45 * Math.PI) / 180;
+
+export function utm23sToLatLon(easting: number, northing: number): { lat: number; lon: number } {
+  const x = easting - UTM_FE_23;
+  const y = northing - UTM_FN_23S;
+  const m = y / UTM_K0_23;
+  const mu =
+    m /
+    (UTM_WGS84_A *
+      (1 -
+        UTM_WGS84_E2 / 4 -
+        (3 * UTM_WGS84_E2 * UTM_WGS84_E2) / 64 -
+        (5 * Math.pow(UTM_WGS84_E2, 3)) / 256));
+  const sqrtOneMinusE2 = Math.sqrt(1 - UTM_WGS84_E2);
+  const e1 = (1 - sqrtOneMinusE2) / (1 + sqrtOneMinusE2);
+  const phi1 =
+    mu +
+    ((3 * e1) / 2 - (27 * Math.pow(e1, 3)) / 32) * Math.sin(2 * mu) +
+    ((21 * e1 * e1) / 16 - (55 * Math.pow(e1, 4)) / 32) * Math.sin(4 * mu) +
+    ((151 * Math.pow(e1, 3)) / 96) * Math.sin(6 * mu) +
+    ((1097 * Math.pow(e1, 4)) / 512) * Math.sin(8 * mu);
+
+  const sinP = Math.sin(phi1);
+  const cosP = Math.cos(phi1);
+  const tanP = Math.tan(phi1);
+  const n1 = UTM_WGS84_A / Math.sqrt(1 - UTM_WGS84_E2 * sinP * sinP);
+  const t1 = tanP * tanP;
+  const c1 = UTM_WGS84_EP2 * cosP * cosP;
+  const r1 = (UTM_WGS84_A * (1 - UTM_WGS84_E2)) / Math.pow(1 - UTM_WGS84_E2 * sinP * sinP, 1.5);
+  const d = x / (n1 * UTM_K0_23);
+
+  const latRad =
+    phi1 -
+    ((n1 * tanP) / r1) *
+      ((d * d) / 2 -
+        ((5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * UTM_WGS84_EP2) * Math.pow(d, 4)) / 24 +
+        ((61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * UTM_WGS84_EP2 - 3 * c1 * c1) *
+          Math.pow(d, 6)) /
+          720);
+  const lonRad =
+    UTM_23_LON0 +
+    (d -
+      ((1 + 2 * t1 + c1) * Math.pow(d, 3)) / 6 +
+      ((5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * UTM_WGS84_EP2 + 24 * t1 * t1) *
+        Math.pow(d, 5)) /
+        120) /
+      cosP;
+
+  return {
+    lat: Number(((latRad * 180) / Math.PI).toFixed(7)),
+    lon: Number(((lonRad * 180) / Math.PI).toFixed(7)),
+  };
+}
+
+function parseUtmNumberConnector(raw: string, expectedIntDigits: 6 | 7): number | null {
+  const s = String(raw || '').trim().replace(/\s+/g, '');
+  if (!s) return null;
+  const digitsOnly = s.replace(/\D/g, '');
+  if (digitsOnly.length < expectedIntDigits) return null;
+  if (s.includes(',')) {
+    const lastComma = s.lastIndexOf(',');
+    const intPart = s.slice(0, lastComma).replace(/\D/g, '');
+    const decPart = s.slice(lastComma + 1).replace(/\D/g, '');
+    if (intPart.length === expectedIntDigits) {
+      const val = Number(`${intPart}.${decPart || '0'}`);
+      return Number.isFinite(val) ? val : null;
+    }
+  }
+  const intPart = digitsOnly.slice(0, expectedIntDigits);
+  const decPart = digitsOnly.slice(expectedIntDigits);
+  const val = Number(`${intPart}.${decPart || '0'}`);
+  return Number.isFinite(val) ? val : null;
+}
+
+export function extrairGeoMetadataDoOcr(
+  textoCompleto: string,
+  areaHaExtraida?: number | null,
+): GeoMetadataConnector {
+  const clean = String(textoCompleto || '').replace(/\r\n/g, '\n');
+  const points: Array<[number, number]> = [];
+  const dedup = new Set<string>();
+
+  const pushPt = (lat: number, lon: number) => {
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      lat < -24.1 ||
+      lat > -23.2 ||
+      lon < -47.0 ||
+      lon > -46.1
+    ) {
+      return;
+    }
+    const latR = Number(lat.toFixed(6));
+    const lonR = Number(lon.toFixed(6));
+    const key = `${latR}|${lonR}`;
+    if (dedup.has(key)) return;
+    dedup.add(key);
+    points.push([latR, lonR]);
+  };
+
+  const reNE =
+    /\b(?:N|Y)\s*[:=]?\s*(7[.,]\d{3}[.,]\d{3}(?:[.,]\d{1,4})?)[\s,.;eEyYnNxX/()=:-]{1,22}\b(?:E|X)\s*[:=]?\s*(3\d{2}[.,]?\d{3}(?:[.,]\d{1,6}|\d{1,4})?)/gi;
+  for (const m of clean.matchAll(reNE)) {
+    const n = parseUtmNumberConnector(m[1]!, 7);
+    const e = parseUtmNumberConnector(m[2]!, 6);
+    if (n && e && n >= 7_320_000 && n <= 7_450_000 && e >= 290_000 && e <= 420_000) {
+      const { lat, lon } = utm23sToLatLon(e, n);
+      pushPt(lat, lon);
+    }
+  }
+
+  const reEN =
+    /(?:\b(?:E|X)\s*[:=]?\s*|\bUTM\s+)(3\d{2}[.,]?\d{3}(?:[.,]\d{1,6}|\d{1,4})?)[\s,.;eEyYnNxX/()=:-]{1,24}(7[.,]\d{3}[.,]\d{3}(?:[.,]\d{1,6})?)/gi;
+  for (const m of clean.matchAll(reEN)) {
+    const e = parseUtmNumberConnector(m[1]!, 6);
+    const n = parseUtmNumberConnector(m[2]!, 7);
+    if (n && e && n >= 7_320_000 && n <= 7_450_000 && e >= 290_000 && e <= 420_000) {
+      const { lat, lon } = utm23sToLatLon(e, n);
+      pushPt(lat, lon);
+    }
+  }
+
+  const reLatLon = /(-23\.\d{4,7})\s*[,;\s/]\s*(-46\.\d{4,7})/g;
+  for (const m of clean.matchAll(reLatLon)) {
+    pushPt(Number(m[1]), Number(m[2]));
+  }
+
+  const reDms =
+    /(2[34])[°º]\s*(\d{1,2})['′]\s*(\d{1,2}(?:[.,]\d+)?)["″]?\s*S[^\n\r]{0,30}?(4[67])[°º]\s*(\d{1,2})['′]\s*(\d{1,2}(?:[.,]\d+)?)["″]?\s*[WO]/gi;
+  for (const m of clean.matchAll(reDms)) {
+    const lat = -(Number(m[1]) + Number(m[2]) / 60 + Number(String(m[3]).replace(',', '.')) / 3600);
+    const lon = -(Number(m[4]) + Number(m[5]) / 60 + Number(String(m[6]).replace(',', '.')) / 3600);
+    pushPt(lat, lon);
+  }
+
+  let sampleLatLon: Array<[number, number]> = points;
+  if (points.length > 40) {
+    const step = points.length / 40;
+    const sampled: Array<[number, number]> = [];
+    for (let i = 0; i < 40; i += 1) {
+      sampled.push(points[Math.min(points.length - 1, Math.floor(i * step))]!);
+    }
+    sampleLatLon = sampled;
+  }
+
+  let centroidLatLon: [number, number] | null = null;
+  let bboxMatricula: GeoMetadataConnector['bboxMatricula'] = null;
+  if (points.length > 0) {
+    let sumLat = 0;
+    let sumLon = 0;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    for (const [lat, lon] of points) {
+      sumLat += lat;
+      sumLon += lon;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+    }
+    centroidLatLon = [
+      Number((sumLat / points.length).toFixed(6)),
+      Number((sumLon / points.length).toFixed(6)),
+    ];
+    bboxMatricula = { minLat, maxLat, minLon, maxLon };
+  }
+
+  return {
+    utmPointsCount: points.length,
+    sampleLatLon,
+    centroidLatLon,
+    bboxMatricula,
+    areaHaExtraida: areaHaExtraida ?? null,
+  };
 }
 
 export function extrairCarFederal(texto: string): string | null {
@@ -741,6 +968,22 @@ function inferirEstadoCivilERegimeFromSnippet(
   return { estado_civil };
 }
 
+function isStopPhrasePersonName(nome: string): boolean {
+  const n = norm(nome);
+  if (!n || n.length < 3) return true;
+  if (
+    /^(?:DESTE\s+ESTADO|DESTA\s+CAPITAL|DESTA\s+COMARCA|DESTE\s+MUNICIPIO|NESTA\s+CAPITAL|NESTA\s+CIDADE|COMARCA\s+DE\b|ESTADO\s+DE\b|TABELIAO\s+DE\s+NOTAS|OFICIAL\s+DE\s+REGISTRO)/.test(
+      n,
+    )
+  ) {
+    return true;
+  }
+  if (/^(?:RUA|AVENIDA|ESTRADA|RODOVIA|PRACA|JA\s+QUALIFICAD|DOADOR|DONATARIO|OUTORGANTE|OUTORGAD)/.test(n)) {
+    return true;
+  }
+  return false;
+}
+
 function cleanParsedPersonName(raw: string): string {
   return raw
     .replace(/^\d+\)\s*/, '')
@@ -878,7 +1121,7 @@ function parsePartySegment(
 
   const nameBeforeComma = clean.split(/,|\b(?:casad[oa]|solteir[oa]|divorciad[oa]|vi[úu]v[oa]|brasileir[oa]|convivente|j[áa]\s+qualificad)/i)[0] || clean;
   const nome = cleanParsedPersonName(nameBeforeComma);
-  if (nome.length < 3) return null;
+  if (nome.length < 3 || isStopPhrasePersonName(nome)) return null;
 
   const foundDir = lookupDir(dir, nome);
   const cpfLocal = extractCpfCnpjDigitsFromSnippet(clean);
@@ -970,8 +1213,12 @@ function extrairDadosPessoaDoOcr(params: {
       let beforeRaw = atoClean.slice(0, verbMatch.index).trim();
       beforeRaw = beforeRaw
         .replace(/^(?:Av|R)\s*\.?\s*\d+\s*[,.\-:]?\s*em\s+[^\n()]{5,60}(?:\([^)]*\))?\.?\s*/i, '')
-        .replace(/^.*?(?:desta\s+Capital|deste\s+Estado|Comarca\s+de[^,]+,)\s*,?\s*/i, '')
-        .replace(/^(?:Pela|Da|Conforme)\s+(?:escritura|instrumento|senten[çc]a)[^,]{0,120},\s*/i, '')
+        .replace(
+          /^.*(?:desta\s+Capital|deste\s+Estado|desta\s+Comarca|deste\s+Munic[íi]pio|nesta\s+Capital|Comarca\s+de\s+[^,]+)\s*[,.;:\-]?\s*/i,
+          '',
+        )
+        .replace(/^(?:Pela|Da|Conforme)\s+(?:escritura|instrumento|senten[çc]a)[^,]{0,140},\s*/i, '')
+        .replace(/^(?:o\s+doador|a\s+doadora|os\s+doadores|o\s+outorgante|a\s+outorgante)[:\s]+/i, '')
         .trim();
 
       let afterRaw = atoClean.slice(verbMatch.index + verbMatch[0].length).trim();
@@ -1161,7 +1408,7 @@ function detectarContextoRural(textoCompleto: string, textoAtoMes: string): {
     .replace(/\bCEDULA\s+DE\s+CREDITO\s+RURAL\b/g, '');
 
   const temIndicadorRural =
-    /\b(?:INCRA|CCIR|NIRF|SIGEF|CADASTRO\s+AMBIENTAL\s+RURAL|TERRENO\s+RURAL|IMOVEL\s+RURAL|PROPRIEDADE\s+RURAL)\b/.test(
+    /\b(?:I\.?N\.?C\.?R\.?A|CCIR|NIRF|SIGEF|CADASTRO\s+AMBIENTAL\s+RURAL|TERRENO\s+RURAL|IMOVEL\s+RURAL|PROPRIEDADE\s+RURAL)\b/.test(
       fullSemGenericos,
     ) ||
     (/\bCAR\b/.test(fullSemGenericos) && /\b(?:SICAR|CADASTRO\s+AMBIENTAL|IMOVEL\s+RURAL|GLEBA|INCRA)\b/.test(fullSemGenericos)) ||
@@ -1181,15 +1428,26 @@ function detectarContextoRural(textoCompleto: string, textoAtoMes: string): {
       full,
     ) ||
     (/\b(?:LOTEAMENTO\s+URBANO|INCORPORACAO\s+IMOBILIARIA|CONDOMINIO\s+EDILICIO)\b/.test(full) &&
+      !/\b(?:RETIFICACAO\s+(?:DO\s+)?INCRA|AREA\s+REMANESCENTE\s+RURAL)\b/.test(ato)) ||
+    (/\b(?:DESMEMBRA(?:-SE)?|DESMEMBRAMENTO)\b/.test(ato) &&
+      (/\bCONJUNTO\s+HABITACIONAL\b/.test(ato) ||
+        /\bLOTE\s+N[º°.\s]*\d+[^\n]{0,40}QUADRA\s+N[º°.\s]*\d+[^\n]{0,80}\bLOTEAMENTO\b/.test(ato) ||
+        /\b(?:COHAB(?:-SP)?|COMPANHIA\s+METROPOLITANA\s+DE\s+HABITACAO|CDHU|PREFEITURA\s+DO\s+MUNICIPIO)\b/.test(
+          `${ato} ${full}`,
+        ) &&
+          /\b(?:LOTE\s+N|CONJUNTO\s+HABITACIONAL|LOTEAMENTO)\b/.test(ato)) &&
       !/\b(?:RETIFICACAO\s+(?:DO\s+)?INCRA|AREA\s+REMANESCENTE\s+RURAL)\b/.test(ato));
 
   const sinalizacaoIptu = /\b(?:IPTU|CONTRIBUINTE\s*(?:MUNICIPAL)?\s*N[º°.]*|SQL\s*\d{3})\b/.test(full);
 
   if (expressamenteUrbanizado) {
+    const ehLoteamentoConjHab = /\b(?:DESMEMBRA|CONJUNTO\s+HABITACIONAL|COHAB|CDHU|LOTE\s+N)\b/.test(ato);
     return {
       ehRural: false,
       descartadoPorUrbanizacao: true,
-      motivoDescarte: 'Imóvel expressamente convertido para zona urbana / descaracterizado no INCRA.',
+      motivoDescarte: ehLoteamentoConjHab
+        ? 'Imóvel urbanizado / loteamento urbano de ente municipal — fora do escopo da ITN 003.'
+        : 'Imóvel expressamente convertido para zona urbana / descaracterizado no INCRA.',
       sinalizacaoIptu,
     };
   }
@@ -1241,26 +1499,6 @@ export function classificarAtoMapaRegistral(
 
   const headerFromTextoAto = parseActHeaderMatches(textoAto)[0] ?? null;
 
-  const exclusao = detectarExclusaoEscopoItn003(textoAto);
-  const rural = detectarContextoRural(textoCompleto, textoAto);
-  const federal = detectarEntidadeFederalDireta(textoAto, textoCompleto);
-
-  let natureza: MapaRegistralNatureza | null = null;
-  if (rural.ehRural) natureza = 'RURAL';
-  else if (federal.encontrada) natureza = 'URBANO_FEDERAL';
-  else if (rural.descartadoPorUrbanizacao) natureza = 'RURAL';
-  else if (federal.motivoFalsoPositivo) natureza = 'URBANO_FEDERAL';
-
-  if (!natureza) {
-    return null;
-  }
-
-  const dataAtoIso =
-    input.dataAtoIso ||
-    matchingBloco?.dataAtoIso ||
-    headerFromTextoAto?.dataAtoIso ||
-    extrairDataAberturaNoPeriodo(textoAto, input.ano, input.mes) ||
-    `${input.ano}-${pad2(input.mes)}-01`;
   const numeroAtoResolvido =
     input.numeroAto !== undefined
       ? input.numeroAto
@@ -1281,6 +1519,27 @@ export function classificarAtoMapaRegistral(
     matchingBloco?.tipoAto ??
     headerFromTextoAto?.tipoAto ??
     (ehAbertura ? 1 : /^av/i.test(String(numeroAtoResolvido || '')) ? 2 : 1);
+
+  const exclusao = detectarExclusaoEscopoItn003(textoAto, tipoAto);
+  const rural = detectarContextoRural(textoCompleto, textoAto);
+  const federal = detectarEntidadeFederalDireta(textoAto, textoCompleto);
+
+  let natureza: MapaRegistralNatureza | null = null;
+  if (rural.ehRural) natureza = 'RURAL';
+  else if (federal.encontrada) natureza = 'URBANO_FEDERAL';
+  else if (rural.descartadoPorUrbanizacao) natureza = 'RURAL';
+  else if (federal.motivoFalsoPositivo) natureza = 'URBANO_FEDERAL';
+
+  if (!natureza) {
+    return null;
+  }
+
+  const dataAtoIso =
+    input.dataAtoIso ||
+    matchingBloco?.dataAtoIso ||
+    headerFromTextoAto?.dataAtoIso ||
+    extrairDataAberturaNoPeriodo(textoAto, input.ano, input.mes) ||
+    `${input.ano}-${pad2(input.mes)}-01`;
   const numeroAto = numeroAtoResolvido;
   const atoCode = inferirCodigoAtoItn003(textoAto, ehAbertura, tipoAto);
   const decisaoJud =
@@ -1439,6 +1698,16 @@ export function classificarAtoMapaRegistral(
           ...(dadosPessoa.length > 0 ? { dados_pessoa: dadosPessoa } : {}),
         };
 
+  const areaHaParaGeo = areaRural
+    ? areaRural.unidade === 1
+      ? Number((areaRural.valor / 10_000).toFixed(4))
+      : areaRural.valor
+    : areaM2
+      ? Number((areaM2 / 10_000).toFixed(4))
+      : null;
+  const geoMetadata =
+    natureza === 'RURAL' ? extrairGeoMetadataDoOcr(textoCompleto, areaHaParaGeo) : null;
+
   return {
     recordKey: buildMapaRecordKey(input.matricula, input.ano, input.mes, numeroAto, natureza),
     matricula: input.matricula,
@@ -1459,6 +1728,7 @@ export function classificarAtoMapaRegistral(
     motivoDescarte,
     categoriaExclusao,
     trechoOcr: textoAto.replace(/\s+/g, ' ').trim().slice(0, 4000),
+    geoMetadata,
     payloadJson,
   };
 }

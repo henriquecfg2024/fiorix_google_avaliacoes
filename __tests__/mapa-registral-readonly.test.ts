@@ -4,7 +4,9 @@ import {
   classificarAtoMapaRegistral,
   extrairBlocosAtosNoPeriodo,
   extrairCarFederal,
+  extrairGeoMetadataDoOcr,
   extrairSicarEstadual,
+  utm23sToLatLon,
 } from '../src/db/mapa-registral-readonly.js';
 
 describe('Mapa Registral ITN 003 v1.3.0 — Extrator & Filtro Read-Only (7º RISP CNS 124594)', () => {
@@ -497,5 +499,98 @@ describe('Mapa Registral ITN 003 v1.3.0 — Extrator & Filtro Read-Only (7º RIS
     });
     expect(r165830?.statusInicial).toBe('DESCARTADO');
     expect(r165830?.categoriaExclusao).toBe('CONSTRICAO_CAUTELAR');
+  });
+
+  it('v2.6.39: filtra "deste Estado" do alienante (161235 R.44), descarta cláusulas restritivas (Av.45/Av.15), descarta loteamento COHAB (71003) e extrai UTM 23S', () => {
+    // 1. Mat. 161235 R.44 + Av.45 reais com UTM 23S no cabeçalho
+    const ocr161235 = `
+      MATRÍCULA Nº 161.235 CNM: 124594.2.0161235-41
+      IMÓVEL: Sítio Iguatemi, tem início no ponto 1, de coordenadas UTM 353.830.898 (X) e 7.389.888.047 (Y),
+      até o ponto 2, de coordenadas UTM 353.884.035 (X) e 7.389.908.712 (Y), até o ponto 4, UTM 354.231204 (X) e 7.389.694.267 (Y);
+      encerrando a área total de 402.675,33m2. INCRA 638.358.397.890-7 NIRF 2387446-5 SICAR-SP 35503080220810.
+      R.40 JOÃO MARCHETTI, viúvo, CPF/MF nº 003.230.398-04.
+      R. 44, em 30 de março de 2026- (PRENOTAÇÃO nº 626.595 de 13/03/2026).
+      Pela escritura de 27/11/2025 (livro nº 2.464, fls. 283/296), do 1º Tabelião de Notas da Comarca de Sorocaba, deste Estado,
+      JOÃO MARCHETTI, viúvo, já qualificado, DOOU a seus filhos e netas:
+      1) DOMINGOS HUMBERTO URBANO MARCHETTI casado com CARLA GOLDMAN;
+      2) WALDEMAR MARCHETTI SOBRINHO casado com CLAUDIA ZAN MARCHETTI;
+      já qualificados, a parte ideal correspondente a 10,7925% do imóvel, avaliada em R$62.530,56.
+      Av. 45, em 30 de março de 2026- (PRENOTAÇÃO nº 626.595 de 13/03/2026).
+      Da escritura de 27/11/2025, que originou o R.44, verifica-se que, o doador: JOÃO MARCHETTI, viúvo, declarou que a doação é feita da parte disponível e impôs sobre a referida parte ideal as cláusulas de IMPENHORABILIDADE e INCOMUNICABILIDADE.
+    `;
+    const blocos161 = extrairBlocosAtosNoPeriodo(ocr161235, 2026, 3);
+    expect(blocos161).toHaveLength(2);
+
+    const r44 = classificarAtoMapaRegistral({
+      matricula: 161235,
+      ano: 2026,
+      mes: 3,
+      cns: '124594',
+      textoCompleto: ocr161235,
+      textoAtoMes: blocos161[0]!.bloco,
+      numeroAto: blocos161[0]!.numeroAto,
+      tipoAto: blocos161[0]!.tipoAto,
+      dataAtoIso: blocos161[0]!.dataAtoIso,
+    });
+    expect(r44?.statusInicial).toBe('PENDENTE_REVISAO');
+    const pessoasR44 = r44?.payloadJson.dados_pessoa as Array<Record<string, unknown>>;
+    const alienantesR44 = pessoasR44.filter((p) => p.condicao_parte === 1);
+    expect(alienantesR44.some((p) => p.nome_completo === 'deste Estado')).toBe(false);
+    expect(alienantesR44.some((p) => String(p.nome_completo).includes('JOÃO MARCHETTI') && p.cpf_cnpj === '00323039804')).toBe(true);
+    expect(r44?.geoMetadata?.utmPointsCount).toBeGreaterThanOrEqual(3);
+    expect(r44?.geoMetadata?.areaHaExtraida).toBeCloseTo(40.2675, 3);
+
+    const av45 = classificarAtoMapaRegistral({
+      matricula: 161235,
+      ano: 2026,
+      mes: 3,
+      cns: '124594',
+      textoCompleto: ocr161235,
+      textoAtoMes: blocos161[1]!.bloco,
+      numeroAto: blocos161[1]!.numeroAto,
+      tipoAto: blocos161[1]!.tipoAto,
+      dataAtoIso: blocos161[1]!.dataAtoIso,
+    });
+    expect(av45?.statusInicial).toBe('DESCARTADO');
+    expect(av45?.categoriaExclusao).toBe('CLAUSULA_RESTRITIVA');
+
+    // 2. Mat. 71003 Av.99 e Av.100: Conjunto Habitacional Sítio dos Franças / COHAB -> DESCARTADO RURAL_URBANIZADO
+    const ocr71003 = `
+      MATRÍCULA Nº 71.003 CNM: 124594.2.0071003-10
+      IMOVEL: UMA AREA DE TERRAS, I.N.C.R.A: No.638.358.404.195-4 (area maior).
+      PROPRIETARIA: COMPANHIA METROPOLITANA DE HABITAÇÃO DE SÃO PAULO - COHAB-SP.
+      Av. 99, em 19 de março de 2026- (PRENOTAÇÃO nº 626.142 de 09/03/2026).
+      DESMEMBRA-SE do imóvel objeto desta matrícula, o TERRENO situado na rua Tauro, antiga rua um, constituído pelo lote nº 58 da quadra nº 01, do loteamento denominado "Conjunto Habitacional Sitio dos Franças", em virtude de transmissão feita pela proprietaria conforme R.01 da matrícula nº 260.634.
+      Av. 100, em 24 de março de 2026- (PRENOTAÇÃO nº 626.143 de 09/03/2026).
+      DESMEMBRA-SE do imóvel objeto desta matrícula, o TERRENO situado na rua Solange da Pureza Santos Lemos, constituído pelo lote nº 109, da quadra nº 02, do "Conjunto Habitacional Sítio dos Franças", conforme R.01 da matrícula nº 260.646.
+    `;
+    const blocos71 = extrairBlocosAtosNoPeriodo(ocr71003, 2026, 3);
+    expect(blocos71).toHaveLength(2);
+    for (const bl of blocos71) {
+      const cls = classificarAtoMapaRegistral({
+        matricula: 71003,
+        ano: 2026,
+        mes: 3,
+        cns: '124594',
+        textoCompleto: ocr71003,
+        textoAtoMes: bl.bloco,
+        numeroAto: bl.numeroAto,
+        tipoAto: bl.tipoAto,
+        dataAtoIso: bl.dataAtoIso,
+      });
+      expect(cls?.statusInicial).toBe('DESCARTADO');
+      expect(cls?.categoriaExclusao).toBe('RURAL_URBANIZADO');
+    }
+
+    // 3. Conversão UTM 23S real (209114 e 209116 com OCR dupla vírgula E=355,721,44)
+    const pt = utm23sToLatLon(353830.898, 7389888.047);
+    expect(pt.lat).toBeCloseTo(-23.594926, 4);
+    expect(pt.lon).toBeCloseTo(-46.43255, 4);
+    const geoOcrErr = extrairGeoMetadataDoOcr(
+      'ponto 1 N=7.389.024,50 e E=355.836,26 até ponto 5 (N=7.387.759,53 e E=355,721,44)',
+      31.245,
+    );
+    expect(geoOcrErr.utmPointsCount).toBe(2);
+    expect(geoOcrErr.areaHaExtraida).toBe(31.245);
   });
 });
