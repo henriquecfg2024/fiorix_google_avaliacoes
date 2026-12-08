@@ -312,7 +312,10 @@ export function CentralMapaRegistralClient({
             if (patch.situacao !== undefined) setSituacao(patch.situacao);
             if (patch.mostrarDescartados !== undefined) setMostrarDescartados(patch.mostrarDescartados);
           }}
-          onOpenDetalhe={(itemId, cns) => setDetalheModal({ itemId, cns })}
+          onOpenDetalhe={(itemId, cns) => {
+            if (competenciaFechada) return;
+            setDetalheModal({ itemId, cns });
+          }}
         />
       )}
 

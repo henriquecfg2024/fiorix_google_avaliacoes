@@ -673,8 +673,16 @@ export function PainelMapaRegistralTab({
                 {itemsToRender.map((it) => (
                   <tr
                     key={it.id}
-                    onClick={() => onOpenDetalhe(it.id, painel?.cns || '124594')}
-                    className="cursor-pointer hover:bg-white/[0.04] transition-colors"
+                    onClick={
+                      competenciaFechada
+                        ? undefined
+                        : () => onOpenDetalhe(it.id, painel?.cns || '124594')
+                    }
+                    className={
+                      competenciaFechada
+                        ? 'transition-colors'
+                        : 'cursor-pointer hover:bg-white/[0.04] transition-colors'
+                    }
                   >
                     <td className="px-4 py-3">
                       <div className="font-bold text-white">Mat. {it.matricula}</div>
@@ -775,30 +783,35 @@ export function PainelMapaRegistralTab({
                       )}
                     </td>
                     <td className="px-4 py-3 text-right print:hidden">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenDetalhe(it.id, painel?.cns || '124594');
-                        }}
-                        title={
-                          competenciaFechada
-                            ? 'Consultar ato em modo somente leitura (competência encerrada)'
-                            : undefined
-                        }
-                        className={
-                          competenciaFechada
-                            ? 'inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/[0.07] hover:text-white cursor-pointer'
-                            : 'inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10 cursor-pointer'
-                        }
-                      >
-                        <Eye
-                          className={`h-3.5 w-3.5 ${
-                            competenciaFechada ? 'text-slate-400' : 'text-cyan-400'
-                          }`}
-                        />
-                        {competenciaFechada ? 'Visualizar' : 'Revisar / OCR'}
-                      </button>
+                      {competenciaFechada ? (
+                        it.status === 'DESCARTADO' ? (
+                          <span
+                            title="Competência encerrada no ONR. Consulte o Comprovante PDF em Exportações ou reabra para retificação (MASTER)."
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-500/30 bg-slate-500/10 px-3 py-1.5 text-xs font-medium text-slate-400 select-none cursor-not-allowed"
+                          >
+                            Descartado
+                          </span>
+                        ) : (
+                          <span
+                            title="Competência encerrada no ONR. Consulte o Comprovante PDF em Exportações ou reabra para retificação (MASTER)."
+                            className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 select-none cursor-not-allowed"
+                          >
+                            ✓ Enviado
+                          </span>
+                        )
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenDetalhe(it.id, painel?.cns || '124594');
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10 cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-cyan-400" />
+                          Revisar / OCR
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

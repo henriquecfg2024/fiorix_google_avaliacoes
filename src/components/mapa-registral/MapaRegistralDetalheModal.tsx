@@ -1030,7 +1030,9 @@ export function MapaRegistralDetalheModal({
 
               <div className="rounded-xl border border-white/10 bg-[#080C17] p-4 space-y-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Payload JSON Estruturado (ITN 003 v1.3.0 — Editável)
+                  {canEdit
+                    ? 'Payload JSON Estruturado (ITN 003 v1.3.0 — Editável)'
+                    : 'Payload JSON Estruturado (ITN 003 v1.3.0 — Somente Leitura)'}
                 </div>
                 <textarea
                   value={payloadText}
