@@ -14,7 +14,6 @@ import {
   FileX2,
   History,
   Loader2,
-  Paperclip,
   Pencil,
   Printer,
   Send,
@@ -732,19 +731,6 @@ export function ExportacoesMapaRegistralTab({
                                   ) : (
                                     <Copy className="h-3 w-3" />
                                   )}
-                                </button>
-                              </div>
-                            )}
-                            {exp.comprovanteEnvioNome && (
-                              <div>
-                                <button
-                                  type="button"
-                                  onClick={() => setPreviewTarget(exp)}
-                                  title={exp.comprovanteEnvioNome}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
-                                >
-                                  <Paperclip className="h-3 w-3 text-emerald-300" />
-                                  Comprovante anexado
                                 </button>
                               </div>
                             )}
