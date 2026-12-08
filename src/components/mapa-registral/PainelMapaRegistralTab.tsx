@@ -57,6 +57,17 @@ interface PainelMapaRegistralTabProps {
   onOpenDetalhe: (itemId: string, cns: string) => void;
 }
 
+const CAR_FEDERAL_RE = /^[A-Z]{2}-\d{7}-[A-Z0-9]{32}$/i;
+
+function readPayloadStr(payload: Record<string, unknown> | null | undefined, key: string): string | null {
+  const val = payload?.[key];
+  return typeof val === 'string' && val.trim().length > 0 ? val.trim() : null;
+}
+
+function formatCarCurto(car: string): string {
+  return car.length > 20 ? `${car.slice(0, 15)}…${car.slice(-4)}` : car;
+}
+
 function getPillStyle(comp: MapaRegistralCompetenciaDTO, isSelected: boolean): string {
   const ring = isSelected ? 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-[#070A12]' : '';
   if (comp.status === 'ANTERIOR_EXIGENCIA') {
@@ -670,7 +681,19 @@ export function PainelMapaRegistralTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {itemsToRender.map((it) => (
+                {itemsToRender.map((it) => {
+                  const payload = it.payloadJson ?? {};
+                  const carRaw = readPayloadStr(payload, 'car');
+                  const carValido = carRaw && CAR_FEDERAL_RE.test(carRaw) ? carRaw.toUpperCase() : null;
+                  const codSncr = readPayloadStr(payload, 'cod_sncr');
+                  const cib = readPayloadStr(payload, 'cib');
+                  const cif = readPayloadStr(payload, 'cif');
+                  const isDecisaoJud = Boolean(payload.decisao_jud ?? it.decisaoJud);
+                  const hasIdentificadoresOficiais = Boolean(
+                    carValido || isDecisaoJud || codSncr || cib || cif || it.entidadeFederalDetectada,
+                  );
+
+                  return (
                   <tr
                     key={it.id}
                     onClick={
@@ -709,14 +732,53 @@ export function PainelMapaRegistralTab({
                       <div className="text-[11px] text-slate-400">{formatarDataBr(it.dataAto)}</div>
                     </td>
                     <td className="px-4 py-3 space-y-1">
-                      {it.carMatchFonte === 'SICAR_AUTO' && Boolean(it.payloadJson.car) && (
+                      {hasIdentificadoresOficiais && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {carValido && (
+                            <span
+                              title={carValido}
+                              className="inline-flex items-center rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-200"
+                            >
+                              CAR: {formatCarCurto(carValido)}
+                            </span>
+                          )}
+                          {isDecisaoJud && (
+                            <span className="inline-flex items-center rounded border border-indigo-500/35 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-medium text-indigo-200">
+                              Sentença Judicial (dispensa CAR)
+                            </span>
+                          )}
+                          {codSncr && (
+                            <span className="inline-flex items-center rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                              SNCR: {codSncr}
+                            </span>
+                          )}
+                          {cib && (
+                            <span className="inline-flex items-center rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                              CIB: {cib}
+                            </span>
+                          )}
+                          {it.entidadeFederalDetectada && (
+                            <span className="inline-flex items-center rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200">
+                              Ente: {it.entidadeFederalDetectada}
+                            </span>
+                          )}
+                          {cif && (
+                            <span className="inline-flex items-center rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                              CIF: {cif}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {!competenciaFechada && it.carMatchFonte === 'SICAR_AUTO' && Boolean(carValido) && (
                         <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-200">
                           <Compass className="h-3 w-3" />
                           CAR sugerido via SICAR (.gpkg) · {it.carMatchScore ?? 90}% — conferir
                         </span>
                       )}
-                      {it.carMatchFonte === 'SICAR_SUGESTAO' &&
-                        !it.payloadJson.car &&
+                      {!competenciaFechada &&
+                        it.carMatchFonte === 'SICAR_SUGESTAO' &&
+                        !carValido &&
+                        !isDecisaoJud &&
                         it.carSuggestions.length > 0 && (
                           <span className="inline-flex items-center gap-1 rounded border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200">
                             <Compass className="h-3 w-3" />
@@ -724,34 +786,27 @@ export function PainelMapaRegistralTab({
                             {it.carMatchScore ?? it.carSuggestions[0]?.score ?? 0}%
                           </span>
                         )}
-                      {it.carMatchFonte === 'SEM_CAR_REGIAO' && !it.payloadJson.car && (
-                        <span className="inline-flex items-center gap-1 rounded border border-slate-500/40 bg-slate-500/15 px-1.5 py-0.5 text-[10px] text-slate-300">
-                          Sem CAR no SICAR nesta região
+                      {!competenciaFechada &&
+                        it.carMatchFonte === 'SEM_CAR_REGIAO' &&
+                        !carValido &&
+                        !isDecisaoJud && (
+                          <span className="inline-flex items-center gap-1 rounded border border-slate-500/40 bg-slate-500/15 px-1.5 py-0.5 text-[10px] text-slate-300">
+                            Sem CAR no SICAR nesta região
+                          </span>
+                        )}
+                      {!competenciaFechada &&
+                        it.sicarEstadualDetectado &&
+                        !carValido &&
+                        !isDecisaoJud && (
+                          <span className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">
+                            <AlertTriangle className="h-3 w-3" />
+                            SICAR-SP: {it.sicarEstadualDetectado} (informar CAR 41 chars)
+                          </span>
+                        )}
+                      {!competenciaFechada && it.sinalizacaoIptu && (
+                        <span className="inline-flex rounded border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200">
+                          Menção IPTU (conferir)
                         </span>
-                      )}
-                      {it.sicarEstadualDetectado && !it.payloadJson.car && (
-                        <span className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200">
-                          <AlertTriangle className="h-3 w-3" />
-                          SICAR-SP: {it.sicarEstadualDetectado} (informar CAR 41 chars)
-                        </span>
-                      )}
-                      {it.sinalizacaoIptu && (
-                        <span
-                          className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] ml-1 ${
-                            competenciaFechada
-                              ? 'border-slate-500/35 bg-slate-500/10 text-slate-300'
-                              : 'border-cyan-500/35 bg-cyan-500/10 text-cyan-200'
-                          }`}
-                        >
-                          {competenciaFechada
-                            ? 'Menção IPTU (verificada)'
-                            : 'Menção IPTU (conferir)'}
-                        </span>
-                      )}
-                      {it.entidadeFederalDetectada && (
-                        <div className="text-[11px] text-cyan-200">
-                          Ente: {it.entidadeFederalDetectada}
-                        </div>
                       )}
                       {it.status === 'DESCARTADO' && it.motivoDescarte && (
                         <div className="text-[11px] text-rose-200/90 max-w-md">
@@ -814,7 +869,8 @@ export function PainelMapaRegistralTab({
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
