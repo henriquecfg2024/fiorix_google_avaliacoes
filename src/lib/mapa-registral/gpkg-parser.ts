@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import initSqlJs from 'sql.js';
 
@@ -236,13 +235,6 @@ function loadSqlJsWasmBinary(): Uint8Array {
     path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
     path.join(process.cwd(), 'fiorix', 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
   ];
-
-  try {
-    const req = createRequire(import.meta.url);
-    candidates.unshift(req.resolve('sql.js/dist/sql-wasm.wasm'));
-  } catch {
-    // ignora fallback via require.resolve
-  }
 
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
