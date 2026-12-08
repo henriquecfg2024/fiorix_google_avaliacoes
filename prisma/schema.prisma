@@ -2105,6 +2105,9 @@ model MapaRegistralExportacao {
   geradoPorUserId            String                   @map("gerado_por_user_id")
   geradoPorNome              String?                  @map("gerado_por_nome")
   geradoEm                   DateTime                 @default(now()) @map("gerado_em")
+  statusEnvio                String                   @default("PENDENTE") @map("status_envio")
+  substituidoPorId           String?                  @map("substituido_por_id")
+  substituidoEm              DateTime?                @map("substituido_em")
   enviadoEm                  DateTime?                @map("enviado_em")
   protocoloOnr               String?                  @map("protocolo_onr")
   observacaoEnvio            String?                  @map("observacao_envio") @db.Text

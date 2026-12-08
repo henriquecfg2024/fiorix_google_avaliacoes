@@ -19,6 +19,7 @@ export type MapaRegistralCompetenciaStatus =
 
 export type MapaRegistralExportacaoEscopo = 'RURAL' | 'URBANO' | 'AUSENCIA_ATOS';
 export type MapaRegistralModoGeracao = 'OFICIAL' | 'RASCUNHO_REVISAO';
+export type MapaRegistralExportacaoStatusEnvio = 'PENDENTE' | 'ENVIADO' | 'SUBSTITUIDO';
 
 export interface OnrValidationErrorDTO {
   path: string;
@@ -193,6 +194,9 @@ export interface MapaRegistralExportacaoDTO {
   descartadosResumo: MapaRegistralDescartadoResumoItem[];
   geradoPorNome: string | null;
   geradoEm: string;
+  statusEnvio: MapaRegistralExportacaoStatusEnvio;
+  substituidoPorId: string | null;
+  substituidoEm: string | null;
   enviadoEm: string | null;
   protocoloOnr: string | null;
   observacaoEnvio: string | null;

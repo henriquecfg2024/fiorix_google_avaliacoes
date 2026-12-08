@@ -22,7 +22,21 @@ vi.mock('@/lib/nav-permissions/service', () => ({
 }));
 
 vi.mock('@/lib/prisma', () => ({
-  prisma: {},
+  prisma: {
+    mapaRegistralExportacao: {
+      findFirst: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      delete: vi.fn(),
+    },
+    mapaRegistralCompetencia: {
+      findFirst: vi.fn(),
+      update: vi.fn(),
+    },
+    mapaRegistralItem: {
+      findMany: vi.fn(),
+    },
+  },
 }));
 
 import { navigationGroups } from '@/components/fiorix/navigation';
@@ -36,8 +50,14 @@ import {
   requireMapaRegistralConfirmAccess,
   requireMapaRegistralEditAccess,
   requireMapaRegistralExportAccess,
+  requireMapaRegistralMasterAccess,
 } from '@/lib/mapa-registral/permissions';
-import { avaliarElegibilidadeAusenciaAtos } from '@/lib/mapa-registral/service';
+import {
+  avaliarElegibilidadeAusenciaAtos,
+  confirmarEnvioExportacaoMapaRegistral,
+  excluirExportacaoNaoEnviadaMapaRegistral,
+} from '@/lib/mapa-registral/service';
+import { prisma } from '@/lib/prisma';
 import { ITEM_BY_ID } from '@/lib/nav-permissions/catalog';
 
 describe('Mapa Registral — Navegação, Permissões, Ausência de Atos e Excel Seguro', () => {
@@ -167,5 +187,177 @@ describe('Mapa Registral — Navegação, Permissões, Ausência de Atos e Excel
     });
     expect(Buffer.isBuffer(buf)).toBe(true);
     expect(buf.byteLength).toBeGreaterThan(100);
+  });
+
+  it('marca lotes anteriores como SUBSTITUIDO ao confirmar envio, bloqueia exclusão de enviado e permite exclusão MASTER só de não enviados', async () => {
+    const prismaMock = prisma as unknown as {
+      mapaRegistralExportacao: {
+        findFirst: ReturnType<typeof vi.fn>;
+        update: ReturnType<typeof vi.fn>;
+        updateMany: ReturnType<typeof vi.fn>;
+        delete: ReturnType<typeof vi.fn>;
+      };
+      mapaRegistralCompetencia: {
+        findFirst: ReturnType<typeof vi.fn>;
+      };
+    };
+
+    const req = new NextRequest('https://fiorix.app/api/mapa-registral/exportacoes/exp-1', {
+      method: 'DELETE',
+    });
+
+    // Não-MASTER não passa no guard MASTER
+    mockRequireAuth.mockResolvedValue({
+      id: 'u-admin',
+      tenantId: 'tenant-1',
+      role: 'ADMIN',
+      name: 'Admin',
+      email: 'admin@test.local',
+    });
+    await expect(requireMapaRegistralMasterAccess(req)).rejects.toBeInstanceOf(
+      MapaRegistralAccessError,
+    );
+
+    const masterCtx = {
+      user: {
+        id: 'u-master',
+        tenantId: 'tenant-1',
+        role: 'MASTER' as const,
+        name: 'Master',
+        email: 'master@test.local',
+      },
+      canView: true,
+      canEdit: true,
+      canExportJson: true,
+      canConfirmEnvio: true,
+      isReadOnly: false,
+      isMaster: true,
+    };
+
+    // 1. Confirmação de envio oficial marca anteriores pendentes da mesma competência+escopo como SUBSTITUIDO
+    const gerado = new Date('2026-12-08T20:41:19.000Z');
+    prismaMock.mapaRegistralExportacao.findFirst.mockResolvedValueOnce({
+      id: 'exp-new',
+      tenantId: 'tenant-1',
+      competenciaId: 'comp-1',
+      escopo: 'RURAL',
+      modoGeracao: 'OFICIAL',
+      statusEnvio: 'PENDENTE',
+      enviadoEm: null,
+      geradoEm: gerado,
+      protocoloOnr: null,
+      observacaoEnvio: null,
+      competencia: { ano: 2026, mes: 3 },
+    });
+    prismaMock.mapaRegistralExportacao.update.mockResolvedValueOnce({
+      id: 'exp-new',
+      tenantId: 'tenant-1',
+      competenciaId: 'comp-1',
+      escopo: 'RURAL',
+      modoGeracao: 'OFICIAL',
+      versaoSchema: '1.3.0',
+      nomeArquivoJson: 'itn003_2026_03_rurais.json',
+      qtdImoveis: 4,
+      qtdDescartadosNaCompetencia: 3,
+      sha256: 'bc88b3c491',
+      validadoOnr: true,
+      errosOnrCount: 0,
+      errosOnrJson: [],
+      itensResumoJson: [],
+      descartadosResumoJson: [],
+      geradoPorNome: 'Master',
+      geradoEm: gerado,
+      statusEnvio: 'ENVIADO',
+      substituidoPorId: null,
+      substituidoEm: null,
+      enviadoEm: new Date('2026-12-08T20:58:24.000Z'),
+      protocoloOnr: '#029c717f',
+      observacaoEnvio: null,
+      comprovanteEnvioNome: null,
+      comprovanteEnvioMime: null,
+      confirmadoPorNome: 'Master',
+      competencia: { ano: 2026, mes: 3 },
+    });
+    prismaMock.mapaRegistralExportacao.updateMany.mockResolvedValueOnce({ count: 3 });
+    prismaMock.mapaRegistralCompetencia.findFirst.mockResolvedValueOnce(null);
+
+    const conf = await confirmarEnvioExportacaoMapaRegistral({
+      ctx: masterCtx,
+      exportacaoId: 'exp-new',
+      protocoloOnr: '#029c717f',
+    });
+    expect(conf.ok).toBe(true);
+    expect(conf.substituidosCount).toBe(3);
+    expect(prismaMock.mapaRegistralExportacao.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          tenantId: 'tenant-1',
+          competenciaId: 'comp-1',
+          escopo: 'RURAL',
+          enviadoEm: null,
+        }),
+        data: expect.objectContaining({
+          statusEnvio: 'SUBSTITUIDO',
+          substituidoPorId: 'exp-new',
+        }),
+      }),
+    );
+
+    // 2. Bloqueia confirmação em lote já marcado como SUBSTITUIDO
+    prismaMock.mapaRegistralExportacao.findFirst.mockResolvedValueOnce({
+      id: 'exp-old',
+      tenantId: 'tenant-1',
+      competenciaId: 'comp-1',
+      escopo: 'RURAL',
+      modoGeracao: 'OFICIAL',
+      statusEnvio: 'SUBSTITUIDO',
+      enviadoEm: null,
+    });
+    const blockedConf = await confirmarEnvioExportacaoMapaRegistral({
+      ctx: masterCtx,
+      exportacaoId: 'exp-old',
+      protocoloOnr: '#999',
+    });
+    expect(blockedConf.ok).toBe(false);
+    expect(blockedConf.statusHttp).toBe(422);
+
+    // 3. Nunca permite excluir lote já ENVIADO, mesmo sendo MASTER
+    prismaMock.mapaRegistralExportacao.findFirst.mockResolvedValueOnce({
+      id: 'exp-new',
+      competenciaId: 'comp-1',
+      nomeArquivoJson: 'itn003_2026_03_rurais.json',
+      escopo: 'RURAL',
+      modoGeracao: 'OFICIAL',
+      statusEnvio: 'ENVIADO',
+      enviadoEm: new Date('2026-12-08T20:58:24.000Z'),
+    });
+    const blockedDel = await excluirExportacaoNaoEnviadaMapaRegistral({
+      ctx: masterCtx,
+      exportacaoId: 'exp-new',
+    });
+    expect(blockedDel.ok).toBe(false);
+    expect(blockedDel.statusHttp).toBe(422);
+    expect(prismaMock.mapaRegistralExportacao.delete).not.toHaveBeenCalled();
+
+    // 4. MASTER consegue descartar lote não enviado (Aguardando upload / Rascunho)
+    prismaMock.mapaRegistralExportacao.findFirst.mockResolvedValueOnce({
+      id: 'exp-draft',
+      competenciaId: 'comp-1',
+      nomeArquivoJson: 'itn003_2026_03_rurais_RASCUNHO_REVISAO.json',
+      escopo: 'RURAL',
+      modoGeracao: 'RASCUNHO_REVISAO',
+      statusEnvio: 'PENDENTE',
+      enviadoEm: null,
+    });
+    prismaMock.mapaRegistralCompetencia.findFirst.mockResolvedValueOnce(null);
+    const okDel = await excluirExportacaoNaoEnviadaMapaRegistral({
+      ctx: masterCtx,
+      exportacaoId: 'exp-draft',
+    });
+    expect(okDel.ok).toBe(true);
+    expect(okDel.statusHttp).toBe(200);
+    expect(prismaMock.mapaRegistralExportacao.delete).toHaveBeenCalledWith({
+      where: { id: 'exp-draft' },
+    });
   });
 });

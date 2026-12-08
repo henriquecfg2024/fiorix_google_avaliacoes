@@ -76,6 +76,7 @@ export default async function CentralMapaRegistralPage() {
             canExportJson: ctx.canExportJson,
             canConfirmEnvio: ctx.canConfirmEnvio,
             isReadOnly: ctx.isReadOnly,
+            isMaster: ctx.isMaster,
           }}
         />
       </div>

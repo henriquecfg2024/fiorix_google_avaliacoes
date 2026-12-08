@@ -29,6 +29,7 @@ import type {
   MapaRegistralExportacaoDTO,
   MapaRegistralExportacaoEscopo,
   MapaRegistralExportacaoResumoItem,
+  MapaRegistralExportacaoStatusEnvio,
   MapaRegistralItemDTO,
   MapaRegistralLotePreviaDTO,
   MapaRegistralModoGeracao,
@@ -189,6 +190,9 @@ export function mapExportacaoRowToDto(row: {
   descartadosResumoJson: unknown;
   geradoPorNome: string | null;
   geradoEm: Date;
+  statusEnvio?: string | null;
+  substituidoPorId?: string | null;
+  substituidoEm?: Date | null;
   enviadoEm: Date | null;
   protocoloOnr: string | null;
   observacaoEnvio: string | null;
@@ -230,6 +234,13 @@ export function mapExportacaoRowToDto(row: {
       : [],
     geradoPorNome: row.geradoPorNome,
     geradoEm: row.geradoEm.toISOString(),
+    statusEnvio: (row.enviadoEm
+      ? 'ENVIADO'
+      : row.statusEnvio === 'SUBSTITUIDO'
+        ? 'SUBSTITUIDO'
+        : 'PENDENTE') as MapaRegistralExportacaoStatusEnvio,
+    substituidoPorId: row.substituidoPorId ?? null,
+    substituidoEm: row.substituidoEm ? row.substituidoEm.toISOString() : null,
     enviadoEm: row.enviadoEm ? row.enviadoEm.toISOString() : null,
     protocoloOnr: row.protocoloOnr,
     observacaoEnvio: row.observacaoEnvio,
@@ -987,6 +998,7 @@ export async function gerarExportacaoMapaRegistral(params: {
       errosOnrJson: validacao.errors as unknown as Prisma.InputJsonValue,
       geradoPorUserId: ctx.user.id,
       geradoPorNome: ctx.user.name || ctx.user.email,
+      statusEnvio: 'PENDENTE',
     },
     include: {
       competencia: { select: { ano: true, mes: true } },
@@ -1101,6 +1113,7 @@ export async function registrarAusenciaAtosCompetencia(params: {
       errosOnrJson: [],
       geradoPorUserId: ctx.user.id,
       geradoPorNome: ctx.user.name || ctx.user.email,
+      statusEnvio: protocoloOnr?.trim() ? 'ENVIADO' : 'PENDENTE',
       enviadoEm: protocoloOnr?.trim() ? now : null,
       protocoloOnr: protocoloOnr?.trim() || null,
       confirmadoPorUserId: protocoloOnr?.trim() ? ctx.user.id : null,
@@ -1136,6 +1149,7 @@ export async function confirmarEnvioExportacaoMapaRegistral(params: {
   ok: boolean;
   statusHttp: number;
   exportacao?: MapaRegistralExportacaoDTO;
+  substituidosCount?: number;
   error?: string;
 }> {
   const { ctx, exportacaoId } = params;
@@ -1157,6 +1171,14 @@ export async function confirmarEnvioExportacaoMapaRegistral(params: {
     };
   }
 
+  if (existing.statusEnvio === 'SUBSTITUIDO' && !existing.enviadoEm) {
+    return {
+      ok: false,
+      statusHttp: 422,
+      error: 'Este lote foi substituído por uma remessa oficial já enviada para esta competência e escopo.',
+    };
+  }
+
   if (params.comprovanteBase64) {
     if (!params.comprovanteMime || !ALLOWED_PROOF_MIMES.has(params.comprovanteMime)) {
       return {
@@ -1174,12 +1196,20 @@ export async function confirmarEnvioExportacaoMapaRegistral(params: {
     }
   }
 
+  const enviadoEmEfetivo = existing.enviadoEm ?? new Date();
   const saved = await prisma.mapaRegistralExportacao.update({
     where: { id: existing.id },
     data: {
-      enviadoEm: new Date(),
-      protocoloOnr: params.protocoloOnr?.trim() || existing.protocoloOnr,
-      observacaoEnvio: params.observacaoEnvio?.trim() || existing.observacaoEnvio,
+      statusEnvio: 'ENVIADO',
+      enviadoEm: enviadoEmEfetivo,
+      protocoloOnr:
+        params.protocoloOnr !== undefined
+          ? params.protocoloOnr?.trim() || null
+          : existing.protocoloOnr,
+      observacaoEnvio:
+        params.observacaoEnvio !== undefined
+          ? params.observacaoEnvio?.trim() || null
+          : existing.observacaoEnvio,
       ...(params.comprovanteBase64
         ? {
             comprovanteEnvioNome: params.comprovanteNome?.slice(0, 180) || 'comprovante_onr',
@@ -1193,20 +1223,111 @@ export async function confirmarEnvioExportacaoMapaRegistral(params: {
     include: { competencia: { select: { ano: true, mes: true } } },
   });
 
+  // Marca lotes anteriores ainda em "Aguardando upload" da mesma competência+escopo como SUBSTITUIDO
+  let substituidosCount = 0;
+  if (saved.modoGeracao === 'OFICIAL') {
+    const sup = await prisma.mapaRegistralExportacao.updateMany({
+      where: {
+        tenantId,
+        competenciaId: saved.competenciaId,
+        escopo: saved.escopo,
+        id: { not: saved.id },
+        enviadoEm: null,
+        statusEnvio: { not: 'SUBSTITUIDO' },
+        geradoEm: { lte: saved.geradoEm },
+      },
+      data: {
+        statusEnvio: 'SUBSTITUIDO',
+        substituidoPorId: saved.id,
+        substituidoEm: enviadoEmEfetivo,
+      },
+    });
+    substituidosCount = sup.count;
+  }
+
   await recalcularCompetenciaNoBanco(tenantId, existing.competenciaId);
   await safeAudit({
     ctx,
     acao: 'CONFIRMACAO_IMPORTACAO_ONR',
     registroId: saved.id,
-    registroDescricao: `Confirmado envio de ${saved.nomeArquivoJson} ao Mapa ONR`,
+    registroDescricao: `${existing.enviadoEm ? 'Atualizado protocolo/comprovante' : 'Confirmado envio'} de ${saved.nomeArquivoJson} ao Mapa ONR`,
     detalhes: {
       escopo: saved.escopo,
       protocoloOnr: saved.protocoloOnr,
       temComprovante: Boolean(saved.comprovanteEnvioNome),
+      substituidosCount,
     },
   });
 
-  return { ok: true, statusHttp: 200, exportacao: mapExportacaoRowToDto(saved) };
+  return {
+    ok: true,
+    statusHttp: 200,
+    exportacao: mapExportacaoRowToDto(saved),
+    substituidosCount,
+  };
+}
+
+export async function excluirExportacaoNaoEnviadaMapaRegistral(params: {
+  ctx: MapaRegistralAccessContext;
+  exportacaoId: string;
+}): Promise<{
+  ok: boolean;
+  statusHttp: number;
+  error?: string;
+}> {
+  const { ctx, exportacaoId } = params;
+  if (!ctx.isMaster) {
+    return {
+      ok: false,
+      statusHttp: 403,
+      error: 'Apenas o perfil MASTER pode excluir lotes de exportação ainda não enviados.',
+    };
+  }
+
+  const tenantId = ctx.user.tenantId;
+  const existing = await prisma.mapaRegistralExportacao.findFirst({
+    where: { id: exportacaoId, tenantId },
+    select: {
+      id: true,
+      competenciaId: true,
+      nomeArquivoJson: true,
+      escopo: true,
+      modoGeracao: true,
+      statusEnvio: true,
+      enviadoEm: true,
+    },
+  });
+
+  if (!existing) {
+    return { ok: false, statusHttp: 404, error: 'Lote de exportação não encontrado.' };
+  }
+
+  if (existing.enviadoEm !== null || existing.statusEnvio === 'ENVIADO') {
+    return {
+      ok: false,
+      statusHttp: 422,
+      error: 'Lotes já enviados ao Mapa ONR não podem ser excluídos — preservação obrigatória da trilha de auditoria.',
+    };
+  }
+
+  await prisma.mapaRegistralExportacao.delete({
+    where: { id: existing.id },
+  });
+
+  await recalcularCompetenciaNoBanco(tenantId, existing.competenciaId);
+  await safeAudit({
+    ctx,
+    acao: 'EXCLUSAO',
+    registroId: existing.id,
+    registroDescricao: `Descartado lote não enviado ${existing.nomeArquivoJson} (${existing.escopo} · ${existing.modoGeracao})`,
+    detalhes: {
+      escopo: existing.escopo,
+      modoGeracao: existing.modoGeracao,
+      statusEnvioAnterior: existing.statusEnvio,
+    },
+  });
+
+  return { ok: true, statusHttp: 200 };
 }
 
 export async function listarExportacoesMapaRegistral(params: {

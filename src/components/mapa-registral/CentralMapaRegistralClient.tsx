@@ -34,6 +34,7 @@ interface CentralMapaRegistralClientProps {
     canExportJson: boolean;
     canConfirmEnvio: boolean;
     isReadOnly: boolean;
+    isMaster?: boolean;
   };
 }
 

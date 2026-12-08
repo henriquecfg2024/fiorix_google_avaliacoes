@@ -23,6 +23,7 @@ export interface MapaRegistralAccessContext {
   canExportJson: boolean;
   canConfirmEnvio: boolean;
   isReadOnly: boolean;
+  isMaster: boolean;
 }
 
 export async function requireMapaRegistralAccess(): Promise<MapaRegistralAccessContext> {
@@ -53,6 +54,7 @@ export async function requireMapaRegistralAccess(): Promise<MapaRegistralAccessC
         canExportJson: false,
         canConfirmEnvio: false,
         isReadOnly: true,
+        isMaster: false,
       };
     }
 
@@ -64,6 +66,7 @@ export async function requireMapaRegistralAccess(): Promise<MapaRegistralAccessC
         canExportJson: true,
         canConfirmEnvio: true,
         isReadOnly: false,
+        isMaster: true,
       };
     }
 
@@ -79,6 +82,7 @@ export async function requireMapaRegistralAccess(): Promise<MapaRegistralAccessC
       canExportJson,
       canConfirmEnvio,
       isReadOnly: !canEdit,
+      isMaster: false,
     };
   }
 
@@ -90,6 +94,7 @@ export async function requireMapaRegistralAccess(): Promise<MapaRegistralAccessC
       canExportJson: false,
       canConfirmEnvio: false,
       isReadOnly: true,
+      isMaster: false,
     };
   }
 
@@ -106,6 +111,7 @@ export async function requireMapaRegistralAccess(): Promise<MapaRegistralAccessC
     canExportJson: canWriteLegacy,
     canConfirmEnvio: canWriteLegacy,
     isReadOnly: !canWriteLegacy,
+    isMaster: roleUpper === 'MASTER',
   };
 }
 
@@ -151,6 +157,22 @@ export async function requireMapaRegistralConfirmAccess(
   if (ctx.isReadOnly || !ctx.canConfirmEnvio) {
     throw new MapaRegistralAccessError(
       'Permissão insuficiente: perfil sem permissão para confirmar envio ao Mapa ONR.',
+      403,
+    );
+  }
+  return ctx;
+}
+
+export async function requireMapaRegistralMasterAccess(
+  req?: Request,
+): Promise<MapaRegistralAccessContext> {
+  if (req && !isSameOriginRequest(req)) {
+    throw new MapaRegistralAccessError('Origem da requisição inválida.', 403);
+  }
+  const ctx = await requireMapaRegistralAccess();
+  if (!ctx.isMaster) {
+    throw new MapaRegistralAccessError(
+      'Operação exclusiva do perfil MASTER.',
       403,
     );
   }

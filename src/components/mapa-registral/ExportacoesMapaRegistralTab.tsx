@@ -5,12 +5,16 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  ExternalLink,
   FileCheck2,
   FileJson,
   FileX2,
+  History,
   Loader2,
+  Pencil,
   Printer,
   Send,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -30,6 +34,7 @@ interface ExportacoesMapaRegistralTabProps {
     canExportJson: boolean;
     canConfirmEnvio: boolean;
     isReadOnly: boolean;
+    isMaster?: boolean;
   };
   refreshKey: number;
   onRefresh: () => void;
@@ -54,6 +59,7 @@ export function ExportacoesMapaRegistralTab({
   const [previa, setPrevia] = useState<MapaRegistralPreviaDTO | null>(null);
   const [historico, setHistorico] = useState<MapaRegistralExportacaoDTO[]>([]);
   const [busyEscopo, setBusyEscopo] = useState<string | null>(null);
+  const [mostrarSubstituidos, setMostrarSubstituidos] = useState(false);
 
   // Declaração de Ausência de Atos
   const [ausenciaJustificativa, setAusenciaJustificativa] = useState('');
@@ -198,12 +204,47 @@ export function ExportacoesMapaRegistralTab({
         toast.error(data.error || 'Falha ao confirmar envio ao Mapa ONR.');
         return;
       }
-      toast.success('Envio ao Portal Mapa ONR confirmado e competência atualizada!');
+      const isEdicaoEnviado = confirmTarget.statusEnvio === 'ENVIADO' || Boolean(confirmTarget.enviadoEm);
+      const subCount = Number(data.substituidosCount ?? 0);
+      toast.success(
+        isEdicaoEnviado
+          ? 'Protocolo / comprovante ONR atualizado!'
+          : subCount > 0
+            ? `Envio ao Portal Mapa ONR confirmado! ${subCount} geração(ões) anterior(es) marcada(s) como substituída(s).`
+            : 'Envio ao Portal Mapa ONR confirmado e competência atualizada!',
+      );
       setConfirmTarget(null);
       setProtocoloOnr('');
       setObservacaoEnvio('');
       setComprovanteFile(null);
       onRefresh();
+    } finally {
+      setBusyEscopo(null);
+    }
+  }
+
+  async function descartarLoteNaoEnviado(exp: MapaRegistralExportacaoDTO) {
+    if (!permissoes.isMaster || permissoes.isReadOnly || exp.enviadoEm || exp.statusEnvio === 'ENVIADO') {
+      return;
+    }
+    const ok = window.confirm(
+      `Descartar o lote não enviado ${exp.nomeArquivoJson} (${exp.qtdImoveis} imóveis)? Esta ação remove o rascunho/geração pendente e registra em auditoria.`,
+    );
+    if (!ok) return;
+    setBusyEscopo(`DEL-${exp.id}`);
+    try {
+      const res = await fetch(`/api/mapa-registral/exportacoes/${encodeURIComponent(exp.id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Não foi possível descartar o lote.');
+        return;
+      }
+      toast.success(`Lote não enviado ${exp.nomeArquivoJson} descartado.`);
+      onRefresh();
+    } catch {
+      toast.error('Erro de comunicação ao descartar lote.');
     } finally {
       setBusyEscopo(null);
     }
@@ -424,115 +465,200 @@ export function ExportacoesMapaRegistralTab({
       )}
 
       {/* Histórico de Lotes Gerados e Comprovantes */}
-      <div className="rounded-2xl border border-white/10 bg-[#0D1322] overflow-hidden">
-        <div className="border-b border-white/10 px-5 py-3.5 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <FileCheck2 className="h-4 w-4 text-emerald-400" />
-            Lotes Gerados, Comprovantes & Envio ao Mapa ONR ({historico.length})
-          </h3>
-        </div>
+      {(() => {
+        const lotesPrincipais = historico.filter((e) => e.statusEnvio !== 'SUBSTITUIDO');
+        const lotesSubstituidos = historico.filter((e) => e.statusEnvio === 'SUBSTITUIDO');
+        const lotesExibidos = mostrarSubstituidos ? historico : lotesPrincipais;
 
-        {historico.length === 0 ? (
-          <div className="py-12 text-center text-xs text-slate-400">
-            Nenhum lote gerado ainda para {String(mes).padStart(2, '0')}/{ano}.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/10 bg-[#080C17] text-[11px] uppercase tracking-wider text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">Arquivo / Escopo</th>
-                  <th className="px-4 py-3">Validação ONR / SHA-256</th>
-                  <th className="px-4 py-3">Geração</th>
-                  <th className="px-4 py-3">Portal ONR (app.onr.org.br)</th>
-                  <th className="px-4 py-3 text-right print:hidden">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {historico.map((exp) => (
-                  <tr key={exp.id} className="hover:bg-white/[0.02]">
-                    <td className="px-4 py-3">
-                      <div className="font-mono font-bold text-white">{exp.nomeArquivoJson}</div>
-                      <div className="text-[11px] text-slate-400">
-                        {exp.escopo} · {exp.modoGeracao} · {exp.qtdImoveis} imóveis
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div
-                        className={`text-[11px] font-semibold ${
-                          exp.validadoOnr ? 'text-emerald-300' : 'text-amber-300'
-                        }`}
-                      >
-                        {exp.validadoOnr ? '0 erros (VÁLIDO)' : `${exp.errosOnrCount} erro(s)`}
-                      </div>
-                      <div className="font-mono text-[10px] text-slate-400">
-                        SHA: {exp.sha256.slice(0, 16)}...
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="text-slate-200">{formatarDataHoraBr(exp.geradoEm)}</div>
-                      <div className="text-[11px] text-slate-400">{exp.geradoPorNome || '—'}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {exp.enviadoEm ? (
-                        <div className="space-y-0.5">
-                          <span className="inline-flex rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
-                            Enviado · {formatarDataHoraBr(exp.enviadoEm)}
-                          </span>
-                          {exp.protocoloOnr && (
-                            <div className="font-mono text-[11px] text-cyan-300">
-                              Protocolo: {exp.protocoloOnr}
+        return (
+          <div className="rounded-2xl border border-white/10 bg-[#0D1322] overflow-hidden">
+            <div className="border-b border-white/10 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <FileCheck2 className="h-4 w-4 text-emerald-400" />
+                Lotes Gerados, Comprovantes & Envio ao Mapa ONR ({lotesPrincipais.length})
+              </h3>
+              {lotesSubstituidos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setMostrarSubstituidos((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer print:hidden ${
+                    mostrarSubstituidos
+                      ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
+                      : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  <History className="h-3.5 w-3.5" />
+                  {mostrarSubstituidos
+                    ? `Ocultar gerações substituídas (${lotesSubstituidos.length})`
+                    : `Ver gerações substituídas (${lotesSubstituidos.length})`}
+                </button>
+              )}
+            </div>
+
+            {lotesExibidos.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-400">
+                {historico.length === 0
+                  ? `Nenhum lote gerado ainda para ${String(mes).padStart(2, '0')}/${ano}.`
+                  : 'Nenhum lote ativo na lista principal; use o botão acima para ver gerações substituídas.'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/10 bg-[#080C17] text-[11px] uppercase tracking-wider text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3">Arquivo / Escopo</th>
+                      <th className="px-4 py-3">Validação ONR / SHA-256</th>
+                      <th className="px-4 py-3">Geração</th>
+                      <th className="px-4 py-3">Portal ONR (app.onr.org.br)</th>
+                      <th className="px-4 py-3 text-right print:hidden">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {lotesExibidos.map((exp) => {
+                      const isSubstituido = exp.statusEnvio === 'SUBSTITUIDO' && !exp.enviadoEm;
+                      const isEnviado = exp.statusEnvio === 'ENVIADO' || Boolean(exp.enviadoEm);
+
+                      return (
+                        <tr
+                          key={exp.id}
+                          className={`hover:bg-white/[0.02] ${isSubstituido ? 'opacity-65' : ''}`}
+                        >
+                          <td className="px-4 py-3">
+                            <div className="font-mono font-bold text-white">{exp.nomeArquivoJson}</div>
+                            <div className="text-[11px] text-slate-400">
+                              {exp.escopo} · {exp.modoGeracao} · {exp.qtdImoveis} imóveis
                             </div>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-amber-300">
-                          Aguardando upload no Mapa ONR
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right print:hidden">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                        <a
-                          href={`/api/mapa-registral/exportacoes/${encodeURIComponent(exp.id)}/download`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
-                        >
-                          <Download className="h-3 w-3" />
-                          JSON
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => onOpenComprovante(exp)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20"
-                        >
-                          <Printer className="h-3 w-3" />
-                          Comprovante PDF
-                        </button>
-                        {exp.modoGeracao === 'OFICIAL' && permissoes.canConfirmEnvio && !permissoes.isReadOnly && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setConfirmTarget(exp);
-                              setProtocoloOnr(exp.protocoloOnr || '');
-                              setObservacaoEnvio(exp.observacaoEnvio || '');
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-600/20 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-600/35"
-                          >
-                            <Send className="h-3 w-3" />
-                            Confirmar Envio
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div
+                              className={`text-[11px] font-semibold ${
+                                exp.validadoOnr ? 'text-emerald-300' : 'text-amber-300'
+                              }`}
+                            >
+                              {exp.validadoOnr ? '0 erros (VÁLIDO)' : `${exp.errosOnrCount} erro(s)`}
+                            </div>
+                            <div className="font-mono text-[10px] text-slate-400">
+                              SHA: {exp.sha256.slice(0, 16)}...
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="text-slate-200">{formatarDataHoraBr(exp.geradoEm)}</div>
+                            <div className="text-[11px] text-slate-400">{exp.geradoPorNome || '—'}</div>
+                          </td>
+                          <td className="px-4 py-3">
+                            {isEnviado && exp.enviadoEm ? (
+                              <div className="space-y-0.5">
+                                <span className="inline-flex rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                                  Enviado · {formatarDataHoraBr(exp.enviadoEm)}
+                                </span>
+                                {exp.protocoloOnr && (
+                                  <div className="font-mono text-[11px] text-cyan-300">
+                                    Protocolo: {exp.protocoloOnr}
+                                  </div>
+                                )}
+                                {exp.comprovanteEnvioNome && (
+                                  <div className="text-[10px] text-slate-300">
+                                    Anexo: {exp.comprovanteEnvioNome}
+                                  </div>
+                                )}
+                              </div>
+                            ) : isSubstituido ? (
+                              <div className="space-y-0.5">
+                                <span className="inline-flex rounded-full border border-slate-500/35 bg-slate-500/15 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+                                  Substituído
+                                </span>
+                                {exp.substituidoEm && (
+                                  <div className="text-[10px] text-slate-400">
+                                    Superado em {formatarDataHoraBr(exp.substituidoEm)}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-amber-300">
+                                Aguardando upload no Mapa ONR
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right print:hidden">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <a
+                                href={`/api/mapa-registral/exportacoes/${encodeURIComponent(exp.id)}/download`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
+                              >
+                                <Download className="h-3 w-3" />
+                                JSON
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => onOpenComprovante(exp)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                              >
+                                <Printer className="h-3 w-3" />
+                                Comprovante PDF
+                              </button>
 
-      {/* Modal Confirmar Envio ao Portal ONR */}
+                              {isEnviado && permissoes.canConfirmEnvio && !permissoes.isReadOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmTarget(exp);
+                                    setProtocoloOnr(exp.protocoloOnr || '');
+                                    setObservacaoEnvio(exp.observacaoEnvio || '');
+                                    setComprovanteFile(null);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-600/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-600/30"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                  Ver Comprovante / Editar Protocolo
+                                </button>
+                              )}
+
+                              {!isEnviado &&
+                                !isSubstituido &&
+                                exp.modoGeracao === 'OFICIAL' &&
+                                permissoes.canConfirmEnvio &&
+                                !permissoes.isReadOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setConfirmTarget(exp);
+                                      setProtocoloOnr(exp.protocoloOnr || '');
+                                      setObservacaoEnvio(exp.observacaoEnvio || '');
+                                      setComprovanteFile(null);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-600/20 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-600/35"
+                                  >
+                                    <Send className="h-3 w-3" />
+                                    Confirmar Envio
+                                  </button>
+                                )}
+
+                              {permissoes.isMaster && !permissoes.isReadOnly && !isEnviado && (
+                                <button
+                                  type="button"
+                                  disabled={Boolean(busyEscopo)}
+                                  onClick={() => descartarLoteNaoEnviado(exp)}
+                                  title="Exclusão MASTER permitida apenas para lotes ainda não enviados"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-40 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                  Descartar
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Modal Confirmar Envio / Ver Comprovante / Editar Protocolo ao Portal ONR */}
       {confirmTarget && (
         <div className="fixed inset-0 z-[65] flex items-center justify-center p-4" role="dialog" aria-modal="true">
           <button
@@ -543,7 +669,9 @@ export function ExportacoesMapaRegistralTab({
           <div className="relative z-10 w-full max-w-lg rounded-2xl border border-white/15 bg-[#0D1322] p-6 text-white space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold">
-                Confirmar Envio ao Mapa ONR (app.onr.org.br)
+                {confirmTarget.statusEnvio === 'ENVIADO' || confirmTarget.enviadoEm
+                  ? 'Comprovante & Protocolo do Envio ONR'
+                  : 'Confirmar Envio ao Mapa ONR (app.onr.org.br)'}
               </h3>
               <button
                 type="button"
@@ -554,6 +682,23 @@ export function ExportacoesMapaRegistralTab({
               </button>
             </div>
             <p className="text-xs font-mono text-cyan-300">{confirmTarget.nomeArquivoJson}</p>
+
+            {confirmTarget.comprovanteEnvioNome && (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0 truncate text-emerald-200">
+                  Comprovante anexado: <strong>{confirmTarget.comprovanteEnvioNome}</strong>
+                </div>
+                <a
+                  href={`/api/mapa-registral/exportacoes/${encodeURIComponent(confirmTarget.id)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 shrink-0 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-100 hover:bg-emerald-500/25"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  Abrir anexo
+                </a>
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
@@ -583,7 +728,9 @@ export function ExportacoesMapaRegistralTab({
 
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                Anexar print/recibo do Mapa ONR (PNG, JPEG ou PDF até 4 MB)
+                {confirmTarget.comprovanteEnvioNome
+                  ? 'Substituir print/recibo anexado (PNG, JPEG ou PDF até 4 MB)'
+                  : 'Anexar print/recibo do Mapa ONR (PNG, JPEG ou PDF até 4 MB)'}
               </label>
               <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 bg-[#080C17] p-3 text-xs text-slate-300 cursor-pointer hover:border-cyan-400/50">
                 <Upload className="h-4 w-4 text-cyan-400" />
@@ -611,7 +758,9 @@ export function ExportacoesMapaRegistralTab({
                 onClick={enviarConfirmacaoOnr}
                 className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
               >
-                Confirmar e Concluir Envio
+                {confirmTarget.statusEnvio === 'ENVIADO' || confirmTarget.enviadoEm
+                  ? 'Salvar Alterações de Protocolo'
+                  : 'Confirmar e Concluir Envio'}
               </button>
             </div>
           </div>
