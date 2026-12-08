@@ -219,6 +219,7 @@ export function PainelMapaRegistralTab({
   const isAptoActive = !mostrarDescartados && situacao === 'APTO';
   const isPendenciaActive = !mostrarDescartados && situacao === 'PENDENCIA';
   const hasFiltroAtivo = !mostrarDescartados && (natureza !== 'TODOS' || situacao !== 'TODAS');
+  const competenciaFechada = Boolean(painel?.competencia.fechada);
 
   return (
     <div className="space-y-5">
@@ -727,8 +728,16 @@ export function PainelMapaRegistralTab({
                         </span>
                       )}
                       {it.sinalizacaoIptu && (
-                        <span className="inline-flex rounded border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200 ml-1">
-                          Menção IPTU (conferir)
+                        <span
+                          className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] ml-1 ${
+                            competenciaFechada
+                              ? 'border-slate-500/35 bg-slate-500/10 text-slate-300'
+                              : 'border-cyan-500/35 bg-cyan-500/10 text-cyan-200'
+                          }`}
+                        >
+                          {competenciaFechada
+                            ? 'Menção IPTU (verificada)'
+                            : 'Menção IPTU (conferir)'}
                         </span>
                       )}
                       {it.entidadeFederalDetectada && (
@@ -772,10 +781,23 @@ export function PainelMapaRegistralTab({
                           e.stopPropagation();
                           onOpenDetalhe(it.id, painel?.cns || '124594');
                         }}
-                        className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10 cursor-pointer"
+                        title={
+                          competenciaFechada
+                            ? 'Consultar ato em modo somente leitura (competência encerrada)'
+                            : undefined
+                        }
+                        className={
+                          competenciaFechada
+                            ? 'inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/[0.07] hover:text-white cursor-pointer'
+                            : 'inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10 cursor-pointer'
+                        }
                       >
-                        <Eye className="h-3.5 w-3.5 text-cyan-400" />
-                        Revisar / OCR
+                        <Eye
+                          className={`h-3.5 w-3.5 ${
+                            competenciaFechada ? 'text-slate-400' : 'text-cyan-400'
+                          }`}
+                        />
+                        {competenciaFechada ? 'Visualizar' : 'Revisar / OCR'}
                       </button>
                     </td>
                   </tr>
