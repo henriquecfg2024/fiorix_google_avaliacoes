@@ -57,11 +57,6 @@ function formatarDataHoraComAs(iso: string | null | undefined): string {
   return formatted.replace(/,?\s+/, ' às ');
 }
 
-function formatarShaCurto(sha: string | null | undefined): string {
-  if (!sha) return '—';
-  return sha.length > 14 ? `${sha.slice(0, 8)}…${sha.slice(-4)}` : sha;
-}
-
 function labelEscopoCurto(escopo: string): string {
   if (escopo === 'RURAL') return 'Rural';
   if (escopo === 'URBANO') return 'Urbano';
@@ -673,28 +668,6 @@ export function ExportacoesMapaRegistralTab({
                         <div className="text-[11px] text-slate-400">
                           Gerado em {formatarDataHoraComAs(exp.geradoEm)}
                           {exp.geradoPorNome ? ` · ${exp.geradoPorNome}` : ''}
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
-                          <span className="font-mono text-slate-400" title={exp.sha256}>
-                            SHA-256: <span className="text-slate-200">{formatarShaCurto(exp.sha256)}</span>
-                          </span>
-                          {exp.sha256 && (
-                            <button
-                              type="button"
-                              onClick={() => copyText(`sha-${exp.id}`, exp.sha256, 'SHA-256')}
-                              title="Copiar hash SHA-256 completo"
-                              className="inline-flex items-center gap-1 rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-                            >
-                              {copiedKey === `sha-${exp.id}` ? (
-                                <>
-                                  <Check className="h-3 w-3 text-emerald-300" />
-                                  <span className="text-emerald-300">Copiado</span>
-                                </>
-                              ) : (
-                                <Copy className="h-3 w-3" />
-                              )}
-                            </button>
-                          )}
                         </div>
                       </div>
 
