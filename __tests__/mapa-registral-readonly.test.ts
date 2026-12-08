@@ -381,4 +381,121 @@ describe('Mapa Registral ITN 003 v1.3.0 — Extrator & Filtro Read-Only (7º RIS
     expect(item6262?.dataAto).toBe('2026-03-24');
     expect(item6262?.dataProtocoloPrenotacao).toBe('2026-03-04');
   });
+
+  it('preenche cib, alteracao_titularidade, valor_transacao e dados_pessoa completos em Rural (209114) e Urbano Federal (247706, 270531)', () => {
+    const ocr209114Completa = `
+      MATRÍCULA Nº 209.114 CNM: 124594.2.0209114-61
+      São Paulo, 19 de fevereiro de 2021
+      IMÓVEL: TERRENO situado na estrada do Palanque, Sítio Iguatemi, área de 312.450,16 m², INCRA 638.358.397.911-3.
+      R.01 JOÃO MARCHETTI, viúvo, CPF/MF nº 003.230.398-04.
+      R.05 DOMINGOS HUMBERTO URBANO MARCHETTI, CPF/MF nº 055.668.728-08, casado sob o regime da comunhão universal de bens com CARLA GOLDMAN.
+      R.06 WALDEMAR MARCHETTI SOBRINHO, CPF/MF nº 048.980.598-13, casado sob o regime da comunhão parcial de bens com CLAUDIA ZAN MARCHETTI.
+      R. 14, em 30 de março de 2026- (PRENOTAÇÃO nº 626.595 de 13/03/2026).
+      Pela escritura de 27/11/2025, JOÃO MARCHETTI, viúvo, já qualificado, DOOU a seus filhos:
+      1) DOMINGOS HUMBERTO URBANO MARCHETTI casado com CARLA GOLDMAN;
+      2) WALDEMAR MARCHETTI SOBRINHO casado com CLAUDIA ZAN MARCHETTI;
+      já qualificados, a parte ideal correspondente a 2,1585% do imóvel, avaliada em R$1.800,45.
+    `;
+    const r209114 = classificarAtoMapaRegistral({
+      matricula: 209114,
+      ano: 2026,
+      mes: 3,
+      cns: '124594',
+      textoCompleto: ocr209114Completa,
+    });
+    expect(r209114?.payloadJson).toHaveProperty('cib', null);
+    expect(r209114?.payloadJson.ato).toBe(4);
+    expect(r209114?.payloadJson.alteracao_titularidade).toBe(6);
+    expect(r209114?.payloadJson.valor_transacao).toBe(1800.45);
+    expect(r209114?.payloadJson.valor_imposto).toBe(0);
+    const p209114 = r209114?.payloadJson.dados_pessoa as Array<Record<string, unknown>>;
+    expect(Array.isArray(p209114)).toBe(true);
+    expect(p209114.some((p) => p.condicao_parte === 1 && p.cpf_cnpj === '00323039804')).toBe(true);
+    expect(
+      p209114.some(
+        (p) => p.condicao_parte === 2 && p.estado_civil === 2 && typeof p.regime_bens === 'number',
+      ),
+    ).toBe(true);
+
+    // Mat. 247706: venda urbana do INSS com atualização de número e compradores
+    const ocr247706 = `
+      MATRÍCULA Nº 247.706 CNM: 124594.2.0247706-06
+      São Paulo, 26 de março de 2025
+      IMOVEL: APARTAMENTO nº 407, situado na rua Padre Benedito Maria Cardoso, s/nº, encerrando a área global de 139,04m2.
+      CONTRIBUINTE: 031.062.0037-5.
+      PROPRIETARIA: INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS, CNPJ/MF nº 29.979.036/0339-01.
+      Av. 02, em 15 de abril de 2026- (PRENOTAÇÃO nº 628.765 de 02/04/2026). Atualmente é lançado pelo nº 87, da mesma rua.
+      R. 03, em 15 de abril de 2026- (PRENOTAÇÃO nº 628.765 de 02/04/2026).
+      Pela escritura de 10/03/2026, INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS, já qualificada, VENDEU a:
+      1) SUELI ALVES JOAZEIRO, brasileira, divorciada, CPF/MF nº 065.002.868-63;
+      2) MÁRCIO FERNANDO ALVES JOASEIRO, brasileiro, solteiro, CPF/MF nº 379.441.358-00, convivente em união estável;
+      o imóvel, pelo valor de R$ 17.203,00.
+    `;
+    const r247706 = classificarAtoMapaRegistral({
+      matricula: 247706,
+      ano: 2026,
+      mes: 4,
+      cns: '124594',
+      numeroAto: '03',
+      tipoAto: 1,
+      textoCompleto: ocr247706,
+    });
+    expect(r247706?.payloadJson.tipo_imovel).toBe(1);
+    expect(r247706?.payloadJson.cif).toBe('031.062.0037-5');
+    expect(r247706?.payloadJson.ato).toBe(4);
+    expect(r247706?.payloadJson.alteracao_titularidade).toBe(1);
+    expect(r247706?.payloadJson.valor_transacao).toBe(17203);
+    expect(r247706?.payloadJson.valor_imposto).toBe(0);
+    const im247 = (r247706?.payloadJson.dados_imovel as Array<Record<string, unknown>>)[0]!;
+    expect(im247.numero_logradouro).toBe('87');
+    expect(im247.area_m2).toBe(139.04);
+    const p247 = r247706?.payloadJson.dados_pessoa as Array<Record<string, unknown>>;
+    expect(p247.some((p) => p.condicao_parte === 1 && p.estado_civil === 7)).toBe(true);
+    expect(p247.some((p) => p.condicao_parte === 2 && p.cpf_cnpj === '06500286863')).toBe(true);
+    expect(
+      p247.some((p) => p.condicao_parte === 2 && p.estado_civil === 6 && p.regime_bens === 1),
+    ).toBe(true);
+
+    // Mat. 270531: abertura urbana do INSS com CEP, CIF e CNPJ com espaços no OCR
+    const ocr270531 = `
+      MATRÍCULA Nº 270.531 CNM 124594.2.0270531-13
+      São Paulo, 01 de dezembro de 2026
+      IMOVEL: APARTAMENTO nº 406, situado na rua Padre Benedito Maria Cardoso, nº 20, CEP 03169-060, área global de 75,53m2.
+      CONTRIBUINTE nº 031 102 0102-1
+      PROPRIETARIO: INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS, CNPJ/MF nº 29 979 036/0339-01.
+      Av. 01, em 01 de dezembro de 2026- (PRENOTAÇÃO nº 650.684 de 17/11/2026). Ofício SEI nº 89/2026 do INSS.
+    `;
+    const r270531 = classificarAtoMapaRegistral({
+      matricula: 270531,
+      ano: 2026,
+      mes: 12,
+      cns: '124594',
+      textoCompleto: ocr270531,
+    });
+    expect(r270531?.payloadJson.cif).toBe('031.102.0102-1');
+    const im270 = (r270531?.payloadJson.dados_imovel as Array<Record<string, unknown>>)[0]!;
+    expect(im270.cep).toBe('03169-060');
+    expect(im270.numero_logradouro).toBe('20');
+    expect(im270.area_m2).toBe(75.53);
+    const p270 = r270531?.payloadJson.dados_pessoa as Array<Record<string, unknown>>;
+    expect(p270[0]?.estado_civil).toBe(7);
+    expect(p270[0]?.cpf_cnpj).toBe('29979036033901');
+
+    // Mat. 165830: Cancelamento de Arrolamento (PGFN) deve ser DESCARTADO
+    const r165830 = classificarAtoMapaRegistral({
+      matricula: 165830,
+      ano: 2026,
+      mes: 3,
+      cns: '124594',
+      numeroAto: '06',
+      tipoAto: 2,
+      textoCompleto: `
+        MATRÍCULA Nº 165830
+        Av. 06, em 24 de março de 2026- (PRENOTAÇÃO nº 626.702 de 13/03/2026).
+        Pelo Ofício SEI Nº 12483/2026/MF, procedo a presente averbação para constar o CANCELAMENTO DO ARROLAMENTO registrado sob o nº 04.
+      `,
+    });
+    expect(r165830?.statusInicial).toBe('DESCARTADO');
+    expect(r165830?.categoriaExclusao).toBe('CONSTRICAO_CAUTELAR');
+  });
 });

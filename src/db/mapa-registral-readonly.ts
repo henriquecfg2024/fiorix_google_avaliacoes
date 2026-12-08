@@ -392,7 +392,7 @@ export function detectarExclusaoEscopoItn003(textoAto: string): {
       motivo: 'Caução real/fidejussória está excluída do escopo da ITN 003.',
     },
     {
-      re: /\bARRESTO\b|\bSEQUESTRO\b|\bARROLAMENTO\s+DE\s+BENS\b|\bAVERBACAO\s+PREMONITORIA\b/,
+      re: /\bARRESTO\b|\bSEQUESTRO\b|\bARROLAMENTO\b|\bAVERBACAO\s+PREMONITORIA\b/,
       categoria: 'CONSTRICAO_CAUTELAR',
       motivo: 'Medida cautelar (arresto, sequestro, arrolamento ou premonitória) está excluída da ITN 003.',
     },
@@ -454,19 +454,59 @@ export function extrairCibNirf(texto: string): string | null {
 
 function extrairNomeImovelRural(texto: string): string | null {
   const m = texto.match(
-    /\b((?:SITIO|FAZENDA|GLEBA|CHACARA|ESTANCIA)\s+[A-ZÀ-Ú0-9][A-ZÀ-Úa-zà-ú0-9\s-]{2,50})/,
+    /\b((?:SITIO|FAZENDA|GLEBA|CHACARA|ESTANCIA)\s+[A-ZÀ-Ú0-9][A-ZÀ-Úa-zà-ú0-9\s-]{2,50})/i,
   );
   if (!m) return null;
-  return m[1]!.replace(/\s+/g, ' ').trim().slice(0, 120);
+  return m[1]!.replace(/\s+/g, ' ').trim().slice(0, 100);
 }
 
-function extrairAreaM2(texto: string): number | null {
-  const m = texto.match(/([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{1,4}|[0-9]+(?:\.[0-9]+)?)\s*(?:m2|m²|metros\s+quadrados)/i);
-  if (!m) return null;
-  const raw = m[1]!;
-  const normalized = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
+function parseBrDecimal(raw: string): number | null {
+  const cleaned = raw.trim();
+  const normalized = cleaned.includes(',') ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned;
   const val = Number(normalized);
-  return Number.isFinite(val) && val > 0 ? val : null;
+  return Number.isFinite(val) && val > 0 ? Math.round(val * 10000) / 10000 : null;
+}
+
+function extrairAreaRuralOuUrbana(
+  textoAto: string,
+  textoCompleto: string,
+): { areaM2: number | null; areaRural: { valor: number; unidade: number } | null } {
+  const fontes = [textoAto, textoCompleto];
+  for (const src of fontes) {
+    const mGlobal = src.match(
+      /(?:[áa]rea\s+(?:global|total|constru[íi]da)|encerrando\s+a\s+[áa]rea\s+(?:global|total))\s+(?:de\s+)?([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{1,4}|[0-9]+(?:\.[0-9]+)?)\s*(?:m2|m²|metros\s+quadrados)/i,
+    );
+    if (mGlobal) {
+      const val = parseBrDecimal(mGlobal[1]!);
+      if (val) return { areaM2: val, areaRural: { valor: val, unidade: 1 } };
+    }
+  }
+  for (const src of fontes) {
+    const mM2 = src.match(
+      /([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{1,4}|[0-9]+(?:\.[0-9]+)?)\s*(?:m2|m²|metros\s+quadrados)/i,
+    );
+    if (mM2) {
+      const val = parseBrDecimal(mM2[1]!);
+      if (val) return { areaM2: val, areaRural: { valor: val, unidade: 1 } };
+    }
+  }
+  for (const src of fontes) {
+    const mHa = src.match(
+      /\b([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{1,4}|[0-9]+(?:\.[0-9]+)?)\s*(?:ha|hectares?)\b/i,
+    );
+    if (mHa) {
+      const val = parseBrDecimal(mHa[1]!);
+      if (val) return { areaM2: null, areaRural: { valor: val, unidade: 2 } };
+    }
+    const mHaIncra = src.match(
+      /em\s+hectares\s*:?\s*[áa]rea\s+total\s*[;:]\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{1,4})/i,
+    );
+    if (mHaIncra) {
+      const val = parseBrDecimal(mHaIncra[1]!);
+      if (val) return { areaM2: null, areaRural: { valor: val, unidade: 2 } };
+    }
+  }
+  return { areaM2: null, areaRural: null };
 }
 
 function extrairPrenotacao(textoAto: string): { protocolo: number | null; dataBr: string | null; dataIso: string | null } {
@@ -483,12 +523,537 @@ function extrairPrenotacao(textoAto: string): { protocolo: number | null; dataBr
   };
 }
 
-function extrairLogradouroBasico(texto: string): { logradouro: string; complemento?: string } {
-  const m = texto.match(
-    /\b((?:Avenida|Av\.|Rua|Estrada|Rodovia|Alameda|Travessa|Gleba|S[íi]tio)\s+[^\n,;.]{3,90})/i,
+function inferirTipoLogradouro(raw: string): { codigo: number; nomeLimpo: string } {
+  const clean = raw.replace(/\s+/g, ' ').trim();
+  const rules: Array<{ re: RegExp; codigo: number }> = [
+    { re: /^(?:avenida|av\.?)\s+/i, codigo: 26 },
+    { re: /^(?:rua|r\.?)\s+/i, codigo: 250 },
+    { re: /^(?:alameda|al\.?)\s+/i, codigo: 10 },
+    { re: /^(?:estrada|estr\.?)\s+/i, codigo: 91 },
+    { re: /^(?:rodovia|rod\.?)\s+/i, codigo: 246 },
+    { re: /^(?:pra[çc]a|p[çc]\.?)\s+/i, codigo: 208 },
+    { re: /^(?:travessa|tv\.?)\s+/i, codigo: 289 },
+    { re: /^(?:largo|lgo\.?)\s+/i, codigo: 143 },
+  ];
+  for (const r of rules) {
+    if (r.re.test(clean)) {
+      const stripped = clean.replace(r.re, '').trim();
+      return {
+        codigo: r.codigo,
+        nomeLimpo: (stripped || clean).slice(0, 150),
+      };
+    }
+  }
+  return {
+    codigo: 250,
+    nomeLimpo: (clean || 'Endereço a confirmar no OCR').slice(0, 150),
+  };
+}
+
+function extrairEnderecoCompleto(
+  textoCompleto: string,
+  textoAto?: string,
+): {
+  tipo_logradouro: number;
+  logradouro: string;
+  numero_logradouro: string;
+  complemento?: string;
+  cep: string | null;
+} {
+  const full = String(textoCompleto || '').replace(/\s+/g, ' ');
+  const ato = String(textoAto || '').replace(/\s+/g, ' ');
+
+  const cepMatch =
+    ato.match(/\bCEP[:\s]*(\d{5})[\s.-]?(\d{3})\b/i) ||
+    full.match(/\bCEP[:\s]*(\d{5})[\s.-]?(\d{3})\b/i);
+  const cep = cepMatch ? `${cepMatch[1]}-${cepMatch[2]}` : null;
+
+  const numAtualMatch = full.match(
+    /atualmente\s+(?:[ée]\s+)?lan[çc]ado\s+pelo\s+n[º°.]*\s*(\d{1,8}[A-Za-z]?)/i,
   );
-  const logradouro = m ? m[1]!.replace(/\s+/g, ' ').trim().slice(0, 150) : 'Endereço a confirmar no OCR';
-  return { logradouro };
+
+  const imovelBlockMatch = full.match(
+    /IM[ÓO]VEL\s*:?\s*[\s\S]{0,420}?((?:Avenida|Av\.|Rua|Estrada|Rodovia|Alameda|Travessa|Pra[çc]a|Gleba|S[íi]tio)\s+[^,;\n(]{3,80})(?:[^;\n]{0,60}?(?:n[º°.]*\s*(\d{1,6}[A-Za-z]?)|(s\/n[º°]?)))?/i,
+  );
+
+  let rawStreet = imovelBlockMatch?.[1] || '';
+  let capturedNum = imovelBlockMatch?.[2] || (imovelBlockMatch?.[3] ? 'S/N' : '');
+
+  if (!rawStreet) {
+    const basicMatch = full.match(
+      /\b((?:Avenida|Av\.|Rua|Estrada|Rodovia|Alameda|Travessa|Gleba|S[íi]tio)\s+[^\n,;.]{3,90})/i,
+    );
+    rawStreet = basicMatch?.[1] || 'Endereço a confirmar no OCR';
+  }
+
+  rawStreet = rawStreet
+    .replace(/,?\s*(?:s\/n[º°]?|n[º°.]*\s*\d{1,6}[A-Za-z]?)\s*$/i, '')
+    .trim();
+
+  if (!capturedNum) {
+    const snCheck = full.slice(0, 600).match(/\bs\/n[º°]?\b/i);
+    const numCheck = full.slice(0, 600).match(/(?:Rua|Avenida|Av\.|Estrada|Alameda)[^,;\n]{2,60},\s*n[º°.]*\s*(\d{1,6}[A-Za-z]?)/i);
+    capturedNum = numCheck ? numCheck[1]! : snCheck ? 'S/N' : 'S/N';
+  }
+
+  const { codigo, nomeLimpo } = inferirTipoLogradouro(rawStreet);
+  const numeroLogradouro = (numAtualMatch?.[1] || capturedNum || 'S/N')
+    .replace(/\s+/g, '')
+    .slice(0, 10);
+
+  const aptMatch = full.slice(0, 600).match(/\b(APARTAMENTO\s+n[º°.]*\s*\d{1,5}|LOJA\s+n[º°.]*\s*\d{1,5})\b/i);
+  const complemento = aptMatch ? aptMatch[1]!.replace(/\s+/g, ' ').trim().slice(0, 100) : undefined;
+
+  return {
+    tipo_logradouro: codigo,
+    logradouro: nomeLimpo,
+    numero_logradouro: numeroLogradouro,
+    ...(complemento ? { complemento } : {}),
+    cep,
+  };
+}
+
+function extrairCifContribuinte(textoCompleto: string): string {
+  const m = String(textoCompleto || '').match(
+    /\bCONTRIBUINTE(?:\s+MUNICIPAL)?\s*(?:N[º°.]*)?[:\s]*(\d{3}[.\s]\d{3}[.\s]\d{4}[\s-]?\d)\b/i,
+  );
+  if (!m) return '';
+  const digits = m[1]!.replace(/\D/g, '');
+  if (digits.length !== 11) return m[1]!.trim().slice(0, 25);
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 10)}-${digits.slice(10)}`;
+}
+
+function extrairDataMatricula(textoCompleto: string): string | null {
+  const head = String(textoCompleto || '').slice(0, 700);
+  const numMatch = head.match(
+    /\b(?:S[ãa]o\s+Pa[un]lo|Abertura|Data)[^\d\n\r]{0,20}(\d{2}\/\d{2}\/\d{4})/i,
+  );
+  if (numMatch) return numMatch[1]!;
+
+  const extMatch = norm(head)
+    .toLowerCase()
+    .match(
+      /(?:sao\s+pa[un]lo|abertura)[^0-9a-z\n]{0,20}[\s\r\n]{0,15}(\d{1,2})[º°]?\s+de\s+([a-z]+)\s+de\s+(\d\.?\d{3})/,
+    );
+  if (extMatch) {
+    const day = Number(extMatch[1]);
+    const month = MESES_PT[extMatch[2]!];
+    const year = Number(extMatch[3]!.replace(/\./g, ''));
+    if (month && day >= 1 && day <= 31 && year >= 1900 && year <= 2100) {
+      return `${pad2(day)}/${pad2(month)}/${year}`;
+    }
+  }
+  return null;
+}
+
+function extrairCodigoIncraValido(textoCompleto: string): { certificacaoIncra: boolean; codigoIncra: string | null } {
+  const mSigef = textoCompleto.match(/\b(?:SIGEF|CERTIFICAC[ÃA]O\s+INCRA)[^A-Za-z0-9]{0,25}([A-Za-z0-9]{32})\b/i);
+  if (mSigef) return { certificacaoIncra: true, codigoIncra: mSigef[1]! };
+  const mSnci = textoCompleto.match(/\b(?:SNCI|CERTIFICAC[ÃA]O\s+INCRA)[^\d]{0,25}(\d{14})\b/i);
+  if (mSnci) return { certificacaoIncra: true, codigoIncra: mSnci[1]! };
+  return { certificacaoIncra: false, codigoIncra: null };
+}
+
+function extrairValorMonetario(textoAto: string): number {
+  const clean = String(textoAto || '').replace(/\s+/g, ' ');
+  const mRs = clean.match(/R\$\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2})/);
+  if (mRs) {
+    return parseBrDecimal(mRs[1]!) ?? 0;
+  }
+  const mOld = clean.match(/(?:Cr|Cz|NCz)\$\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2})/i);
+  if (mOld) {
+    return parseBrDecimal(mOld[1]!) ?? 0;
+  }
+  return 0;
+}
+
+function inferirAlteracaoTitularidade(textoAto: string): number {
+  const t = norm(textoAto);
+  if (/\b(?:DOACAO|DOOU|DOARAM|DONATARIO)\b/.test(t)) return 6;
+  if (/\b(?:USUCAPIAO|USUCAPIDO)\b/.test(t)) return 18;
+  if (/\b(?:PARTILHA|INVENTARIO|HERANCA|SUCESSAO|OBITO)\b/.test(t)) return 9;
+  if (/\b(?:PERMUTA|PERMUTOU|DACAO|ADJUDICACAO|ADJUDICOU|ARREMATACAO|INCORPORACAO)\b/.test(t)) return 17;
+  return 1;
+}
+
+function inferirAlteracaoImovel(textoAto: string): number {
+  const t = norm(textoAto);
+  if (/\b(?:DESMEMBRAMENTO|DESMEMBRA|DESTACA|DESTACADO)\b/.test(t)) return 4;
+  if (/\b(?:RETIFICACAO|RETIFICA)\b/.test(t)) return 10;
+  if (/\b(?:UNIFICACAO|FUSAO|REMEMBRAMENTO)\b/.test(t)) return 11;
+  return 12;
+}
+
+export interface OnrPessoaPayload {
+  condicao_parte?: number;
+  nome_completo: string;
+  estrangeiro: boolean;
+  nao_CPF: boolean;
+  cpf_cnpj: string | null;
+  estado_civil: number;
+  regime_bens?: number;
+  relacao_juridica: number;
+  data_inicio_rel_juridica: string;
+  data_fim_rel_juridica?: string;
+  percentual: number;
+}
+
+function extractCpfCnpjDigitsFromSnippet(snippet: string): string | null {
+  const clean = String(snippet || '').replace(/\s+/g, ' ');
+  const mCnpjDot = clean.match(/\b(\d{2}[.\s]\d{3}[.\s]\d{3}\s*\/\s*\d{4}[\s-]\d{2})\b/);
+  if (mCnpjDot) {
+    const d = mCnpjDot[1]!.replace(/\D/g, '');
+    if (d.length === 14) return d;
+  }
+  const mCpfDot = clean.match(/\b(\d{3}[.\s]\d{3}[.\s]\d{3}[\s-]\d{2})\b/);
+  if (mCpfDot) {
+    const d = mCpfDot[1]!.replace(/\D/g, '');
+    if (d.length === 11) return d;
+  }
+  const mPlain = clean.match(/(?:CNPJ|CPF)(?:\/MF)?\s*(?:N[º°.]*)?[:\s]*(\d{11}|\d{14})\b/i);
+  if (mPlain) return mPlain[1]!;
+  return null;
+}
+
+function inferirEstadoCivilERegimeFromSnippet(
+  snippet: string,
+  isPj: boolean,
+): { estado_civil: number; regime_bens?: number } {
+  if (isPj) return { estado_civil: 7 };
+  const t = norm(snippet);
+  let estado_civil = 1;
+  if (/\b(?:UNIAO\s+ESTAVEL|CONVIVENTE)\b/.test(t)) estado_civil = 6;
+  else if (/\bCASAD[OA]\b/.test(t)) estado_civil = 2;
+  else if (/\bDIVORCIAD[OA]\b/.test(t)) estado_civil = 4;
+  else if (/\bVIUV[OA]\b/.test(t)) estado_civil = 5;
+  else if (/\bSEPARAD[OA]\s+(?:JUDICIAL|EXTRAJUDICIAL)\b/.test(t)) estado_civil = 3;
+  else if (/\bSOLTEIR[OA]\b/.test(t)) estado_civil = 1;
+
+  if (estado_civil === 2 || estado_civil === 6) {
+    let regime_bens = 1;
+    if (/\b(?:COMUNHAO\s+UNIVERSAL|ANTES\s+DA\s+LEI\s*6\.?515)\b/.test(t)) regime_bens = 2;
+    else if (/\bSEPARACAO\s+(?:OBRIGATORIA|LEGAL)\b/.test(t)) regime_bens = 5;
+    else if (/\bSEPARACAO\s+(?:TOTAL|CONVENCIONAL|DE\s+BENS)\b/.test(t)) regime_bens = 3;
+    else if (/\bPARTICIPACAO\s+FINAL\b/.test(t)) regime_bens = 4;
+    else if (/\b(?:COMUNHAO\s+PARCIAL|VIGENCIA\s+DA\s+LEI\s*6\.?515)\b/.test(t)) regime_bens = 1;
+    return { estado_civil, regime_bens };
+  }
+  return { estado_civil };
+}
+
+function cleanParsedPersonName(raw: string): string {
+  return raw
+    .replace(/^\d+\)\s*/, '')
+    .replace(/\b(?:j[áa]\s+qualificad[oa]s?|acima\s+qualificad[oa]s?|solteir[oa]s?|casad[oa]s?|divorciad[oa]s?|vi[úu]v[oa]s?|brasileir[oa]s?|maior(?:es)?|empres[áa]ri[oa]s?|comerciante|autarquia\s+federal).*$/i, '')
+    .replace(/^[^A-Za-zÀ-ÿ0-9]+|[^A-Za-zÀ-ÿ0-9]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 150);
+}
+
+interface ParsedDirEntry {
+  nome: string;
+  cpfCnpj: string | null;
+  estado_civil: number;
+  regime_bens?: number;
+  estrangeiro: boolean;
+}
+
+function buildPersonDirectory(textoCompleto: string): Map<string, ParsedDirEntry> {
+  const dir = new Map<string, ParsedDirEntry>();
+  const clean = String(textoCompleto || '')
+    .replace(/-\s*\n\s*/g, '-')
+    .replace(/\s+/g, ' ');
+
+  const inssMatch = clean.match(
+    /(INSTITUTO\s+NACIONAL\s+DO\s+SEGURO\s+SOCIAL(?:\s*-\s*INSS)?)[\s\S]{0,180}/i,
+  );
+  if (inssMatch) {
+    const cpfCnpj = extractCpfCnpjDigitsFromSnippet(inssMatch[0]) || '29979036033901';
+    const nome = 'INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS';
+    dir.set(norm(nome), {
+      nome,
+      cpfCnpj,
+      estado_civil: 7,
+      estrangeiro: false,
+    });
+    dir.set('INSS', dir.get(norm(nome))!);
+  }
+
+  // Padrões com CPF/CNPJ explícito precedidos de nome em maiúsculas (sem invadir o registro seguinte)
+  const docRe =
+    /(?:^|[\n.;:\s])(?:\d+\)\s*)?([A-ZÀ-Ú][A-ZÀ-Ú\s.'-]{3,75}?),\s*([^;\n]{0,160}?(?:CPF|CNPJ)[^;\n]{0,40}?(?:\d{3}[.\s]\d{3}[.\s]\d{3}[\s-]\d{2}|\d{2}[.\s]\d{3}[.\s]\d{3}\s*\/\s*\d{4}[\s-]\d{2}|\b\d{11}\b|\b\d{14}\b)[^.;\n]{0,110})/g;
+  let m: RegExpExecArray | null;
+  while ((m = docRe.exec(clean)) !== null) {
+    const rawName = m[1]!.replace(/^(?:Av|R)\s*\.?\s*\d+\s*/i, '');
+    const nome = cleanParsedPersonName(rawName);
+    if (nome.length < 4) continue;
+    const snippet = m[2]!;
+    const cpfCnpj = extractCpfCnpjDigitsFromSnippet(snippet);
+    const isPj =
+      Boolean(cpfCnpj && cpfCnpj.length === 14) ||
+      /\b(?:LTDA|S\/A|S\.A\.|EIRELI|AUTARQUIA|INSTITUTO|UNIAO\s+FEDERAL|FAZENDA\s+NACIONAL|FUNDACAO)\b/.test(
+        norm(`${nome} ${snippet}`),
+      );
+    const ec = inferirEstadoCivilERegimeFromSnippet(snippet, isPj);
+    const estr = !/\bBRASILEIR[OA]\b/.test(norm(snippet)) && /\bESTRANGEIR[OA]\b/.test(norm(snippet));
+    const entry: ParsedDirEntry = {
+      nome,
+      cpfCnpj,
+      estado_civil: ec.estado_civil,
+      ...(ec.regime_bens ? { regime_bens: ec.regime_bens } : {}),
+      estrangeiro: estr,
+    };
+    const key = norm(nome);
+    const prev = dir.get(key);
+    if (!prev || (!prev.cpfCnpj && entry.cpfCnpj)) {
+      dir.set(key, entry);
+    }
+  }
+
+  // Padrão de qualificação de cônjuges / proprietário: NOME, estado civil, regime...
+  const propRe =
+    /(?:PROPRIET[ÁA]RI[OA](?:S)?|ADQUIRENTE(?:S)?|OUTORGANTE(?:S)?)\s*:\s*([^;\n]{8,220})/gi;
+  let pm: RegExpExecArray | null;
+  while ((pm = propRe.exec(clean)) !== null) {
+    const rawSeg = pm[1]!;
+    const nomePart = rawSeg.split(',')[0] || '';
+    const nome = cleanParsedPersonName(nomePart);
+    if (nome.length < 4) continue;
+    const cpfCnpj = extractCpfCnpjDigitsFromSnippet(rawSeg);
+    const isPj =
+      Boolean(cpfCnpj && cpfCnpj.length === 14) ||
+      /\b(?:INSS|LTDA|S\/A|AUTARQUIA|UNIAO\s+FEDERAL)\b/.test(norm(rawSeg));
+    const ec = inferirEstadoCivilERegimeFromSnippet(rawSeg, isPj);
+    const entry: ParsedDirEntry = {
+      nome,
+      cpfCnpj,
+      estado_civil: ec.estado_civil,
+      ...(ec.regime_bens ? { regime_bens: ec.regime_bens } : {}),
+      estrangeiro: false,
+    };
+    const key = norm(nome);
+    if (!dir.has(key)) dir.set(key, entry);
+  }
+
+  return dir;
+}
+
+function lookupDir(dir: Map<string, ParsedDirEntry>, nome: string): ParsedDirEntry | undefined {
+  const key = norm(nome);
+  if (dir.has(key)) return dir.get(key);
+  for (const [k, v] of dir.entries()) {
+    if (k.includes(key) || key.includes(k)) return v;
+  }
+  return undefined;
+}
+
+function parsePartySegment(
+  seg: string,
+  dir: Map<string, ParsedDirEntry>,
+  condicaoParte: number | undefined,
+  dataInicio: string,
+  dataFim: string | undefined,
+  percentual: number,
+): OnrPessoaPayload | null {
+  const clean = seg.replace(/\s+/g, ' ').trim();
+  if (clean.length < 3) return null;
+
+  const isInss = /\b(?:INSS|INSTITUTO\s+NACIONAL\s+DO\s+SEGURO\s+SOCIAL)\b/.test(norm(clean));
+  if (isInss) {
+    const inssEntry = dir.get('INSS');
+    return {
+      ...(condicaoParte ? { condicao_parte: condicaoParte } : {}),
+      nome_completo: inssEntry?.nome || 'INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS',
+      estrangeiro: false,
+      nao_CPF: false,
+      cpf_cnpj: inssEntry?.cpfCnpj || '29979036033901',
+      estado_civil: 7,
+      relacao_juridica: 1,
+      data_inicio_rel_juridica: dataInicio,
+      ...(dataFim ? { data_fim_rel_juridica: dataFim } : {}),
+      percentual,
+    };
+  }
+
+  const nameBeforeComma = clean.split(/,|\b(?:casad[oa]|solteir[oa]|divorciad[oa]|vi[úu]v[oa]|brasileir[oa]|convivente|j[áa]\s+qualificad)/i)[0] || clean;
+  const nome = cleanParsedPersonName(nameBeforeComma);
+  if (nome.length < 3) return null;
+
+  const foundDir = lookupDir(dir, nome);
+  const cpfLocal = extractCpfCnpjDigitsFromSnippet(clean);
+  const cpfCnpj = cpfLocal || foundDir?.cpfCnpj || null;
+  const isPj =
+    Boolean(cpfCnpj && cpfCnpj.length === 14) ||
+    foundDir?.estado_civil === 7 ||
+    /\b(?:LTDA|S\/A|S\.A\.|AUTARQUIA|UNIAO\s+FEDERAL|FAZENDA\s+NACIONAL|FUNDACAO|EMPRESA)\b/.test(norm(clean));
+  const ecLocal = inferirEstadoCivilERegimeFromSnippet(clean, isPj);
+  const estado_civil = isPj
+    ? 7
+    : ecLocal.estado_civil !== 1 || /\bSOLTEIR[OA]\b/.test(norm(clean))
+      ? ecLocal.estado_civil
+      : foundDir?.estado_civil ?? ecLocal.estado_civil;
+  const regime_bens =
+    estado_civil === 2 || estado_civil === 6
+      ? ecLocal.regime_bens ?? foundDir?.regime_bens ?? 1
+      : undefined;
+
+  return {
+    ...(condicaoParte ? { condicao_parte: condicaoParte } : {}),
+    nome_completo: nome,
+    estrangeiro: foundDir?.estrangeiro ?? false,
+    nao_CPF: !cpfCnpj,
+    cpf_cnpj: cpfCnpj,
+    estado_civil,
+    ...(regime_bens ? { regime_bens } : {}),
+    relacao_juridica: 1,
+    data_inicio_rel_juridica: dataInicio,
+    ...(dataFim ? { data_fim_rel_juridica: dataFim } : {}),
+    percentual,
+  };
+}
+
+function splitNumberedItems(text: string): string[] {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  const hasNum = /\b1\)\s*/.test(normalized);
+  if (!hasNum) {
+    return normalized
+      .split(/\s+e\s+(?=[A-ZÀ-Ú]{2,})/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 3);
+  }
+  return normalized
+    .split(/(?:^|\s|;\s*e\s+|\s+e\s+)(?=\d+\)\s*)/)
+    .map((s) => s.replace(/^\d+\)\s*/, '').trim())
+    .filter((s) => s.length >= 3);
+}
+
+function deduplicatePersons(list: OnrPessoaPayload[]): OnrPessoaPayload[] {
+  const seenDocs = new Set<string>();
+  const seenNames = new Set<string>();
+  const out: OnrPessoaPayload[] = [];
+  for (const p of list) {
+    const docKey = p.cpf_cnpj ? p.cpf_cnpj.replace(/\D/g, '') : '';
+    const nameKey = `${p.condicao_parte ?? 0}:${norm(p.nome_completo)}`;
+    if (docKey) {
+      if (seenDocs.has(docKey)) continue;
+      seenDocs.add(docKey);
+    }
+    if (seenNames.has(nameKey)) continue;
+    seenNames.add(nameKey);
+    out.push(p);
+  }
+  return out;
+}
+
+function extrairDadosPessoaDoOcr(params: {
+  textoAto: string;
+  textoCompleto: string;
+  atoCode: number;
+  dataAtoBr: string;
+  dataMatriculaBr: string | null;
+  entidadeFederal?: string | null;
+}): OnrPessoaPayload[] {
+  const { textoAto, textoCompleto, atoCode, dataAtoBr, dataMatriculaBr, entidadeFederal } = params;
+  const dir = buildPersonDirectory(textoCompleto);
+  const atoClean = String(textoAto || '')
+    .replace(/-\s*\n\s*/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/selo:\s*[A-Z0-9]+.*$/i, '')
+    .trim();
+
+  if (atoCode === 4) {
+    const verbMatch = atoClean.match(
+      /\b(?:VENDEU|VENDERAM|DOOU|DOARAM|TRANSFERIU|TRANSFERIRAM|ALIENOU|ALIENARAM|CEDEU|CEDERAM|PERMUTOU|PERMUTARAM|ADJUDICOU)\b/i,
+    );
+    if (verbMatch && verbMatch.index !== undefined) {
+      let beforeRaw = atoClean.slice(0, verbMatch.index).trim();
+      beforeRaw = beforeRaw
+        .replace(/^(?:Av|R)\s*\.?\s*\d+\s*[,.\-:]?\s*em\s+[^\n()]{5,60}(?:\([^)]*\))?\.?\s*/i, '')
+        .replace(/^.*?(?:desta\s+Capital|deste\s+Estado|Comarca\s+de[^,]+,)\s*,?\s*/i, '')
+        .replace(/^(?:Pela|Da|Conforme)\s+(?:escritura|instrumento|senten[çc]a)[^,]{0,120},\s*/i, '')
+        .trim();
+
+      let afterRaw = atoClean.slice(verbMatch.index + verbMatch[0].length).trim();
+      afterRaw = afterRaw
+        .replace(/^(?:a|ao|à|aos|às|para)\s*:?\s*/i, '')
+        .replace(/^[^:;.\n]{0,80}:\s*(?=1\))/, '');
+      const stopIdx = afterRaw.search(
+        /\b(?:a\s+parte\s+ideal|pelo\s+valor|o\s+im[óo]vel|avaliad[oa]\s+em|em\s+cumprimento)\b/i,
+      );
+      if (stopIdx > 0) {
+        afterRaw = afterRaw.slice(0, stopIdx).trim();
+      }
+
+      const grantorsRaw = splitNumberedItems(beforeRaw);
+      const granteesRaw = splitNumberedItems(afterRaw);
+
+      const grantors: OnrPessoaPayload[] = [];
+      for (const g of grantorsRaw) {
+        const parsed = parsePartySegment(
+          g,
+          dir,
+          1,
+          dataMatriculaBr || dataAtoBr,
+          dataAtoBr,
+          grantorsRaw.length === 1 ? 100 : Math.round((100 / grantorsRaw.length) * 100) / 100,
+        );
+        if (parsed) grantors.push(parsed);
+      }
+
+      const grantees: OnrPessoaPayload[] = [];
+      for (const g of granteesRaw) {
+        const parsed = parsePartySegment(
+          g,
+          dir,
+          2,
+          dataAtoBr,
+          undefined,
+          granteesRaw.length === 1 ? 100 : Math.round((100 / granteesRaw.length) * 100) / 100,
+        );
+        if (parsed) grantees.push(parsed);
+      }
+
+      const combined = deduplicatePersons([...grantors, ...grantees]);
+      if (combined.length > 0) return combined;
+    }
+  }
+
+  // Para ato 1 (abertura) ou ato 5 (alteração): proprietários atuais da matrícula ou partes citadas no ato
+  const fromDir: OnrPessoaPayload[] = [];
+  if (entidadeFederal && dir.has('INSS')) {
+    const inss = dir.get('INSS')!;
+    fromDir.push({
+      nome_completo: inss.nome,
+      estrangeiro: false,
+      nao_CPF: false,
+      cpf_cnpj: inss.cpfCnpj,
+      estado_civil: 7,
+      relacao_juridica: 1,
+      data_inicio_rel_juridica: dataMatriculaBr || dataAtoBr,
+      percentual: 100,
+    });
+  } else {
+    // Tenta extrair partes citadas no próprio ato
+    const atoDirs = buildPersonDirectory(atoClean);
+    const pool = atoDirs.size > 0 ? [...atoDirs.values()] : [...dir.values()].slice(0, 2);
+    const count = Math.max(1, pool.length);
+    for (const entry of pool) {
+      fromDir.push({
+        nome_completo: entry.nome,
+        estrangeiro: entry.estrangeiro,
+        nao_CPF: !entry.cpfCnpj,
+        cpf_cnpj: entry.cpfCnpj,
+        estado_civil: entry.estado_civil,
+        ...(entry.regime_bens ? { regime_bens: entry.regime_bens } : {}),
+        relacao_juridica: 1,
+        data_inicio_rel_juridica: dataMatriculaBr || dataAtoBr,
+        percentual: count === 1 ? 100 : Math.round((100 / count) * 100) / 100,
+      });
+    }
+  }
+
+  return deduplicatePersons(fromDir);
 }
 
 function detectarEntidadeFederalDireta(
@@ -637,11 +1202,15 @@ function detectarContextoRural(textoCompleto: string, textoAtoMes: string): {
   };
 }
 
-function inferirCodigoAtoItn003(textoAto: string, ehAbertura: boolean): number {
+function inferirCodigoAtoItn003(textoAto: string, ehAbertura: boolean, tipoAto?: number | null): number {
   const t = norm(textoAto);
   if (ehAbertura || /\bABERTURA\s+DE\s+MATRICULA\b/.test(t)) return 1;
+  if (/\b(?:CLAUSULAS?\s+DE\s+IMPENHORABILIDADE|INCOMUNICABILIDADE|INALIENABILIDADE)\b/.test(t)) {
+    return 5;
+  }
   if (
-    /\b(?:COMPRA\s+E\s+VENDA|VENDA\s+E\s+COMPRA|DOACAO|PERMUTA|DACAO|ARREMATACAO|ADJUDICACAO|TRANSMISSAO)\b/.test(
+    tipoAto !== 2 &&
+    /\b(?:COMPRA\s+E\s+VENDA|VENDA\s+E\s+COMPRA|VENDEU|VENDERAM|DOACAO|DOOU|DOARAM|PERMUTA|PERMUTOU|DACAO|ARREMATACAO|ADJUDICACAO|ADJUDICOU|TRANSMISSAO|TRANSFERIU|TRANSFERIRAM|ALIENOU|ALIENARAM)\b/.test(
       t,
     )
   ) {
@@ -713,7 +1282,7 @@ export function classificarAtoMapaRegistral(
     headerFromTextoAto?.tipoAto ??
     (ehAbertura ? 1 : /^av/i.test(String(numeroAtoResolvido || '')) ? 2 : 1);
   const numeroAto = numeroAtoResolvido;
-  const atoCode = inferirCodigoAtoItn003(textoAto, ehAbertura);
+  const atoCode = inferirCodigoAtoItn003(textoAto, ehAbertura, tipoAto);
   const decisaoJud =
     /\b(?:SENTENCA|DECISAO\s+JUDICIAL|MANDADO\s+JUDICIAL|USUCAPIAO|JUIZ(?:A)?\s+DE\s+DIREITO|VARA\s+CIVEL|OFICIO\s+JUDICIAL)\b/.test(
       norm(textoAto),
@@ -731,8 +1300,13 @@ export function classificarAtoMapaRegistral(
   const codSncr = extrairCodSncr(textoCompleto);
   const cib = extrairCibNirf(textoCompleto);
   const nomeImovel = natureza === 'RURAL' ? extrairNomeImovelRural(textoCompleto) : null;
-  const areaM2 = extrairAreaM2(textoCompleto);
-  const addr = extrairLogradouroBasico(textoCompleto);
+  const { areaM2, areaRural } = extrairAreaRuralOuUrbana(textoAto, textoCompleto);
+  const addr = extrairEnderecoCompleto(textoCompleto, textoAto);
+  const cifContribuinte = extrairCifContribuinte(textoCompleto);
+  const { certificacaoIncra, codigoIncra } = extrairCodigoIncraValido(textoCompleto);
+  const valorTransacao = atoCode === 4 ? extrairValorMonetario(textoAto) : 0;
+  const alteracaoTitularidade = atoCode === 4 ? inferirAlteracaoTitularidade(textoAto) : undefined;
+  const alteracaoImovel = atoCode === 5 ? inferirAlteracaoImovel(textoAto) : undefined;
 
   let statusInicial: 'PENDENTE_REVISAO' | 'DESCARTADO' = 'PENDENTE_REVISAO';
   let motivoDescarte: string | null = null;
@@ -754,7 +1328,21 @@ export function classificarAtoMapaRegistral(
 
   const dataAtoBr = isoToBrDate(dataAtoIso) || `01/${String(input.mes).padStart(2, '0')}/${input.ano}`;
   const dataProtocoloBr = isoToBrDate(dataProtocoloIso);
-  const dataMatMatch = textoCompleto.match(/\b(?:S[ãa]o Paulo|Data)[^\d]{0,20}(\d{2}\/\d{2}\/\d{4})/i);
+  const dataMatriculaBr = extrairDataMatricula(textoCompleto) || dataAtoBr;
+  const dadosPessoa = extrairDadosPessoaDoOcr({
+    textoAto,
+    textoCompleto,
+    atoCode,
+    dataAtoBr,
+    dataMatriculaBr,
+    entidadeFederal: federal.entidade,
+  });
+
+  const ehContextoUniaoSpu =
+    natureza === 'URBANO_FEDERAL' &&
+    /\b(?:UNIAO\s+FEDERAL|SPU|PATRIMONIO\s+DA\s+UNIAO|TERRENOS?\s+DE\s+MARINHA|AFORAMENTO)\b/.test(
+      norm(textoAto),
+    );
 
   const payloadJson: Record<string, unknown> =
     natureza === 'RURAL'
@@ -765,59 +1353,90 @@ export function classificarAtoMapaRegistral(
           motivo_envio: 1,
           tipo_matricula_transcricao: 1,
           numero_matricula: String(input.matricula),
-          data_matricula: dataMatMatch ? dataMatMatch[1]! : null,
+          data_matricula: dataMatriculaBr,
           cnm,
           situacao: '1',
           georreferenciamento: false,
-          certificacao_incra: /\bCERTIFICAC[AO]\s+INCRA|SIGEF\b/.test(norm(textoCompleto)),
+          certificacao_incra: certificacaoIncra,
+          ...(certificacaoIncra && codigoIncra ? { codigo_incra: codigoIncra } : {}),
           imovel_possui_nome: Boolean(nomeImovel),
           ...(nomeImovel ? { nome_imovel: nomeImovel } : {}),
           ...(codSncr ? { cod_sncr: codSncr } : {}),
-          ...(cib ? { cib } : {}),
-          ...(!decisaoJud ? { car: carFederal } : {}),
+          cib: cib ?? null,
+          ...(!decisaoJud ? { car: carFederal ?? null } : {}),
           ...(protocoloPrenotacao ? { protocolo_prenotacao: protocoloPrenotacao } : {}),
           ...(dataProtocoloBr ? { data_protocolo_prenotacao: dataProtocoloBr } : {}),
           tipo_ato: tipoAto,
-          ...(numeroAto ? { numero_ato: numeroAto } : {}),
+          numero_ato: numeroAto || '1',
           ato: atoCode,
-          ...(atoCode === 5 ? { alteracao_imovel: 4 } : {}),
+          ...(atoCode === 4
+            ? {
+                alteracao_titularidade: alteracaoTitularidade,
+                valor_transacao: valorTransacao,
+                valor_imposto: 0,
+              }
+            : {}),
+          ...(atoCode === 5 ? { alteracao_imovel: alteracaoImovel ?? 4 } : {}),
           data_ato: dataAtoBr,
-          ...(areaM2 ? { area_terreno_total: { valor: areaM2, unidade: 1 } } : {}),
+          ...(areaRural ? { area_terreno_total: areaRural } : {}),
           dados_imovel: [
             {
               logradouro: addr.logradouro,
               ...(addr.complemento ? { complemento: addr.complemento } : {}),
+              ...(addr.cep ? { cep: addr.cep } : {}),
               cod_ibge_municipio: 3550308,
               uf: 35,
             },
           ],
+          ...(dadosPessoa.length > 0 ? { dados_pessoa: dadosPessoa } : {}),
         }
       : {
           tipo_imovel: 1,
-          contexto_urbano: 1,
+          contexto_urbano: ehContextoUniaoSpu ? 2 : 1,
           decisao_jud: decisaoJud,
           motivo_envio: 1,
           tipo_matricula_transcricao: 1,
           numero_matricula: String(input.matricula),
-          data_matricula: dataMatMatch ? dataMatMatch[1]! : null,
+          data_matricula: dataMatriculaBr,
           cnm,
           situacao: '1',
           georreferenciamento: false,
+          cif: cifContribuinte || '',
+          ...(ehContextoUniaoSpu
+            ? {
+                imovel_possui_nome: false,
+                regime_utilizacao: 1,
+                area_terreno_total: { valor: areaM2 ?? 0, unidade: 1 },
+                area_terreno_uniao: { valor: areaM2 ?? 0, unidade: 1 },
+              }
+            : {}),
           ...(protocoloPrenotacao ? { protocolo_prenotacao: protocoloPrenotacao } : {}),
           ...(dataProtocoloBr ? { data_protocolo_prenotacao: dataProtocoloBr } : {}),
           tipo_ato: tipoAto,
-          ...(numeroAto ? { numero_ato: numeroAto } : {}),
+          numero_ato: numeroAto || '1',
           ato: atoCode,
+          ...(atoCode === 4
+            ? {
+                alteracao_titularidade: alteracaoTitularidade,
+                valor_transacao: valorTransacao,
+                valor_imposto: 0,
+              }
+            : {}),
+          ...(atoCode === 5 ? { alteracao_imovel: alteracaoImovel ?? 12 } : {}),
           data_ato: dataAtoBr,
-          ...(areaM2 ? { area_terreno_total: { valor: areaM2, unidade: 1 } } : {}),
           dados_imovel: [
             {
-              tipo_logradouro: 10,
+              tipo_logradouro: addr.tipo_logradouro,
               logradouro: addr.logradouro,
+              numero_logradouro: addr.numero_logradouro,
+              ...(addr.complemento ? { complemento: addr.complemento } : {}),
+              cep: addr.cep || '00000000',
               cod_ibge_municipio: 3550308,
               uf: 35,
+              ...(areaM2 ? { area_m2: areaM2 } : {}),
             },
           ],
+          ...(dadosPessoa.length > 0 ? { dados_pessoa: dadosPessoa } : {}),
         };
 
   return {
