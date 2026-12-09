@@ -388,7 +388,7 @@ export function ExportacoesMapaRegistralTab({
                 {lote.protocoloEnviado ? ` (${lote.protocoloEnviado})` : ''}
               </span>
               <span className="text-[11px] text-emerald-200/80">
-                Download disponível na tabela de Lotes Gerados abaixo.
+                Comprovante PDF e Print ONR disponíveis nos Lotes Gerados abaixo.
               </span>
             </div>
           )}
@@ -615,6 +615,8 @@ export function ExportacoesMapaRegistralTab({
                 {lotesExibidos.map((exp) => {
                   const isSubstituido = exp.statusEnvio === 'SUBSTITUIDO' && !exp.enviadoEm;
                   const isEnviado = exp.statusEnvio === 'ENVIADO' || Boolean(exp.enviadoEm);
+                  const jsonDesativado =
+                    competenciaFechada || (isEnviado && !previa?.competencia.emRetificacao);
                   const podeEditarProtocolo =
                     isEnviado &&
                     permissoes.canConfirmEnvio &&
@@ -728,13 +730,25 @@ export function ExportacoesMapaRegistralTab({
 
                       {/* Direita: Ações limpas */}
                       <div className="lg:col-span-3 flex flex-wrap items-center lg:justify-end gap-1.5 print:hidden">
-                        <a
-                          href={`/api/mapa-registral/exportacoes/${encodeURIComponent(exp.id)}/download`}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          JSON
-                        </a>
+                        {jsonDesativado ? (
+                          <button
+                            type="button"
+                            disabled
+                            title="Competência já enviada ao Mapa ONR. Reabra para retificação (MASTER) para habilitar o download do JSON."
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 opacity-45 cursor-not-allowed"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            JSON
+                          </button>
+                        ) : (
+                          <a
+                            href={`/api/mapa-registral/exportacoes/${encodeURIComponent(exp.id)}/download`}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            JSON
+                          </a>
+                        )}
                         <button
                           type="button"
                           onClick={() => onOpenComprovante(exp)}
