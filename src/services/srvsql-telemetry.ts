@@ -496,7 +496,7 @@ export async function collectAndSendSrvsqlPerformance(): Promise<boolean> {
             (SELECT COUNT(*) FROM sys.dm_exec_query_memory_grants WHERE grant_time IS NULL) AS memory_grants_pending,
             (SELECT COUNT(*) FROM sys.dm_exec_query_memory_grants WHERE grant_time IS NOT NULL) AS memory_grants_active,
             (SELECT CAST(ISNULL(SUM(granted_memory_kb), 0) / 1024.0 AS FLOAT) FROM sys.dm_exec_query_memory_grants) AS granted_workspace_memory_mb,
-            (SELECT TOP 1 CAST(cntr_value AS INT) FROM sys.dm_os_performance_counters WHERE counter_name = 'Page life expectancy' AND object_name LIKE '%Buffer Manager%') AS page_life_expectancy_sec,
+            (SELECT TOP 1 CAST(cntr_value AS BIGINT) FROM sys.dm_os_performance_counters WHERE counter_name = 'Page life expectancy' AND object_name LIKE '%Buffer Manager%') AS page_life_expectancy_sec,
             (
               SELECT TOP 1
                 CASE WHEN b.cntr_value > 0 THEN CAST((a.cntr_value * 100.0) / b.cntr_value AS FLOAT) ELSE NULL END

@@ -289,4 +289,17 @@ describe('Infra Briefing Telemetry Collector (v2.6.16)', () => {
     expect(events.indexOf('cpu:end')).toBeLessThan(events.indexOf('srvsiplania:start'));
     expect(sentPayloads[0]?.srvfiles?.cpuPercent).toBe(34.2);
   });
+
+  it('7. evita overflow de INT em ms_ticks (>24,85 dias de uptime), PLE e object_id na query de vitais do SRVSQL', () => {
+    expect(infraBriefing.SRVSQL_BRIEFING_VITALS_SQL).not.toMatch(/DATEADD\s*\(\s*ms\b[^)]*ms_ticks/i);
+    expect(infraBriefing.SRVSQL_BRIEFING_VITALS_SQL).toContain(
+      'DATEADD(SECOND, -CAST(osi.ms_ticks / 1000 AS INT), GETDATE())',
+    );
+    expect(infraBriefing.SRVSQL_BRIEFING_VITALS_SQL).toMatch(
+      /CAST\s*\(\s*cntr_value\s+AS\s+BIGINT\s*\)[\s\S]*ple_seconds/i,
+    );
+    expect(infraBriefing.SRVSQL_BRIEFING_PERF_INDEXES_SQL).toMatch(
+      /CAST\s*\(\s*i\.object_id\s+AS\s+BIGINT\s*\)\s*\*\s*100000/i,
+    );
+  });
 });

@@ -521,6 +521,82 @@ export async function probeWindowsHostViaCim(params: {
   }
 }
 
+export const SRVSQL_BRIEFING_VITALS_SQL = `
+  SET NOCOUNT ON;
+  SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+  SET LOCK_TIMEOUT 2000;
+  SELECT
+    CONVERT(VARCHAR(33), osi.sqlserver_start_time, 126) AS sqlserver_start_time_iso,
+    CONVERT(VARCHAR(33), DATEADD(SECOND, -CAST(osi.ms_ticks / 1000 AS INT), GETDATE()), 126) AS windows_boot_time_iso,
+    CAST(osi.ms_ticks / 1000 AS BIGINT) AS os_uptime_seconds,
+    osi.cpu_count,
+    CAST(osm.total_physical_memory_kb / 1024.0 AS FLOAT) AS total_ram_mb,
+    CAST(osm.available_physical_memory_kb / 1024.0 AS FLOAT) AS free_ram_mb,
+    CAST(osm.system_memory_state_desc AS VARCHAR(128)) AS memory_state_desc,
+    CAST(pm.physical_memory_in_use_kb / 1024.0 AS FLOAT) AS sql_memory_in_use_mb,
+    CAST(pm.locked_page_allocations_kb / 1024.0 AS FLOAT) AS sql_locked_pages_mb,
+    (SELECT CAST(value_in_use AS BIGINT) FROM sys.configurations WITH (NOLOCK) WHERE name = 'max server memory (MB)') AS sql_max_server_memory_mb,
+    (SELECT TOP 1 CAST(cntr_value AS BIGINT)
+     FROM sys.dm_os_performance_counters
+     WHERE counter_name = 'Page life expectancy' AND object_name LIKE '%Buffer Manager%') AS ple_seconds,
+    (
+      SELECT TOP 1 CASE WHEN b.cntr_value > 0 THEN CAST((a.cntr_value * 100.0) / b.cntr_value AS FLOAT) ELSE NULL END
+      FROM sys.dm_os_performance_counters a
+      CROSS JOIN sys.dm_os_performance_counters b
+      WHERE a.object_name LIKE '%Buffer Manager%'
+        AND a.counter_name = 'Buffer cache hit ratio'
+        AND b.object_name LIKE '%Buffer Manager%'
+        AND b.counter_name = 'Buffer cache hit ratio base'
+    ) AS buffer_cache_hit_ratio_pct,
+    (SELECT COUNT(*) FROM sys.dm_exec_sessions WITH (NOLOCK) WHERE is_user_process = 1) AS user_sessions_count,
+    (
+      SELECT COUNT(*)
+      FROM sys.dm_exec_requests r WITH (NOLOCK)
+      INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
+      WHERE s.is_user_process = 1
+        AND r.status <> 'background'
+        AND r.session_id <> @@SPID
+        AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
+    ) AS active_requests_count,
+    (
+      SELECT COUNT(*)
+      FROM sys.dm_exec_requests r WITH (NOLOCK)
+      INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
+      WHERE s.is_user_process = 1
+        AND r.status <> 'background'
+        AND r.session_id <> @@SPID
+        AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
+        AND r.blocking_session_id > 0
+        AND r.wait_time >= 5000
+    ) AS blocked_requests_count,
+    (
+      SELECT COUNT(*)
+      FROM sys.dm_exec_requests r WITH (NOLOCK)
+      INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
+      WHERE s.is_user_process = 1
+        AND r.status <> 'background'
+        AND r.session_id <> @@SPID
+        AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
+        AND r.total_elapsed_time >= 120000
+    ) AS zombie_queries_count,
+    (SELECT COUNT(*) FROM sys.dm_exec_query_memory_grants WITH (NOLOCK) WHERE grant_time IS NULL) AS memory_grants_pending
+  FROM sys.dm_os_sys_info osi
+  CROSS JOIN sys.dm_os_sys_memory osm
+  CROSS JOIN sys.dm_os_process_memory pm;
+`;
+
+export const SRVSQL_BRIEFING_PERF_INDEXES_SQL = `
+  SET NOCOUNT ON;
+  SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+  SELECT
+    COUNT(DISTINCT CAST(i.object_id AS BIGINT) * 100000 + CAST(i.index_id AS BIGINT)) AS perf_indexes_count,
+    ISNULL(SUM(ISNULL(us.user_seeks, 0)), 0) AS perf_indexes_seeks
+  FROM sys.indexes i
+  LEFT JOIN sys.dm_db_index_usage_stats us
+    ON i.object_id = us.object_id AND i.index_id = us.index_id AND us.database_id = DB_ID()
+  WHERE i.name LIKE 'IX_Perf_%' AND i.is_disabled = 0;
+`;
+
 async function collectSrvsqlSection(host: string, database: string): Promise<InfraBriefingSrvsqlRaw> {
   const result: InfraBriefingSrvsqlRaw = {
     host,
@@ -595,69 +671,7 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
     result.sqlLatencyMs = Date.now() - connectStart;
 
     const [vitalsRes, cpuRes, w3wpRes, volRes, perfIdxRes, dbLogRes, cdsRes] = await Promise.all([
-      pool.request().query(`
-        SET NOCOUNT ON;
-        SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
-        SET LOCK_TIMEOUT 2000;
-        SELECT
-          CONVERT(VARCHAR(33), osi.sqlserver_start_time, 126) AS sqlserver_start_time_iso,
-          CONVERT(VARCHAR(33), DATEADD(ms, -CAST(osi.ms_ticks AS BIGINT), GETDATE()), 126) AS windows_boot_time_iso,
-          CAST(osi.ms_ticks / 1000 AS BIGINT) AS os_uptime_seconds,
-          osi.cpu_count,
-          CAST(osm.total_physical_memory_kb / 1024.0 AS FLOAT) AS total_ram_mb,
-          CAST(osm.available_physical_memory_kb / 1024.0 AS FLOAT) AS free_ram_mb,
-          CAST(osm.system_memory_state_desc AS VARCHAR(128)) AS memory_state_desc,
-          CAST(pm.physical_memory_in_use_kb / 1024.0 AS FLOAT) AS sql_memory_in_use_mb,
-          CAST(pm.locked_page_allocations_kb / 1024.0 AS FLOAT) AS sql_locked_pages_mb,
-          (SELECT CAST(value_in_use AS INT) FROM sys.configurations WITH (NOLOCK) WHERE name = 'max server memory (MB)') AS sql_max_server_memory_mb,
-          (SELECT TOP 1 CAST(cntr_value AS INT)
-           FROM sys.dm_os_performance_counters
-           WHERE counter_name = 'Page life expectancy' AND object_name LIKE '%Buffer Manager%') AS ple_seconds,
-          (
-            SELECT TOP 1 CASE WHEN b.cntr_value > 0 THEN CAST((a.cntr_value * 100.0) / b.cntr_value AS FLOAT) ELSE NULL END
-            FROM sys.dm_os_performance_counters a
-            CROSS JOIN sys.dm_os_performance_counters b
-            WHERE a.object_name LIKE '%Buffer Manager%'
-              AND a.counter_name = 'Buffer cache hit ratio'
-              AND b.object_name LIKE '%Buffer Manager%'
-              AND b.counter_name = 'Buffer cache hit ratio base'
-          ) AS buffer_cache_hit_ratio_pct,
-          (SELECT COUNT(*) FROM sys.dm_exec_sessions WITH (NOLOCK) WHERE is_user_process = 1) AS user_sessions_count,
-          (
-            SELECT COUNT(*)
-            FROM sys.dm_exec_requests r WITH (NOLOCK)
-            INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
-            WHERE s.is_user_process = 1
-              AND r.status <> 'background'
-              AND r.session_id <> @@SPID
-              AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
-          ) AS active_requests_count,
-          (
-            SELECT COUNT(*)
-            FROM sys.dm_exec_requests r WITH (NOLOCK)
-            INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
-            WHERE s.is_user_process = 1
-              AND r.status <> 'background'
-              AND r.session_id <> @@SPID
-              AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
-              AND r.blocking_session_id > 0
-              AND r.wait_time >= 5000
-          ) AS blocked_requests_count,
-          (
-            SELECT COUNT(*)
-            FROM sys.dm_exec_requests r WITH (NOLOCK)
-            INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
-            WHERE s.is_user_process = 1
-              AND r.status <> 'background'
-              AND r.session_id <> @@SPID
-              AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
-              AND r.total_elapsed_time >= 120000
-          ) AS zombie_queries_count,
-          (SELECT COUNT(*) FROM sys.dm_exec_query_memory_grants WITH (NOLOCK) WHERE grant_time IS NULL) AS memory_grants_pending
-        FROM sys.dm_os_sys_info osi
-        CROSS JOIN sys.dm_os_sys_memory osm
-        CROSS JOIN sys.dm_os_process_memory pm;
-      `),
+      pool.request().query(SRVSQL_BRIEFING_VITALS_SQL),
       pool.request().query(`
         SET NOCOUNT ON;
         SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
@@ -703,17 +717,7 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
         FROM sys.master_files mf
         CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs;
       `).catch(() => ({ recordset: [] as any[] })),
-      pool.request().query(`
-        SET NOCOUNT ON;
-        SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
-        SELECT
-          COUNT(DISTINCT i.object_id * 100000 + i.index_id) AS perf_indexes_count,
-          ISNULL(SUM(ISNULL(us.user_seeks, 0)), 0) AS perf_indexes_seeks
-        FROM sys.indexes i
-        LEFT JOIN sys.dm_db_index_usage_stats us
-          ON i.object_id = us.object_id AND i.index_id = us.index_id AND us.database_id = DB_ID()
-        WHERE i.name LIKE 'IX_Perf_%' AND i.is_disabled = 0;
-      `).catch(() => ({ recordset: [] as any[] })),
+      pool.request().query(SRVSQL_BRIEFING_PERF_INDEXES_SQL).catch(() => ({ recordset: [] as any[] })),
       pool.request().query(`
         SET NOCOUNT ON;
         SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
