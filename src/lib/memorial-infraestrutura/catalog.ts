@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.39 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.40 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -101,6 +101,39 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-09-srvsql-briefing-int-overflow-v2640',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'OBSERVABILIDADE',
+    status: 'ATIVO',
+    title:
+      'Briefing Matinal & Vitais SRVSQL (v2.6.40): Correção de Arithmetic Overflow em DATEADD(ms) após 24,85 dias de uptime',
+    implementedAt: '2026-12-09',
+    connectorVersion: 'v2.6.40',
+    summarySimple:
+      'Corrigimos a falha na coleta de CPU, RAM livre, PLE e índices do SRVSQL no Briefing Matinal causada quando o servidor ultrapassou 24,85 dias contínuos sem reinício, restaurando o card completo sem necessidade de reboot do SQL Server.',
+    problemBefore:
+      'A consulta de vitais do Briefing (infra-briefing-telemetry.ts) usava DATEADD(ms, -CAST(osi.ms_ticks AS BIGINT), GETDATE()). No SQL Server, o segundo parâmetro de DATEADD aceita apenas INT de 32 bits (limite de 2.147.483.647 ms = 24,85 dias). Quando o SRVSQL passou de 24,85 dias ligado, a query lançou "Arithmetic overflow error converting expression to data type int", deixando CPU, RAM livre e PLE com tracinhos ("—") no card do SRVSQL.',
+    solutionApplied:
+      'Atualizado o fiorix-connector para v2.6.40: (1) cálculo de windows_boot_time_iso convertido para DATEADD(SECOND, -CAST(osi.ms_ticks / 1000 AS INT), GETDATE()), suportando até 68 anos contínuos de uptime; (2) conversão de ple_seconds, sql_max_server_memory_mb e i.object_id * 100000 para BIGINT nas queries somente leitura de vitais e telemetria do SRVSQL; (3) adicionado teste de regressão em infra-briefing.test.ts.',
+    metricBefore:
+      'SRVSQL no Briefing Matinal com CPU "—", RAM livre "—" e PLE "--s" por Arithmetic overflow acima de 24,85 dias de uptime',
+    metricAfter:
+      'Coleta completa de CPU Total/SQL, RAM livre, PLE e índices restaurada; margem de uptime ampliada de 24,85 dias para 68 anos',
+    impactBadge: 'Fix Overflow >24,8 dias · Connector v2.6.40',
+    technicalDetails:
+      'Extração de SRVSQL_BRIEFING_VITALS_SQL e SRVSQL_BRIEFING_PERF_INDEXES_SQL em infra-briefing-telemetry.ts e ajuste de CAST(cntr_value AS BIGINT) em srvsql-telemetry.ts, mantendo estritamente SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED, LOCK_TIMEOUT 2000 ms e zero escrita em SRVSQL\\WEBRI.',
+    commandsSnippet: `-- Antes (estoura INT após 24,85 dias = 2.147.483.647 ms):
+CONVERT(VARCHAR(33), DATEADD(ms, -CAST(osi.ms_ticks AS BIGINT), GETDATE()), 126)
+
+-- Depois (suporta até 68 anos sem overflow, 100% Read-Only):
+CONVERT(VARCHAR(33), DATEADD(SECOND, -CAST(osi.ms_ticks / 1000 AS INT), GETDATE()), 126)`,
+    rollbackPlan:
+      'Reverter target_version para v2.6.39 em /sistema/operacoes (ou reiniciar o SRVSQL em janela programada); nenhuma tabela do WEBRI foi modificada.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-09T14:30:00.000Z',
+  },
   {
     id: 'imp-2026-12-08-mapa-registral-sicar-gpkg-geodesic-v2639',
     source: 'OFICIAL_CODIGO',
