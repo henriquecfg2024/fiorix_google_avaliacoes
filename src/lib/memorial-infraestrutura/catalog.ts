@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.41 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.42 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -111,6 +111,37 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-09-mapa-registral-forense-anual-v2642',
+    source: 'OFICIAL_CODIGO',
+    server: 'GERAL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Mapa Registral v2.6.42 (Pacote Definitivo 2026): CAR com pontos do OCR, Descartes Formais (INCRA Cancelado / Incorporações / Av. Acessórias), Decisão Judicial Ampliada e Memória SICAR/SNCR',
+    implementedAt: '2026-12-09',
+    connectorVersion: 'v2.6.42',
+    summarySimple:
+      'Consolidamos no FIORIX Connector v2.6.42 e na Memória Permanente do FIORIX todos os padrões reais auditados de Abril a Dezembro/2026: extração de CAR Federal formatado com pontos direto do OCR, descarte formal de imóveis com INCRA cancelado, condomínios/incorporações urbanas e averbações pessoais/acessórias, reconhecimento ampliado de sentenças/formais de partilha, correção do alienante e propagação automática de CAR por SICAR-SP e cod_sncr sem jamais alterar competências encerradas (03/2026).',
+    problemBefore:
+      'Matrículas com CAR formatado com pontos (ex.: SP-3550308-FBDC.66F4...) não casavam na regex de 32 chars contínuos; imóveis com INCRA expressamente cancelado, incorporações/conjuntos habitacionais particulares e averbações acessórias (estado civil, óbito, afetação empresarial, JUCESP, CPF Receita, cláusula resolutiva, testamento, transporte) poluíam a fila ativa; na Mat. 237997 R.05, a regex gulosa capturava "na rua Avanhandava" em vez de "MARIA DAS GRAÇAS GARCIA BUENO DRAGUS".',
+    solutionApplied:
+      '1) No fiorix-connector v2.6.42 (mapa-registral-readonly.ts): extração de CAR com pontos/espaços normalizados para 41 chars; novos descartes formais INCRA_CANCELADO, CONDOMINIO_INCORPORACAO_URBANA (preservando atos diretos do INSS/União/SPU) e AVERBACAO_PESSOAL_ACESSORIA; ampliação de decisao_jud: true para Formal de Partilha judicial, Carta de Adjudicação/Arrematação e Usucapião; correção não-gulosa do alienante, casal adquirente, fração ideal e nome_imovel. 2) No FIORIX (connector-audit.ts + service.ts + seed-mapa-registral-memoria-gpkg.ts): propagação automática de CAR por SICAR-SP e cod_sncr, carga inicial verificada em GPKG (Sítio Paiolzinho 35503080341466, Av. Jacu Pêssego 35503080318542, 35503080237366 e 35503080237365) e bloqueio estrito contra mutação de competências encerradas (03/2026).',
+    metricBefore:
+      'Múltiplas pendências manuais de CAR pontuado, falsos positivos urbanos/acessórios e alienante "na rua Avanhandava"',
+    metricAfter:
+      'Extração automática limpa em 04–12/2026 com Memória GPKG propagada por SICAR-SP/SNCR e proteção total de 03/2026',
+    impactBadge: 'Automação Anual ITN 003 · Connector v2.6.42',
+    technicalDetails:
+      'Auditoria e leitura de matrículas 100% somente leitura em SRVSIPLANIA\\SiplanIA (fiorix_reader) e SRVSQL\\WEBRI (READ UNCOMMITTED + NOLOCK), mantendo 03/2026 travada contra reauditoria ou propagação lateral.',
+    commandsSnippet: `-- Memória Permanente verificada (AUDITORIA_GPKG_VERIFICADA):
+-- SICAR-SP 35503080341466 (237997..252163) -> SP-3550308-F9E2C6E4D8F14FA894A9FABFBE169116
+-- SICAR-SP 35503080318542 (123039..268925) -> SP-3550308-C135C799B7F3480EBC471AA5146E9B92`,
+    rollbackPlan:
+      'Reverter target_version do conector para v2.6.41 em /sistema/operacoes caso necessário; registros da Memória Permanente podem ser editados individualmente pelo modal Revisar / OCR.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-09T17:45:00.000Z',
+  },
   {
     id: 'imp-2026-12-09-srvsiplania-governor-cpu-e-ple-bigint-v2641',
     source: 'OFICIAL_CODIGO',

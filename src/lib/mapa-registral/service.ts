@@ -873,28 +873,73 @@ export async function atualizarItemMapaRegistral(params: {
   let loteSicarAtualizados = 0;
   const carInformado =
     typeof nextPayload.car === 'string' ? nextPayload.car.trim().toUpperCase() : '';
+  const sncrOrigNorm =
+    typeof nextPayload.cod_sncr === 'string'
+      ? nextPayload.cod_sncr.replace(/\D/g, '')
+      : '';
   if (
     patch.aplicarMesmoSicar &&
-    existing.sicarEstadualDetectado &&
+    (existing.sicarEstadualDetectado || sncrOrigNorm.length >= 12) &&
     carInformado &&
     validarFormatoCarFederal(carInformado)
   ) {
-    const irmaos = await prisma.mapaRegistralItem.findMany({
+    const candidatosIrmaos = await prisma.mapaRegistralItem.findMany({
       where: {
         tenantId,
-        sicarEstadualDetectado: existing.sicarEstadualDetectado,
+        natureza: 'RURAL',
         decisaoJud: false,
         status: { not: 'DESCARTADO' },
         id: { not: existing.id },
       },
-      include: { competencia: { select: { cns: true } } },
+      include: {
+        competencia: {
+          select: {
+            cns: true,
+            status: true,
+            retificacaoAbertaEm: true,
+            exportacoes: {
+              where: { modoGeracao: 'OFICIAL', escopo: 'RURAL', enviadoEm: { not: null } },
+              select: { id: true },
+            },
+          },
+        },
+      },
+    });
+
+    const irmaos = candidatosIrmaos.filter((irmao) => {
+      // Nunca propagar para competência já encerrada/enviada (ex.: 03/2026)
+      const compIrmao = irmao.competencia;
+      if (compIrmao) {
+        const fechadaIrmao =
+          !compIrmao.retificacaoAbertaEm &&
+          (isCompetenciaRegularizadaStatus(compIrmao.status) ||
+            (compIrmao.exportacoes?.length ?? 0) > 0);
+        if (fechadaIrmao) return false;
+      }
+
+      if (
+        existing.sicarEstadualDetectado &&
+        irmao.sicarEstadualDetectado === existing.sicarEstadualDetectado
+      ) {
+        return true;
+      }
+      if (sncrOrigNorm.length >= 12) {
+        const pObj =
+          irmao.payloadJson && typeof irmao.payloadJson === 'object' && !Array.isArray(irmao.payloadJson)
+            ? (irmao.payloadJson as Record<string, unknown>)
+            : null;
+        const sncrIrmao =
+          typeof pObj?.cod_sncr === 'string' ? pObj.cod_sncr.replace(/\D/g, '') : '';
+        return sncrIrmao === sncrOrigNorm;
+      }
+      return false;
     });
 
     const competenciasAfetadas = new Set<string>();
     const matriculasMemorizadas = new Set<number>([existing.matricula]);
 
     for (const irmao of irmaos) {
-      const pIrmao =
+      const pIrmao: Record<string, unknown> =
         irmao.payloadJson && typeof irmao.payloadJson === 'object' && !Array.isArray(irmao.payloadJson)
           ? { ...(irmao.payloadJson as Record<string, unknown>), car: carInformado }
           : { car: carInformado };
@@ -923,13 +968,20 @@ export async function atualizarItemMapaRegistral(params: {
 
       if (!matriculasMemorizadas.has(irmao.matricula)) {
         matriculasMemorizadas.add(irmao.matricula);
+        const sncrIrmaoStr =
+          typeof pIrmao.cod_sncr === 'string'
+            ? pIrmao.cod_sncr
+            : typeof nextPayload.cod_sncr === 'string'
+              ? nextPayload.cod_sncr
+              : null;
         await salvarCadastroMemoriaImovel({
           ctx,
           matricula: irmao.matricula,
           cnm: irmao.cnm,
           naturezaConfirmada: irmao.natureza,
           carFederal: carInformado,
-          sicarEstadual: existing.sicarEstadualDetectado,
+          sicarEstadual: irmao.sicarEstadualDetectado ?? existing.sicarEstadualDetectado,
+          codSncr: sncrIrmaoStr,
         });
       }
     }
