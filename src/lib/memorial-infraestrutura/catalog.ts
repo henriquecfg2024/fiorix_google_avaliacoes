@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.40 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.41 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -44,9 +44,9 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     engines:
       'PostgreSQL 18 (Base SiplanIA, 18,7 GB, porta :5432) + Zabbix Agent 2 7.0 LTS (:10050 passivo, restrito a 10.0.0.40)',
     currentHealthSummary:
-      'Saudável · CPU 39,2% · RAM livre 17,2 / 21,5 GB · SSD C:\\ 72,8% livre · 97,62% Cache Hit',
+      'Saudável · CPU controlada via Governor (55,9%, era 98,7%) · RAM livre 16,3 GB · SSD C:\\ 71,1% livre · 94,2% Cache Hit',
     keyMetrics: [
-      { label: 'CPU / vCPUs (Zabbix)', value: '39,2% (4 vCPUs · Uptime 56,3 h)' },
+      { label: 'CPU / vCPUs (Governor)', value: '55,9% com 2 vCPUs no atualizador (era 98,7%)' },
       { label: 'RAM Livre / SSD C:\\', value: '17,2 / 21,5 GB · SSD 217,87 / 299,45 GB (72,8%)' },
       { label: 'Acervo OCR Indexado', value: '268.949 matrículas LV2 · 867.185 páginas' },
       { label: 'Cache Hit PG / Acesso', value: '97,62% · fiorix_reader Read-Only' },
@@ -98,9 +98,52 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     notes:
       'FIORIX_Governor_Rsync_Expediente (Seg–Sex 07:00–19:00 a cada 30 min) fixa Affinity=12; FIORIX_Governor_Rsync_Noite (19:30) libera Affinity=15 (4 vCPUs). Tarefa original ARISP7RISP intacta com backup XML em C:\\Backup_Tarefas.',
   },
+  {
+    id: 'gov-srvsiplania-governor',
+    server: 'SRVSIPLANIA',
+    subject: 'Governor de CPU do SiplanIA (Siplan.IA.AtualizadorMatriculas)',
+    portOrScope: 'Task Scheduler Windows · C:\\Scripts\\fiorix-governor-siplania.ps1',
+    mode: 'Controle Não-Invasivo por Tarefas SYSTEM',
+    protection: 'Prioridade BelowNormal + Teto de 2 vCPUs (Affinity=12) no expediente comercial',
+    notes:
+      'FIORIX_Governor_SiplanIA_Expediente (Seg–Sex 07:00–19:00 a cada 30 min) fixa BelowNormal + Affinity=12; FIORIX_Governor_SiplanIA_Noite (19:30 diário) devolve Normal + Affinity=15 (4 vCPUs). Não interrompe nem reinicia o serviço do SiplanIA.',
+  },
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-09-srvsiplania-governor-cpu-e-ple-bigint-v2641',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSIPLANIA',
+    category: 'PERFORMANCE',
+    status: 'ATIVO',
+    title:
+      'Governor de CPU no SRVSIPLANIA (98,7% -> 55,9%) & Parser BIGINT do PLE/Uptime SRVSQL (v2.6.41)',
+    implementedAt: '2026-12-09',
+    connectorVersion: 'v2.6.41',
+    summarySimple:
+      'Contivemos a saturação sustentada de CPU no SRVSIPLANIA (98,7% por >2 horas durante o expediente) isolando o atualizador em segundo plano da Siplan para 2 vCPUs em prioridade BelowNormal no horário comercial, reduzindo a CPU total para 55,9% na hora sem desligar o serviço; na mesma entrega, o FIORIX Connector v2.6.41 passou a ler colunas BIGINT do driver mssql como string para exibir PLE, uptime e Max Server Memory do SRVSQL.',
+    problemBefore:
+      'Em 09/12/2026 (10:57–13:09 BRT), a CPU do SRVSIPLANIA atingiu 86,6%–98,7% (4 vCPUs), com Siplan.IA.AtualizadorMatriculas consumindo 62,9% e competindo com PostgreSQL 18, Portal Web (:3000) e robôs de protocolização; no card do SRVSQL, PLE e Max Server Memory retornavam "--s" porque o driver node-mssql devolve colunas BIGINT como string e o conector esperava typeof === "number".',
+    solutionApplied:
+      '1) No SRVSIPLANIA (10.0.0.6): implantado C:\\Scripts\\fiorix-governor-siplania.ps1 e registradas as tarefas SYSTEM FIORIX_Governor_SiplanIA_Expediente (Seg–Sex 07:00–19:00 a cada 30 min: PriorityClass=BelowNormal + ProcessorAffinity=12 [2 vCPUs]) e FIORIX_Governor_SiplanIA_Noite (19:30: Normal + Affinity=15 [4 vCPUs]). 2) No fiorix-connector v2.6.41 (infra-briefing-telemetry.ts): criado helper parseSqlFiniteNumber() aceitando number e string numérica para colunas BIGINT (ple_seconds, os_uptime_seconds, sql_max_server_memory_mb e contadores).',
+    metricBefore:
+      'CPU SRVSIPLANIA em 86,6%–98,7% (Crítico) · SRVSQL exibindo PLE "--s" após conversão BIGINT',
+    metricAfter:
+      'CPU SRVSIPLANIA em 55,9% (-42,8 p.p., Saudável) com 2 vCPUs livres para PostgreSQL 18 e Portal · PLE/uptime/MaxMemory do SRVSQL restaurados (v2.6.41)',
+    impactBadge: '-42,8 p.p. CPU SRVSIPLANIA · PLE SRVSQL v2.6.41',
+    technicalDetails:
+      'Medição Get-Counter no SRVSIPLANIA apontou Siplan.IA.AtualizadorMatriculas (62,9%) + Siplan.IA.Desktop (29,7%) somando 92,6% das 4 vCPUs, com PostgreSQL sem bloqueios (0 locks, 0 deadlocks). O Governor atua exclusivamente sobre o processo já ativo via Task Scheduler SYSTEM, mantendo 2 núcleos dedicados ao banco e ao portal durante o expediente.',
+    commandsSnippet: `# Governor no SRVSIPLANIA (C:\\Scripts\\fiorix-governor-siplania.ps1)
+Get-Process -Name 'Siplan.IA.AtualizadorMatriculas' -ErrorAction SilentlyContinue | ForEach-Object {
+  $_.PriorityClass = 'BelowNormal'
+  $_.ProcessorAffinity = [IntPtr]12 # Expediente: 2 vCPUs | Noite (19:30): [IntPtr]15
+}`,
+    rollbackPlan:
+      'Desativar/excluir FIORIX_Governor_SiplanIA_Expediente e FIORIX_Governor_SiplanIA_Noite no Agendador de Tarefas da 10.0.0.6 e aplicar ProcessorAffinity = [IntPtr]15 + PriorityClass = "Normal"; no conector, reverter target_version para v2.6.40 se necessário.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-09T16:30:00.000Z',
+  },
   {
     id: 'imp-2026-12-09-srvsql-briefing-int-overflow-v2640',
     source: 'OFICIAL_CODIGO',
