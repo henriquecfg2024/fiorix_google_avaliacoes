@@ -302,4 +302,16 @@ describe('Infra Briefing Telemetry Collector (v2.6.16)', () => {
       /CAST\s*\(\s*i\.object_id\s+AS\s+BIGINT\s*\)\s*\*\s*100000/i,
     );
   });
+
+  it('8. parseSqlFiniteNumber converte colunas BIGINT devolvidas como string pelo node-mssql sem descartar zero', () => {
+    expect(infraBriefing.parseSqlFiniteNumber('13450')).toBe(13450);
+    expect(infraBriefing.parseSqlFiniteNumber('44032')).toBe(44032);
+    expect(infraBriefing.parseSqlFiniteNumber('2234567')).toBe(2234567);
+    expect(infraBriefing.parseSqlFiniteNumber(0)).toBe(0);
+    expect(infraBriefing.parseSqlFiniteNumber(1462)).toBe(1462);
+    expect(infraBriefing.parseSqlFiniteNumber('')).toBeNull();
+    expect(infraBriefing.parseSqlFiniteNumber('abc')).toBeNull();
+    expect(infraBriefing.parseSqlFiniteNumber(null)).toBeNull();
+    expect(infraBriefing.parseSqlFiniteNumber(undefined)).toBeNull();
+  });
 });

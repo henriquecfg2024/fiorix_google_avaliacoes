@@ -521,6 +521,19 @@ export async function probeWindowsHostViaCim(params: {
   }
 }
 
+export function parseSqlFiniteNumber(val: unknown): number | null {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : null;
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 export const SRVSQL_BRIEFING_VITALS_SQL = `
   SET NOCOUNT ON;
   SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
@@ -767,49 +780,48 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
     const pIdx = perfIdxRes.recordset[0] || {};
     const cdsRow = cdsRes.recordset[0] || {};
 
-    const totalRamMb = typeof v.total_ram_mb === 'number' ? Math.round(v.total_ram_mb * 10) / 10 : null;
-    const freeRamMb = typeof v.free_ram_mb === 'number' ? Math.round(v.free_ram_mb * 10) / 10 : null;
+    const totalRamRaw = parseSqlFiniteNumber(v.total_ram_mb);
+    const freeRamRaw = parseSqlFiniteNumber(v.free_ram_mb);
+    const totalRamMb = totalRamRaw !== null ? Math.round(totalRamRaw * 10) / 10 : null;
+    const freeRamMb = freeRamRaw !== null ? Math.round(freeRamRaw * 10) / 10 : null;
 
     result.sqlStartTimeIso = v.sqlserver_start_time_iso ? String(v.sqlserver_start_time_iso) : null;
     result.windowsBootTimeIso = v.windows_boot_time_iso ? String(v.windows_boot_time_iso) : null;
-    result.osUptimeSeconds = typeof v.os_uptime_seconds === 'number' ? Number(v.os_uptime_seconds) : null;
-    result.vcpuCount = typeof v.cpu_count === 'number' ? Number(v.cpu_count) : null;
+    result.osUptimeSeconds = parseSqlFiniteNumber(v.os_uptime_seconds);
+    result.vcpuCount = parseSqlFiniteNumber(v.cpu_count);
+    const totalCpuNum = parseSqlFiniteNumber(c.total_cpu_percent);
+    const sqlCpuNum = parseSqlFiniteNumber(c.sql_cpu_percent);
     result.cpuTotalPercent =
-      typeof c.total_cpu_percent === 'number' ? Math.max(0, Math.min(100, Number(c.total_cpu_percent))) : null;
+      totalCpuNum !== null ? Math.max(0, Math.min(100, totalCpuNum)) : null;
     result.sqlCpuPercent =
-      typeof c.sql_cpu_percent === 'number' ? Math.max(0, Math.min(100, Number(c.sql_cpu_percent))) : null;
+      sqlCpuNum !== null ? Math.max(0, Math.min(100, sqlCpuNum)) : null;
     result.totalRamMb = totalRamMb;
     result.freeRamMb = freeRamMb;
     result.usedRamPercent =
       totalRamMb && freeRamMb !== null ? Math.round(((totalRamMb - freeRamMb) / totalRamMb) * 1000) / 10 : null;
     result.memoryStateDesc = v.memory_state_desc ? String(v.memory_state_desc) : null;
-    result.sqlMemoryInUseMb =
-      typeof v.sql_memory_in_use_mb === 'number' ? Math.round(Number(v.sql_memory_in_use_mb) * 10) / 10 : null;
-    result.sqlLockedPagesMb =
-      typeof v.sql_locked_pages_mb === 'number' ? Math.round(Number(v.sql_locked_pages_mb) * 10) / 10 : null;
-    result.sqlMaxServerMemoryMb =
-      typeof v.sql_max_server_memory_mb === 'number' ? Number(v.sql_max_server_memory_mb) : null;
-    result.pleSeconds = typeof v.ple_seconds === 'number' ? Number(v.ple_seconds) : null;
+    const sqlMemUse = parseSqlFiniteNumber(v.sql_memory_in_use_mb);
+    const sqlLockedPages = parseSqlFiniteNumber(v.sql_locked_pages_mb);
+    result.sqlMemoryInUseMb = sqlMemUse !== null ? Math.round(sqlMemUse * 10) / 10 : null;
+    result.sqlLockedPagesMb = sqlLockedPages !== null ? Math.round(sqlLockedPages * 10) / 10 : null;
+    result.sqlMaxServerMemoryMb = parseSqlFiniteNumber(v.sql_max_server_memory_mb);
+    result.pleSeconds = parseSqlFiniteNumber(v.ple_seconds);
+    const bchrNum = parseSqlFiniteNumber(v.buffer_cache_hit_ratio_pct);
     result.bufferCacheHitRatioPercent =
-      typeof v.buffer_cache_hit_ratio_pct === 'number'
-        ? Math.round(Number(v.buffer_cache_hit_ratio_pct) * 100) / 100
-        : null;
-    result.userSessionsCount = typeof v.user_sessions_count === 'number' ? Number(v.user_sessions_count) : null;
-    result.activeRequestsCount = typeof v.active_requests_count === 'number' ? Number(v.active_requests_count) : null;
-    result.blockedRequestsCount = typeof v.blocked_requests_count === 'number' ? Number(v.blocked_requests_count) : null;
-    result.zombieQueriesCount = typeof v.zombie_queries_count === 'number' ? Number(v.zombie_queries_count) : null;
-    result.memoryGrantsPending = typeof v.memory_grants_pending === 'number' ? Number(v.memory_grants_pending) : null;
+      bchrNum !== null ? Math.round(bchrNum * 100) / 100 : null;
+    result.userSessionsCount = parseSqlFiniteNumber(v.user_sessions_count);
+    result.activeRequestsCount = parseSqlFiniteNumber(v.active_requests_count);
+    result.blockedRequestsCount = parseSqlFiniteNumber(v.blocked_requests_count);
+    result.zombieQueriesCount = parseSqlFiniteNumber(v.zombie_queries_count);
+    result.memoryGrantsPending = parseSqlFiniteNumber(v.memory_grants_pending);
 
-    result.w3wpPid = typeof w.w3wp_pid === 'number' ? Number(w.w3wp_pid) : null;
+    result.w3wpPid = parseSqlFiniteNumber(w.w3wp_pid);
     result.w3wpFirstConnIso = w.w3wp_first_conn_iso ? String(w.w3wp_first_conn_iso) : null;
-    result.w3wpConnectionsCount =
-      typeof w.w3wp_connections_count === 'number' ? Number(w.w3wp_connections_count) : null;
+    result.w3wpConnectionsCount = parseSqlFiniteNumber(w.w3wp_connections_count);
 
-    result.perfIndexesCount = typeof pIdx.perf_indexes_count === 'number' ? Number(pIdx.perf_indexes_count) : null;
-    result.perfIndexesSeeks =
-      pIdx.perf_indexes_seeks !== null && pIdx.perf_indexes_seeks !== undefined ? Number(pIdx.perf_indexes_seeks) : null;
-    result.openCdsTasksCount =
-      typeof cdsRow.open_cds_tasks === 'number' ? Number(cdsRow.open_cds_tasks) : null;
+    result.perfIndexesCount = parseSqlFiniteNumber(pIdx.perf_indexes_count);
+    result.perfIndexesSeeks = parseSqlFiniteNumber(pIdx.perf_indexes_seeks);
+    result.openCdsTasksCount = parseSqlFiniteNumber(cdsRow.open_cds_tasks);
 
     result.volumes = (volRes.recordset || [])
       .filter((row: any) => typeof row.total_gb === 'number' && row.total_gb > 0)
