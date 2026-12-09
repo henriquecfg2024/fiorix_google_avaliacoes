@@ -593,4 +593,139 @@ describe('Mapa Registral ITN 003 v1.3.0 — Extrator & Filtro Read-Only (7º RIS
     expect(geoOcrErr.utmPointsCount).toBe(2);
     expect(geoOcrErr.areaHaExtraida).toBe(31.245);
   });
+
+  it('v2.6.42: extrai CAR federal com pontos, descarta INCRA_CANCELADO, CONDOMINIO_INCORPORACAO_URBANA, AVERBACAO_PESSOAL_ACESSORIA e corrige 237997 R.05', () => {
+    // 1. CAR Federal com pontos a cada 4 caracteres
+    expect(
+      extrairCarFederal('Recibo CAR nº SP-3550308-FBDC.66F4.3392.4F93.964D.804C.7963.ED3D no SICAR'),
+    ).toBe('SP-3550308-FBDC66F433924F93964D804C7963ED3D');
+
+    // 2. INCRA_CANCELADO (Av.14 cancela INCRA em 08/04/2026; Av.15/R.16 posteriores descartados)
+    const ocr127237 = `
+      MATRÍCULA Nº 127.237 - IMÓVEL RURAL, INCRA 638.358.000.001-0.
+      Av. 14, em 08 de abril de 2026- Procede-se à presente averbação para constar que o cadastramento do imóvel matriculado junto ao INCRA sob nº 638.358.000.001-0 foi cancelado por perda das características como rural e inserção no perímetro urbano.
+      R. 16, em 15 de abril de 2026- Pela escritura de venda e compra, FULANO VENDEU o imóvel a BELTRANO por R$ 500.000,00.
+    `;
+    for (const bl of extrairBlocosAtosNoPeriodo(ocr127237, 2026, 4)) {
+      const res = classificarAtoMapaRegistral({
+        matricula: 127237,
+        ano: 2026,
+        mes: 4,
+        cns: '124594',
+        textoCompleto: ocr127237,
+        textoAtoMes: bl.bloco,
+        numeroAto: bl.numeroAto,
+        tipoAto: bl.tipoAto,
+        dataAtoIso: bl.dataAtoIso,
+      });
+      expect(res?.statusInicial).toBe('DESCARTADO');
+      expect(res?.categoriaExclusao).toBe('INCRA_CANCELADO');
+      expect(res?.motivoDescarte).toContain('Av.14');
+    }
+
+    // 3. CONDOMINIO_INCORPORACAO_URBANA (MCMV privado descarta; INSS urbano mantém ativo)
+    const ocr197994 = `
+      MATRÍCULA Nº 197.994 - INCORPORAÇÃO IMOBILIÁRIA do Condomínio Residencial Ágata, antigo imóvel INCRA 638.000.000.000-0.
+      Av. 05, em 10 de maio de 2026- DESMEMBRAMENTO DE UNIDADES AUTÔNOMAS - APARTAMENTO nº 102.
+    `;
+    const rCond = classificarAtoMapaRegistral({
+      matricula: 197994,
+      ano: 2026,
+      mes: 5,
+      cns: '124594',
+      textoCompleto: ocr197994,
+    });
+    expect(rCond?.statusInicial).toBe('DESCARTADO');
+    expect(rCond?.categoriaExclusao).toBe('CONDOMINIO_INCORPORACAO_URBANA');
+
+    const ocrInss270531 = `
+      MATRÍCULA Nº 270.531 - São Paulo, 04 de dezembro de 2026.
+      IMÓVEL: Conjunto Residencial Vila Nova, Apartamento nº 12, Rua das Flores, nº 100.
+      PROPRIETÁRIO: INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS, CNPJ 29.979.036/0339-01.
+    `;
+    const rInss = classificarAtoMapaRegistral({
+      matricula: 270531,
+      ano: 2026,
+      mes: 12,
+      cns: '124594',
+      textoCompleto: ocrInss270531,
+    });
+    expect(rInss?.statusInicial).toBe('PENDENTE_REVISAO');
+    expect(rInss?.natureza).toBe('URBANO_FEDERAL');
+
+    // 4. Caso real 237997: Av.03/Av.04/Av.06 -> AVERBACAO_PESSOAL_ACESSORIA; R.05 -> alienante + casal + Sítio Paiolzinho + 19,409%
+    const ocr237997 = `
+      MATRÍCULA Nº 237.997 - São Paulo, 10 de maio de 2010.
+      IMÓVEL: Uma área de terras no Sítio Paiolzinho, no Bairro do Lajeado, com área de 56.115,82 m², dividindo com a Gleba B-3.
+      PROPRIETÁRIA: MARIA DAS GRAÇAS GARCIA BUENO, brasileira, solteira, CPF/MF nº 738.567.898-04. INCRA nº 638.358.671.959-7.
+      Av. 03, em 02 de abril de 2026- (PRENOTAÇÃO nº 627.022 de 17/03/2026). Faço constar a alteração do estado civil de MARIA DAS GRAÇAS GARCIA BUENO, já qualificada, em virtude de haver contraído matrimônio com NICOLAI DRAGUS, CPF/MF nº 628.488.288-20, passando ela a chamar MARIA DAS GRAÇAS GARCIA BUENO DRAGUS.
+      Av. 04, em 02 de abril de 2026- (PRENOTAÇÃO nº 627.022 de 17/03/2026). À vista do termo de óbito, faço constar que o estado civil de MARIA DAS GRAÇAS GARCIA BUENO DRAGUS passou a ser o de VIÚVA.
+      R. 05, em 02 de abril de 2026-(PRENOTAÇÃO nº 627.022 de 17/03/2026). Pela escritura de 05/02/2026 (livro nº 4.225, fls. 37/44), rerratificada por outra de 13/03/2026, ambas do 24º Tabelião de Notas, desta Capital, MARIA DAS GRAÇAS GARCIA BUENO DRAGUS, viúva, atualmente residente e domiciliada nesta Capital, na rua Avanhandava, nº 40, ap. 1301, já qualificada, VENDEU a ANTONIO PINHO DE AZEVEDO, português, comerciante, RG nº 3.641.705-1-SSP/SP e CPF/MF nº 231.086.308-49, casado sob o regime da comunhão de bens, antes da vigência da Lei nº 6.515/77, com ANTONIA LOPES JIMENEZ DE AZEVEDO, espanhola, do lar, RNE nº W-512.947-1-CGPI/DIREX/DPF e CPF/MF nº 065.767.928-32, residentes e domiciliados em Embu das Artes, deste Estado, na rua Planalto, nº 251, a parte ideal correspondente a 19,409% do imóvel pelo valor de R$75.000,00.
+      Av. 06, em 02 de abril de 2026- (PRENOTAÇÃO nº 627.022 de 17/03/2026). Declarou que a aquisição do imóvel matriculado noticiada no citado registro, destina-se à atividade empresarial, sendo afetada ao ativo da empresa.
+    `;
+    const blocos237 = extrairBlocosAtosNoPeriodo(ocr237997, 2026, 4);
+    expect(blocos237).toHaveLength(4);
+    const cls237 = blocos237.map((bl) =>
+      classificarAtoMapaRegistral({
+        matricula: 237997,
+        ano: 2026,
+        mes: 4,
+        cns: '124594',
+        textoCompleto: ocr237997,
+        textoAtoMes: bl.bloco,
+        numeroAto: bl.numeroAto,
+        tipoAto: bl.tipoAto,
+        dataAtoIso: bl.dataAtoIso,
+      })!,
+    );
+    expect(cls237[0]?.statusInicial).toBe('DESCARTADO');
+    expect(cls237[0]?.categoriaExclusao).toBe('AVERBACAO_PESSOAL_ACESSORIA');
+    expect(cls237[1]?.statusInicial).toBe('DESCARTADO');
+    expect(cls237[1]?.categoriaExclusao).toBe('AVERBACAO_PESSOAL_ACESSORIA');
+    expect(cls237[3]?.statusInicial).toBe('DESCARTADO');
+    expect(cls237[3]?.categoriaExclusao).toBe('AVERBACAO_PESSOAL_ACESSORIA');
+
+    const r05 = cls237[2]!;
+    expect(r05.statusInicial).toBe('PENDENTE_REVISAO');
+    expect(r05.payloadJson.nome_imovel).toBe('Sítio Paiolzinho');
+    const pessoas = r05.payloadJson.dados_pessoa as Array<Record<string, unknown>>;
+    expect(pessoas).toHaveLength(3);
+    expect(pessoas[0]).toMatchObject({
+      condicao_parte: 1,
+      nome_completo: 'MARIA DAS GRAÇAS GARCIA BUENO DRAGUS',
+      cpf_cnpj: '73856789804',
+      percentual: 19.409,
+    });
+    expect(pessoas[1]).toMatchObject({
+      condicao_parte: 2,
+      nome_completo: 'ANTONIO PINHO DE AZEVEDO',
+      cpf_cnpj: '23108630849',
+      estado_civil: 2,
+      regime_bens: 2,
+      percentual: 9.7045,
+    });
+    expect(pessoas[2]).toMatchObject({
+      condicao_parte: 2,
+      nome_completo: 'ANTONIA LOPES JIMENEZ DE AZEVEDO',
+      cpf_cnpj: '06576792832',
+      estado_civil: 2,
+      regime_bens: 2,
+      percentual: 9.7045,
+    });
+
+    // 5. Formal de Partilha judicial com Vara da Família ativa decisao_jud = true
+    const ocrPartilha = `
+      MATRÍCULA Nº 12.406 - INCRA 638.358.000.001-0.
+      R. 16, em 15 de julho de 2026- Pelo Formal de Partilha expedido pela 2ª Vara da Família e Sucessões (autos da ação de Inventário e Partilha nº 1002345-12.2025), partilhou-se o imóvel...
+    `;
+    const rPart = classificarAtoMapaRegistral({
+      matricula: 12406,
+      ano: 2026,
+      mes: 7,
+      cns: '124594',
+      textoCompleto: ocrPartilha,
+    });
+    expect(rPart?.decisaoJud).toBe(true);
+    expect(rPart?.payloadJson.decisao_jud).toBe(true);
+  });
 });

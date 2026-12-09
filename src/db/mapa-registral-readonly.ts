@@ -373,14 +373,14 @@ export function detectarExclusaoEscopoItn003(
 } {
   const t = norm(textoAto);
 
-  // Averbação acessória exclusiva de cláusulas restritivas (ex.: Av.15/Av.45 após R. de doação)
+  //Averbação acessória exclusiva de cláusulas restritivas (ex.: Av.15/Av.45 após R. de doação)
   const ehAverbacao = tipoAto === 2 || /^\s*AV\s*\.?\s*\d+/i.test(textoAto);
   const temClausulaRestritiva =
     /\b(?:IMPENHORABILIDADE|INCOMUNICABILIDADE|INALIENABILIDADE|GRAVAME\s+DA\s+IMPENHORABILIDADE)\b/.test(
       t,
     );
   const ehAtoPrincipalTransmissaoOuAlteracao =
-    /\b(?:VENDEU|VENDERAM|DOOU|DOARAM|TRANSFERIU|TRANSFERIRAM|ALIENOU|ALIENARAM|PERMUTOU|PERMUTARAM|ADJUDICOU|ARREMATACAO|DESMEMBRAMENTO|DESMEMBRA-SE|ABERTURA\s+DE\s+MATRICULA|USUCAPIAO|RETIFICACAO\s+DE\s+AREA|RETIFICACAO\s+(?:DO\s+)?INCRA)\b/.test(
+    /\b(?:VENDEU|VENDERAM|DOOU|DOARAM|TRANSFERIU|TRANSFERIRAM|ALIENOU|ALIENARAM|PERMUTOU|PERMUTARAM|ADJUDICOU|ARREMATACAO|ARREMATOU|DESMEMBRAMENTO|DESMEMBRA-SE|UNIFICACAO|FUSAO|REMEMBRAMENTO|ABERTURA\s+DE\s+MATRICULA|USUCAPIAO|USUCAPIDO|RETIFICACAO\s+DE\s+AREA|RETIFICACAO\s+(?:PERIMETRAL|DO\s+INCRA)|GEORREFERENCIAMENTO)\b/.test(
       t,
     );
   if (ehAverbacao && temClausulaRestritiva && !ehAtoPrincipalTransmissaoOuAlteracao) {
@@ -390,6 +390,113 @@ export function detectarExclusaoEscopoItn003(
       motivoDescarte:
         'Averbação acessória exclusiva de cláusulas restritivas (impenhorabilidade/incomunicabilidade/inalienabilidade) — fora do escopo da ITN 003.',
     };
+  }
+
+  // Averbações pessoais / administrativas acessórias sem transmissão nem alteração física do imóvel
+  if (ehAverbacao && !ehAtoPrincipalTransmissaoOuAlteracao) {
+    const ehEstadoCivil =
+      /\b(?:ALTERACAO\s+DO\s+ESTADO\s+CIVIL|CONTRAIU\s+MATRIMONIO|CASAMENTO\s+CELEBRADO|TERMO\s+DE\s+OBITO|CERTIDAO\s+DE\s+(?:CASAMENTO|OBITO)|PASSOU\s+A\s+(?:SER\s+O\s+DE\s+(?:VIUV[OA]|DIVORCIAD[OA]|CASAD[OA]|SEPARAD[OA])|CHAMAR(?:-SE)?)|DIVORCIO\s+CONSENSUAL|AVERBACAO\s+DE\s+(?:CASAMENTO|OBITO|DIVORCIO))\b/.test(
+        t,
+      );
+    if (ehEstadoCivil) {
+      return {
+        excluido: true,
+        categoriaExclusao: 'AVERBACAO_PESSOAL_ACESSORIA',
+        motivoDescarte:
+          'Averbação pessoal acessória de alteração de estado civil / casamento / óbito sem transmissão imobiliária — fora do escopo da ITN 003.',
+      };
+    }
+
+    const ehAfetacaoEmpresarial =
+      /\b(?:DESTINA-SE\s+A\s+ATIVIDADE\s+EMPRESARIAL|AFETAD[OA]\s+AO\s+ATIVO\s+DA\s+EMPRESA|AFETACAO\s+(?:DO\s+IMOVEL\s+)?AO\s+ATIVO)\b/.test(
+        t,
+      );
+    if (ehAfetacaoEmpresarial) {
+      return {
+        excluido: true,
+        categoriaExclusao: 'AVERBACAO_PESSOAL_ACESSORIA',
+        motivoDescarte:
+          'Averbação acessória de afetação empresarial ao ativo da firma individual sem nova transmissão — fora do escopo da ITN 003.',
+      };
+    }
+
+    const ehConsultaReceita =
+      /\b(?:CONSULTA\s+PUBLICA\s+(?:FEITA\s+)?AO\s+CADASTRO\s+DE\s+PESSOAS?\s+FISICAS?|CONSULTA\s+PUBLICA[\s\S]{0,40}(?:RECEITA\s+FEDERAL|CPF\/MF|CNPJ\/MF))\b/.test(
+        t,
+      );
+    if (ehConsultaReceita) {
+      return {
+        excluido: true,
+        categoriaExclusao: 'AVERBACAO_PESSOAL_ACESSORIA',
+        motivoDescarte:
+          'Averbação meramente cadastral de consulta pública de CPF/CNPJ na Receita Federal — fora do escopo da ITN 003.',
+      };
+    }
+
+    const ehAlteracaoContratualJucesp =
+      /\b(?:JUCESP|JUNTA\s+COMERCIAL|ALTERACAO\s+CONTRATUAL|ALTERACAO\s+DE\s+DENOMINACAO\s+SOCIAL|ALTERACAO\s+DA\s+RAZAO\s+SOCIAL|ALTERACAO\s+DE\s+SEDE\s+SOCIAL)\b/.test(
+        t,
+      ) && !/\b(?:INTEGRALIZACAO|INCORPORACAO\s+DE\s+IMOVEL|CISAO\s+PARCIAL)\b/.test(t);
+    if (ehAlteracaoContratualJucesp) {
+      return {
+        excluido: true,
+        categoriaExclusao: 'AVERBACAO_PESSOAL_ACESSORIA',
+        motivoDescarte:
+          'Averbação societária acessória (JUCESP: denominação/endereço/contrato social) sem transmissão ou alteração física do imóvel — fora do escopo da ITN 003.',
+      };
+    }
+
+    const ehCancelamentoClausulaResolutiva =
+      /\b(?:CANCELAD[OA]\s+A\s+CLAUSULA\s+RESOLUTIVA|CANCELAMENTO\s+DA\s+CLAUSULA\s+RESOLUTIVA)\b/.test(
+        t,
+      );
+    if (ehCancelamentoClausulaResolutiva) {
+      return {
+        excluido: true,
+        categoriaExclusao: 'AVERBACAO_PESSOAL_ACESSORIA',
+        motivoDescarte:
+          'Averbação acessória de cancelamento de cláusula resolutiva por quitação — fora do escopo da ITN 003.',
+      };
+    }
+
+    const ehTestamentoAcessorioPartilha =
+      /\b(?:DO\s+TESTAMENTO\s+DEIXADO\s+PEL[OA]|TESTAMENTO[\s\S]{0,140}FORMAL\s+DE\s+PARTILHA)\b/.test(
+        t,
+      );
+    if (ehTestamentoAcessorioPartilha) {
+      return {
+        excluido: true,
+        categoriaExclusao: 'AVERBACAO_PESSOAL_ACESSORIA',
+        motivoDescarte:
+          'Averbação de testamento acessória ao Formal de Partilha registrado no mesmo protocolo — fora do escopo da ITN 003.',
+      };
+    }
+
+    const ehArt213CircunscricaoOuErroMaterial =
+      /\b213\b[\s\S]{0,30}\bI\b[\s\S]{0,15}\bA\b/.test(t) &&
+      /\b(?:CIRCUNSCRICAO|DIGITO\s+(?:CONTROLE|CADASTRAL)|ERRO\s+MATERIAL)\b/.test(t) &&
+      !/\b(?:RETIFICACAO\s+DE\s+AREA|AREA\s+TOTAL\s+PASSA|MEDIDAS\s+PERIMETRAIS)\b/.test(t);
+    if (ehArt213CircunscricaoOuErroMaterial) {
+      return {
+        excluido: true,
+        categoriaExclusao: 'AVERBACAO_PESSOAL_ACESSORIA',
+        motivoDescarte:
+          'Averbação ex officio (art. 213, I, "a") restrita a circunscrição ou erro material cadastral sem alteração física — fora do escopo da ITN 003.',
+      };
+    }
+
+    const ehTransporteAverbacaoAnterior =
+      /\bDAS\s+AVERBACOES\s+FEITAS\s+SOB\s+OS?\s+N[º°.\s]*\S*[\s\S]{0,140}\bNA\s+MATRICULA\s+N[º°.]*/.test(
+        t,
+      ) && !/\bABERTURA\s+DE\s+MATRICULA\b/.test(t);
+    if (ehTransporteAverbacaoAnterior) {
+      return {
+        excluido: true,
+        categoriaExclusao: 'AVERBACAO_PESSOAL_ACESSORIA',
+        motivoDescarte:
+          'Transporte meramente formal de averbação anterior na abertura da matrícula — fora do escopo da ITN 003.',
+      };
+    }
   }
 
   const regras: Array<{ re: RegExp; categoria: string; motivo: string }> = [
@@ -655,8 +762,14 @@ export function extrairGeoMetadataDoOcr(
 }
 
 export function extrairCarFederal(texto: string): string | null {
-  const m = texto.toUpperCase().match(/\b([A-Z]{2}-\d{7}-[A-Z0-9]{32})\b/);
-  return m ? m[1]! : null;
+  const compact = String(texto || '').replace(/\r?\n/g, ' ').toUpperCase();
+  const m = compact.match(
+    /\b([A-Z]{2})[\s\-]*(\d{7})[\s\-]*((?:[A-Z0-9]{4}[.\s]?){7}[A-Z0-9]{4})\b/,
+  );
+  if (!m) return null;
+  const hash32 = m[3]!.replace(/[^A-Z0-9]/g, '');
+  if (hash32.length !== 32 || !/[0-9]/.test(hash32)) return null;
+  return `${m[1]!}-${m[2]!}-${hash32}`;
 }
 
 export function extrairSicarEstadual(texto: string): string | null {
@@ -680,11 +793,38 @@ export function extrairCibNirf(texto: string): string | null {
 }
 
 function extrairNomeImovelRural(texto: string): string | null {
-  const m = texto.match(
-    /\b((?:SITIO|FAZENDA|GLEBA|CHACARA|ESTANCIA)\s+[A-ZÀ-Ú0-9][A-ZÀ-Úa-zà-ú0-9\s-]{2,50})/i,
+  const clean = String(texto || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ');
+  const stripTrailing = (raw: string) =>
+    raw
+      .replace(
+        /\s*(?:,|;|\(|desta\s+Capital|deste\s+Estado|situad[oa]|localizad[oa]|no\s+bairro|no\s+munic[íi]pio|confrontando|com\s+[áa]rea|inscrit[oa]).*$/i,
+        '',
+      )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 100);
+
+  const mPrioridade = clean.match(
+    /\b((?:S[ÍI]TIO|FAZENDA|CH[ÁA]CARA|EST[ÂA]NCIA)\s+(?:DENOMINAD[OA]\s+)?["“]?[A-ZÀ-Ú0-9][A-ZÀ-Úa-zà-ú0-9\s-]{2,60}["”]?)/i,
   );
-  if (!m) return null;
-  return m[1]!.replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (mPrioridade) {
+    const cleaned = stripTrailing(mPrioridade[1]!.replace(/denominad[oa]\s+/i, '').replace(/["“”]/g, ''));
+    if (cleaned.length >= 4) return cleaned;
+  }
+
+  // Fallback para Gleba apenas quando não for citação de confrontante ("dividindo com a Gleba ...")
+  const glebaRe =
+    /\b(GLEBA\s+[A-ZÀ-Ú0-9][A-ZÀ-Úa-zà-ú0-9\s-]{1,50})/gi;
+  let gm: RegExpExecArray | null;
+  while ((gm = glebaRe.exec(clean)) !== null) {
+    const prev = clean.slice(Math.max(0, gm.index - 45), gm.index);
+    if (/\b(?:confronta(?:ndo)?|divid(?:e|indo)|divisa|com\s+a|com\s+o|ao\s+norte|ao\s+sul|a\s+leste|a\s+oeste)\b/i.test(prev)) {
+      continue;
+    }
+    const cleaned = stripTrailing(gm[1]!);
+    if (cleaned.length >= 4) return cleaned;
+  }
+  return null;
 }
 
 function parseBrDecimal(raw: string): number | null {
@@ -958,11 +1098,11 @@ function inferirEstadoCivilERegimeFromSnippet(
 
   if (estado_civil === 2 || estado_civil === 6) {
     let regime_bens = 1;
-    if (/\b(?:COMUNHAO\s+UNIVERSAL|ANTES\s+DA\s+LEI\s*6\.?515)\b/.test(t)) regime_bens = 2;
+    if (/\b(?:COMUNHAO\s+UNIVERSAL|COMUNHAO\s+DE\s+BENS[^\n.;]{0,30}ANTES\s+(?:DA\s+VIGENCIA\s+)?DA\s+LEI|ANTES\s+(?:DA\s+VIGENCIA\s+)?DA\s+LEI\s*(?:N[º°.\s]*)?6\.?515)\b/.test(t)) regime_bens = 2;
     else if (/\bSEPARACAO\s+(?:OBRIGATORIA|LEGAL)\b/.test(t)) regime_bens = 5;
     else if (/\bSEPARACAO\s+(?:TOTAL|CONVENCIONAL|DE\s+BENS)\b/.test(t)) regime_bens = 3;
     else if (/\bPARTICIPACAO\s+FINAL\b/.test(t)) regime_bens = 4;
-    else if (/\b(?:COMUNHAO\s+PARCIAL|VIGENCIA\s+DA\s+LEI\s*6\.?515)\b/.test(t)) regime_bens = 1;
+    else if (/\b(?:COMUNHAO\s+PARCIAL|VIGENCIA\s+DA\s+LEI\s*(?:N[º°.\s]*)?6\.?515)\b/.test(t)) regime_bens = 1;
     return { estado_civil, regime_bens };
   }
   return { estado_civil };
@@ -978,7 +1118,11 @@ function isStopPhrasePersonName(nome: string): boolean {
   ) {
     return true;
   }
-  if (/^(?:RUA|AVENIDA|ESTRADA|RODOVIA|PRACA|JA\s+QUALIFICAD|DOADOR|DONATARIO|OUTORGANTE|OUTORGAD)/.test(n)) {
+  if (
+    /^(?:RUA|AVENIDA|NA\s+RUA|A\s+RUA|NA\s+AVENIDA|A\s+AVENIDA|ATUALMENTE\s+RESIDENTE|RESIDENTE|JA\s+QUALIFICAD|CPF|CNPJ|RG|RNE|DOADOR|DONATARIO|OUTORGANTE|OUTORGAD)/.test(
+      n,
+    )
+  ) {
     return true;
   }
   return false;
@@ -987,7 +1131,10 @@ function isStopPhrasePersonName(nome: string): boolean {
 function cleanParsedPersonName(raw: string): string {
   return raw
     .replace(/^\d+\)\s*/, '')
-    .replace(/\b(?:j[áa]\s+qualificad[oa]s?|acima\s+qualificad[oa]s?|solteir[oa]s?|casad[oa]s?|divorciad[oa]s?|vi[úu]v[oa]s?|brasileir[oa]s?|maior(?:es)?|empres[áa]ri[oa]s?|comerciante|autarquia\s+federal).*$/i, '')
+    .replace(
+      /\b(?:j[áa]\s+qualificad[oa]s?|acima\s+qualificad[oa]s?|atualmente\s+residente\b|residente\s+e?\s*domiciliad[oa]?|solteir[oa]s?|casad[oa]s?|divorciad[oa]s?|vi[úu]v[oa]s?|brasileir[oa]s?|portugu[êe]s(?:a)?|espanhol(?:a)?|maior(?:es)?|empres[áa]ri[oa]s?|comerciante|do\s+lar|autarquia\s+federal).*$/i,
+      '',
+    )
     .replace(/^[^A-Za-zÀ-ÿ0-9]+|[^A-Za-zÀ-ÿ0-9]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -1159,16 +1306,36 @@ function parsePartySegment(
 function splitNumberedItems(text: string): string[] {
   const normalized = text.replace(/\s+/g, ' ').trim();
   const hasNum = /\b1\)\s*/.test(normalized);
-  if (!hasNum) {
+  if (hasNum) {
     return normalized
-      .split(/\s+e\s+(?=[A-ZÀ-Ú]{2,})/)
-      .map((s) => s.trim())
+      .split(/(?:^|\s|;\s*e\s+|\s+e\s+)(?=\d+\)\s*)/)
+      .map((s) => s.replace(/^\d+\)\s*/, '').trim())
       .filter((s) => s.length >= 3);
   }
-  return normalized
-    .split(/(?:^|\s|;\s*e\s+|\s+e\s+)(?=\d+\)\s*)/)
-    .map((s) => s.replace(/^\d+\)\s*/, '').trim())
-    .filter((s) => s.length >= 3);
+  const bySpouseCom = normalized.split(
+    /(?:,\s*|\s+)com\s+(?:sua\s+(?:esposa|mulher)\s+|seu\s+(?:marido|esposo)\s+)?(?=[A-ZÀ-Ú]{2,}(?:\s+[A-ZÀ-Ú]{2,})+)/,
+  );
+  const out: string[] = [];
+  for (const part of bySpouseCom) {
+    const subParts = part.split(
+      /\s+e\s+(?!(?:CPF|CNPJ|RG|R\.?G\.?|RNE|CNH|OAB|SSP|NIRE|DETRAN|CRECI|RESIDENTE|DOMICILIAD|INSCRIT|PORTADOR|CASAD|VIUV|DIVORCIAD|SOLTEIR)\b)(?=[A-ZÀ-Ú]{2,}(?:\s+[A-ZÀ-Ú]{2,})+)/i,
+    );
+    for (const s of subParts) {
+      const t = s.trim();
+      if (t.length >= 3) out.push(t);
+    }
+  }
+  return out;
+}
+
+function extrairPercentualIdeal(textoAto: string): number {
+  const m = String(textoAto || '').match(
+    /(?:parte|fra[çc][ãa]o)\s+ideal\s+(?:de\s+|correspondente\s+a\s+)?(\d{1,3}(?:,\d{1,6})?)\s*%/i,
+  );
+  if (!m) return 100;
+  const parsed = Number(m[1]!.replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 100) return 100;
+  return Math.round(parsed * 10000) / 10000;
 }
 
 function deduplicatePersons(list: OnrPessoaPayload[]): OnrPessoaPayload[] {
@@ -1214,24 +1381,39 @@ function extrairDadosPessoaDoOcr(params: {
       beforeRaw = beforeRaw
         .replace(/^(?:Av|R)\s*\.?\s*\d+\s*[,.\-:]?\s*em\s+[^\n()]{5,60}(?:\([^)]*\))?\.?\s*/i, '')
         .replace(
-          /^.*(?:desta\s+Capital|deste\s+Estado|desta\s+Comarca|deste\s+Munic[íi]pio|nesta\s+Capital|Comarca\s+de\s+[^,]+)\s*[,.;:\-]?\s*/i,
+          /^(?:Pela|Por|Da|Conforme|Nos\s+termos)\s+(?:escritura|instrumento|senten[çc]a|formal|carta|alvar[áa])[\s\S]{0,240}?(?:Tabeli[ãa]o\s+de\s+Notas(?:\s+d[ao]\s+Comarca\s+de\s+[^,]{2,40})?|Comarca\s+de\s+[^,]{2,40}|desta\s+Capital|deste\s+Estado|desta\s+Comarca|deste\s+Munic[íi]pio)\s*[,.;:\-]?\s*/i,
           '',
         )
         .replace(/^(?:Pela|Da|Conforme)\s+(?:escritura|instrumento|senten[çc]a)[^,]{0,140},\s*/i, '')
         .replace(/^(?:o\s+doador|a\s+doadora|os\s+doadores|o\s+outorgante|a\s+outorgante)[:\s]+/i, '')
         .trim();
 
+      while (
+        /^(?:desta\s+Capital|deste\s+Estado|desta\s+Comarca|deste\s+Munic[íi]pio|nesta\s+Capital|nesta\s+Cidade|Comarca\s+de\s+[^,]{2,40}|Estado\s+d[eo]\s+[^,]{2,40}|amb[oa]s\s+d[aoe]\s+[^,]{2,40})\b/i.test(
+          beforeRaw,
+        )
+      ) {
+        beforeRaw = beforeRaw.replace(/^[^,.;:]{2,50}[,.;:]\s*/, '').trim();
+      }
+
+      if (!/\b1\)\s*/.test(beforeRaw)) {
+        beforeRaw = beforeRaw
+          .replace(/,?\s*\b(?:atualmente\s+)?residente(?:\s+e\s+domiciliad[oa])?\b[\s\S]*$/i, '')
+          .trim();
+      }
+
       let afterRaw = atoClean.slice(verbMatch.index + verbMatch[0].length).trim();
       afterRaw = afterRaw
         .replace(/^(?:a|ao|à|aos|às|para)\s*:?\s*/i, '')
         .replace(/^[^:;.\n]{0,80}:\s*(?=1\))/, '');
       const stopIdx = afterRaw.search(
-        /\b(?:a\s+parte\s+ideal|pelo\s+valor|o\s+im[óo]vel|avaliad[oa]\s+em|em\s+cumprimento)\b/i,
+        /\b(?:a\s+parte\s+ideal|a\s+fra[çc][ãa]o\s+ideal|pelo\s+valor|o\s+im[óo]vel|avaliad[oa]\s+em|em\s+cumprimento|residentes\s+e\s+domiciliad[oa]s?)\b/i,
       );
       if (stopIdx > 0) {
         afterRaw = afterRaw.slice(0, stopIdx).trim();
       }
 
+      const percentualTotal = extrairPercentualIdeal(atoClean);
       const grantorsRaw = splitNumberedItems(beforeRaw);
       const granteesRaw = splitNumberedItems(afterRaw);
 
@@ -1243,10 +1425,17 @@ function extrairDadosPessoaDoOcr(params: {
           1,
           dataMatriculaBr || dataAtoBr,
           dataAtoBr,
-          grantorsRaw.length === 1 ? 100 : Math.round((100 / grantorsRaw.length) * 100) / 100,
+          grantorsRaw.length === 1
+            ? percentualTotal
+            : Math.round((percentualTotal / grantorsRaw.length) * 10000) / 10000,
         );
         if (parsed) grantors.push(parsed);
       }
+
+      const regimeCasalPre = inferirEstadoCivilERegimeFromSnippet(afterRaw, false);
+      const hasCasalAfter =
+        granteesRaw.length > 1 &&
+        /\b(?:casad[oa]|regime\s+da\s+comunh|convivente|uni[ãa]o\s+est[áa]vel)\b/i.test(afterRaw);
 
       const grantees: OnrPessoaPayload[] = [];
       for (const g of granteesRaw) {
@@ -1256,9 +1445,17 @@ function extrairDadosPessoaDoOcr(params: {
           2,
           dataAtoBr,
           undefined,
-          granteesRaw.length === 1 ? 100 : Math.round((100 / granteesRaw.length) * 100) / 100,
+          granteesRaw.length === 1
+            ? percentualTotal
+            : Math.round((percentualTotal / granteesRaw.length) * 10000) / 10000,
         );
-        if (parsed) grantees.push(parsed);
+        if (parsed) {
+          if (hasCasalAfter && parsed.estado_civil === 1) {
+            parsed.estado_civil = regimeCasalPre.estado_civil === 6 ? 6 : 2;
+            parsed.regime_bens = regimeCasalPre.regime_bens ?? 1;
+          }
+          grantees.push(parsed);
+        }
       }
 
       const combined = deduplicatePersons([...grantors, ...grantees]);
@@ -1394,6 +1591,61 @@ function detectarEntidadeFederalDireta(
   return { encontrada: false, entidade: null, motivoFalsoPositivo: null };
 }
 
+export function detectarCancelamentoIncraNaMatricula(
+  textoCompleto: string,
+  dataAtoIso: string,
+  numeroAto?: string | null,
+): { cancelado: boolean; avCancelamento: string | null } {
+  const reCancel =
+    /\b(?:CADASTRAMENTO\s+DO\s+IMOVEL[\s\S]{0,60}?(?:JUNTO\s+AO\s+)?INCRA[\s\S]{0,60}?FOI\s+CANCELAD[OA]|CADASTRO\s+DO\s+IMOVEL[\s\S]{0,60}?(?:JUNTO\s+AO\s+)?INCRA[\s\S]{0,60}?FOI\s+CANCELAD[OA]|CANCELAD[OA][\s\S]{0,60}?(?:CADASTRO|CADASTRAMENTO)[\s\S]{0,40}?INCRA|CANCELAMENTO\s+DO\s+CADASTRO[\s\S]{0,40}?INCRA|PERDA\s+DAS\s+CARACTERISTICAS\s+(?:COMO|DE)\s+(?:IMOVEL\s+)?RURAL|ALTERACAO\s+DA\s+(?:SUA\s+)?DESTINACAO\s+DE\s+RURAL\s+PARA\s+URBAN[OA])\b/;
+
+  const clean = String(textoCompleto || '').replace(/\r\n/g, '\n');
+  const headers = parseActHeaderMatches(clean);
+  if (headers.length > 0) {
+    for (let i = 0; i < headers.length; i += 1) {
+      const hdr = headers[i]!;
+      const end = i + 1 < headers.length ? headers[i + 1]!.start : clean.length;
+      const bloco = clean.slice(hdr.start, end);
+      if (!reCancel.test(norm(bloco))) continue;
+
+      const actNum = numeroAto ? Number(numeroAto) : NaN;
+      const cancelNum = Number(hdr.numero);
+      const ehPosteriorOuMesmo =
+        dataAtoIso > hdr.dataAtoIso ||
+        (dataAtoIso === hdr.dataAtoIso &&
+          (Number.isNaN(actNum) || Number.isNaN(cancelNum) || actNum >= cancelNum));
+      if (ehPosteriorOuMesmo) {
+        return {
+          cancelado: true,
+          avCancelamento: `${hdr.tipoAto === 2 ? 'Av.' : 'R.'}${hdr.numero}`,
+        };
+      }
+    }
+    return { cancelado: false, avCancelamento: null };
+  }
+
+  return reCancel.test(norm(clean))
+    ? { cancelado: true, avCancelamento: null }
+    : { cancelado: false, avCancelamento: null };
+}
+
+export function detectarCondominioIncorporacaoUrbana(
+  textoCompleto: string,
+  textoAtoMes: string,
+  temEnteFederalDireto: boolean,
+): boolean {
+  if (temEnteFederalDireto) return false;
+  const full = norm(textoCompleto);
+  const ato = norm(textoAtoMes);
+  if (/\b(?:RETIFICACAO\s+(?:DO\s+)?INCRA|AREA\s+REMANESCENTE\s+RURAL)\b/.test(ato)) {
+    return false;
+  }
+  const reCond =
+    /\b(?:INCORPORACAO\s+IMOBILIARIA|CONVENCAO\s+CONDOMINIAL|CONVENCAO\s+DE\s+CONDOMINIO|UNIDADES?\s+AUTONOMAS?|CONDOMINIO\s+EDILICIO|CONJUNTO\s+RESIDENCIAL|CONJUNTO\s+HABITACIONAL)\b/;
+  const reApt = /\b(?:DESMEMBRAMENTO|DESMEMBRA-SE|INSTITUICAO|ATRIBUICAO)[\s\S]{0,120}\bAPARTAMENTO\s+N[º°.\s]*\d+/;
+  return reCond.test(full) || reApt.test(ato);
+}
+
 function detectarContextoRural(textoCompleto: string, textoAtoMes: string): {
   ehRural: boolean;
   descartadoPorUrbanizacao: boolean;
@@ -1427,7 +1679,7 @@ function detectarContextoRural(textoCompleto: string, textoAtoMes: string): {
     /\b(?:PASSOU\s+A\s+SER\s+URBANO|CONVERTID[OA]\s+(?:EM|PARA)\s+(?:IMOVEL\s+)?URBANO|DESCARACTERIZAC[AO]\s+(?:COMO\s+)?IMOVEL\s+RURAL|PERIMETRO\s+URBANO\s+COM\s+BAIXA\s+NO\s+INCRA|BAIXA\s+CADASTRAL\s+NO\s+INCRA)\b/.test(
       full,
     ) ||
-    (/\b(?:LOTEAMENTO\s+URBANO|INCORPORACAO\s+IMOBILIARIA|CONDOMINIO\s+EDILICIO)\b/.test(full) &&
+    (/\b(?:LOTEAMENTO\s+URBANO)\b/.test(full) &&
       !/\b(?:RETIFICACAO\s+(?:DO\s+)?INCRA|AREA\s+REMANESCENTE\s+RURAL)\b/.test(ato)) ||
     (/\b(?:DESMEMBRA(?:-SE)?|DESMEMBRAMENTO)\b/.test(ato) &&
       (/\bCONJUNTO\s+HABITACIONAL\b/.test(ato) ||
@@ -1487,13 +1739,13 @@ export function classificarAtoMapaRegistral(
   const textoCompleto = String(input.textoCompleto || '');
   let textoAto = String(input.textoAtoMes || '').trim();
   let matchingBloco: ReturnType<typeof extrairBlocosAtosNoPeriodo>[number] | undefined;
+  const blocosPeriodo = extrairBlocosAtosNoPeriodo(textoCompleto, input.ano, input.mes);
 
   if (!textoAto) {
-    const blocos = extrairBlocosAtosNoPeriodo(textoCompleto, input.ano, input.mes);
     matchingBloco =
       (input.numeroAto
-        ? blocos.find((b) => b.numeroAto !== null && Number(b.numeroAto) === Number(input.numeroAto))
-        : undefined) || blocos[0];
+        ? blocosPeriodo.find((b) => b.numeroAto !== null && Number(b.numeroAto) === Number(input.numeroAto))
+        : undefined) || blocosPeriodo[0];
     textoAto = matchingBloco ? matchingBloco.bloco : textoCompleto;
   }
 
@@ -1523,12 +1775,18 @@ export function classificarAtoMapaRegistral(
   const exclusao = detectarExclusaoEscopoItn003(textoAto, tipoAto);
   const rural = detectarContextoRural(textoCompleto, textoAto);
   const federal = detectarEntidadeFederalDireta(textoAto, textoCompleto);
+  const condominioUrbano = detectarCondominioIncorporacaoUrbana(
+    textoCompleto,
+    textoAto,
+    federal.encontrada,
+  );
 
   let natureza: MapaRegistralNatureza | null = null;
   if (rural.ehRural) natureza = 'RURAL';
   else if (federal.encontrada) natureza = 'URBANO_FEDERAL';
   else if (rural.descartadoPorUrbanizacao) natureza = 'RURAL';
   else if (federal.motivoFalsoPositivo) natureza = 'URBANO_FEDERAL';
+  else if (condominioUrbano) natureza = 'URBANO_FEDERAL';
 
   if (!natureza) {
     return null;
@@ -1543,7 +1801,7 @@ export function classificarAtoMapaRegistral(
   const numeroAto = numeroAtoResolvido;
   const atoCode = inferirCodigoAtoItn003(textoAto, ehAbertura, tipoAto);
   const decisaoJud =
-    /\b(?:SENTENCA|DECISAO\s+JUDICIAL|MANDADO\s+JUDICIAL|USUCAPIAO|JUIZ(?:A)?\s+DE\s+DIREITO|VARA\s+CIVEL|OFICIO\s+JUDICIAL)\b/.test(
+    /\b(?:SENTENCA|DECISAO\s+JUDICIAL|MANDADO\s+JUDICIAL|USUCAPIAO|USUCAPID[OA]|CARTA\s+DE\s+ADJUDICACAO|CARTA\s+DE\s+ARREMATACAO|AUTO\s+DE\s+ARREMATACAO|FORMAL\s+DE\s+PARTILHA|ALVARA\s+JUDICIAL|JUIZ(?:A)?\s+DE\s+DIREITO|VARA\s+(?:CIVEL|DA\s+FAMILIA|DE\s+REGISTROS\s+PUBLICOS|(?:DA|DE)\s+FAZENDA\s+PUBLICA|DAS\s+EXECUCOES\s+FISCAIS)|OFICIO\s+JUDICIAL|AUTOS\s+DA\s+ACAO\s+DE\s+INVENTARIO)\b/.test(
       norm(textoAto),
     );
 
@@ -1567,6 +1825,32 @@ export function classificarAtoMapaRegistral(
   const alteracaoTitularidade = atoCode === 4 ? inferirAlteracaoTitularidade(textoAto) : undefined;
   const alteracaoImovel = atoCode === 5 ? inferirAlteracaoImovel(textoAto) : undefined;
 
+  const incraCancelado =
+    !federal.encontrada
+      ? detectarCancelamentoIncraNaMatricula(textoCompleto, dataAtoIso, numeroAto)
+      : { cancelado: false, avCancelamento: null };
+
+  // Averbação simples de recibo/inscrição do CAR acompanhada de ato principal na mesma prenotação/mês
+  const atoNorm = norm(textoAto);
+  const ehSimplesReciboCar =
+    (tipoAto === 2 || /^\s*AV\s*\.?\s*\d+/i.test(textoAto)) &&
+    /\b(?:RECIBO\s+(?:DE\s+INSCRICAO\s+)?NO\s+(?:CAR|SICAR)|INSCRICAO\s+NO\s+(?:CAR|SICAR)|CADASTRO\s+AMBIENTAL\s+RURAL)\b/.test(
+      atoNorm,
+    ) &&
+    !/\b(?:VENDEU|DOOU|DESMEMBRAMENTO|DESMEMBRA|UNIFICACAO|ABERTURA\s+DE\s+MATRICULA|USUCAPIAO|RETIFICACAO\s+DE\s+AREA)\b/.test(
+      atoNorm,
+    ) &&
+    blocosPeriodo.some((b) => {
+      if (b.numeroAto === numeroAto && !b.ehAbertura) return false;
+      const bPren = extrairPrenotacao(b.bloco).protocolo;
+      const mesmaPrenotacao = protocoloPrenotacao !== null && bPren === protocoloPrenotacao;
+      const outroAtoPrincipal =
+        b.ehAbertura ||
+        b.tipoAto === 1 ||
+        /\b(?:RETIFICACAO\s+DE\s+AREA|DESMEMBRAMENTO|UNIFICACAO)\b/.test(norm(b.bloco));
+      return (mesmaPrenotacao && outroAtoPrincipal) || (!protocoloPrenotacao && b.ehAbertura);
+    });
+
   let statusInicial: 'PENDENTE_REVISAO' | 'DESCARTADO' = 'PENDENTE_REVISAO';
   let motivoDescarte: string | null = null;
   let categoriaExclusao: string | null = null;
@@ -1575,10 +1859,26 @@ export function classificarAtoMapaRegistral(
     statusInicial = 'DESCARTADO';
     motivoDescarte = exclusao.motivoDescarte;
     categoriaExclusao = exclusao.categoriaExclusao;
+  } else if (incraCancelado.cancelado) {
+    statusInicial = 'DESCARTADO';
+    motivoDescarte = incraCancelado.avCancelamento
+      ? `Cadastro INCRA expressamente cancelado (${incraCancelado.avCancelamento}) por perda das características rurais e inserção em perímetro urbano. Imóvel urbano particular — fora do escopo da ITN 003.`
+      : 'Cadastro INCRA expressamente cancelado por perda das características rurais e inserção em perímetro urbano. Imóvel urbano particular — fora do escopo da ITN 003.';
+    categoriaExclusao = 'INCRA_CANCELADO';
   } else if (rural.descartadoPorUrbanizacao) {
     statusInicial = 'DESCARTADO';
     motivoDescarte = rural.motivoDescarte;
     categoriaExclusao = 'RURAL_URBANIZADO';
+  } else if (condominioUrbano) {
+    statusInicial = 'DESCARTADO';
+    motivoDescarte =
+      'Imóvel urbano submetido a incorporação imobiliária, condomínio edilício ou conjunto habitacional sem ente federal como parte — fora do escopo da ITN 003.';
+    categoriaExclusao = 'CONDOMINIO_INCORPORACAO_URBANA';
+  } else if (ehSimplesReciboCar) {
+    statusInicial = 'DESCARTADO';
+    motivoDescarte =
+      'Averbação acessória exclusiva de recibo/inscrição no CAR acompanhando ato principal registrado na mesma prenotação — fora do escopo autônomo da ITN 003.';
+    categoriaExclusao = 'AVERBACAO_PESSOAL_ACESSORIA';
   } else if (natureza === 'URBANO_FEDERAL' && !federal.encontrada && federal.motivoFalsoPositivo) {
     statusInicial = 'DESCARTADO';
     motivoDescarte = federal.motivoFalsoPositivo;
