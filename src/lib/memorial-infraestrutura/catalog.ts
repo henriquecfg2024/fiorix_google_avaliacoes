@@ -112,6 +112,51 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
   {
+    id: 'imp-2026-12-10-srvsql-contraditorio-sessao-presa-unificacao-itau',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'PERFORMANCE',
+    status: 'MONITORANDO',
+    title:
+      'Incidente SRVSQL: Pesquisa de Contraditório presa por 75 min (KILL 112) e Unificação de 82 Cadastros Duplicados do Itaú (134 -> 52)',
+    implementedAt: '2026-12-10',
+    connectorVersion: null,
+    summarySimple:
+      'O Briefing Matinal de 10/12/2026 apontou 1 consulta rodando há mais de 2 minutos no SRVSQL. Era a abertura do protocolo 652133 no WebRI, cuja checagem de títulos contraditórios ficou girando por cerca de 75 minutos e ocupando 1 vCPU inteiro. A sessão foi encerrada com segurança e a causa foi identificada: o mesmo CNPJ do Itaú Unibanco estava gravado em 134 cadastros de pessoa diferentes. A equipe unificou os cadastros duplicados pela função oficial do WebRI, reduzindo de 134 para 52.',
+    problemBefore:
+      'A sessão SID 112 (login webri, IIS local do SRVSQL, banco WEBRI) executava pr_PesquisarRecepcao (@PK_Recepcao = 652133), que aciona pr_PesquisarNomesSelecionarContraditorio. Ela rodou por 4.539 s com 4.423 s de CPU e mais de 152 milhões de leituras lógicas, sem bloqueios. A procedure do fornecedor monta a lista de pessoas sem limite (LimitarNomesContraditoriosParticipantes = 0), busca documentos pelo prefixo de 9 caracteres (PesquisarDocumentoNumeroMaximoDigitos = 9) e usa variáveis de tabela estimadas em 1 linha. O CNPJ 60701190000104 estava em 134 cadastros, sendo 96 recentes (PK 2.233.965 a 4.119.772), gravados sem usuário (FK_tblSIPUsuarios_Id nulo) e com 182 participações em títulos. Havia ainda um cadastro do banco (PK 805797) com nome de pessoa física e 3 CNPJs digitados com erro.',
+    solutionApplied:
+      '1) Diagnóstico 100% somente leitura via DMVs (sys.dm_exec_requests, DBCC INPUTBUFFER), metadados (sp_helptext, sys.indexes, sys.foreign_keys) e consultas READ UNCOMMITTED + NOLOCK. 2) Encerramento da sessão órfã com KILL 112 às 09:27 BRT (pesquisa sem transação aberta, sem rollback). 3) Confirmado que os joins da procedure já possuem índices adequados; nenhum índice novo foi criado. 4) Teste do parâmetro "Máximo de dígitos pesq. documento" de 9 para 14: o prefixo 607011900 caiu apenas de 135 para 134 cadastros, então o valor foi revertido para 9 (confirmado em tblWRIParametros). 5) Unificação dos cadastros duplicados do Itaú pela função oficial "Correção do Indicador Pessoal" do WebRI, incluindo o cadastro 805797; as FKs ativas (NO_ACTION) de atos, títulos e indisponibilidades garantem que nenhum vínculo foi perdido. Os bancos antecessores incorporados (Banco Itaú S/A, Unibanco, Bandeirantes etc.) foram mantidos separados por fidelidade aos atos históricos.',
+    metricBefore:
+      'SID 112 com 4.539 s de duração, 4.423 s de CPU e 152,8 milhões de leituras · CNPJ 60701190000104 em 134 cadastros de pessoa',
+    metricAfter:
+      'Sessão encerrada instantaneamente (KILL 112) · CNPJ 60701190000104 em 52 cadastros (-82 duplicatas, -61%) · parâmetro mantido em 9',
+    impactBadge: '-82 Cadastros Duplicados · 1 vCPU liberado',
+    technicalDetails:
+      'Nenhum objeto do fornecedor (procedures, funções, índices) foi alterado e o FIORIX não gravou nada no SRVSQL\\WEBRI. Pendências em monitoramento: (a) unificar as duplicatas recentes restantes do mesmo CNPJ; (b) reabrir o protocolo 652133 com monitoramento para medir o novo tempo; (c) a Siplan deve identificar o processo automático que grava cadastros sem usuário em vez de reutilizar o existente, e revisar pr_PesquisarNomesSelecionarContraditorio (variáveis de tabela sem estatísticas e ausência de limite de pessoas). Várias FKs de tblWRIPessoas estão como is_not_trusted = 1; revalidar com WITH CHECK somente em janela fora do expediente e com aval da Siplan.',
+    commandsSnippet: `-- Identificar requisições presas há mais de 2 minutos (somente leitura):
+SELECT r.session_id, s.host_name, s.program_name, r.command,
+       r.total_elapsed_time / 1000 AS elapsed_sec, r.cpu_time / 1000 AS cpu_sec,
+       OBJECT_NAME(t.objectid, t.dbid) AS objeto
+FROM sys.dm_exec_requests r WITH (NOLOCK)
+JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON s.session_id = r.session_id
+OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t
+WHERE s.is_user_process = 1 AND r.session_id <> @@SPID
+  AND r.total_elapsed_time >= 120000;
+
+DBCC INPUTBUFFER(112);  -- confirmar a chamada de origem
+KILL 112;               -- somente com open_transaction_count = 0
+
+-- Medir cadastros por CNPJ (antes 134, depois 52):
+SELECT COUNT(DISTINCT FK_tblWRIPessoas_Id)
+FROM tblWRIDocumentos WITH (NOLOCK)
+WHERE Numero_Documento = '60701190000104';`,
+    rollbackPlan:
+      'O KILL não exige rollback (pesquisa de leitura sem transação aberta). O parâmetro de dígitos permaneceu no valor original (9). A unificação de cadastros fica registrada no próprio WebRI e só pode ser desfeita com apoio da Siplan; nenhuma alteração direta foi feita nas tabelas do WEBRI.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-10T14:05:00.000Z',
+  },
+  {
     id: 'imp-2026-12-09-mapa-registral-forense-anual-v2642',
     source: 'OFICIAL_CODIGO',
     server: 'GERAL',
