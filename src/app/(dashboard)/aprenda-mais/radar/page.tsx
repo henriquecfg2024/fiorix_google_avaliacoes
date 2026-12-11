@@ -1,0 +1,63 @@
+import React from 'react';
+import { notFound, redirect } from 'next/navigation';
+import { requireAuth, type AuthenticatedUser } from '@/lib/auth-helpers';
+import {
+  canCurateAprendaMais,
+  canReadAprendaMais,
+  canWriteRadar,
+} from '@/lib/aprenda-mais/access';
+import { isAprendaMaisEnabledForRole } from '@/lib/aprenda-mais/feature-flags';
+import { listGlobalNormas } from '@/lib/aprenda-mais/normas';
+import { AprendaMaisAccessDenied } from '@/components/aprenda-mais/AprendaMaisAccessDenied';
+import { AprendaMaisRadarClient } from '@/components/aprenda-mais/radar/AprendaMaisRadarClient';
+
+export const dynamic = 'force-dynamic';
+
+export default async function AprendaMaisRadarPage() {
+  let user: AuthenticatedUser;
+  try {
+    user = await requireAuth();
+  } catch {
+    redirect('/login');
+  }
+
+  if (!isAprendaMaisEnabledForRole(user.role)) {
+    notFound();
+  }
+
+  if (!canReadAprendaMais(user.role)) {
+    return (
+      <AprendaMaisAccessDenied
+        backHref="/minha-conta"
+        backLabel="Ir para Minha Conta"
+      />
+    );
+  }
+
+  const normas = await listGlobalNormas();
+
+  return (
+    <AprendaMaisRadarClient
+      normas={normas.map((n) => ({
+        id: n.id,
+        tipo: n.tipo,
+        numero: n.numero,
+        ano: n.ano,
+        orgao: n.orgao,
+        esfera: n.esfera,
+        titulo: n.titulo,
+        ementa: n.ementa,
+        dataPublicacao: n.dataPublicacao,
+        fonteUrl: n.fonteUrl,
+        status: n.status,
+        temas: n.temas.map((t) => ({
+          temaId: t.temaId,
+          slug: t.slug,
+          titulo: t.titulo,
+        })),
+      }))}
+      canCurate={canCurateAprendaMais(user.role)}
+      isMaster={canWriteRadar(user.role)}
+    />
+  );
+}

@@ -247,6 +247,8 @@ export const navigationGroups = {
         href: "/aprenda-mais",
         icon: GraduationCap,
         description: "Novos temas que afetam o seu departamento, ciência e ferramentas",
+        badgeKey: "aprendaMaisPendentes",
+        badgeVariant: "amber",
       },
       {
         id: "aprenda_mais_gestao",
