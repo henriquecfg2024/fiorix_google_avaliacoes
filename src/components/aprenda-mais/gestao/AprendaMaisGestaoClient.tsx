@@ -41,6 +41,13 @@ export interface CuradoriaTemaItem {
   revisaoValida: boolean;
   modulos: Array<{ chave: string; ordem: number; titulo: string; conteudoMd: string }>;
   normaIds: string[];
+  agendaVinculos?: Array<{
+    id: string;
+    departamentoNome: string;
+    status: string;
+    erro: string | null;
+    agendaEventId: string | null;
+  }>;
 }
 
 export interface CuradoriaNormaOption {
@@ -195,7 +202,13 @@ export function AprendaMaisGestaoClient({
 
   async function handleWorkflow(
     temaId: string,
-    action: 'SUBMIT_REVIEW' | 'APPROVE_REVIEW' | 'REJECT_REVIEW' | 'PUBLISH' | 'ARCHIVE'
+    action:
+      | 'SUBMIT_REVIEW'
+      | 'APPROVE_REVIEW'
+      | 'REJECT_REVIEW'
+      | 'PUBLISH'
+      | 'RESEND_AGENDA'
+      | 'ARCHIVE'
   ) {
     setBusyId(temaId);
     setErrorMsg(null);
@@ -319,6 +332,7 @@ export function AprendaMaisGestaoClient({
                 <th className="text-left p-3">Tema</th>
                 <th className="text-left p-3">Status / Versão</th>
                 <th className="text-left p-3">Trilha de Curadoria</th>
+                <th className="text-left p-3">Agenda</th>
                 <th className="text-right p-3">Ações</th>
               </tr>
             </thead>
@@ -346,6 +360,38 @@ export function AprendaMaisGestaoClient({
                     <div>Curador: {t.curadorNome}</div>
                     <div>Revisor: {t.revisadoPorNome ?? 'Pendente'}</div>
                     <div>Publicador: {t.publicadoPorNome ?? '—'}</div>
+                  </td>
+                  <td className="p-3 align-top text-xs">
+                    {(() => {
+                      const vinculos = t.agendaVinculos ?? [];
+                      if (vinculos.length === 0) {
+                        return <span className="text-slate-400">—</span>;
+                      }
+                      const hasFalha = vinculos.some((v) => v.status === 'FALHA');
+                      const allAtivo = vinculos.every((v) => v.status === 'ATIVO');
+                      if (hasFalha) {
+                        return (
+                          <span
+                            title={vinculos.find((v) => v.erro)?.erro ?? 'Falha ao enviar para a Agenda'}
+                            className="inline-flex rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200 px-2 py-0.5 text-[11px] font-semibold"
+                          >
+                            Falha
+                          </span>
+                        );
+                      }
+                      if (allAtivo) {
+                        return (
+                          <span className="inline-flex rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 px-2 py-0.5 text-[11px] font-semibold">
+                            Enviado ({vinculos.length})
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="inline-flex rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200 px-2 py-0.5 text-[11px] font-semibold">
+                          Pendente
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="p-3 align-top text-right">
                     <div className="flex flex-wrap justify-end gap-1.5">
@@ -400,15 +446,26 @@ export function AprendaMaisGestaoClient({
                         </button>
                       )}
                       {canPublish && t.status === 'PUBLICADO' && (
-                        <button
-                          type="button"
-                          disabled={busyId === t.id}
-                          onClick={() => handleWorkflow(t.id, 'ARCHIVE')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs disabled:opacity-50"
-                        >
-                          <Archive className="w-3 h-3" aria-hidden="true" />
-                          Arquivar
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyId === t.id}
+                            onClick={() => handleWorkflow(t.id, 'RESEND_AGENDA')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-purple-300 dark:border-purple-700 text-purple-700 dark:text-purple-200 text-xs font-semibold hover:bg-purple-50 dark:hover:bg-purple-950/40 disabled:opacity-50"
+                          >
+                            <Send className="w-3 h-3" aria-hidden="true" />
+                            Reenviar para a Agenda
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === t.id}
+                            onClick={() => handleWorkflow(t.id, 'ARCHIVE')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs disabled:opacity-50"
+                          >
+                            <Archive className="w-3 h-3" aria-hidden="true" />
+                            Arquivar
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>

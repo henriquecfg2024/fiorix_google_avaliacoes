@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import {
   AlertTriangle,
@@ -229,6 +230,23 @@ export function WelcomeLoginModal({
               >
                 Ver compromissos pendentes
               </button>
+            </div>
+          )}
+
+          {data && (data.normativasPendentes ?? 0) > 0 && !isNoPermScenario && !isErrorScenario && (
+            <div className="rounded-2xl border border-purple-200 bg-purple-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-purple-900">
+              <span className="font-semibold">
+                Você tem {data.normativasPendentes} normativa
+                {(data.normativasPendentes ?? 0) > 1 ? 's' : ''} do seu departamento aguardando
+                ciência no Aprenda Mais.
+              </span>
+              <Link
+                href="/aprenda-mais"
+                onClick={onClose}
+                className="inline-flex items-center gap-1 font-bold underline underline-offset-2 hover:text-purple-700"
+              >
+                Abrir Aprenda Mais <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           )}
 

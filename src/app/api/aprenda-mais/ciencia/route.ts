@@ -22,6 +22,7 @@ import {
   requireAprendaMaisSession,
 } from '@/lib/aprenda-mais/http';
 import { cienciaActionSchema } from '@/lib/aprenda-mais/schemas';
+import { syncCienciaConfirmedToAgenda } from '@/lib/aprenda-mais/agenda-link';
 import { getRequestIp } from '@/lib/security/requestIp';
 
 export const dynamic = 'force-dynamic';
@@ -187,6 +188,17 @@ export async function POST(req: NextRequest) {
         userOverride: user,
         ipOrigem: ip,
       });
+
+      try {
+        await syncCienciaConfirmedToAgenda({
+          tenantId: user.tenantId,
+          temaId: tema.id,
+          temaVersao: tema.versao,
+          userId: user.id,
+        });
+      } catch (agendaErr) {
+        console.error('[POST /api/aprenda-mais/ciencia] Falha não bloqueante na Agenda:', agendaErr);
+      }
     }
 
     return NextResponse.json({

@@ -75,6 +75,12 @@ export interface TemaDetailProp {
     comprovanteHash: string;
     qrCodeUrl: string | null;
   } | null;
+  agendaVinculos?: Array<{
+    id: string;
+    departamentoNome: string;
+    agendaEventId: string | null;
+    status: string;
+  }>;
 }
 
 const sentViewKeys = new Set<string>();
@@ -236,6 +242,31 @@ export function AprendaMaisTemaClient({
             </>
           ) : null}
         </div>
+        {(() => {
+          const ativos = (tema.agendaVinculos ?? []).filter(
+            (v) => v.status === 'ATIVO' && v.agendaEventId
+          );
+          if (ativos.length === 0) return null;
+          const deptList = ativos
+            .map((v) => (v.departamentoNome === '*' ? 'Todos os departamentos' : v.departamentoNome))
+            .join(', ');
+          const dataExib = tema.dataEfeito
+            ? tema.dataEfeito.split('-').reverse().join('/')
+            : 'publicação';
+          return (
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/30 bg-purple-500/10 px-2.5 py-1 font-semibold text-purple-800 dark:text-purple-200">
+                📅 Na Agenda Inteligente: {deptList} em {dataExib}
+              </span>
+              <Link
+                href="/agenda/calendario"
+                className="font-semibold text-purple-700 dark:text-purple-300 hover:underline"
+              >
+                Ver na Agenda
+              </Link>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Destaques: O que muda */}
@@ -457,6 +488,7 @@ export function AprendaMaisTemaClient({
         <aside className="space-y-4 lg:sticky lg:top-20">
           {tema.exigeCiencia && (
             <section
+              id="ciencia"
               aria-labelledby="ttl-ciencia"
               className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3"
             >

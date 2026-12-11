@@ -281,6 +281,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/mapa-registral/sicar-base/importar/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Importa e atualiza polígonos do GeoPackage oficial SICAR (.gpkg).' }),
   'app/api/mapa-registral/cruzar-sicar/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Executa cruzamento geodésico de CARs pendentes contra Base SICAR.' }),
 
+  'app/api/aprenda-mais/agenda-resumo/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Resumo de normativas publicadas do departamento do usuário para card e resumo da Agenda Inteligente.' }),
   'app/api/aprenda-mais/assistente/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Tira-dúvidas determinístico via FAQ e taxEngine7RI com rate-limit e mascaramento PII.' }),
   'app/api/aprenda-mais/ciencia/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Registro de visualização/ciência por versão e geração de comprovante PDF com QR.' }),
   'app/api/aprenda-mais/export/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.gestao', note: 'Exportação CSV UTF-8 BOM sanitizada contra CSV Formula Injection.' }),

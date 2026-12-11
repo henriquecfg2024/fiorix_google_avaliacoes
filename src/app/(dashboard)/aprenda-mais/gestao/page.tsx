@@ -50,6 +50,16 @@ export default async function AprendaMaisGestaoPage() {
         publicadoPor: { select: { name: true } },
         modulos: { orderBy: { ordem: 'asc' } },
         normas: { select: { normaId: true } },
+        agendaVinculos: {
+          select: {
+            id: true,
+            temaVersao: true,
+            departamentoNome: true,
+            status: true,
+            erro: true,
+            agendaEventId: true,
+          },
+        },
       },
       orderBy: [{ atualizadoEm: 'desc' }],
     }),
@@ -92,6 +102,15 @@ export default async function AprendaMaisGestaoPage() {
           conteudoMd: m.conteudoMd,
         })),
         normaIds: t.normas.map((n) => n.normaId),
+        agendaVinculos: t.agendaVinculos
+          .filter((v) => v.temaVersao === t.versao)
+          .map((v) => ({
+            id: v.id,
+            departamentoNome: v.departamentoNome,
+            status: v.status,
+            erro: v.erro,
+            agendaEventId: v.agendaEventId,
+          })),
       }))}
       departamentos={departamentos}
       normas={normas.map((n) => ({ id: n.id, titulo: n.titulo, status: n.status }))}

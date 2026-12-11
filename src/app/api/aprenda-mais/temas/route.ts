@@ -14,6 +14,11 @@ import {
   runTemaWorkflowTransition,
   saveTemaCuradoria,
 } from '@/lib/aprenda-mais/temas';
+import {
+  buildAgendaContextFromUser,
+  syncTemaArchivedToAgenda,
+  syncTemaPublishedToAgenda,
+} from '@/lib/aprenda-mais/agenda-link';
 import { getRequestIp } from '@/lib/security/requestIp';
 
 export const dynamic = 'force-dynamic';
@@ -149,6 +154,7 @@ const WORKFLOW_AUDIT_MAP = {
   REJECT_REVIEW: 'REJEICAO',
   PUBLISH: 'PUBLICACAO',
   ARCHIVE: 'ARQUIVAMENTO',
+  RESEND_AGENDA: 'ALTERACAO',
 } as const;
 
 export async function PATCH(req: NextRequest) {
@@ -197,6 +203,27 @@ export async function PATCH(req: NextRequest) {
       ipOrigem: getRequestIp(req),
     });
 
+    let agendaSync: unknown = null;
+    if (parsed.data.action === 'PUBLISH' || parsed.data.action === 'RESEND_AGENDA') {
+      try {
+        agendaSync = await syncTemaPublishedToAgenda({
+          ctx: buildAgendaContextFromUser(user),
+          temaId: result.tema.id,
+        });
+      } catch (agendaErr) {
+        console.error('[PATCH /api/aprenda-mais/temas] Falha não bloqueante na Agenda:', agendaErr);
+      }
+    } else if (parsed.data.action === 'ARCHIVE') {
+      try {
+        agendaSync = await syncTemaArchivedToAgenda({
+          ctx: buildAgendaContextFromUser(user),
+          temaId: result.tema.id,
+        });
+      } catch (agendaErr) {
+        console.error('[PATCH /api/aprenda-mais/temas] Falha ao arquivar na Agenda:', agendaErr);
+      }
+    }
+
     return NextResponse.json({
       success: true,
       tema: {
@@ -205,6 +232,7 @@ export async function PATCH(req: NextRequest) {
         status: result.tema.status,
         versao: result.tema.versao,
       },
+      ...(agendaSync !== null ? { agendaSync } : {}),
     });
   } catch (err) {
     return handleAprendaMaisUnexpectedError(err, 'PATCH /api/aprenda-mais/temas');

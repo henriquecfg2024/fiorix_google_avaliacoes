@@ -55,6 +55,7 @@ import {
   AgendaProximosSection,
 } from './AgendaSectionViews';
 import { NotificationCenterDrawer } from './NotificationCenterDrawer';
+import { NormativasDepartamentoCard } from './NormativasDepartamentoCard';
 import { WelcomeLoginModal } from './WelcomeLoginModal';
 import {
   AgendaCategoryIcon,
@@ -182,6 +183,7 @@ export function AgendaInteligenteClient({
   );
 
   const [loading, setLoading] = useState(true);
+  const [normativasPendentes, setNormativasPendentes] = useState(0);
   const [indicators, setIndicators] = useState<AgendaDashboardIndicators>(EMPTY_INDICATORS);
   const [occurrences, setOccurrences] = useState<AgendaOccurrenceView[]>([]);
   const [upcoming, setUpcoming] = useState<AgendaOccurrenceView[]>([]);
@@ -656,6 +658,18 @@ export function AgendaInteligenteClient({
                   </button>
                 );
               })}
+              {normativasPendentes > 0 && (
+                <Link
+                  href="/aprenda-mais"
+                  className={`rounded-full border px-3 py-1 font-semibold transition ${
+                    isDark
+                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                      : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  }`}
+                >
+                  Normativas pendentes: {normativasPendentes}
+                </Link>
+              )}
               {quickFilter && (
                 <button
                   type="button"
@@ -828,9 +842,10 @@ export function AgendaInteligenteClient({
               )}
             </div>
 
-            <div className={`xl:col-span-4 rounded-3xl border p-4 sm:p-5 space-y-3.5 ${surfaceCard}`}>
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-extrabold">Próximos compromissos</h2>
+            <div className="xl:col-span-4 space-y-4">
+              <div className={`rounded-3xl border p-4 sm:p-5 space-y-3.5 ${surfaceCard}`}>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-extrabold">Próximos compromissos</h2>
                 <Link
                   href="/agenda/proximos"
                   className="text-xs font-bold text-[#43239D] hover:underline"
@@ -872,8 +887,13 @@ export function AgendaInteligenteClient({
                       </div>
                     </button>
                   ))}
-                </div>
-              )}
+                  </div>
+                )}
+              </div>
+              <NormativasDepartamentoCard
+                isDark={isDark}
+                onPendingCountLoaded={setNormativasPendentes}
+              />
             </div>
           </div>
 
