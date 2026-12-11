@@ -61,9 +61,17 @@ describe('FIORIX — Permissões de Menu V2 (Catálogo e Estrutura)', () => {
     }
   });
 
-  it('valida os 6 perfis editáveis (incluindo VISITANTE) sem expor MASTER', () => {
+  it('valida os 7 perfis editáveis (incluindo VISITANTE e FINANCEIRO) sem expor MASTER', () => {
     const roles = EDITABLE_ROLES.map((r) => r.role);
-    expect(roles).toEqual(['ADMIN', 'SUBSTITUTO', 'VISITANTE', 'RH', 'USER', 'COLABORADOR']);
+    expect(roles).toEqual([
+      'ADMIN',
+      'SUBSTITUTO',
+      'VISITANTE',
+      'RH',
+      'USER',
+      'COLABORADOR',
+      'FINANCEIRO',
+    ]);
     expect(roles).not.toContain('MASTER');
     expect(roles).not.toContain('GESTOR');
     expect(roles).not.toContain('DIRETORIA');

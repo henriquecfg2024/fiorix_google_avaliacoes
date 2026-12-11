@@ -11,6 +11,11 @@ import bcrypt from 'bcryptjs';
 import { isValidCPF, formatCPF } from '@/lib/cpf-validator';
 import { revalidatePath } from 'next/cache';
 import { recordAuditLog } from '@/lib/audit';
+import {
+  ASSIGNABLE_ROLES,
+  isAssignableRole,
+  type AssignableRole,
+} from '@/lib/permissions';
 
 function canModifyAdminAccount(
   currentUser: { id: string; role: string },
@@ -113,6 +118,8 @@ export async function createUserAction(
       role = 'SUBSTITUTO';
     } else if (requestedRole === 'VISITANTE') {
       role = 'VISITANTE';
+    } else if (requestedRole === 'FINANCEIRO') {
+      role = 'FINANCEIRO';
     } else if (requestedRole === 'USER') {
       role = 'USER';
     } else {
@@ -287,12 +294,11 @@ export async function resetUserPassword(userId: string, newPassword: string) {
 
 export async function updateUserRole(
   userId: string,
-  newRole: 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'ADMIN'
+  newRole: AssignableRole
 ) {
   const currentUser = await requireRole('ADMIN', 'MASTER');
 
-  const validRoles = ['COLABORADOR', 'USER', 'RH', 'SUBSTITUTO', 'VISITANTE', 'ADMIN'];
-  if (!validRoles.includes(newRole)) {
+  if (!isAssignableRole(newRole)) {
     return { error: 'Função inválida fornecida.' };
   }
 
@@ -579,8 +585,7 @@ export async function updateUserProfile(
   }
 
   // Validar role e prerrogativa estrutural de ADMIN
-  const validRoles = ['COLABORADOR', 'USER', 'RH', 'SUBSTITUTO', 'VISITANTE', 'ADMIN'];
-  if (data.role && !validRoles.includes(data.role)) {
+  if (data.role && !(ASSIGNABLE_ROLES as readonly string[]).includes(data.role)) {
     return { error: 'Função inválida.' };
   }
   if (

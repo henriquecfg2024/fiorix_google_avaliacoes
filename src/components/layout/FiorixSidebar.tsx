@@ -177,7 +177,7 @@ export function FiorixSidebar() {
       : allowedItemIds !== undefined
         ? allowedItemIds.includes("inicio")
         : navResolved
-          ? !["COLABORADOR", "RH"].includes(String(effectiveRole).toUpperCase())
+          ? !["COLABORADOR", "RH", "FINANCEIRO"].includes(String(effectiveRole).toUpperCase())
           : false;
   const homeRoute = allowedItemIds !== undefined ? "/dashboard" : defaultHomeRoute;
   const logoHref = showInicioLink

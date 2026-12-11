@@ -31,6 +31,8 @@ import {
   FolderArchive,
   Sunrise,
   Search,
+  GraduationCap,
+  ClipboardCheck,
 } from "lucide-react";
 
 export const navigationGroups = {
@@ -231,6 +233,27 @@ export const navigationGroups = {
         href: "/agenda/configuracoes",
         icon: Settings2,
         description: "Preferências pessoais, canais de aviso e caixa sandbox",
+      },
+    ],
+  },
+  // APRENDA MAIS: hub de temas novos que afetam os departamentos (SPEC Aprenda Mais §3)
+  aprendaMais: {
+    label: "APRENDA MAIS",
+    icon: GraduationCap,
+    items: [
+      {
+        id: "aprenda_mais_hub",
+        label: "Aprenda Mais",
+        href: "/aprenda-mais",
+        icon: GraduationCap,
+        description: "Novos temas que afetam o seu departamento, ciência e ferramentas",
+      },
+      {
+        id: "aprenda_mais_gestao",
+        label: "Curadoria de Temas",
+        href: "/aprenda-mais/gestao",
+        icon: ClipboardCheck,
+        description: "Criação, revisão por duas pessoas, publicação e painel de ciência",
       },
     ],
   },

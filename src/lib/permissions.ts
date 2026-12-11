@@ -1,9 +1,34 @@
 /**
  * Centralized RBAC & Permissions Engine for FIORIX
- * Supported Roles: MASTER, ADMIN, USER, RH, COLABORADOR
+ * Supported Roles: MASTER, ADMIN, SUBSTITUTO, USER, RH, COLABORADOR, VISITANTE, FINANCEIRO
  */
 
-export type AppRole = 'MASTER' | 'ADMIN' | 'SUBSTITUTO' | 'VISITANTE' | 'USER' | 'RH' | 'COLABORADOR';
+export type AppRole =
+  | 'MASTER'
+  | 'ADMIN'
+  | 'SUBSTITUTO'
+  | 'VISITANTE'
+  | 'USER'
+  | 'RH'
+  | 'COLABORADOR'
+  | 'FINANCEIRO';
+
+/** Papéis que ADMIN/MASTER podem atribuir na gestão de usuários (MASTER nunca é atribuível). */
+export type AssignableRole = Exclude<AppRole, 'MASTER'>;
+
+export const ASSIGNABLE_ROLES: readonly AssignableRole[] = [
+  'COLABORADOR',
+  'USER',
+  'RH',
+  'SUBSTITUTO',
+  'VISITANTE',
+  'ADMIN',
+  'FINANCEIRO',
+];
+
+export function isAssignableRole(value: unknown): value is AssignableRole {
+  return typeof value === 'string' && (ASSIGNABLE_ROLES as readonly string[]).includes(value);
+}
 
 export interface UserLike {
   role?: string | null;
@@ -19,6 +44,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   RH: 'RH',
   USER: 'Usuário',
   COLABORADOR: 'Colaborador',
+  FINANCEIRO: 'Financeiro',
 };
 
 export const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
@@ -29,6 +55,7 @@ export const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
   VISITANTE: 'Perfil externo/teste controlado em Gerenciar Permissões.',
   ADMIN: 'Acesso administrativo da organização.',
   MASTER: 'Acesso irrestrito ao sistema.',
+  FINANCEIRO: 'Departamento Financeiro: Aprenda Mais (temas e ferramentas fiscais) e Meu Espaço.',
 };
 
 /**
@@ -43,6 +70,8 @@ export function getHomeRouteForRole(userOrRole?: UserLike | string | null): stri
       return '/sistema/pessoas';
     case 'SUBSTITUTO':
       return '/administracao/its';
+    case 'FINANCEIRO':
+      return '/aprenda-mais';
     case 'VISITANTE':
     case 'USER':
     case 'ADMIN':

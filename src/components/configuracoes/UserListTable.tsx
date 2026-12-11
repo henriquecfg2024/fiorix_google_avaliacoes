@@ -99,7 +99,7 @@ export function UserListTable({
   // Modal Confirmação de Função
   const [pendingRoleChange, setPendingRoleChange] = useState<{
     user: UserItem;
-    newRole: 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'ADMIN';
+    newRole: 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'FINANCEIRO' | 'ADMIN';
     impact: string;
   } | null>(null);
 
@@ -139,6 +139,8 @@ export function UserListTable({
         return 'bg-teal-500/15 text-teal-300 border-teal-400/35 font-semibold';
       case 'ADMIN':
         return 'bg-indigo-500/10 text-indigo-400 border-indigo-500/25';
+      case 'FINANCEIRO':
+        return 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35 font-semibold';
       case 'MASTER':
         return 'bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-sm shadow-amber-500/20';
       default:
@@ -173,7 +175,7 @@ export function UserListTable({
     }
   };
 
-  const onSelectRole = (user: UserItem, newRole: 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'ADMIN') => {
+  const onSelectRole = (user: UserItem, newRole: 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'FINANCEIRO' | 'ADMIN') => {
     if (user.role === newRole) return;
     if (user.role === 'MASTER' || user.email === 'admin@fiorix.com.br') {
       alert('Usuário MASTER protegido - não pode ser alterado.');
@@ -188,7 +190,7 @@ export function UserListTable({
     executeRoleChange(user.id, newRole);
   };
 
-  const executeRoleChange = async (userId: string, newRole: 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'ADMIN') => {
+  const executeRoleChange = async (userId: string, newRole: 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'FINANCEIRO' | 'ADMIN') => {
     setUpdatingRoleId(userId);
     try {
       const res = await updateUserRole(userId, newRole);
@@ -600,6 +602,7 @@ export function UserListTable({
               <option value="RH" className="bg-[#0A0F1E]">RH</option>
               <option value="USER" className="bg-[#0A0F1E]">USER</option>
               <option value="COLABORADOR" className="bg-[#0A0F1E]">COLABORADOR</option>
+              <option value="FINANCEIRO" className="bg-[#0A0F1E]">FINANCEIRO</option>
             </select>
           </div>
 
@@ -769,7 +772,7 @@ export function UserListTable({
                         onChange={(e) =>
                           onSelectRole(
                             u,
-                            e.target.value as 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'ADMIN'
+                            e.target.value as 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'FINANCEIRO' | 'ADMIN'
                           )
                         }
                         className={`rounded-lg border px-2.5 py-1 text-xs font-semibold focus:outline-hidden focus:ring-1 focus:ring-amber-400/50 cursor-pointer ${getRoleBadge(
@@ -781,6 +784,7 @@ export function UserListTable({
                         <option value="RH" className="bg-[#121624] text-purple-300 py-1 font-medium">RH</option>
                         <option value="SUBSTITUTO" className="bg-[#121624] text-indigo-300 py-1 font-bold">Substituto</option>
                         <option value="VISITANTE" className="bg-[#121624] text-teal-300 py-1 font-semibold">Visitante</option>
+                        <option value="FINANCEIRO" className="bg-[#121624] text-emerald-300 py-1 font-semibold">Financeiro</option>
                         <option value="ADMIN" className="bg-[#121624] text-amber-300 py-1 font-bold">Admin</option>
                       </select>
                     )}
@@ -1046,6 +1050,7 @@ export function UserListTable({
                     <option value="RH" className="bg-[#121624] text-purple-300 py-1">RH</option>
                     <option value="SUBSTITUTO" className="bg-[#121624] text-indigo-300 py-1 font-bold">Substituto</option>
                     <option value="VISITANTE" className="bg-[#121624] text-teal-300 py-1 font-semibold">Visitante</option>
+                    <option value="FINANCEIRO" className="bg-[#121624] text-emerald-300 py-1 font-semibold">Financeiro</option>
                     <option value="ADMIN" className="bg-[#121624] text-amber-300 py-1 font-bold">Admin</option>
                   </select>
                 </div>
