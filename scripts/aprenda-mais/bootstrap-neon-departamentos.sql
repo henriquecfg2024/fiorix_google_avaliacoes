@@ -73,4 +73,21 @@ CROSS JOIN (
 ) AS d(nome, sigla, cor, ordem)
 ON CONFLICT (tenant_id, nome) DO NOTHING;
 
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE OR REPLACE FUNCTION auth.uid()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT NULL::uuid;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_auth_tenant_id()
+RETURNS text
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT NULL::text;
+$$;
+
 COMMIT;

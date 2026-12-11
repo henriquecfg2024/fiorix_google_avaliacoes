@@ -113,6 +113,19 @@ async function main() {
         readerRole
       );
     }
+    for (const agendaRole of ['FINANCEIRO', 'COLABORADOR']) {
+      for (const itemId of ['agenda_minha', 'agenda_calendario']) {
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO public.fiorix_nav_role_rules (tenant_id, role, item_id, visible, updated_by)
+           VALUES ($1, $2, $3, true, 'seed-neon-test-users')
+           ON CONFLICT (tenant_id, role, item_id)
+           DO UPDATE SET visible = true, updated_at = NOW(), updated_by = 'seed-neon-test-users'`,
+          tenant.id,
+          agendaRole,
+          itemId
+        );
+      }
+    }
   } catch {
     // Tabela fiorix_nav_role_rules pode não existir em instâncias mínimas
   }

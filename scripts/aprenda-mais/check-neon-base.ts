@@ -89,6 +89,9 @@ async function main() {
         financeiroDepartamentoExists,
         aprendaMaisTablesCount: aprendaRows.length,
         aprendaMaisTables: aprendaRows.map((r) => r.tablename),
+        agendaTables: allTables
+          .map((r) => r.tablename)
+          .filter((t) => t.startsWith('agenda_') || t.startsWith('Agenda')),
         supabaseRolesPresent: rolesRows.map((r) => r.rolname),
         userColumns: userCols.map((c) => c.column_name),
         publicTablesCount: allTables.length,
