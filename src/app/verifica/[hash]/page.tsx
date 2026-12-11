@@ -97,6 +97,46 @@ export default async function VerificaHashPage({ params }: VerificaHashPageProps
           scrollPercent: registro.scrollPercent ?? 100,
           tenantNome: registro.tenant?.name || "7º Oficial de Registro de Imóveis de São Paulo",
         };
+      } else {
+        const cienciaTema = await prisma.aprendaMaisCiencia.findUnique({
+          where: { comprovanteHash: hash },
+          include: {
+            usuario: { select: { id: true, name: true, email: true } },
+            tema: { select: { titulo: true, versao: true, hashConteudo: true, tenantId: true } },
+            tenant: { select: { name: true } },
+          },
+        });
+
+        if (cienciaTema && cienciaTema.dataCiencia) {
+          const session = await auth().catch(() => null);
+          const sessionUser = session?.user;
+          const roleUpper = String(sessionUser?.role || "").toUpperCase();
+          const isSameTenant = Boolean(
+            sessionUser?.tenantId && sessionUser.tenantId === cienciaTema.tema.tenantId
+          );
+          const canViewFullDetails =
+            isSameTenant &&
+            (sessionUser?.id === cienciaTema.usuarioId ||
+              ["MASTER", "ADMIN", "RH", "GESTOR", "SUBSTITUTO"].includes(roleUpper));
+
+          cienciaData = {
+            valido: true,
+            comprovanteHash: cienciaTema.comprovanteHash,
+            comunicadoTitulo: canViewFullDetails
+              ? cienciaTema.tema.titulo
+              : "Tema Normativo Interno Verificado",
+            comunicadoVersao: cienciaTema.temaVersao ?? cienciaTema.tema.versao ?? 1,
+            comunicadoHash: cienciaTema.temaHash || cienciaTema.tema.hashConteudo,
+            colaboradorNome: canViewFullDetails
+              ? cienciaTema.usuario?.name || "Colaborador"
+              : mascararNomeTitularPublico(cienciaTema.usuario?.name),
+            colaboradorEmail: canViewFullDetails ? cienciaTema.usuario?.email || "" : "",
+            dataCiencia: new Date(cienciaTema.dataCiencia).toISOString(),
+            ipMascarado: canViewFullDetails ? maskIp(cienciaTema.ip || "") : "Protegido (LGPD)",
+            scrollPercent: cienciaTema.scrollPercent ?? 100,
+            tenantNome: cienciaTema.tenant?.name || "7º Oficial de Registro de Imóveis de São Paulo",
+          };
+        }
       }
     } catch (err) {
       console.error("[VerificaHashPage] Erro ao buscar ciência:", err);
