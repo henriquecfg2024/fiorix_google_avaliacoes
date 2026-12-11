@@ -53,9 +53,14 @@ function formatDaysUntilEffect(dataEfeitoIso: string | null): string | null {
 
 function formatDateBr(iso: string | null): string | null {
   if (!iso) return null;
+  const dateOnly = iso.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateOnly)) {
+    const [year, month, day] = dateOnly.split('-');
+    return `${day}/${month}/${year}`;
+  }
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  return d.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
 }
 
 interface NormativasDepartamentoCardProps {

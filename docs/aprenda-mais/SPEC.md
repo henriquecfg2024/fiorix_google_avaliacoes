@@ -508,3 +508,21 @@ Todas as entregas:
 - **QR Code e Verificação Pública (`/verifica/[hash]`):** habilitado no Comprovante de Ciência em PDF (`comprovante-pdf.ts`) reutilizando `src/app/verifica/[hash]/page.tsx` com as mesmas regras estritas de mascaramento LGPD de `FiorixComunicadoCiencia`, considerando válido exclusivamente quando `dataCiencia` está preenchida.
 - **Preview local isolado no Neon (`with-neon-env.ps1 -IsolateExternal`):** define string vazia `""` nas variáveis de serviços externos (Supabase, VAPID, SMTP, Resend, Connector e Gemini) para impedir fallback de `@next/env` no `.env`/`.env.local` e ativa `FIORIX_AGENDA_SANDBOX_MODE=true`.
 - **Resiliência a concorrência em ciência (`ciencia.ts` e `AprendaMaisTemaClient.tsx`):** tratamento explícito de conflito único `P2002` na gravação de `VIEW`/`CONFIRM` e deduplicação no cliente para dupla montagem em React StrictMode.
+
+### Entrega 2 — Decisões e Validações (Vínculo com a Agenda Inteligente)
+- **Extensão mínima da Agenda (`service.ts`, `notification-worker.ts`, `prisma-store.ts`, `types.ts`, `feature-flags.ts`):**
+  - Nova flag `FEATURE_AGENDA_APRENDA_MAIS_LINK_ENABLED` (`isAgendaAprendaMaisLinkEnabled()`).
+  - Suporte em `syncNotificationJobsForEvent` e `syncPrismaNotificationJobsForEvent` para lembretes `isMandatory` de destinatários fora de `AgendaParticipant` exclusivamente em eventos `SETORIAL` e `INSTITUCIONAL` (mantendo eventos `INDIVIDUAL` estritamente ignorados).
+  - Rematerialização automática no worker (`processDueAgendaNotificationJobs` e `processDuePrismaNotificationJobs`) para eventos `SETORIAL`/`INSTITUCIONAL` com `isMandatory` que entram na janela de 95 dias, preservando `payloadJson`.
+  - Campo `normativasPendentes` em `AgendaWelcomeResponse` e helpers `addAudienceRemindersToEvent` / `markAudienceAgendaAlertsReadForUser`.
+- **Motor de vínculo (`src/lib/aprenda-mais/agenda-link.ts`):**
+  - Categoria sistêmica `normativas-aprenda-mais` (`Novas normativas`), prioridade automática (`BAIXA`, `NORMAL`, `ALTA`, `CRITICA` quando `dataEfeito <= 7` dias), retenção `GOVERNANCA_5_ANOS`, `description` sem HTML e apenas link relativo `/aprenda-mais/<slug>`, canal estrito `POPUP` (zero `EMAIL`/`PUSH`).
+  - Lote máximo de 500 destinatários por execução com detecção de divergência de acentuação entre `User.departamento` e `fiorix_departamentos` (sem alterar `canUserViewEvent`).
+  - Idempotência no reenvio (`RESEND_AGENDA`), obsoletização automática de vínculos anteriores em nova versão/arquivamento (`OBSOLETO` + cancelamento na Agenda) e alerta acoplado ao validar norma (`NORMA_UPDATE_*`). Falhas na Agenda não bloqueiam a publicação e ficam gravadas em `fiorix_aprenda_mais_agenda_vinculos` (`FALHA`) + `recordAuditLog`.
+- **RBAC e UI (`/agenda` + `/aprenda-mais`):**
+  - Middleware (`src/auth.config.ts`): adicionada rota `/agenda` à allowlist de `FINANCEIRO` para acesso via regras explícitas `agenda_minha`/`agenda_calendario` em `fiorix_nav_role_rules`, preservando o menu lateral mínimo no fallback legado.
+  - Endpoints/UI: `GET /api/aprenda-mais/agenda-resumo`, `NormativasDepartamentoCard` (com formatação segura de data `YYYY-MM-DD` sem recuo de fuso UTC→SP), indicador `Normativas pendentes: N` e card direito em `AgendaInteligenteClient`, banner em `WelcomeLoginModal`, botão `"Abrir no Aprenda Mais"` em `GlobalAgendaReminderHost`, selo `"Na Agenda Inteligente"` + link `/agenda/calendario` em `AprendaMaisTemaClient` (`#ciencia`), coluna `Agenda` + ação `RESEND_AGENDA` em `AprendaMaisGestaoClient`.
+- **Neon de teste & Preview (`FIORIX_AGENDA_SANDBOX_MODE=false`):**
+  - Adicionados stubs fail-closed (`auth.uid()` e `public.get_auth_tenant_id()`) no script exclusivo Neon `bootstrap-neon-departamentos.sql` para aplicar `20261125090000_fiorix_agenda_inteligente_v1.sql` sem modificações.
+  - Upsert de `agenda_minha` e `agenda_calendario` para `FINANCEIRO` e `COLABORADOR` no `seed-neon-test-users.ts`.
+  - Validado em `http://localhost:3005` com `admin.revisor@7ri.local`, `financeiro.teste@7ri.local` e `colaborador.teste@7ri.local` (detalhes no relatório da Entrega 2).
