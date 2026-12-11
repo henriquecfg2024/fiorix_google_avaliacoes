@@ -1,6 +1,8 @@
 param(
   [Parameter(Mandatory = $true)]
-  [string]$Cmd
+  [string]$Cmd,
+  [switch]$IsolateExternal,
+  [string]$AprendaMaisFlag = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -101,6 +103,34 @@ $endpointSafe = ($primaryUri.Host -split '\.')[0]
 $env:DATABASE_URL = $neonDbUrl
 $env:DIRECT_URL = $neonDirectUrl
 $env:ALLOW_APRENDA_MAIS_APPLY = 'neon'
+
+if ($AprendaMaisFlag) {
+  $env:FEATURE_APRENDA_MAIS_ENABLED = $AprendaMaisFlag
+}
+
+if ($IsolateExternal) {
+  $externalVarsToBlank = @(
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'SUPABASE_URL',
+    'VAPID_PUBLIC_KEY',
+    'VAPID_PRIVATE_KEY',
+    'SMTP_HOST',
+    'SMTP_USER',
+    'SMTP_PASS',
+    'RESEND_API_KEY',
+    'CONNECTOR_SHARED_SECRET',
+    'CONNECTOR_API_URL',
+    'GOOGLE_GENERATIVE_AI_API_KEY',
+    'GEMINI_API_KEY'
+  )
+  foreach ($varName in $externalVarsToBlank) {
+    Set-Item -Path "Env:$varName" -Value ''
+  }
+  $env:FIORIX_AGENDA_SANDBOX_MODE = 'true'
+  Write-Host 'Isolamento externo: ATIVO (sandbox agenda + env externos vazios)'
+}
 
 Write-Host "Neon OK: $endpointSafe/$dbNameSafe"
 

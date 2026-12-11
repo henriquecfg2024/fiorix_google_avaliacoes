@@ -203,4 +203,14 @@ describe('RBAC — Perfil FINANCEIRO e Feature Flags do Aprenda Mais', () => {
       })
     ).toBe(true);
   });
+
+  it('mantém legado intacto para COLABORADOR/USER/RH enquanto bloqueia VISITANTE', () => {
+    const hubItem = ALL_NAV_CATALOG_ITEMS.find((i) => i.id === 'aprenda_mais_hub')!;
+    const gestaoItem = ALL_NAV_CATALOG_ITEMS.find((i) => i.id === 'aprenda_mais_gestao')!;
+
+    expect(isItemVisibleInLegacy(hubItem, 'FINANCEIRO')).toBe(true);
+    expect(isItemVisibleInLegacy(gestaoItem, 'FINANCEIRO')).toBe(false);
+    expect(isItemVisibleInLegacy(hubItem, 'VISITANTE')).toBe(false);
+    expect(isItemVisibleInLegacy(gestaoItem, 'MASTER')).toBe(true);
+  });
 });

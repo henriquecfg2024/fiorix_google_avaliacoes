@@ -180,4 +180,46 @@ describe('Aprenda Mais — Ciência, PDF, FAQ Determinístico e Retenção LGPD'
       })
     );
   });
+
+  it('trata corrida concorrente P2002 na criação simultânea de registro VIEW sem retornar erro 500', async () => {
+    mockPrisma.aprendaMaisTema.findFirst.mockResolvedValue({
+      id: 'tema-1',
+      tenantId: 'tenant-7ri',
+      versao: 1,
+      hashConteudo: 'hash-tema-v1',
+      status: 'PUBLICADO',
+    });
+    mockPrisma.aprendaMaisCiencia.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'cie-race',
+        dataCiencia: null,
+        dataVisualizacao: new Date('2026-12-11T15:00:00Z'),
+        scrollPercent: 20,
+        comprovanteHash: 'race-hash',
+      });
+    mockPrisma.aprendaMaisCiencia.create.mockRejectedValueOnce({ code: 'P2002' });
+    mockPrisma.aprendaMaisCiencia.update.mockResolvedValueOnce({
+      id: 'cie-race',
+      dataCiencia: null,
+      dataVisualizacao: new Date('2026-12-11T15:00:00Z'),
+      scrollPercent: 20,
+      comprovanteHash: 'race-hash',
+    });
+
+    const raceRes = await recordTemaViewOrCiencia({
+      tenantId: 'tenant-7ri',
+      userId: 'user-1',
+      temaId: 'tema-1',
+      action: 'VIEW',
+      scrollPercent: 20,
+      ip: '10.0.0.5',
+      userAgent: 'Vitest',
+    });
+
+    expect(raceRes.ok).toBe(true);
+    if (raceRes.ok) {
+      expect(raceRes.ciencia.id).toBe('cie-race');
+    }
+  });
 });

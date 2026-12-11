@@ -93,24 +93,67 @@ export async function recordTemaViewOrCiencia(params: {
     userAgent: params.userAgent,
   });
 
-  const created = await prisma.aprendaMaisCiencia.create({
-    data: {
-      tenantId: params.tenantId,
-      temaId: tema.id,
-      temaVersao: tema.versao,
-      usuarioId: params.userId,
-      dataVisualizacao: now,
-      dataCiencia: params.action === 'CONFIRM' ? now : null,
-      ip: params.action === 'CONFIRM' ? params.ip : null,
-      userAgent: params.action === 'CONFIRM' ? params.userAgent : null,
-      scrollPercent: scrollSafe,
-      temaHash: tema.hashConteudo,
-      comprovanteHash,
-      qrCodeUrl: buildPublicVerifyUrl(comprovanteHash),
-    },
-  });
+  try {
+    const created = await prisma.aprendaMaisCiencia.create({
+      data: {
+        tenantId: params.tenantId,
+        temaId: tema.id,
+        temaVersao: tema.versao,
+        usuarioId: params.userId,
+        dataVisualizacao: now,
+        dataCiencia: params.action === 'CONFIRM' ? now : null,
+        ip: params.action === 'CONFIRM' ? params.ip : null,
+        userAgent: params.action === 'CONFIRM' ? params.userAgent : null,
+        scrollPercent: scrollSafe,
+        temaHash: tema.hashConteudo,
+        comprovanteHash,
+        qrCodeUrl: buildPublicVerifyUrl(comprovanteHash),
+      },
+    });
 
-  return { ok: true as const, ciencia: created, alreadyConfirmed: false };
+    return { ok: true as const, ciencia: created, alreadyConfirmed: false };
+  } catch (err) {
+    const isUniqueConflict =
+      typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as { code?: string }).code === 'P2002';
+    if (!isUniqueConflict) throw err;
+
+    // Corrida concorrente (ex.: dupla montagem StrictMode): re-lê o registro existente
+    const raceRow = await prisma.aprendaMaisCiencia.findUnique({
+      where: {
+        temaId_temaVersao_usuarioId: {
+          temaId: tema.id,
+          temaVersao: tema.versao,
+          usuarioId: params.userId,
+        },
+      },
+    });
+    if (!raceRow) throw err;
+
+    if (raceRow.dataCiencia || params.action === 'VIEW') {
+      const updated = await prisma.aprendaMaisCiencia.update({
+        where: { id: raceRow.id },
+        data: {
+          scrollPercent: Math.max(raceRow.scrollPercent ?? 0, scrollSafe),
+          dataVisualizacao: raceRow.dataVisualizacao ?? now,
+        },
+      });
+      return { ok: true as const, ciencia: updated, alreadyConfirmed: Boolean(raceRow.dataCiencia) };
+    }
+
+    const updated = await prisma.aprendaMaisCiencia.update({
+      where: { id: raceRow.id },
+      data: {
+        dataCiencia: now,
+        scrollPercent: Math.max(raceRow.scrollPercent ?? 0, scrollSafe, 100),
+        ip: params.ip,
+        userAgent: params.userAgent,
+      },
+    });
+    return { ok: true as const, ciencia: updated, alreadyConfirmed: false };
+  }
 }
 
 export async function countPendingCienciasForUser(params: {

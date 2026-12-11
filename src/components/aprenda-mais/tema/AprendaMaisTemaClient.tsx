@@ -77,6 +77,8 @@ export interface TemaDetailProp {
   } | null;
 }
 
+const sentViewKeys = new Set<string>();
+
 interface AprendaMaisTemaClientProps {
   tema: TemaDetailProp;
   taxRates: SimuladorTaxRateProp[];
@@ -109,17 +111,24 @@ export function AprendaMaisTemaClient({
   const [cienciaError, setCienciaError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (tema.status !== 'PUBLICADO' || ciencia?.dataCiencia || ciencia?.dataVisualizacao) {
+    const viewKey = `${tema.id}:v${tema.versao}`;
+    if (
+      tema.status !== 'PUBLICADO' ||
+      ciencia?.dataCiencia ||
+      ciencia?.dataVisualizacao ||
+      sentViewKeys.has(viewKey)
+    ) {
       return;
     }
+    sentViewKeys.add(viewKey);
     fetch('/api/aprenda-mais/ciencia', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ temaId: tema.id, action: 'VIEW', scrollPercent: 20 }),
     }).catch(() => {
-      // Registro silencioso de visualização
+      sentViewKeys.delete(viewKey);
     });
-  }, [tema.id, tema.status, ciencia?.dataCiencia, ciencia?.dataVisualizacao]);
+  }, [tema.id, tema.versao, tema.status, ciencia?.dataCiencia, ciencia?.dataVisualizacao]);
 
   async function submitQuestion(qText: string) {
     const trimmed = qText.trim();

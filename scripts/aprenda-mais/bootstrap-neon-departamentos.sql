@@ -35,6 +35,30 @@ CREATE INDEX IF NOT EXISTS idx_departamentos_tenant
 ALTER TABLE public."User"
   ADD COLUMN IF NOT EXISTS "totpRequired" BOOLEAN NOT NULL DEFAULT false;
 
+CREATE TABLE IF NOT EXISTS public.fiorix_nav_role_rules (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id  TEXT NOT NULL,
+  role       TEXT NOT NULL,
+  item_id    TEXT NOT NULL,
+  visible    BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by TEXT NOT NULL,
+  UNIQUE(tenant_id, role, item_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.fiorix_nav_user_rules (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id  TEXT NOT NULL,
+  user_id    TEXT NOT NULL REFERENCES public."User"(id) ON DELETE CASCADE,
+  item_id    TEXT NOT NULL,
+  override   TEXT NOT NULL CHECK (override IN ('ALLOW', 'DENY')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by TEXT NOT NULL,
+  UNIQUE(tenant_id, user_id, item_id)
+);
+
 INSERT INTO public.fiorix_departamentos (tenant_id, nome, sigla, cor, ordem, criado_por_nome)
 SELECT t.id, d.nome, d.sigla, d.cor, d.ordem, 'Bootstrap Neon Aprenda Mais'
 FROM public."Tenant" t
