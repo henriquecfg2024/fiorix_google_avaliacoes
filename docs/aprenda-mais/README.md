@@ -17,7 +17,8 @@ Hub permanente de capacitação e atualização normativa do **7º Oficial de Re
 | Variável | Valores | Efeito |
 | --- | --- | --- |
 | `FEATURE_APRENDA_MAIS_ENABLED` | `'true'` \| `'master'` \| `'false'` | Em produção, ausente = desligado (rotas/APIs retornam 404). Fora de produção, ativo por padrão (`'ALL'`). `'master'` restringe ao papel `MASTER`. |
-| `FEATURE_APRENDA_MAIS_ASSISTENTE_ENABLED` | `'true'` \| `'false'` | Interruptor independente do assistente IA (Entrega 3). Na Entrega 1, o Tira-dúvidas usa exclusivamente o motor determinístico por FAQ + `taxEngine7RI.ts`. |
+| `FEATURE_APRENDA_MAIS_ASSISTENTE_ENABLED` | `'true'` \| `'false'` | Interruptor independente do assistente IA RAG Fechado (Entrega 3). Quando desligado (ou sem chave Gemini/erro), o Tira-dúvidas usa exclusivamente o motor determinístico por FAQ + `taxEngine7RI.ts`. |
+| `FEATURE_AGENDA_APRENDA_MAIS_LINK_ENABLED` | `'true'` \| `'false'` | Integração do Aprenda Mais com a Agenda Inteligente (Entrega 2). Gera eventos `SETORIAL`/`INSTITUCIONAL` e lembretes exclusivamente `POPUP`. |
 
 ## Segurança, LGPD e Retenção
 
@@ -28,7 +29,12 @@ Hub permanente de capacitação e atualização normativa do **7º Oficial de Re
   - Ciências (`AprendaMaisCiencia`) e vínculos com Agenda (`AprendaMaisAgendaVinculo`): **5 anos (1.825 dias)**.
   - Simulações salvas (`AprendaMaisSimulacao`) e logs de sincronização (`AprendaMaisSyncLog`): **12 meses (365 dias)**.
   - Expurgo acionado manualmente pelo perfil `MASTER` via `/api/aprenda-mais/retencao` (sem cron automático nesta entrega).
-- **Sincronização do Radar:** na Entrega 1 as normas iniciais trazem apenas metadados com status `A_VALIDAR`; ingestão automatizada e histórico de versões chegam na Entrega 3 com disparo manual `MASTER` (sem agendamento em `vercel.json`).
+- **Sincronização do Radar Anti-SSRF (`normativeRadar.ts`):**
+  - Allowlist HTTPS fixa (`www.planalto.gov.br`, `legis.senado.leg.br`, `www25.senado.leg.br`, `normas.receita.fazenda.gov.br`, `www.gov.br`, `www.in.gov.br`, `www.al.sp.gov.br`, `www.tjsp.jus.br`, `atos.cnj.jus.br`), validação DNS prévia contra IPs privados/reservados, bloqueio de redirect externo, limite de 5 MB, timeout de 15 s, 1 req/s por host, respeito a `robots.txt` e detecção passiva de bloqueios/CAPTCHA (sem contorno).
+  - Histórico de versões (`AprendaMaisNormaVersao`) gerado somente quando o `hashConteudo` muda, alimentando o selo **"Atualizado agora"** (72 h) nos módulos e o bloco **"O que mudou desde a sua ciência"** na página do tema.
+  - Disparo manual pelo perfil `MASTER` (`POST /api/aprenda-mais/sync`) ou endpoint protegido `/api/cron/aprenda-mais-sync` (`CRON_SECRET`), **sem agendamento em `vercel.json`** até aprovação operacional explícita.
+- **Assistente RAG Fechado (`assistente.ts`):** recuperação top-8 sobre módulos, FAQs e dispositivos autorizados; mascaramento prévio de CPF/CNPJ/protocolo; delimitação em `<DADOS_NAO_CONFIAVEIS>`; saída JSON validada por `zod` com descarte de qualquer `normaId` inexistente; exemplos numéricos calculados exclusivamente por `taxEngine7RI.ts`.
+- **Documentação operacional e carga:** veja [CARGA_NORMAS.md](./CARGA_NORMAS.md) e [PRODUCAO.md](./PRODUCAO.md).
 
 ---
 *Ferramenta de apoio interno. Não substitui parecer jurídico/contábil.*
