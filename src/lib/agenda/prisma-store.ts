@@ -66,6 +66,11 @@ interface JobPayloadSnapshot {
   eventDescription?: string | null;
   eventAllDay?: boolean;
   emailSubject?: string;
+  origem?: string;
+  temaId?: string;
+  temaVersao?: number;
+  slug?: string;
+  impacto?: string;
 }
 
 function buildPrismaIdempotencyKey(params: {
@@ -222,6 +227,7 @@ export function mapPrismaJobToDTO(row: PrismaJobRow): AgendaNotificationJobDTO {
     attempts: row.attempts,
     maxAttempts: row.maxAttempts,
     lastError: row.lastError,
+    payloadJson: parseJsonObject<Record<string, unknown>>(row.payloadJson),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -330,10 +336,12 @@ export async function upsertPrismaCategory(
   ctx: AgendaAccessContext,
   input: {
     id?: string;
+    slug?: string;
     name: string;
     color: string;
     icon: string;
     scope?: AgendaCategoryScope;
+    isSystem?: boolean;
   }
 ): Promise<AgendaCategoryDTO> {
   const scope: AgendaCategoryScope = input.scope ?? 'PESSOAL';
@@ -358,6 +366,30 @@ export async function upsertPrismaCategory(
       },
     });
     return mapPrismaCategoryToDTO(updated);
+  }
+
+  if (input.slug) {
+    const existingBySlug = await prisma.agendaCategory.findFirst({
+      where: { tenantId: ctx.user.tenantId, slug: input.slug },
+    });
+    if (existingBySlug) {
+      return mapPrismaCategoryToDTO(existingBySlug);
+    }
+    const createdBySlug = await prisma.agendaCategory.create({
+      data: {
+        tenantId: ctx.user.tenantId,
+        slug: input.slug,
+        name: cleanName,
+        color: input.color,
+        icon: input.icon,
+        scope,
+        ownerUserId: scope === 'PESSOAL' ? ctx.user.id : null,
+        isSystem: Boolean(input.isSystem),
+        isActive: true,
+        createdBy: ctx.user.id,
+      },
+    });
+    return mapPrismaCategoryToDTO(createdBySlug);
   }
 
   const slug = cleanName
@@ -836,6 +868,7 @@ export async function listPrismaAuditLogs(
 export async function syncPrismaNotificationJobsForEvent(params: {
   event: AgendaEventDTO;
   now?: Date;
+  extraPayloadJson?: Record<string, unknown>;
 }): Promise<{ created: number; invalidated: number }> {
   const { event } = params;
   const now = params.now ?? new Date();
@@ -903,8 +936,11 @@ export async function syncPrismaNotificationJobsForEvent(params: {
 
     for (const rem of event.reminders) {
       if (!rem.isActive) continue;
+      const allowAudienceReminder =
+        rem.isMandatory &&
+        (event.visibility === 'SETORIAL' || event.visibility === 'INSTITUCIONAL');
       const recipientIds = rem.userId
-        ? activeParticipantIds.has(rem.userId)
+        ? activeParticipantIds.has(rem.userId) || allowAudienceReminder
           ? [rem.userId]
           : []
         : [...activeParticipantIds];
@@ -922,6 +958,7 @@ export async function syncPrismaNotificationJobsForEvent(params: {
         expectedKeys.add(key);
 
         const payloadSnapshot: JobPayloadSnapshot = {
+          ...(params.extraPayloadJson ?? {}),
           eventTitle: occ.title,
           eventCategoryName: occ.categoryName,
           eventCategoryIcon: occ.icon,
@@ -995,6 +1032,12 @@ export async function syncPrismaNotificationJobsForEvent(params: {
       job.status !== 'PENDENTE' &&
       job.status !== 'DISPONIVEL' &&
       job.status !== 'ADIADO'
+    ) {
+      continue;
+    }
+    if (
+      job.occurrenceKey.includes('::IMMEDIATE::') ||
+      job.occurrenceKey.includes('::NORMA_UPDATE::')
     ) {
       continue;
     }
@@ -1218,6 +1261,32 @@ export async function processDuePrismaNotificationJobs(params: {
   const batchSize = Math.min(Math.max(params.batchSize ?? 50, 1), 200);
   const workerId = params.workerId || `worker-${process.pid}`;
   const staleCutoff = new Date(now.getTime() - STALE_LOCK_MS);
+
+  // Rematerializa eventos SETORIAL/INSTITUCIONAL com lembretes obrigatórios ativos dentro da janela de 95 dias
+  const horizonLimit = new Date(now.getTime() + HORIZON_DAYS_FOR_JOBS * 86_400_000);
+  const mandatoryEvents = await prisma.agendaEvent.findMany({
+    where: {
+      ...(params.tenantId ? { tenantId: params.tenantId } : {}),
+      visibility: { in: ['SETORIAL', 'INSTITUCIONAL'] },
+      status: { notIn: ['CANCELADO', 'CONCLUIDO'] },
+      startAt: { lte: horizonLimit },
+      reminders: { some: { isMandatory: true, isActive: true } },
+    },
+    include: EVENT_INCLUDE,
+    take: 100,
+  });
+  for (const rawEv of mandatoryEvents) {
+    const sampleJob = await prisma.agendaNotificationJob.findFirst({
+      where: { tenantId: rawEv.tenantId, eventId: rawEv.id },
+      select: { payloadJson: true },
+    });
+    const parsedExtra = parseJsonObject<Record<string, unknown>>(sampleJob?.payloadJson) ?? undefined;
+    await syncPrismaNotificationJobsForEvent({
+      event: mapPrismaEventToDTO(rawEv),
+      now,
+      extraPayloadJson: parsedExtra,
+    });
+  }
 
   // Recupera eventuais locks antigos travados em PROCESSANDO (> 5 minutos)
   await prisma.agendaNotificationJob.updateMany({

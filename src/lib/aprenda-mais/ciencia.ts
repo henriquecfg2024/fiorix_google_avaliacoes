@@ -163,6 +163,7 @@ export async function countPendingCienciasForUser(params: {
   userDepartamentoName: string | null | undefined;
 }): Promise<number> {
   if (!canReadAprendaMais(params.role)) return 0;
+  if (!prisma.aprendaMaisTema?.findMany) return 0;
 
   const [departamentos, temas] = await Promise.all([
     listActiveDepartamentosForTenant(params.tenantId),

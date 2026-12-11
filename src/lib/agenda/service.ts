@@ -6,10 +6,13 @@ import {
   isRouteAllowedForUser,
 } from '@/lib/nav-permissions/service';
 import {
+  isAgendaAprendaMaisLinkEnabled,
   isAgendaEnabled,
   isAgendaSandboxMode,
   isLoginWelcomeEnabled,
 } from './feature-flags';
+import { countPendingCienciasForUser } from '@/lib/aprenda-mais/ciencia';
+import { isAprendaMaisEnabledForRole } from '@/lib/aprenda-mais/feature-flags';
 import { syncNotificationJobsForEvent } from './notification-worker';
 import {
   AgendaAccessError,
@@ -432,6 +435,7 @@ export interface CreateAgendaEventInput {
     userEmail?: string | null;
     canEdit?: boolean;
   }>;
+  retentionClass?: 'PESSOAL' | 'OPERACIONAL' | 'GOVERNANCA_5_ANOS';
   reminders?: Array<{
     channel: AgendaReminderChannel;
     offsetMinutes: number;
@@ -590,11 +594,12 @@ export async function createAgendaEvent(
     completedAt: null,
     cancelledAt: null,
     retentionClass:
-      visibility === 'INDIVIDUAL'
+      input.retentionClass ??
+      (visibility === 'INDIVIDUAL'
         ? 'PESSOAL'
         : visibility === 'INSTITUCIONAL'
           ? 'GOVERNANCA_5_ANOS'
-          : 'OPERACIONAL',
+          : 'OPERACIONAL'),
     createdBy: ctx.user.id,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
@@ -1229,10 +1234,12 @@ export async function upsertAgendaCategory(
   ctx: AgendaAccessContext,
   input: {
     id?: string;
+    slug?: string;
     name: string;
     color: string;
     icon: string;
     scope?: 'PESSOAL' | 'INSTITUCIONAL';
+    isSystem?: boolean;
   }
 ): Promise<AgendaCategoryDTO> {
   if (ctx.isReadOnly) {
@@ -1277,6 +1284,28 @@ export async function upsertAgendaCategory(
     cat.icon = input.icon;
     persistAgendaSandboxRoot();
     return cat;
+  }
+
+  if (input.slug) {
+    const existingBySlug = store.categories.find((c) => c.slug === input.slug);
+    if (existingBySlug) {
+      return existingBySlug;
+    }
+    const createdBySlug: AgendaCategoryDTO = {
+      id: randomUUID(),
+      tenantId: ctx.user.tenantId,
+      slug: input.slug,
+      name,
+      color: input.color,
+      icon: input.icon,
+      scope,
+      ownerUserId: scope === 'PESSOAL' ? ctx.user.id : null,
+      isSystem: Boolean(input.isSystem),
+      isActive: true,
+    };
+    store.categories.push(createdBySlug);
+    persistAgendaSandboxRoot();
+    return createdBySlug;
   }
 
   const slug = name
@@ -1725,6 +1754,16 @@ export async function getWelcomeSummaryForSession(params: {
       categoryName: o.categoryName,
     }));
 
+    const normativasPendentes =
+      isAgendaAprendaMaisLinkEnabled() && isAprendaMaisEnabledForRole(params.user.role)
+        ? await countPendingCienciasForUser({
+            tenantId: params.user.tenantId,
+            userId: params.user.id,
+            role: String(params.user.role),
+            userDepartamentoName: params.user.departamento,
+          }).catch(() => 0)
+        : 0;
+
     return {
       enabled: true,
       loginKey,
@@ -1743,6 +1782,7 @@ export async function getWelcomeSummaryForSession(params: {
       totalOverdue,
       todayItems: visibleTodayItems,
       remainingCount: Math.max(0, totalTodayScheduled - visibleTodayItems.length),
+      normativasPendentes,
     };
   } catch {
     return {
@@ -1894,4 +1934,351 @@ export async function checkAgendaDatabaseReady(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export interface AddAudienceRemindersInput {
+  eventId: string;
+  recipients: Array<Pick<AuthenticatedUser, 'id' | 'tenantId' | 'departamento'>>;
+  reminders: Array<{ channel: 'POPUP'; offsetMinutes: number }>;
+  payloadJson?: Record<string, unknown>;
+  immediateNotification?: {
+    idempotencySuffix: string;
+    titleOverride?: string;
+    descriptionOverride?: string;
+  };
+}
+
+/**
+ * Registra lembretes obrigatórios por destinatário (e notificação imediata opcional)
+ * em eventos SETORIAL / INSTITUCIONAL sem incluí-los como participantes (RSVP).
+ * Elegibilidade validada obrigatoriamente via `canUserViewEvent`.
+ */
+export async function addAudienceRemindersToEvent(
+  ctx: AgendaAccessContext,
+  input: AddAudienceRemindersInput,
+  now: Date = new Date()
+): Promise<{
+  eligibleCount: number;
+  remindersCreated: number;
+  immediateCreated: number;
+  syncedJobsCreated: number;
+}> {
+  if (ctx.isReadOnly || !ctx.canAssignOrCreateSetorial) {
+    throw new AgendaAccessError(
+      'Sem permissão para registrar lembretes obrigatórios por destinatário.',
+      403
+    );
+  }
+
+  const sandboxMode = isAgendaSandboxMode();
+  const sandboxStore = sandboxMode ? getStore(ctx) : null;
+  const event = await getAgendaEventById(ctx, input.eventId);
+
+  if (event.visibility !== 'SETORIAL' && event.visibility !== 'INSTITUCIONAL') {
+    throw new AgendaAccessError(
+      'Lembretes de audiência são permitidos apenas em eventos SETORIAL ou INSTITUCIONAL.',
+      400
+    );
+  }
+
+  const eligibleRecipients = input.recipients.filter((u) => canUserViewEvent(event, u));
+  const seenUserIds = new Set<string>();
+  const uniqueRecipients = eligibleRecipients.filter((u) => {
+    if (seenUserIds.has(u.id)) return false;
+    seenUserIds.add(u.id);
+    return true;
+  });
+
+  if (uniqueRecipients.length === 0) {
+    return {
+      eligibleCount: 0,
+      remindersCreated: 0,
+      immediateCreated: 0,
+      syncedJobsCreated: 0,
+    };
+  }
+
+  let remindersCreated = 0;
+  let immediateCreated = 0;
+
+  if (sandboxStore) {
+    for (const recipient of uniqueRecipients) {
+      for (const rem of input.reminders) {
+        const exists = event.reminders.some(
+          (r) =>
+            r.userId === recipient.id &&
+            r.channel === rem.channel &&
+            r.offsetMinutes === rem.offsetMinutes &&
+            r.isMandatory
+        );
+        if (!exists) {
+          event.reminders.push({
+            id: randomUUID(),
+            userId: recipient.id,
+            channel: rem.channel,
+            offsetMinutes: rem.offsetMinutes,
+            isMandatory: true,
+            isActive: true,
+          });
+          remindersCreated += 1;
+        }
+      }
+
+      if (input.immediateNotification) {
+        const suffix = input.immediateNotification.idempotencySuffix;
+        const occKey = `${event.id}::IMMEDIATE::${suffix}`;
+        const key = `${occKey}::${recipient.id}::POPUP`;
+        const alreadyHasJob = sandboxStore.jobs.some((j) => j.idempotencyKey === key);
+        if (!alreadyHasJob) {
+          sandboxStore.jobs.push({
+            id: randomUUID(),
+            tenantId: event.tenantId,
+            eventId: event.id,
+            eventTitle: input.immediateNotification.titleOverride || event.title,
+            eventCategoryName: event.categoryName,
+            eventCategoryIcon: event.icon,
+            eventColor: event.color,
+            eventPriority: event.priority,
+            eventStartAt: event.startAt,
+            eventLocalDate: event.localStartDate,
+            eventLocalTime: event.localStartTime,
+            eventDescription:
+              input.immediateNotification.descriptionOverride ?? event.description,
+            eventAllDay: event.allDay,
+            reminderId: null,
+            recipientUserId: recipient.id,
+            occurrenceKey: occKey,
+            channel: 'POPUP',
+            idempotencyKey: key,
+            scheduledFor: now.toISOString(),
+            status: 'PENDENTE',
+            snoozedUntil: null,
+            readAt: null,
+            attempts: 0,
+            maxAttempts: 4,
+            lastError: null,
+            payloadJson: input.payloadJson ?? null,
+            createdAt: now.toISOString(),
+            updatedAt: now.toISOString(),
+          });
+          immediateCreated += 1;
+        }
+      }
+    }
+
+    const syncRes = syncNotificationJobsForEvent({
+      store: sandboxStore,
+      event,
+      now,
+      extraPayloadJson: input.payloadJson,
+    });
+    persistAgendaSandboxRoot();
+    return {
+      eligibleCount: uniqueRecipients.length,
+      remindersCreated,
+      immediateCreated,
+      syncedJobsCreated: syncRes.created,
+    };
+  }
+
+  // Modo PostgreSQL/Prisma
+  const existingReminders = await prisma.agendaReminder.findMany({
+    where: { tenantId: event.tenantId, eventId: event.id, isMandatory: true },
+    select: { userId: true, channel: true, offsetMinutes: true },
+  });
+  const reminderKeys = new Set(
+    existingReminders.map((r) => `${r.userId}::${r.channel}::${r.offsetMinutes}`)
+  );
+
+  const remindersToCreate: Array<{
+    id: string;
+    tenantId: string;
+    eventId: string;
+    userId: string;
+    channel: string;
+    offsetMinutes: number;
+    isMandatory: boolean;
+    isActive: boolean;
+  }> = [];
+
+  for (const recipient of uniqueRecipients) {
+    for (const rem of input.reminders) {
+      const k = `${recipient.id}::${rem.channel}::${rem.offsetMinutes}`;
+      if (!reminderKeys.has(k)) {
+        reminderKeys.add(k);
+        remindersToCreate.push({
+          id: randomUUID(),
+          tenantId: event.tenantId,
+          eventId: event.id,
+          userId: recipient.id,
+          channel: rem.channel,
+          offsetMinutes: rem.offsetMinutes,
+          isMandatory: true,
+          isActive: true,
+        });
+      }
+    }
+  }
+
+  if (remindersToCreate.length > 0) {
+    await prisma.agendaReminder.createMany({
+      data: remindersToCreate,
+      skipDuplicates: true,
+    });
+    remindersCreated = remindersToCreate.length;
+  }
+
+  if (input.immediateNotification) {
+    const suffix = input.immediateNotification.idempotencySuffix;
+    const occKey = `${event.id}::IMMEDIATE::${suffix}`;
+    const candidateKeys = uniqueRecipients.map(
+      (r) => `${occKey}::${r.id}::POPUP`
+    );
+    const existingJobs = await prisma.agendaNotificationJob.findMany({
+      where: { tenantId: event.tenantId, idempotencyKey: { in: candidateKeys } },
+      select: { idempotencyKey: true },
+    });
+    const existingKeySet = new Set(existingJobs.map((j) => j.idempotencyKey));
+
+    const jobsToCreate = uniqueRecipients
+      .filter((r) => !existingKeySet.has(`${occKey}::${r.id}::POPUP`))
+      .map((r) => ({
+        id: randomUUID(),
+        tenantId: event.tenantId,
+        eventId: event.id,
+        reminderId: null,
+        recipientUserId: r.id,
+        occurrenceKey: occKey,
+        channel: 'POPUP' as const,
+        idempotencyKey: `${occKey}::${r.id}::POPUP`,
+        scheduledFor: now,
+        status: 'PENDENTE' as const,
+        attempts: 0,
+        maxAttempts: 4,
+        payloadJson: {
+          ...(input.payloadJson ?? {}),
+          eventTitle: input.immediateNotification!.titleOverride || event.title,
+          eventCategoryName: event.categoryName,
+          eventCategoryIcon: event.icon,
+          eventColor: event.color,
+          eventPriority: event.priority,
+          eventStartAt: event.startAt,
+          eventLocalDate: event.localStartDate,
+          eventLocalTime: event.localStartTime,
+          eventDescription:
+            input.immediateNotification!.descriptionOverride ?? event.description,
+          eventAllDay: event.allDay,
+        },
+        createdAt: now,
+        updatedAt: now,
+      }));
+
+    if (jobsToCreate.length > 0) {
+      await prisma.agendaNotificationJob.createMany({
+        data: jobsToCreate,
+        skipDuplicates: true,
+      });
+      immediateCreated = jobsToCreate.length;
+    }
+  }
+
+  const refreshed = await getPrismaEventById(event.tenantId, event.id);
+  const syncRes = refreshed
+    ? await syncPrismaNotificationJobsForEvent({
+        event: refreshed,
+        now,
+        extraPayloadJson: input.payloadJson,
+      })
+    : { created: 0, invalidated: 0 };
+
+  return {
+    eligibleCount: uniqueRecipients.length,
+    remindersCreated,
+    immediateCreated,
+    syncedJobsCreated: syncRes.created,
+  };
+}
+
+/**
+ * Marca alertas POPUP pendentes como LIDO e desativa lembretes futuros APENAS do usuário
+ * que confirmou ciência no Aprenda Mais, sem afetar outros destinatários.
+ */
+export async function markAudienceAgendaAlertsReadForUser(params: {
+  tenantId: string;
+  eventIds: string[];
+  userId: string;
+  now?: Date;
+}): Promise<{ jobsMarkedRead: number; remindersDeactivated: number }> {
+  const now = params.now ?? new Date();
+  if (params.eventIds.length === 0) {
+    return { jobsMarkedRead: 0, remindersDeactivated: 0 };
+  }
+
+  if (isAgendaSandboxMode()) {
+    const store = ensureTenantSandboxData({ tenantId: params.tenantId });
+    const eventIdSet = new Set(params.eventIds);
+    let jobsMarkedRead = 0;
+    let remindersDeactivated = 0;
+
+    for (const job of store.jobs) {
+      if (
+        job.tenantId === params.tenantId &&
+        eventIdSet.has(job.eventId) &&
+        job.recipientUserId === params.userId &&
+        job.channel === 'POPUP' &&
+        (job.status === 'PENDENTE' || job.status === 'DISPONIVEL' || job.status === 'ADIADO')
+      ) {
+        job.status = 'LIDO';
+        job.readAt = now.toISOString();
+        job.updatedAt = now.toISOString();
+        jobsMarkedRead += 1;
+      }
+    }
+
+    for (const ev of store.events) {
+      if (!eventIdSet.has(ev.id)) continue;
+      for (const rem of ev.reminders) {
+        if (rem.userId === params.userId && rem.isActive) {
+          rem.isActive = false;
+          remindersDeactivated += 1;
+        }
+      }
+    }
+
+    persistAgendaSandboxRoot();
+    return { jobsMarkedRead, remindersDeactivated };
+  }
+
+  const [jobsRes, remRes] = await Promise.all([
+    prisma.agendaNotificationJob.updateMany({
+      where: {
+        tenantId: params.tenantId,
+        eventId: { in: params.eventIds },
+        recipientUserId: params.userId,
+        channel: 'POPUP',
+        status: { in: ['PENDENTE', 'DISPONIVEL', 'ADIADO'] },
+      },
+      data: {
+        status: 'LIDO',
+        readAt: now,
+        updatedAt: now,
+      },
+    }),
+    prisma.agendaReminder.updateMany({
+      where: {
+        tenantId: params.tenantId,
+        eventId: { in: params.eventIds },
+        userId: params.userId,
+        isActive: true,
+      },
+      data: {
+        isActive: false,
+      },
+    }),
+  ]);
+
+  return {
+    jobsMarkedRead: jobsRes.count,
+    remindersDeactivated: remRes.count,
+  };
 }
