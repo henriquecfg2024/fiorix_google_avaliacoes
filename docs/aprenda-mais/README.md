@@ -34,7 +34,7 @@ Hub permanente de capacitação e atualização normativa do **7º Oficial de Re
   - Histórico de versões (`AprendaMaisNormaVersao`) gerado somente quando o `hashConteudo` muda, alimentando o selo **"Atualizado agora"** (72 h) nos módulos e o bloco **"O que mudou desde a sua ciência"** na página do tema.
   - Disparo manual pelo perfil `MASTER` (`POST /api/aprenda-mais/sync`) ou endpoint protegido `/api/cron/aprenda-mais-sync` (`CRON_SECRET`), **sem agendamento em `vercel.json`** até aprovação operacional explícita.
 - **Assistente RAG Fechado (`assistente.ts`):** recuperação top-8 sobre módulos, FAQs e dispositivos autorizados; mascaramento prévio de CPF/CNPJ/protocolo; delimitação em `<DADOS_NAO_CONFIAVEIS>`; saída JSON validada por `zod` com descarte de qualquer `normaId` inexistente; exemplos numéricos calculados exclusivamente por `taxEngine7RI.ts`.
-- **Documentação operacional e carga:** veja [CARGA_NORMAS.md](./CARGA_NORMAS.md) e [PRODUCAO.md](./PRODUCAO.md).
+- **Documentação operacional, revisão e carga:** veja [CARGA_NORMAS.md](./CARGA_NORMAS.md), [REVISAO_JURIDICA_A_VALIDAR.md](./REVISAO_JURIDICA_A_VALIDAR.md) e [PRODUCAO.md](./PRODUCAO.md).
 
 ---
 *Ferramenta de apoio interno. Não substitui parecer jurídico/contábil.*
