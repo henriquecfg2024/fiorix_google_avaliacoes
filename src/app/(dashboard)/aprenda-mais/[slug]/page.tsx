@@ -69,6 +69,8 @@ export default async function AprendaMaisTemaPage({
           status: n.status,
           atualizadoEm: n.atualizadoEm,
           modulosChave: n.modulosChave,
+          dispositivosCount: n.dispositivosCount,
+          versoes: n.versoes,
         })),
       }}
       taxRates={detail.taxRates}

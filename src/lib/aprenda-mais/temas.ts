@@ -213,6 +213,17 @@ export async function loadTemaDetailForUser(params: {
               fonteUrl: true,
               status: true,
               atualizadoEm: true,
+              _count: { select: { dispositivos: true } },
+              versoes: {
+                orderBy: { versao: 'desc' },
+                take: 5,
+                select: {
+                  versao: true,
+                  coletadoEm: true,
+                  dispositivosAlterados: true,
+                  resumoAlteracao: true,
+                },
+              },
             },
           },
         },
@@ -255,6 +266,7 @@ export async function loadTemaDetailForUser(params: {
   });
 
   const currentCiencia = tema.ciencias.find((c) => c.temaVersao === tema.versao) ?? null;
+  const lastConfirmedCiencia = tema.ciencias.find((c) => c.dataCiencia !== null) ?? null;
 
   return {
     found: true as const,
@@ -292,6 +304,13 @@ export async function loadTemaDetailForUser(params: {
           : null,
         atualizadoEm: tn.norma.atualizadoEm.toISOString(),
         modulosChave: tn.modulosChave,
+        dispositivosCount: tn.norma._count?.dispositivos ?? 0,
+        versoes: (tn.norma.versoes ?? []).map((v) => ({
+          versao: v.versao,
+          coletadoEm: v.coletadoEm.toISOString(),
+          dispositivosAlterados: v.dispositivosAlterados,
+          resumoAlteracao: v.resumoAlteracao,
+        })),
       })),
       minhaCiencia: currentCiencia
         ? {
@@ -300,6 +319,12 @@ export async function loadTemaDetailForUser(params: {
             dataCiencia: currentCiencia.dataCiencia?.toISOString() ?? null,
             comprovanteHash: currentCiencia.comprovanteHash,
             qrCodeUrl: currentCiencia.qrCodeUrl,
+          }
+        : null,
+      ultimaCienciaConfirmada: lastConfirmedCiencia?.dataCiencia
+        ? {
+            temaVersao: lastConfirmedCiencia.temaVersao,
+            dataCiencia: lastConfirmedCiencia.dataCiencia.toISOString(),
           }
         : null,
       agendaVinculos: tema.agendaVinculos,

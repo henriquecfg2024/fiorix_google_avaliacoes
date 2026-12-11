@@ -29,6 +29,16 @@ export async function listGlobalNormas(filters?: {
         },
       },
       _count: { select: { dispositivos: true } },
+      versoes: {
+        orderBy: { versao: 'desc' },
+        take: 5,
+        select: {
+          versao: true,
+          coletadoEm: true,
+          dispositivosAlterados: true,
+          resumoAlteracao: true,
+        },
+      },
     },
     orderBy: [{ atualizadoEm: 'desc' }, { ano: 'desc' }],
   });
@@ -49,7 +59,13 @@ export async function listGlobalNormas(filters?: {
     atualizadoEm: n.atualizadoEm.toISOString(),
     validadoPorNome: n.validadoPor?.name ?? null,
     validadoEm: n.validadoEm ? n.validadoEm.toISOString() : null,
-    dispositivosCount: n._count.dispositivos,
+    dispositivosCount: n._count?.dispositivos ?? 0,
+    versoes: (n.versoes ?? []).map((v) => ({
+      versao: v.versao,
+      coletadoEm: v.coletadoEm.toISOString(),
+      dispositivosAlterados: v.dispositivosAlterados,
+      resumoAlteracao: v.resumoAlteracao,
+    })),
     temas: n.temas.map((t) => ({
       temaId: t.tema.id,
       slug: t.tema.slug,
@@ -101,6 +117,23 @@ export async function createManualNorma(input: CreateNormaInput) {
       status: 'A_VALIDAR',
     },
   });
+}
+
+export async function listRecentSyncLogs(limit = 10) {
+  const logs = await prisma.aprendaMaisSyncLog.findMany({
+    orderBy: { iniciadoEm: 'desc' },
+    take: limit,
+  });
+  return logs.map((l) => ({
+    id: l.id,
+    fonte: l.fonte,
+    iniciadoEm: l.iniciadoEm.toISOString(),
+    finalizadoEm: l.finalizadoEm ? l.finalizadoEm.toISOString() : null,
+    novas: l.novas,
+    alteradas: l.alteradas,
+    bloqueadas: l.bloqueadas,
+    erro: l.erro,
+  }));
 }
 
 export async function updateNormaValidationStatus(params: {

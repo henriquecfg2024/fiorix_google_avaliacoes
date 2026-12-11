@@ -163,6 +163,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/agenda/preferences/route.ts': api('ACCOUNT_SELF', 'LOW', { note: 'Preferências pessoais da Agenda Inteligente.' }),
   'app/api/agenda/welcome/route.ts': api('SHARED_UTILITY', 'LOW', { note: 'Resumo de boas-vindas no login com validação estrita de sessão e permissão de módulo.' }),
   'app/api/cron/agenda-reminders/route.ts': api('MACHINE_TOKEN', 'HIGH', { note: 'Processamento em lote de lembretes vencidos via CRON_SECRET (ou MASTER em homologação local).' }),
+  'app/api/cron/aprenda-mais-sync/route.ts': api('MACHINE_TOKEN', 'HIGH', { note: 'Sincronização sob demanda do Radar Normativo via CRON_SECRET sem agendamento automático em vercel.json.' }),
   'app/api/auth/callback/google/route.ts': api('PUBLIC_AUTH', 'HIGH'),
   'app/api/auth/google/route.ts': api('PUBLIC_AUTH', 'HIGH'),
   'app/api/auth/[...nextauth]/route.ts': api('PUBLIC_AUTH', 'HIGH'),
@@ -288,6 +289,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/aprenda-mais/normas/route.ts': api('CANONICAL', 'HIGH', { moduleId: 'aprenda_mais.radar', note: 'Listagem global do Radar Normativo e curadoria/validação exclusiva MASTER.' }),
   'app/api/aprenda-mais/retencao/route.ts': api('CANONICAL', 'HIGH', { moduleId: 'aprenda_mais.radar', note: 'Política de retenção e expurgo LGPD restrita ao perfil MASTER.' }),
   'app/api/aprenda-mais/simulacoes/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Simulador Tributário 7º RI executado no servidor com histórico por usuário e tenant.' }),
+  'app/api/aprenda-mais/sync/route.ts': api('CANONICAL', 'HIGH', { moduleId: 'aprenda_mais.radar', note: 'Sincronização manual do Radar Normativo anti-SSRF restrita ao perfil MASTER.' }),
   'app/api/aprenda-mais/temas/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Hub, detalhe e workflow de curadoria com revisão obrigatória por duas pessoas.' }),
 
   'app/actions/aprenda-mais.ts': action('CANONICAL', 'HIGH', { moduleId: 'aprenda_mais.gestao', note: 'Server Actions de curadoria, aprovação em duas etapas e registro de ciência no Aprenda Mais.' }),
