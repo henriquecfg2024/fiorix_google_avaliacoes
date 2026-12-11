@@ -507,9 +507,18 @@ export function AprendaMaisTemaClient({
                   </p>
                 )}
                 <div>
-                  <p className="font-semibold text-slate-900 dark:text-slate-100 mb-1">
-                    Resumo prático
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <p className="font-semibold text-slate-900 dark:text-slate-100">
+                      Resumo prático
+                    </p>
+                    {answer.modo && (
+                      <span className="px-2 py-0.5 rounded-full font-mono text-[10px] border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                        {answer.modo === 'IA_RAG_FECHADO'
+                          ? 'IA · RAG Fechado'
+                          : 'FAQ Determinístico'}
+                      </span>
+                    )}
+                  </div>
                   <ul className="list-disc pl-5 space-y-1 text-slate-700 dark:text-slate-300">
                     {answer.resumoPratico.map((step, i) => (
                       <li key={`ans-step-${i}`}>{step}</li>
@@ -544,7 +553,8 @@ export function AprendaMaisTemaClient({
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-blue-600 dark:text-blue-400 hover:underline"
                         >
-                          {ref.titulo} ({ref.status})
+                          {ref.titulo}
+                          {ref.rotulo ? ` · ${ref.rotulo}` : ''} ({ref.status})
                           <ExternalLink className="w-3 h-3" aria-hidden="true" />
                         </a>
                       ))}
