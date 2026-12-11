@@ -1,7 +1,7 @@
 # Carga Oficial de Normas — FIORIX › Aprenda Mais
 
-- **Última execução:** 2026-12-11T20:07:55.297Z (APLICADA NO NEON)
-- **Resumo:** 0 nova(s) · 0 alterada(s) · 2 inalterada(s) · 0 bloqueada(s) · 2 erro(s)
+- **Última execução:** 2026-12-11T20:54:56.398Z (APLICADA NO NEON)
+- **Resumo:** 1 nova(s) · 0 alterada(s) · 1 inalterada(s) · 0 bloqueada(s) · 2 erro(s)
 - **Total de dispositivos indexados na coleta:** 93
 - **Vínculos confirmados com o Tema 1:** 2
 
@@ -11,7 +11,7 @@
 |---|---|---|---|---:|---:|---|---|
 | `EC_132_2023` | Emenda Constitucional nº 132/2023 | https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc132.htm | **ERRO** | 0 | — | — | Timeout de 15s ao consultar www.planalto.gov.br. |
 | `LC_214_2025` | Lei Complementar nº 214/2025 | https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm | **ERRO** | 0 | — | — | Timeout de 15s ao consultar www.planalto.gov.br. |
-| `LEI_SP_11331_2002` | Lei Estadual SP nº 11.331/2002 | https://www.al.sp.gov.br/repositorio/legislacao/lei/2002/lei-11331-26.12.2002.html | **INALTRADA** | 92 | 1 | utf-8 | OK (status A_VALIDAR) |
+| `LEI_SP_11331_2002` | Lei Estadual SP nº 11.331/2002 | https://www.al.sp.gov.br/repositorio/legislacao/lei/2002/lei-11331-26.12.2002.html | **NOVA** | 92 | 1 | utf-8 | OK (status A_VALIDAR) |
 | `PORTAL_NFSE_GOVBR` | Portal da Nota Fiscal de Serviço Eletrônica Nacional (NFS-e) | https://www.gov.br/nfse | **INALTRADA** | 1 | 1 | utf-8 | OK (status A_VALIDAR) |
 
 ## Fila para Inclusão e Curadoria Manual (sem URL oficial automática confirmada)
