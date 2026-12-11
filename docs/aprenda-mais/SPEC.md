@@ -494,4 +494,13 @@ Todas as entregas:
 ## Registro de decisões por entrega
 
 ### Entrega 1
-- (preenchido ao fim da entrega)
+- **Adendo Comunicado Conjunto ANOREG/SP · ARISP · SINOREG · ARPEN · CNB · IEPTB · IRTDPJ (11/12/2026):**
+  - **Regra de arredondamento padrão:** adotar a regra da 3ª casa decimal da Lei Estadual SP nº 11.331/2002 (§ 1º art. 6º por analogia): na 3ª casa decimal após a vírgula, dígito `≤ 5` arredonda para menos e `≥ 6` arredonda para mais (exemplos oficiais: `R$ 2,34556 → R$ 2,34`; `R$ 2,34656 → R$ 2,35`; `IBS < R$ 0,01` arredonda para `R$ 0,00` quando a 3ª casa `≤ 5`). Manter `ROUND_HALF_UP` como opção comparativa testada no `taxEngine7RI.ts`.
+  - **Cenários de base de cálculo (3 modos):**
+    1. `TABELA_SP_EXCETO_MUNICIPIO` (padrão oficial do comunicado: Registrador/Tabelião + Estado + Secretaria da Fazenda + TJ + MP + Fundo do Registro Civil + Santa Casa, excluindo Município/ISS);
+    2. `LIQUIDA_OFICIAL` (somente parcela do Registrador);
+    3. `BRUTA_TOTAL` (total incluindo Município/ISS).
+  - **Alíquotas parametrizadas (`AprendaMaisTaxRate`, selo `A_VALIDAR`):** ler sempre da tabela de alíquotas sem hardcode definitivo, cobrindo nos testes tanto `CBS 10,4% + IBS 0,1%` (transição LC 214) quanto `CBS 10,5% + IBS 0,1%` (citado no comunicado de 11/12/2026), até a publicação da tabela eletrônica provisória de `01/01/2027`.
+  - **Nomenclatura e ordem oficial 2027 das colunas:** `Registrador / Tabelião` → `Estado` → `Secretaria da Fazenda` → `Tribunal de Justiça` → `Ministério Público` → `Fundo do Registro Civil` → `Santa Casa` → `Município` → `IBS` → `CBS` → `Total`.
+  - **Marcos operacionais novos para o Tema 1:** tabela eletrônica provisória `01/01–07/01/2027`; nova tabela com UFESP 2027 em `08/01/2027`; layout DICOGE/Selo Digital/Portal TJSP em adequação para transmissão a partir de `02/01/2027`; consulta formal à Secretaria Municipal da Fazenda da Capital em `09/12/2026` sobre NFS-e em CNPJ técnico (vinculação CPF do titular a CNPJ `303-4`/`413-8`, `A_VALIDAR`); alerta de ISS por dentro na Capital (`Município` não integra base IBS/CBS).
+- **Neon de teste (`fiorix_departamentos`):** criada exclusivamente no Neon via `scripts/aprenda-mais/bootstrap-neon-departamentos.sql` (com seed de departamentos incluindo `Financeiro`), mantendo a migration oficial `20261211120000_fiorix_aprenda_mais.sql` limpa para produção/Supabase (onde `fiorix_departamentos` já existe).
