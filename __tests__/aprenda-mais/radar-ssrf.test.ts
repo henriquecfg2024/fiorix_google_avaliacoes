@@ -371,6 +371,11 @@ describe('Aprenda Mais — Radar Normativo anti-SSRF, Parser e Versionamento', (
       'Art. 1º, § 1º',
       'Art. 2º',
     ]);
+
+    const alespDisps = parseDispositivosFromText(
+      'Artigo 1° Os emolumentos serão cobrados conforme tabela.\nArtigo 2° Disposições finais.'
+    );
+    expect(alespDisps.map((d) => d.rotulo)).toEqual(['Art. 1°', 'Art. 2°']);
   });
 
   it('gera AprendaMaisNormaVersao apenas quando o hash muda (idempotente com texto igual)', async () => {

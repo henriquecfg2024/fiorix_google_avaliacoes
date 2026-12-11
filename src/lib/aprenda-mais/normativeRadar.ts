@@ -814,7 +814,9 @@ export function parseDispositivosFromText(
     if (artMatch) {
       flush();
       const rawLabel = artMatch[1].replace(/\s+/g, ' ').replace(/\.$/, '');
-      currentArt = rawLabel.replace(/^art\.?/i, 'Art.');
+      currentArt = rawLabel
+        .replace(/^artigo\s+/i, 'Art. ')
+        .replace(/^art\.?\s*/i, 'Art. ');
       currentRotulo = currentArt;
       buffer.push(line);
       continue;

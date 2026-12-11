@@ -334,72 +334,7 @@ export function AprendaMaisRadarClient({
                     <ExternalLink className="w-3 h-3" aria-hidden="true" />
                   </a>
 
-                  {manualQueue.length > 0 && (
-        <section
-          aria-labelledby="ttl-fila-manual"
-          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3"
-        >
-          <h2 id="ttl-fila-manual" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Fontes pendentes de inclusão/curadoria manual ({manualQueue.length})
-          </h2>
-          <ul className="space-y-2 text-xs">
-            {manualQueue.map((item) => (
-              <li
-                key={item.referencia}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3"
-              >
-                <p className="font-semibold text-slate-900 dark:text-slate-100">
-                  {item.referencia} <span className="text-slate-500">({item.orgao})</span>
-                </p>
-                <p className="text-slate-600 dark:text-slate-400 mt-0.5">{item.motivo}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {syncLogs.length > 0 && (
-        <section
-          aria-labelledby="ttl-sync-logs"
-          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3"
-        >
-          <h2 id="ttl-sync-logs" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Últimas sincronizações do Radar ({syncLogs.length})
-          </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="text-left text-slate-500 border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-1.5 pr-3">Início</th>
-                  <th className="py-1.5 pr-3">Fontes</th>
-                  <th className="py-1.5 pr-3">Novas</th>
-                  <th className="py-1.5 pr-3">Alteradas</th>
-                  <th className="py-1.5 pr-3">Bloqueadas/Erros</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {syncLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="py-1.5 pr-3 font-mono whitespace-nowrap">
-                      {new Date(log.iniciadoEm).toLocaleString('pt-BR', {
-                        timeZone: 'America/Sao_Paulo',
-                      })}
-                    </td>
-                    <td className="py-1.5 pr-3 font-mono">{log.fonte}</td>
-                    <td className="py-1.5 pr-3">{log.novas}</td>
-                    <td className="py-1.5 pr-3">{log.alteradas}</td>
-                    <td className="py-1.5 pr-3" title={log.erro ?? undefined}>
-                      {log.bloqueadas}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {isMaster && (
+                  {isMaster && (
                     <div className="flex gap-1.5">
                       {n.status !== 'VALIDADO' && (
                         <button
