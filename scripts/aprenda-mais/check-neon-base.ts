@@ -49,6 +49,20 @@ async function main() {
     `SELECT current_database() AS db`
   );
 
+  const userCols = await prisma.$queryRawUnsafe<Array<{ column_name: string }>>(
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'User'
+     ORDER BY ordinal_position`
+  );
+
+  const allTables = await prisma.$queryRawUnsafe<Array<{ tablename: string }>>(
+    `SELECT tablename
+     FROM pg_tables
+     WHERE schemaname = 'public'
+     ORDER BY tablename`
+  );
+
   let departamentosCount = 0;
   let financeiroDepartamentoExists = false;
   if (existing.has('fiorix_departamentos')) {
@@ -76,6 +90,8 @@ async function main() {
         aprendaMaisTablesCount: aprendaRows.length,
         aprendaMaisTables: aprendaRows.map((r) => r.tablename),
         supabaseRolesPresent: rolesRows.map((r) => r.rolname),
+        userColumns: userCols.map((c) => c.column_name),
+        publicTablesCount: allTables.length,
       },
       null,
       2

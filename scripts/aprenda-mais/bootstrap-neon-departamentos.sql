@@ -3,6 +3,15 @@
 -- NÃO aplicar em produção/Supabase (onde public.fiorix_departamentos já existe).
 -- ============================================================================
 
+ALTER TYPE public."Role" ADD VALUE IF NOT EXISTS 'MASTER';
+ALTER TYPE public."Role" ADD VALUE IF NOT EXISTS 'ADMIN';
+ALTER TYPE public."Role" ADD VALUE IF NOT EXISTS 'SUBSTITUTO';
+ALTER TYPE public."Role" ADD VALUE IF NOT EXISTS 'USER';
+ALTER TYPE public."Role" ADD VALUE IF NOT EXISTS 'RH';
+ALTER TYPE public."Role" ADD VALUE IF NOT EXISTS 'COLABORADOR';
+ALTER TYPE public."Role" ADD VALUE IF NOT EXISTS 'VISITANTE';
+ALTER TYPE public."Role" ADD VALUE IF NOT EXISTS 'FINANCEIRO';
+
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.fiorix_departamentos (
@@ -22,6 +31,9 @@ CREATE TABLE IF NOT EXISTS public.fiorix_departamentos (
 
 CREATE INDEX IF NOT EXISTS idx_departamentos_tenant
   ON public.fiorix_departamentos(tenant_id);
+
+ALTER TABLE public."User"
+  ADD COLUMN IF NOT EXISTS "totpRequired" BOOLEAN NOT NULL DEFAULT false;
 
 INSERT INTO public.fiorix_departamentos (tenant_id, nome, sigla, cor, ordem, criado_por_nome)
 SELECT t.id, d.nome, d.sigla, d.cor, d.ordem, 'Bootstrap Neon Aprenda Mais'
