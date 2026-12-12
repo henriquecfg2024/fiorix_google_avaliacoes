@@ -19,7 +19,12 @@ import {
 } from 'lucide-react';
 import { getRegisteredFerramentas } from '@/lib/aprenda-mais/ferramentas/registry';
 import type { TiraDuvidasResponse } from '@/lib/aprenda-mais/faq-engine';
-import { formatTemaCategoria, formatTemaImpacto } from '@/lib/aprenda-mais/labels';
+import {
+  formatNormaStatus,
+  formatTemaCategoria,
+  formatTemaImpacto,
+  formatTemaStatus,
+} from '@/lib/aprenda-mais/labels';
 import {
   AprendaMaisLegalFooter,
   AprendaMaisShellBanner,
@@ -335,7 +340,7 @@ export function AprendaMaisTemaClient({
             {formatTemaCategoria(tema.categoria)}
           </span>
           <span className="px-2.5 py-1 rounded-full font-mono border border-slate-200 dark:border-slate-700">
-            Status: {tema.status} • v{tema.versao}
+            Status: {formatTemaStatus(tema.status)} • v{tema.versao}
           </span>
           {tema.dataEfeito && (
             <span className="px-2.5 py-1 rounded-full font-mono border border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300">
@@ -917,7 +922,7 @@ export function AprendaMaisTemaClient({
                             : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
                         }`}
                       >
-                        {norma.status}
+                        {formatNormaStatus(norma.status)}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">

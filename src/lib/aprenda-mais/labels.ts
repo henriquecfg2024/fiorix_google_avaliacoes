@@ -23,6 +23,13 @@ export const TEMA_IMPACTO_LABELS: Record<string, string> = {
   BAIXO: 'Baixo',
 };
 
+export const TEMA_STATUS_LABELS: Record<string, string> = {
+  RASCUNHO: 'Rascunho',
+  EM_REVISAO: 'Em revisão',
+  PUBLICADO: 'Publicado',
+  ARQUIVADO: 'Arquivado',
+};
+
 export const NORMA_ESFERA_LABELS: Record<string, string> = {
   CNJ: 'CNJ',
   CORREGEDORIA: 'Corregedoria / CGJ-SP',
@@ -43,6 +50,10 @@ export function formatTemaCategoria(categoria: string): string {
 
 export function formatTemaImpacto(impacto: string): string {
   return TEMA_IMPACTO_LABELS[impacto] ?? impacto;
+}
+
+export function formatTemaStatus(status: string): string {
+  return TEMA_STATUS_LABELS[status] ?? status;
 }
 
 export function formatNormaEsfera(esfera: string): string {

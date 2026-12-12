@@ -41,7 +41,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <FiorixSidebar />
       </div>
 
-      <div className="flex-1 flex flex-col overflow-hidden print:h-auto print:overflow-visible print:w-full print:block">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden print:h-auto print:overflow-visible print:w-full print:block">
         <div className="print:hidden">
           <FiorixTopbar />
         </div>

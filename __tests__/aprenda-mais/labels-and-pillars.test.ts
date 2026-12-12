@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { TEMA_CATEGORIAS, NORMA_STATUSES } from '@/lib/aprenda-mais/schemas';
+import { TEMA_CATEGORIAS, TEMA_STATUSES, NORMA_STATUSES } from '@/lib/aprenda-mais/schemas';
 import {
   classifyHubPillars,
   formatNormaEsfera,
   formatNormaStatus,
   formatTemaCategoria,
   formatTemaImpacto,
+  formatTemaStatus,
   isJuridicoCartorarioCategoria,
   TEMA_CATEGORIA_LABELS,
 } from '@/lib/aprenda-mais/labels';
@@ -47,6 +48,11 @@ describe('Aprenda Mais — Rótulos e 3 Pilares (Estudo, Reciclagem e Novidades 
 
     for (const status of NORMA_STATUSES) {
       const label = formatNormaStatus(status);
+      expect(label).not.toContain('_');
+    }
+
+    for (const status of TEMA_STATUSES) {
+      const label = formatTemaStatus(status);
       expect(label).not.toContain('_');
     }
 
