@@ -67,6 +67,13 @@ export interface TemaDetailProp {
     status: string;
     atualizadoEm: string;
     modulosChave: string[];
+    dispositivosCount?: number;
+    versoes?: Array<{
+      versao: number;
+      coletadoEm: string;
+      dispositivosAlterados: string[];
+      resumoAlteracao: string | null;
+    }>;
   }>;
   minhaCiencia: {
     id: string;
@@ -74,6 +81,10 @@ export interface TemaDetailProp {
     dataCiencia: string | null;
     comprovanteHash: string;
     qrCodeUrl: string | null;
+  } | null;
+  ultimaCienciaConfirmada?: {
+    temaVersao: number;
+    dataCiencia: string;
   } | null;
   agendaVinculos?: Array<{
     id: string;
@@ -115,6 +126,64 @@ export function AprendaMaisTemaClient({
   const [ciencia, setCiencia] = useState(tema.minhaCiencia);
   const [confirming, setConfirming] = useState(false);
   const [cienciaError, setCienciaError] = useState<string | null>(null);
+
+  const recentlyUpdatedModuleKeys = React.useMemo(() => {
+    const cutoff = Date.now() - 72 * 3_600_000;
+    const keys = new Set<string>();
+    for (const norma of tema.normas) {
+      const hasRecentVersion = (norma.versoes ?? []).some(
+        (v) => new Date(v.coletadoEm).getTime() >= cutoff
+      );
+      if (!hasRecentVersion) continue;
+      if (norma.modulosChave.length === 0) {
+        for (const m of tema.modulos) keys.add(m.chave);
+      } else {
+        for (const k of norma.modulosChave) keys.add(k);
+      }
+    }
+    return keys;
+  }, [tema.modulos, tema.normas]);
+
+  const changesSinceCiencia = React.useMemo(() => {
+    const refDataIso = ciencia?.dataCiencia ?? tema.ultimaCienciaConfirmada?.dataCiencia ?? null;
+    const refVersao = tema.ultimaCienciaConfirmada?.temaVersao ?? null;
+    if (!refDataIso) return null;
+
+    const refTime = new Date(refDataIso).getTime();
+    const normChanges: Array<{
+      normaId: string;
+      titulo: string;
+      versao: number;
+      coletadoEm: string;
+      resumoAlteracao: string | null;
+      dispositivosAlterados: string[];
+    }> = [];
+
+    for (const norma of tema.normas) {
+      for (const v of norma.versoes ?? []) {
+        if (new Date(v.coletadoEm).getTime() > refTime) {
+          normChanges.push({
+            normaId: norma.id,
+            titulo: norma.titulo,
+            versao: v.versao,
+            coletadoEm: v.coletadoEm,
+            resumoAlteracao: v.resumoAlteracao,
+            dispositivosAlterados: v.dispositivosAlterados,
+          });
+        }
+      }
+    }
+
+    const novaVersaoTema = Boolean(refVersao !== null && tema.versao > refVersao);
+    if (!novaVersaoTema && normChanges.length === 0) return null;
+
+    return {
+      refDataIso,
+      refVersao,
+      novaVersaoTema,
+      normChanges,
+    };
+  }, [ciencia?.dataCiencia, tema.normas, tema.ultimaCienciaConfirmada, tema.versao]);
 
   useEffect(() => {
     const viewKey = `${tema.id}:v${tema.versao}`;
@@ -269,6 +338,69 @@ export function AprendaMaisTemaClient({
         })()}
       </div>
 
+      {/* O que mudou desde a sua ciência */}
+      {changesSinceCiencia && (
+        <section
+          aria-labelledby="ttl-mudancas-ciencia"
+          className="rounded-2xl border border-sky-500/40 bg-sky-500/5 p-5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="ttl-mudancas-ciencia" className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+              O que mudou desde a sua última ciência
+            </h2>
+            <span className="text-[11px] font-mono text-sky-700 dark:text-sky-300">
+              Referência:{' '}
+              {new Date(changesSinceCiencia.refDataIso).toLocaleDateString('pt-BR', {
+                timeZone: 'America/Sao_Paulo',
+              })}
+              {changesSinceCiencia.refVersao ? ` (v${changesSinceCiencia.refVersao})` : ''}
+            </span>
+          </div>
+          {changesSinceCiencia.novaVersaoTema && (
+            <p className="text-xs text-slate-700 dark:text-slate-300">
+              Este tema avançou da versão <strong>v{changesSinceCiencia.refVersao}</strong> para{' '}
+              <strong>v{tema.versao}</strong>. Confirme nova leitura no painel lateral.
+            </p>
+          )}
+          {changesSinceCiencia.normChanges.length > 0 && (
+            <ul className="space-y-2">
+              {changesSinceCiencia.normChanges.map((ch) => (
+                <li
+                  key={`${ch.normaId}-v${ch.versao}`}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3 text-xs space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {ch.titulo} — versão v{ch.versao}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {new Date(ch.coletadoEm).toLocaleDateString('pt-BR', {
+                        timeZone: 'America/Sao_Paulo',
+                      })}
+                    </span>
+                  </div>
+                  {ch.resumoAlteracao && (
+                    <p className="text-slate-600 dark:text-slate-300">{ch.resumoAlteracao}</p>
+                  )}
+                  {ch.dispositivosAlterados.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {ch.dispositivosAlterados.slice(0, 6).map((rot) => (
+                        <span
+                          key={rot}
+                          className="px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-800 dark:text-sky-200 font-mono text-[10px]"
+                        >
+                          {rot}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {/* Destaques: O que muda */}
       {tema.destaques.length > 0 && (
         <section
@@ -375,9 +507,18 @@ export function AprendaMaisTemaClient({
                   </p>
                 )}
                 <div>
-                  <p className="font-semibold text-slate-900 dark:text-slate-100 mb-1">
-                    Resumo prático
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <p className="font-semibold text-slate-900 dark:text-slate-100">
+                      Resumo prático
+                    </p>
+                    {answer.modo && (
+                      <span className="px-2 py-0.5 rounded-full font-mono text-[10px] border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                        {answer.modo === 'IA_RAG_FECHADO'
+                          ? 'IA · RAG Fechado'
+                          : 'FAQ Determinístico'}
+                      </span>
+                    )}
+                  </div>
                   <ul className="list-disc pl-5 space-y-1 text-slate-700 dark:text-slate-300">
                     {answer.resumoPratico.map((step, i) => (
                       <li key={`ans-step-${i}`}>{step}</li>
@@ -412,7 +553,8 @@ export function AprendaMaisTemaClient({
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-blue-600 dark:text-blue-400 hover:underline"
                         >
-                          {ref.titulo} ({ref.status})
+                          {ref.titulo}
+                          {ref.rotulo ? ` · ${ref.rotulo}` : ''} ({ref.status})
                           <ExternalLink className="w-3 h-3" aria-hidden="true" />
                         </a>
                       ))}
@@ -437,13 +579,21 @@ export function AprendaMaisTemaClient({
                   type="button"
                   aria-selected={activeTab === mod.chave}
                   onClick={() => setActiveTab(mod.chave)}
-                  className={`px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium transition-colors ${
                     activeTab === mod.chave
                       ? 'border-blue-500 bg-blue-500/15 text-blue-700 dark:text-blue-300'
                       : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {mod.titulo}
+                  <span>{mod.titulo}</span>
+                  {recentlyUpdatedModuleKeys.has(mod.chave) && (
+                    <span
+                      aria-label="Atualizado nas últimas 72 horas"
+                      className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold"
+                    >
+                      Atualizado agora
+                    </span>
+                  )}
                 </button>
               ))}
               {registeredTools.map((tool) => (

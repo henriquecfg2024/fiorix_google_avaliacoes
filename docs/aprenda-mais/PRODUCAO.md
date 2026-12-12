@@ -4,7 +4,7 @@
 
 ## Sequência Obrigatória de Go-Live
 
-1. **Revisão jurídica do Tema 1 e das normas `A_VALIDAR`:** validar integralmente os textos dos módulos `M1`–`M4`, alíquotas de `AprendaMaisTaxRate` (incluindo tabela provisória 01/01–07/01/2027 e UFESP 08/01/2027 conforme Comunicado ANOREG/SP de 11/12/2026) e metadados das normas no Radar.
+1. **Revisão jurídica do Tema 1 e das normas `A_VALIDAR`:** utilizar o dossiê [REVISAO_JURIDICA_A_VALIDAR.md](./REVISAO_JURIDICA_A_VALIDAR.md) para validar integralmente os textos dos módulos `M1`–`M4`, alíquotas de `AprendaMaisTaxRate` (incluindo tabela provisória 01/01–07/01/2027 e UFESP 08/01/2027 conforme Comunicado ANOREG/SP de 11/12/2026) e metadados das normas no Radar.
 2. **Migration no Supabase antes do deploy de código:** aplicar `supabase/prepared-migrations/20261211120000_fiorix_aprenda_mais.sql` (que adiciona `'FINANCEIRO'` ao enum `"Role"`, cria as 13 tabelas `fiorix_aprenda_mais_*`, índices GIN e políticas RLS) **antes** de subir código novo.
 3. **Deploy do código com todas as flags desligadas:** realizar o deploy mantendo `FEATURE_APRENDA_MAIS_ENABLED` ausente/`false`, `FEATURE_AGENDA_APRENDA_MAIS_LINK_ENABLED=false` e `FEATURE_APRENDA_MAIS_ASSISTENTE_ENABLED=false`.
 4. **Homologação em produção restrita (`MASTER`):** definir `FEATURE_APRENDA_MAIS_ENABLED=master` e validar acesso, emissão de comprovante PDF e verificação `/verifica/<hash>` com usuário `MASTER`.

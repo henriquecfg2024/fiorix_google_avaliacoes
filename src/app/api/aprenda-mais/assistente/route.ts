@@ -8,10 +8,11 @@ import {
   matchUserDepartamento,
 } from '@/lib/aprenda-mais/departamentos';
 import {
-  answerFromDeterministicFaq,
-  type FaqCandidate,
-  type NormaRef,
-} from '@/lib/aprenda-mais/faq-engine';
+  answerWithClosedRagAssistant,
+  type DispositivoCandidate,
+  type ModuloCandidate,
+} from '@/lib/aprenda-mais/assistente';
+import type { FaqCandidate, NormaRef } from '@/lib/aprenda-mais/faq-engine';
 import {
   buildAprendaMaisErrorResponse,
   handleAprendaMaisUnexpectedError,
@@ -75,11 +76,21 @@ export async function POST(req: NextRequest) {
         ...(parsed.data.temaId ? { id: parsed.data.temaId } : {}),
       },
       include: {
+        modulos: { orderBy: { ordem: 'asc' } },
         faqs: true,
         normas: {
           include: {
             norma: {
-              select: { id: true, titulo: true, fonteUrl: true, status: true },
+              select: {
+                id: true,
+                titulo: true,
+                fonteUrl: true,
+                status: true,
+                dispositivos: {
+                  orderBy: { ordem: 'asc' },
+                  select: { rotulo: true, texto: true },
+                },
+              },
             },
           },
         },
@@ -114,10 +125,38 @@ export async function POST(req: NextRequest) {
       }))
     );
 
+    const modulos: ModuloCandidate[] = allowedTemas.flatMap((t) =>
+      (t.modulos ?? []).map((m) => ({
+        chave: m.chave,
+        titulo: m.titulo,
+        conteudoMd: m.conteudoMd,
+        normaIds: t.normas
+          .filter((tn) => tn.modulosChave.length === 0 || tn.modulosChave.includes(m.chave))
+          .map((tn) => tn.norma.id),
+      }))
+    );
+
+    const dispositivosMap = new Map<string, DispositivoCandidate>();
     const normasMap = new Map<string, NormaRef>();
     for (const t of allowedTemas) {
       for (const tn of t.normas) {
-        normasMap.set(tn.norma.id, tn.norma);
+        normasMap.set(tn.norma.id, {
+          id: tn.norma.id,
+          titulo: tn.norma.titulo,
+          fonteUrl: tn.norma.fonteUrl,
+          status: tn.norma.status,
+        });
+        for (const disp of tn.norma.dispositivos ?? []) {
+          const key = `${tn.norma.id}:${disp.rotulo}`;
+          if (!dispositivosMap.has(key)) {
+            dispositivosMap.set(key, {
+              normaId: tn.norma.id,
+              normaTitulo: tn.norma.titulo,
+              rotulo: disp.rotulo,
+              texto: disp.texto,
+            });
+          }
+        }
       }
     }
 
@@ -126,9 +165,11 @@ export async function POST(req: NextRequest) {
       take: 6,
     });
 
-    const answer = answerFromDeterministicFaq({
+    const answer = await answerWithClosedRagAssistant({
       pergunta: parsed.data.pergunta,
       faqs,
+      modulos,
+      dispositivos: Array.from(dispositivosMap.values()),
       normasDisponiveis: Array.from(normasMap.values()),
       rates: extractRatesFromRows(rateRows),
     });
@@ -138,12 +179,18 @@ export async function POST(req: NextRequest) {
       modulo: 'APRENDA_MAIS',
       acao: 'CONSULTA_LGPD',
       registroId: parsed.data.temaId ?? null,
-      registroDescricao: 'Tira-dúvidas determinístico (somente hash)',
+      registroDescricao:
+        answer.modo === 'IA_RAG_FECHADO'
+          ? 'Tira-dúvidas RAG fechado (somente hash)'
+          : 'Tira-dúvidas determinístico (somente hash)',
       detalhes: {
         perguntaHash: answer.perguntaHash,
         encontrouBase: answer.encontrouBase,
         mascarouDados: answer.mascarouDados,
         faqId: answer.faqId,
+        modo: answer.modo ?? 'FAQ_DETERMINISTICO',
+        chunksUsados: answer.chunksUsados ?? 0,
+        citacoesDescartadas: answer.citacoesDescartadas ?? 0,
       },
       userOverride: user,
       ipOrigem: getRequestIp(req),

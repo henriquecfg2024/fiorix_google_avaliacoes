@@ -2,7 +2,15 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle, ExternalLink, PlusCircle, Radio, Search } from 'lucide-react';
+import {
+  CheckCircle,
+  ExternalLink,
+  History,
+  PlusCircle,
+  Radio,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { NORMA_TIPOS } from '@/lib/aprenda-mais/schemas';
 import {
   AprendaMaisLegalFooter,
@@ -21,17 +29,45 @@ export interface RadarNormaItem {
   dataPublicacao: string | null;
   fonteUrl: string;
   status: string;
+  dispositivosCount?: number;
+  versoes?: Array<{
+    versao: number;
+    coletadoEm: string;
+    dispositivosAlterados: string[];
+    resumoAlteracao: string | null;
+  }>;
   temas: Array<{ temaId: string; slug: string; titulo: string }>;
+}
+
+export interface RadarSyncLogItem {
+  id: string;
+  fonte: string;
+  iniciadoEm: string;
+  finalizadoEm: string | null;
+  novas: number;
+  alteradas: number;
+  bloqueadas: number;
+  erro: string | null;
+}
+
+export interface RadarManualQueueItem {
+  referencia: string;
+  orgao: string;
+  motivo: string;
 }
 
 interface AprendaMaisRadarClientProps {
   normas: RadarNormaItem[];
+  syncLogs?: RadarSyncLogItem[];
+  manualQueue?: RadarManualQueueItem[];
   canCurate: boolean;
   isMaster: boolean;
 }
 
 export function AprendaMaisRadarClient({
   normas,
+  syncLogs = [],
+  manualQueue = [],
   canCurate,
   isMaster,
 }: AprendaMaisRadarClientProps) {
@@ -40,6 +76,7 @@ export function AprendaMaisRadarClient({
   const [search, setSearch] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   // Cadastro manual (MASTER)
   const [tipo, setTipo] = useState<(typeof NORMA_TIPOS)[number]>('IN_RFB');
@@ -116,6 +153,35 @@ export function AprendaMaisRadarClient({
     router.refresh();
   }
 
+  async function handleManualSync() {
+    setSyncing(true);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/aprenda-mais/sync', { method: 'POST' });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Falha ao sincronizar fontes oficiais.');
+      }
+      const r = json.report as {
+        novas: number;
+        alteradas: number;
+        inalteradas: number;
+        bloqueadas: number;
+        erros: number;
+        totalDispositivos: number;
+      };
+      setFeedback(
+        `Sincronização concluída: ${r.novas} nova(s), ${r.alteradas} alterada(s), ${r.inalteradas} inalterada(s), ${r.bloqueadas + r.erros} bloqueada(s)/erro(s), ${r.totalDispositivos} dispositivo(s) lido(s).`
+      );
+      router.refresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro na sincronização manual.');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
       <AprendaMaisShellBanner
@@ -167,6 +233,17 @@ export function AprendaMaisRadarClient({
           <option value="A_VALIDAR">A validar</option>
           <option value="REVOGADO">Revogadas</option>
         </select>
+        {isMaster && (
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={handleManualSync}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {syncing ? 'Sincronizando fontes...' : 'Sincronizar Fontes Oficiais (MASTER)'}
+          </button>
+        )}
       </div>
 
       <section aria-labelledby="ttl-radar-lista" className="space-y-3">
@@ -211,6 +288,41 @@ export function AprendaMaisRadarClient({
                   {n.ementa}
                 </p>
 
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono">
+                    {n.dispositivosCount ?? 0} dispositivo(s)
+                  </span>
+                  {n.versoes && n.versoes.length > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono">
+                      <History className="w-3 h-3" aria-hidden="true" />
+                      {n.versoes.length} versão(ões) · última v{n.versoes[0]!.versao}
+                    </span>
+                  )}
+                </div>
+
+                {n.versoes && n.versoes.length > 0 && (
+                  <details className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 p-2.5 text-[11px]">
+                    <summary className="cursor-pointer font-semibold text-slate-700 dark:text-slate-300">
+                      Histórico de versões coletadas
+                    </summary>
+                    <ul className="mt-2 space-y-1.5">
+                      {n.versoes.map((v) => (
+                        <li key={`${n.id}-v-${v.versao}`} className="border-t border-slate-200 dark:border-slate-800 pt-1.5">
+                          <span className="font-mono font-semibold">v{v.versao}</span> ·{' '}
+                          <span>
+                            {new Date(v.coletadoEm).toLocaleString('pt-BR', {
+                              timeZone: 'America/Sao_Paulo',
+                            })}
+                          </span>
+                          {v.resumoAlteracao ? (
+                            <p className="text-slate-600 dark:text-slate-400 mt-0.5">{v.resumoAlteracao}</p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   <a
                     href={n.fonteUrl}
@@ -251,6 +363,71 @@ export function AprendaMaisRadarClient({
           </div>
         )}
       </section>
+
+      {manualQueue.length > 0 && (
+        <section
+          aria-labelledby="ttl-fila-manual"
+          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3"
+        >
+          <h2 id="ttl-fila-manual" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            Fontes pendentes de inclusão/curadoria manual ({manualQueue.length})
+          </h2>
+          <ul className="space-y-2 text-xs">
+            {manualQueue.map((item) => (
+              <li
+                key={item.referencia}
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3"
+              >
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  {item.referencia} <span className="text-slate-500">({item.orgao})</span>
+                </p>
+                <p className="text-slate-600 dark:text-slate-400 mt-0.5">{item.motivo}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {syncLogs.length > 0 && (
+        <section
+          aria-labelledby="ttl-sync-logs"
+          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3"
+        >
+          <h2 id="ttl-sync-logs" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            Últimas sincronizações do Radar ({syncLogs.length})
+          </h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="text-left text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th className="py-1.5 pr-3">Início</th>
+                  <th className="py-1.5 pr-3">Fontes</th>
+                  <th className="py-1.5 pr-3">Novas</th>
+                  <th className="py-1.5 pr-3">Alteradas</th>
+                  <th className="py-1.5 pr-3">Bloqueadas/Erros</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {syncLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="py-1.5 pr-3 font-mono whitespace-nowrap">
+                      {new Date(log.iniciadoEm).toLocaleString('pt-BR', {
+                        timeZone: 'America/Sao_Paulo',
+                      })}
+                    </td>
+                    <td className="py-1.5 pr-3 font-mono">{log.fonte}</td>
+                    <td className="py-1.5 pr-3">{log.novas}</td>
+                    <td className="py-1.5 pr-3">{log.alteradas}</td>
+                    <td className="py-1.5 pr-3" title={log.erro ?? undefined}>
+                      {log.bloqueadas}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {isMaster && (
         <section

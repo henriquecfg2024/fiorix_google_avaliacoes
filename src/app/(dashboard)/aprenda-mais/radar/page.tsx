@@ -7,7 +7,8 @@ import {
   canWriteRadar,
 } from '@/lib/aprenda-mais/access';
 import { isAprendaMaisEnabledForRole } from '@/lib/aprenda-mais/feature-flags';
-import { listGlobalNormas } from '@/lib/aprenda-mais/normas';
+import { listGlobalNormas, listRecentSyncLogs } from '@/lib/aprenda-mais/normas';
+import { RADAR_MANUAL_QUEUE_REFERENCES } from '@/lib/aprenda-mais/normativeRadar';
 import { AprendaMaisAccessDenied } from '@/components/aprenda-mais/AprendaMaisAccessDenied';
 import { AprendaMaisRadarClient } from '@/components/aprenda-mais/radar/AprendaMaisRadarClient';
 
@@ -34,7 +35,10 @@ export default async function AprendaMaisRadarPage() {
     );
   }
 
-  const normas = await listGlobalNormas();
+  const [normas, syncLogs] = await Promise.all([
+    listGlobalNormas(),
+    listRecentSyncLogs(10),
+  ]);
 
   return (
     <AprendaMaisRadarClient
@@ -50,12 +54,16 @@ export default async function AprendaMaisRadarPage() {
         dataPublicacao: n.dataPublicacao,
         fonteUrl: n.fonteUrl,
         status: n.status,
+        dispositivosCount: n.dispositivosCount,
+        versoes: n.versoes,
         temas: n.temas.map((t) => ({
           temaId: t.temaId,
           slug: t.slug,
           titulo: t.titulo,
         })),
       }))}
+      syncLogs={syncLogs}
+      manualQueue={[...RADAR_MANUAL_QUEUE_REFERENCES]}
       canCurate={canCurateAprendaMais(user.role)}
       isMaster={canWriteRadar(user.role)}
     />

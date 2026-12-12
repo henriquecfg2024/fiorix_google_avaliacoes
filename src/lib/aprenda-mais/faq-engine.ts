@@ -36,6 +36,9 @@ export interface TiraDuvidasResponse {
   perguntaHash: string;
   encontrouBase: boolean;
   faqId: string | null;
+  modo?: 'IA_RAG_FECHADO' | 'FAQ_DETERMINISTICO';
+  chunksUsados?: number;
+  citacoesDescartadas?: number;
   resumoPratico: string[];
   exemploNumerico: string[];
   baseLegal: Array<{
@@ -43,6 +46,7 @@ export interface TiraDuvidasResponse {
     titulo: string;
     fonteUrl: string;
     status: string;
+    rotulo?: string;
   }>;
 }
 

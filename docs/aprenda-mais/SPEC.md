@@ -526,3 +526,13 @@ Todas as entregas:
   - Adicionados stubs fail-closed (`auth.uid()` e `public.get_auth_tenant_id()`) no script exclusivo Neon `bootstrap-neon-departamentos.sql` para aplicar `20261125090000_fiorix_agenda_inteligente_v1.sql` sem modificações.
   - Upsert de `agenda_minha` e `agenda_calendario` para `FINANCEIRO` e `COLABORADOR` no `seed-neon-test-users.ts`.
   - Validado em `http://localhost:3005` com `admin.revisor@7ri.local`, `financeiro.teste@7ri.local` e `colaborador.teste@7ri.local` (detalhes no relatório da Entrega 2).
+
+### Entrega 3 — Decisões e Validações (Radar, Ingestão & Assistente RAG Fechado)
+- **Radar Normativo anti-SSRF (`src/lib/aprenda-mais/normativeRadar.ts`):**
+  - Allowlist HTTPS fixa de 9 domínios oficiais, resolução DNS prévia contra IPs privados/loopback/link-local/reservados, validação de redirects (`redirect: 'manual'`, máx. 3 saltos), `robots.txt`, rate limit 1 req/s por host, timeout de 15 s, limite de 5 MB, detecção passiva de bloqueios/CAPTCHA (nunca contornados) e decodificação `windows-1252` via `TextDecoder` nativo.
+  - Extração estruturada em `AprendaMaisDispositivo` (`Art.`, `§`, `Parágrafo único`) e versionamento em `AprendaMaisNormaVersao` gerado exclusivamente quando `hashConteudo` muda (idempotente com hash igual; toda mudança textual recoloca `status = A_VALIDAR`).
+- **Carga no Neon (`scripts/aprenda-mais/ingest-normas.ts` & `docs/aprenda-mais/CARGA_NORMAS.md`):**
+  - Executada `--dry-run` e `--apply` duas vezes no Neon: `LEI_SP_11331_2002` (92 dispositivos, `v1`) e `PORTAL_NFSE_GOVBR` (1 dispositivo, `v1`) ingeridos com idempotência comprovada (`0` novas/alteradas na 2ª execução); `www.planalto.gov.br` (`EC_132_2023`, `LC_214_2025`) atingiu timeout de 15 s e foi registrado sem contorno, permanecendo as pendências sem URL confirmada na fila manual (`RADAR_MANUAL_QUEUE_REFERENCES`).
+- **Sincronização manual & Cron sem agendamento:** `POST /api/aprenda-mais/sync` (MASTER) e `/api/cron/aprenda-mais-sync` (`isCronAuthorized`), registrados em `route-access-inventory.ts`, sem entradas automáticas em `vercel.json`.
+- **Assistente RAG Fechado (`src/lib/aprenda-mais/assistente.ts`, `assistente/route.ts`, `assistente-golden.test.ts`):**
+  - Atrás de `FEATURE_APRENDA_MAIS_ASSISTENTE_ENABLED`: recuperação top-8 lexical, neutralização de prompt injection no prompt e nos trechos (`<DADOS_NAO_CONFIAVEIS>`), validação `zod` com descarte de citações não autorizadas e valores numéricos exclusivamente vindos de `taxEngine7RI.ts`; fallback puro determinístico validado com a flag desligada e conjunto de avaliação de 13 cenários (`10` perguntas reais + `3` injections).
