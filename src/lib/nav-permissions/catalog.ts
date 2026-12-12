@@ -338,6 +338,30 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
     ],
   },
   {
+    id: 'aprendaMais',
+    label: 'APRENDA MAIS',
+    items: [
+      {
+        id: 'aprenda_mais_hub',
+        label: 'Aprenda Mais',
+        href: '/aprenda-mais',
+        groupId: 'aprendaMais',
+        groupLabel: 'APRENDA MAIS',
+        description: 'Hub de novos temas que afetam os departamentos, ciência por versão, ferramentas e Radar Normativo (leitura)',
+        structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'RH', 'USER', 'COLABORADOR', 'FINANCEIRO'],
+      },
+      {
+        id: 'aprenda_mais_gestao',
+        label: 'Curadoria de Temas',
+        href: '/aprenda-mais/gestao',
+        groupId: 'aprendaMais',
+        groupLabel: 'APRENDA MAIS',
+        description: 'Criação e edição de temas, revisão por duas pessoas, publicação e painel de ciência',
+        structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO'],
+      },
+    ],
+  },
+  {
     id: 'trabalho',
     label: 'RECURSOS HUMANOS',
     items: [
@@ -523,6 +547,7 @@ export const EDITABLE_ROLES: Array<{ role: string; label: string }> = [
   { role: 'RH', label: 'Recursos Humanos (RH)' },
   { role: 'USER', label: 'Operador Padrão (USER)' },
   { role: 'COLABORADOR', label: 'Colaborador de Cartório (COLABORADOR)' },
+  { role: 'FINANCEIRO', label: 'Departamento Financeiro (FINANCEIRO)' },
 ];
 
 /**

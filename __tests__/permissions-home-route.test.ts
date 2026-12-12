@@ -17,6 +17,11 @@ describe('getHomeRouteForRole (RBAC Canonical Home Route)', () => {
     expect(getHomeRouteForRole({ role: 'SUBSTITUTO' })).toBe('/administracao/its');
   });
 
+  it('direciona o perfil FINANCEIRO exclusivamente para /aprenda-mais', () => {
+    expect(getHomeRouteForRole('FINANCEIRO')).toBe('/aprenda-mais');
+    expect(getHomeRouteForRole({ role: 'FINANCEIRO' })).toBe('/aprenda-mais');
+  });
+
   it('direciona os perfis USER, ADMIN e MASTER para /dashboard', () => {
     expect(getHomeRouteForRole('USER')).toBe('/dashboard');
     expect(getHomeRouteForRole({ role: 'USER' })).toBe('/dashboard');

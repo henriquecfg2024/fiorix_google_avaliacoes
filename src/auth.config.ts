@@ -91,6 +91,7 @@ export const authConfig = {
             nextUrl.pathname.startsWith('/instrucoes-trabalho') ||
             nextUrl.pathname.startsWith('/mensagens') ||
             nextUrl.pathname.startsWith('/agenda') ||
+            nextUrl.pathname.startsWith('/aprenda-mais') ||
             nextUrl.pathname.startsWith('/espera')
           ) {
             return true;
@@ -110,11 +111,30 @@ export const authConfig = {
             nextUrl.pathname.startsWith('/trajetoria-titulo') ||
             nextUrl.pathname.startsWith('/configuracoes/departamentos') ||
             nextUrl.pathname.startsWith('/agenda') ||
+            nextUrl.pathname.startsWith('/aprenda-mais') ||
             nextUrl.pathname.startsWith('/mensagens')
           ) {
             return true;
           }
           return Response.redirect(new URL('/sistema/pessoas', nextUrl));
+        }
+
+        // Regras para perfil FINANCEIRO: Aprenda Mais + Meu Espaço pessoal + mensagens (menor privilégio)
+        if (role === 'FINANCEIRO') {
+          if (
+            nextUrl.pathname === '/aprenda-mais' ||
+            (nextUrl.pathname.startsWith('/aprenda-mais/') &&
+              !nextUrl.pathname.startsWith('/aprenda-mais/gestao')) ||
+            nextUrl.pathname.startsWith('/pessoas') ||
+            nextUrl.pathname === '/minha-conta' ||
+            nextUrl.pathname === '/meu-perfil' ||
+            nextUrl.pathname === '/sem-acesso' ||
+            nextUrl.pathname.startsWith('/minha-it') ||
+            nextUrl.pathname.startsWith('/mensagens')
+          ) {
+            return true;
+          }
+          return Response.redirect(new URL('/aprenda-mais', nextUrl));
         }
 
         // Regras para perfil SUBSTITUTO e VISITANTE
@@ -132,6 +152,7 @@ export const authConfig = {
             nextUrl.pathname.startsWith('/trajetoria-titulo') ||
             nextUrl.pathname.startsWith('/mensagens') ||
             nextUrl.pathname.startsWith('/agenda') ||
+            nextUrl.pathname.startsWith('/aprenda-mais') ||
             nextUrl.pathname.startsWith('/espera') ||
             nextUrl.pathname.startsWith('/jornada') ||
             nextUrl.pathname.startsWith('/controle-impressoes') ||
@@ -175,6 +196,9 @@ export const authConfig = {
         }
         if (role === 'SUBSTITUTO') {
           return Response.redirect(new URL('/administracao/its', nextUrl));
+        }
+        if (role === 'FINANCEIRO') {
+          return Response.redirect(new URL('/aprenda-mais', nextUrl));
         }
         if (role === 'VISITANTE') {
           return Response.redirect(new URL('/dashboard', nextUrl));

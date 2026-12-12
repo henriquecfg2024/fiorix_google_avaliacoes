@@ -120,7 +120,7 @@ export function FiorixTopbar() {
       ? true
       : allowedItemIds !== undefined
         ? allowedItemIds.includes("inicio")
-        : !["COLABORADOR", "RH"].includes(String(role).toUpperCase());
+        : !["COLABORADOR", "RH", "FINANCEIRO"].includes(String(role).toUpperCase());
   const homeRoute = allowedItemIds !== undefined ? "/dashboard" : defaultHomeRoute;
   const logoHref = showInicioLink ? homeRoute : firstAllowedHref || "/minha-conta";
   const canViewReviews = ["MASTER", "ADMIN", "SUBSTITUTO", "VISITANTE"].includes(role.toUpperCase());

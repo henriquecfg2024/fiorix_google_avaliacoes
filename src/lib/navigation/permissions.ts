@@ -1,8 +1,18 @@
 import { navigationGroups } from "@/components/fiorix/navigation";
+import { isAprendaMaisEnabledForRole } from "@/lib/aprenda-mais/feature-flags";
 
 export type Role = string;
 
 type NavGroup = (typeof navigationGroups)[keyof typeof navigationGroups];
+
+/**
+ * Aprenda Mais no menu LEGADO (Permissões de Menu V1 desligado): o grupo aparece para
+ * FINANCEIRO e para os perfis de curadoria. Os demais perfis de leitura (USER, RH,
+ * COLABORADOR) recebem o item pelo motor de Permissões de Menu (allowedItemIds),
+ * que é o modo padrão em produção; no legado preservamos os menus já homologados.
+ */
+const APRENDA_MAIS_LEGACY_MENU_ROLES = ["FINANCEIRO", "ADMIN", "MASTER", "SUBSTITUTO"];
+const APRENDA_MAIS_CURATOR_MENU_ROLES = ["ADMIN", "MASTER", "SUBSTITUTO"];
 
 export function filterNavigationByRole(
   role: Role = "USER",
@@ -42,12 +52,47 @@ export function filterNavigationByRole(
   const isRH = role === "RH";
   const isSubstituto = role === "SUBSTITUTO" || role === "VISITANTE";
   const isUser = role === "USER";
+  const isFinanceiro = role === "FINANCEIRO";
 
   const filteredGroups: Record<string, NavGroup> = {};
 
   for (const [key, group] of Object.entries(navigationGroups)) {
     // MASTER: Apenas o MASTER vê o grupo 'master'
     if (key === "master" && role !== "MASTER") continue;
+
+    // APRENDA MAIS: tratado de forma isolada (menor privilégio + feature flag do módulo)
+    if (key === "aprendaMais") {
+      if (!APRENDA_MAIS_LEGACY_MENU_ROLES.includes(role) || !isAprendaMaisEnabledForRole(role)) continue;
+      const aprendaItems = group.items.filter(
+        (item) =>
+          (item as { id?: string }).id !== "aprenda_mais_gestao" ||
+          APRENDA_MAIS_CURATOR_MENU_ROLES.includes(role)
+      );
+      if (aprendaItems.length > 0) {
+        filteredGroups[key] = { ...group, items: aprendaItems };
+      }
+      continue;
+    }
+
+    // FINANCEIRO: somente APRENDA MAIS (acima), COMUNICAÇÃO INTERNA e MEU ESPAÇO pessoal
+    if (isFinanceiro) {
+      if (key !== "comunicacaoInterna" && key !== "pessoas") continue;
+      const financeiroItems = group.items.filter((item) => {
+        if (key === "pessoas") {
+          return (
+            item.href.startsWith("/pessoas/comunicados") ||
+            item.href === "/minha-it" ||
+            item.href.startsWith("/pessoas/ferias") ||
+            item.href.startsWith("/pessoas/holerites")
+          );
+        }
+        return item.href === "/mensagens";
+      });
+      if (financeiroItems.length > 0) {
+        filteredGroups[key] = { ...group, items: financeiroItems };
+      }
+      continue;
+    }
     if (key === "documental" && !["ADMIN", "MASTER", "SUBSTITUTO", "VISITANTE"].includes(role)) continue;
     if (key === "agendaInteligente" && !["ADMIN", "MASTER", "SUBSTITUTO", "VISITANTE"].includes(role)) continue;
     if (key === "cartorioVirtual" && !["ADMIN", "MASTER", "SUBSTITUTO", "VISITANTE", "COLABORADOR"].includes(role)) continue;

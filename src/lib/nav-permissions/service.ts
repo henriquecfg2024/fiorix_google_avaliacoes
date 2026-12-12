@@ -3,6 +3,7 @@ import { recordAuditLog } from '@/lib/audit';
 import { filterNavigationByRole } from '@/lib/navigation/permissions';
 import { getHomeRouteForRole } from '@/lib/permissions';
 import { isAgendaEnabled } from '@/lib/agenda/feature-flags';
+import { canCurateAprendaMais, canReadAprendaMais } from '@/lib/aprenda-mais/access';
 import {
   ALL_NAV_CATALOG_ITEMS,
   ITEM_BY_ID,
@@ -37,6 +38,10 @@ export function isNavPermissionsFeatureEnabled(
  */
 export function isItemVisibleInLegacy(item: NavCatalogItem, role: string): boolean {
   if (item.id === 'validacao_autenticidade_documental') return false;
+  if (item.id.startsWith('aprenda_mais_')) {
+    if (!canReadAprendaMais(role)) return false;
+    if (item.id === 'aprenda_mais_gestao') return canCurateAprendaMais(role);
+  }
   if (item.id.startsWith('agenda_')) {
     if (!isAgendaEnabled()) return false;
     const upper = String(role || '').toUpperCase();

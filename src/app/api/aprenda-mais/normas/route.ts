@@ -1,0 +1,135 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { recordAuditLog } from '@/lib/audit';
+import { canWriteRadar } from '@/lib/aprenda-mais/access';
+import {
+  buildAprendaMaisErrorResponse,
+  handleAprendaMaisUnexpectedError,
+  requireAprendaMaisSession,
+} from '@/lib/aprenda-mais/http';
+import {
+  createManualNorma,
+  listGlobalNormas,
+  updateNormaValidationStatus,
+} from '@/lib/aprenda-mais/normas';
+import { createNormaSchema, validateNormaSchema } from '@/lib/aprenda-mais/schemas';
+import { getRequestIp } from '@/lib/security/requestIp';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest) {
+  try {
+    const authRes = await requireAprendaMaisSession();
+    if (!authRes.ok) return authRes.response;
+
+    const searchParams = req.nextUrl.searchParams;
+    const status = searchParams.get('status')?.trim() || undefined;
+    const orgao = searchParams.get('orgao')?.trim() || undefined;
+    const temaId = searchParams.get('temaId')?.trim() || undefined;
+
+    const normas = await listGlobalNormas({ status, orgao, temaId });
+    return NextResponse.json({ success: true, normas });
+  } catch (err) {
+    return handleAprendaMaisUnexpectedError(err, 'GET /api/aprenda-mais/normas');
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const authRes = await requireAprendaMaisSession();
+    if (!authRes.ok) return authRes.response;
+    const { user } = authRes;
+
+    if (!canWriteRadar(user.role)) {
+      return buildAprendaMaisErrorResponse(
+        403,
+        'Somente o perfil MASTER pode cadastrar normas no Radar Normativo.'
+      );
+    }
+
+    const body: unknown = await req.json().catch(() => null);
+    const parsed = createNormaSchema.safeParse(body);
+    if (!parsed.success) {
+      return buildAprendaMaisErrorResponse(400, 'Dados da norma inválidos.', {
+        issues: parsed.error.flatten(),
+      });
+    }
+
+    const norma = await createManualNorma(parsed.data);
+
+    await recordAuditLog({
+      modulo: 'APRENDA_MAIS',
+      acao: 'INCLUSAO',
+      registroId: norma.id,
+      registroDescricao: `${norma.tipo} ${norma.numero}/${norma.ano} (${norma.orgao})`,
+      detalhes: { fonteUrl: norma.fonteUrl, status: norma.status },
+      userOverride: user,
+      ipOrigem: getRequestIp(req),
+    });
+
+    return NextResponse.json(
+      {
+        success: true,
+        norma: {
+          id: norma.id,
+          titulo: norma.titulo,
+          status: norma.status,
+          fonteUrl: norma.fonteUrl,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    return handleAprendaMaisUnexpectedError(err, 'POST /api/aprenda-mais/normas');
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const authRes = await requireAprendaMaisSession();
+    if (!authRes.ok) return authRes.response;
+    const { user } = authRes;
+
+    if (!canWriteRadar(user.role)) {
+      return buildAprendaMaisErrorResponse(
+        403,
+        'Somente o perfil MASTER pode validar ou revogar normas.'
+      );
+    }
+
+    const body: unknown = await req.json().catch(() => null);
+    const parsed = validateNormaSchema.safeParse(body);
+    if (!parsed.success) {
+      return buildAprendaMaisErrorResponse(400, 'Parâmetros de validação inválidos.', {
+        issues: parsed.error.flatten(),
+      });
+    }
+
+    const norma = await updateNormaValidationStatus({
+      normaId: parsed.data.normaId,
+      status: parsed.data.status,
+      validadoPorId: user.id,
+    });
+
+    await recordAuditLog({
+      modulo: 'APRENDA_MAIS',
+      acao: parsed.data.status === 'VALIDADO' ? 'APROVACAO' : 'ALTERACAO',
+      registroId: norma.id,
+      registroDescricao: `${norma.titulo} -> ${norma.status}`,
+      detalhes: { status: norma.status },
+      userOverride: user,
+      ipOrigem: getRequestIp(req),
+    });
+
+    return NextResponse.json({
+      success: true,
+      norma: {
+        id: norma.id,
+        titulo: norma.titulo,
+        status: norma.status,
+        validadoEm: norma.validadoEm ? norma.validadoEm.toISOString() : null,
+      },
+    });
+  } catch (err) {
+    return handleAprendaMaisUnexpectedError(err, 'PATCH /api/aprenda-mais/normas');
+  }
+}

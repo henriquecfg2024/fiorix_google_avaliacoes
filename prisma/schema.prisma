@@ -18,6 +18,7 @@ enum Role {
   RH
   COLABORADOR
   VISITANTE
+  FINANCEIRO
 }
 
 enum Sentiment {
@@ -151,6 +152,12 @@ model Tenant {
   agendaNotificationLogs     AgendaNotificationDelivery[]
   agendaUserPreferences      AgendaUserPreference[]
   agendaAuditLogs            AgendaAuditLog[]
+
+  // APRENDA MAIS (Hub de temas e capacitação)
+  aprendaMaisTemas          AprendaMaisTema[]
+  aprendaMaisCiencias       AprendaMaisCiencia[]
+  aprendaMaisSimulacoes     AprendaMaisSimulacao[]
+  aprendaMaisAgendaVinculos AprendaMaisAgendaVinculo[]
 }
 
 // ── USERS ─────────────────────────────────────────────────────────────
@@ -200,6 +207,15 @@ model User {
   pushSubscriptions  PushSubscription[]
   messagingSettings  MessagingNotificationSettings?
   messagingAuditLogs MessagingAuditLog[]
+
+  // APRENDA MAIS
+  aprendaMaisTemasCurados    AprendaMaisTema[]      @relation("AprendaMaisTemaCurador")
+  aprendaMaisTemasPublicados AprendaMaisTema[]      @relation("AprendaMaisTemaPublicadoPor")
+  aprendaMaisTemasRevisados  AprendaMaisTema[]      @relation("AprendaMaisTemaRevisadoPor")
+  aprendaMaisTemasEditados   AprendaMaisTema[]      @relation("AprendaMaisTemaUltimoEditor")
+  aprendaMaisNormasValidadas AprendaMaisNorma[]     @relation("AprendaMaisNormaValidadoPor")
+  aprendaMaisCiencias        AprendaMaisCiencia[]
+  aprendaMaisSimulacoes      AprendaMaisSimulacao[]
 }
 
 // ── CARTÓRIO DATA (DYNAMIC) ───────────────────────────────────────────
@@ -2155,4 +2171,257 @@ model MapaRegistralCarBase {
   @@index([uf, indStatus, bboxMinLat, bboxMaxLat, bboxMinLon, bboxMaxLon])
   @@index([datCriacao, numAreaHa])
   @@map("fiorix_mapa_registral_car_base")
+}
+
+// ============================================================================
+// MÓDULO APRENDA MAIS — Hub de Temas por Departamento, Radar Normativo e Ciência
+// ============================================================================
+
+model AprendaMaisTema {
+  id              String    @id @default(cuid())
+  tenantId        String    @map("tenant_id")
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  slug            String
+  titulo          String
+  resumo          String    @db.Text
+  categoria       String
+  impacto         String
+  departamentoIds String[]  @map("departamento_ids")
+  dataEfeito      DateTime? @map("data_efeito") @db.Date
+  status          String    @default("RASCUNHO")
+  versao          Int       @default(1)
+  hashConteudo    String    @map("hash_conteudo")
+  exigeCiencia    Boolean   @default(true) @map("exige_ciencia")
+  curadorId       String    @map("curador_id")
+  curador         User      @relation("AprendaMaisTemaCurador", fields: [curadorId], references: [id], onDelete: Restrict)
+  ferramentas     String[]
+  destaques       String[]
+  publicadoEm     DateTime? @map("publicado_em")
+  publicadoPorId  String?   @map("publicado_por_id")
+  publicadoPor    User?     @relation("AprendaMaisTemaPublicadoPor", fields: [publicadoPorId], references: [id], onDelete: SetNull)
+  revisadoPorId   String?   @map("revisado_por_id")
+  revisadoPor     User?     @relation("AprendaMaisTemaRevisadoPor", fields: [revisadoPorId], references: [id], onDelete: SetNull)
+  revisadoEm      DateTime? @map("revisado_em")
+  revisaoHash     String?   @map("revisao_hash")
+  ultimoEditorId  String?   @map("ultimo_editor_id")
+  ultimoEditor    User?     @relation("AprendaMaisTemaUltimoEditor", fields: [ultimoEditorId], references: [id], onDelete: SetNull)
+  arquivadoEm     DateTime? @map("arquivado_em")
+  criadoEm        DateTime  @default(now()) @map("criado_em")
+  atualizadoEm    DateTime  @updatedAt @map("atualizado_em")
+
+  modulos        AprendaMaisModulo[]
+  faqs           AprendaMaisFaq[]
+  normas         AprendaMaisTemaNorma[]
+  ciencias       AprendaMaisCiencia[]
+  simulacoes     AprendaMaisSimulacao[]
+  agendaVinculos AprendaMaisAgendaVinculo[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, status])
+  @@map("fiorix_aprenda_mais_temas")
+}
+
+model AprendaMaisModulo {
+  id         String          @id @default(cuid())
+  temaId     String          @map("tema_id")
+  tema       AprendaMaisTema @relation(fields: [temaId], references: [id], onDelete: Cascade)
+  ordem      Int
+  chave      String
+  titulo     String
+  conteudoMd String          @map("conteudo_md") @db.Text
+
+  @@unique([temaId, chave])
+  @@index([temaId, ordem])
+  @@map("fiorix_aprenda_mais_modulos")
+}
+
+model AprendaMaisFaq {
+  id            String          @id @default(cuid())
+  temaId        String          @map("tema_id")
+  tema          AprendaMaisTema @relation(fields: [temaId], references: [id], onDelete: Cascade)
+  slug          String
+  pergunta      String
+  palavrasChave String[]        @map("palavras_chave")
+  resumoPratico String[]        @map("resumo_pratico")
+  normaIds      String[]        @map("norma_ids")
+  exemploTipo   String?         @map("exemplo_tipo")
+
+  @@unique([temaId, slug])
+  @@index([temaId])
+  @@map("fiorix_aprenda_mais_faqs")
+}
+
+model AprendaMaisNorma {
+  id             String    @id @default(cuid())
+  tipo           String
+  numero         String
+  ano            Int
+  orgao          String
+  esfera         String
+  titulo         String
+  ementa         String    @db.Text
+  dataPublicacao DateTime? @map("data_publicacao") @db.Date
+  fonteUrl       String    @map("fonte_url")
+  hashConteudo   String    @map("hash_conteudo")
+  textoIntegral  String    @map("texto_integral") @db.Text
+  status         String    @default("A_VALIDAR")
+  coletadoEm     DateTime  @default(now()) @map("coletado_em")
+  atualizadoEm   DateTime  @updatedAt @map("atualizado_em")
+  validadoPorId  String?   @map("validado_por_id")
+  validadoPor    User?     @relation("AprendaMaisNormaValidadoPor", fields: [validadoPorId], references: [id], onDelete: SetNull)
+  validadoEm     DateTime? @map("validado_em")
+
+  dispositivos AprendaMaisDispositivo[]
+  versoes      AprendaMaisNormaVersao[]
+  temas        AprendaMaisTemaNorma[]
+  taxRates     AprendaMaisTaxRate[]
+
+  @@unique([tipo, numero, ano, orgao])
+  @@index([status])
+  @@map("fiorix_aprenda_mais_normas")
+}
+
+model AprendaMaisDispositivo {
+  id      String           @id @default(cuid())
+  normaId String           @map("norma_id")
+  norma   AprendaMaisNorma @relation(fields: [normaId], references: [id], onDelete: Cascade)
+  rotulo  String
+  ordem   Int
+  texto   String           @db.Text
+
+  @@index([normaId, ordem])
+  @@map("fiorix_aprenda_mais_dispositivos")
+}
+
+model AprendaMaisNormaVersao {
+  id                    String           @id @default(cuid())
+  normaId               String           @map("norma_id")
+  norma                 AprendaMaisNorma @relation(fields: [normaId], references: [id], onDelete: Cascade)
+  versao                Int
+  hashConteudo          String           @map("hash_conteudo")
+  coletadoEm            DateTime         @default(now()) @map("coletado_em")
+  dispositivosAlterados String[]         @map("dispositivos_alterados")
+  resumoAlteracao       String?          @map("resumo_alteracao") @db.Text
+
+  @@unique([normaId, versao])
+  @@map("fiorix_aprenda_mais_norma_versoes")
+}
+
+model AprendaMaisTemaNorma {
+  temaId       String           @map("tema_id")
+  tema         AprendaMaisTema  @relation(fields: [temaId], references: [id], onDelete: Cascade)
+  normaId      String           @map("norma_id")
+  norma        AprendaMaisNorma @relation(fields: [normaId], references: [id], onDelete: Cascade)
+  modulosChave String[]         @map("modulos_chave")
+
+  @@id([temaId, normaId])
+  @@map("fiorix_aprenda_mais_tema_normas")
+}
+
+model AprendaMaisCiencia {
+  id               String          @id @default(cuid())
+  tenantId         String          @map("tenant_id")
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  temaId           String          @map("tema_id")
+  tema             AprendaMaisTema @relation(fields: [temaId], references: [id], onDelete: Cascade)
+  temaVersao       Int             @map("tema_versao")
+  usuarioId        String          @map("usuario_id")
+  usuario          User            @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  dataVisualizacao DateTime?       @map("data_visualizacao")
+  dataCiencia      DateTime?       @map("data_ciencia")
+  ip               String?
+  userAgent        String?         @map("user_agent")
+  scrollPercent    Int?            @map("scroll_percent")
+  temaHash         String          @map("tema_hash")
+  comprovanteHash  String          @unique @map("comprovante_hash")
+  qrCodeUrl        String?         @map("qr_code_url")
+
+  @@unique([temaId, temaVersao, usuarioId])
+  @@index([tenantId, temaId])
+  @@index([tenantId, usuarioId])
+  @@map("fiorix_aprenda_mais_ciencias")
+}
+
+model AprendaMaisTaxRate {
+  id               String            @id @default(cuid())
+  tributo          String
+  aliquotaPpm      Int               @map("aliquota_ppm")
+  vigenciaInicio   DateTime          @map("vigencia_inicio") @db.Date
+  vigenciaFim      DateTime?         @map("vigencia_fim") @db.Date
+  splitObrigatorio Boolean           @default(false) @map("split_obrigatorio")
+  fonteNormaId     String?           @map("fonte_norma_id")
+  fonteNorma       AprendaMaisNorma? @relation(fields: [fonteNormaId], references: [id], onDelete: SetNull)
+
+  @@unique([tributo, vigenciaInicio])
+  @@map("fiorix_aprenda_mais_tax_rates")
+}
+
+model AprendaMaisTabelaEmolumento {
+  id                  String  @id @default(cuid())
+  ano                 Int
+  ato                 String
+  faixaMinCents       BigInt  @default(0) @map("faixa_min_cents")
+  faixaMaxCents       BigInt? @map("faixa_max_cents")
+  oficial             BigInt
+  estado              BigInt
+  carteiraPrevidencia BigInt  @map("carteira_previdencia")
+  registroCivil       BigInt  @map("registro_civil")
+  tribunalJustica     BigInt  @map("tribunal_justica")
+  ministerioPublico   BigInt  @map("ministerio_publico")
+  santaCasa           BigInt  @map("santa_casa")
+  iss                 BigInt
+  fonteUrl            String  @map("fonte_url")
+
+  @@unique([ano, ato, faixaMinCents])
+  @@map("fiorix_aprenda_mais_tabela_emolumentos")
+}
+
+model AprendaMaisSimulacao {
+  id         String          @id @default(cuid())
+  tenantId   String          @map("tenant_id")
+  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId     String          @map("user_id")
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  temaId     String          @map("tema_id")
+  tema       AprendaMaisTema @relation(fields: [temaId], references: [id], onDelete: Cascade)
+  ferramenta String
+  inputs     Json
+  resultado  Json
+  criadoEm   DateTime        @default(now()) @map("criado_em")
+
+  @@index([tenantId, criadoEm])
+  @@map("fiorix_aprenda_mais_simulacoes")
+}
+
+model AprendaMaisSyncLog {
+  id           String    @id @default(cuid())
+  fonte        String
+  iniciadoEm   DateTime  @default(now()) @map("iniciado_em")
+  finalizadoEm DateTime? @map("finalizado_em")
+  novas        Int       @default(0)
+  alteradas    Int       @default(0)
+  bloqueadas   Int       @default(0)
+  erro         String?   @db.Text
+
+  @@index([iniciadoEm])
+  @@map("fiorix_aprenda_mais_sync_logs")
+}
+
+model AprendaMaisAgendaVinculo {
+  id               String          @id @default(cuid())
+  tenantId         String          @map("tenant_id")
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  temaId           String          @map("tema_id")
+  tema             AprendaMaisTema @relation(fields: [temaId], references: [id], onDelete: Cascade)
+  temaVersao       Int             @map("tema_versao")
+  departamentoNome String          @map("departamento_nome")
+  agendaEventId    String?         @map("agenda_event_id")
+  status           String          @default("ATIVO")
+  erro             String?         @db.Text
+  criadoEm         DateTime        @default(now()) @map("criado_em")
+  atualizadoEm     DateTime        @updatedAt @map("atualizado_em")
+
+  @@unique([temaId, temaVersao, departamentoNome])
+  @@index([tenantId, status])
+  @@map("fiorix_aprenda_mais_agenda_vinculos")
 }

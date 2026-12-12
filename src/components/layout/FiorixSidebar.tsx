@@ -177,7 +177,7 @@ export function FiorixSidebar() {
       : allowedItemIds !== undefined
         ? allowedItemIds.includes("inicio")
         : navResolved
-          ? !["COLABORADOR", "RH"].includes(String(effectiveRole).toUpperCase())
+          ? !["COLABORADOR", "RH", "FINANCEIRO"].includes(String(effectiveRole).toUpperCase())
           : false;
   const homeRoute = allowedItemIds !== undefined ? "/dashboard" : defaultHomeRoute;
   const logoHref = showInicioLink
@@ -570,7 +570,7 @@ export function FiorixSidebar() {
                                   NOVO
                                 </span>
                               )}
-                              {!item.isNew && (item.badgeKey || item.badge) && (
+                              {!item.isNew && ((item.badgeKey && navigationStats[item.badgeKey]) || item.badge) && (
                                 <span
                                   className={`px-1.5 py-0.2 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0 ${badgeColorClass(
                                     item.badgeVariant
@@ -666,7 +666,7 @@ export function FiorixSidebar() {
                                   NOVO
                                 </span>
                               )}
-                              {!item.isNew && (item.badgeKey || item.badge) && (
+                              {!item.isNew && ((item.badgeKey && navigationStats[item.badgeKey]) || item.badge) && (
                                 <span
                                   className={`px-1.5 py-0.5 text-[9.5px] font-black rounded-md uppercase tracking-wide leading-none shrink-0 ${badgeColorClass(
                                     item.badgeVariant

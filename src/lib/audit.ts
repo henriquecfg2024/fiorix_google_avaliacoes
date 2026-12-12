@@ -16,7 +16,8 @@ export type AuditModulo =
   | 'GESTAO_DOCUMENTAL'
   | 'REURB'
   | 'MAPA_REGISTRAL'
-  | 'MEMORIAL_INFRAESTRUTURA';
+  | 'MEMORIAL_INFRAESTRUTURA'
+  | 'APRENDA_MAIS';
 
 export type AuditAcao =
   | 'INCLUSAO'

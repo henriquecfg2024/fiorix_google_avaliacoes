@@ -76,6 +76,7 @@
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "@types/sql.js": "^1.16.1",
+    "@vitest/coverage-v8": "^4.1.11",
     "eslint": "^8",
     "eslint-config-next": "14.2.35",
     "prisma": "5.22.0",

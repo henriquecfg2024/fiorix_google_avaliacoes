@@ -7,6 +7,12 @@ import {
   type PlanTier,
 } from './modules-catalog';
 import { getMinimalSafeModules } from '@/lib/access/minimal-safe';
+import {
+  APRENDA_MAIS_CURATOR_ROLES,
+  APRENDA_MAIS_PUBLISHER_ROLES,
+  APRENDA_MAIS_RADAR_WRITE_ROLES,
+  APRENDA_MAIS_READ_ROLES,
+} from '@/lib/aprenda-mais/access';
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -183,6 +189,10 @@ export function getStaticRolePermissions(role: string, moduleId: string): Set<Mo
 
   const actions = new Set<ModuleAction>();
 
+  // Aprenda Mais: matriz própria (menor privilégio), independente das regras genéricas abaixo
+  if (moduleId.startsWith('aprenda_mais.')) {
+    return getAprendaMaisStaticActions(normalizedRole, moduleId, mod.supportedActions);
+  }
   // MASTER possui acesso total irrestrito a todas as ações suportadas
   if (normalizedRole === 'MASTER') {
     mod.supportedActions.forEach((a) => actions.add(a));
@@ -247,6 +257,73 @@ export function getStaticRolePermissions(role: string, moduleId: string): Set<Mo
   // CONSULTA (Leitura sem gravação ou exclusão)
   if (normalizedRole === 'CONSULTA') {
     actions.add('view');
+    return actions;
+  }
+
+  // FINANCEIRO: fora do Aprenda Mais, somente o próprio espaço (mesmo recorte pessoal do COLABORADOR)
+  if (normalizedRole === 'FINANCEIRO') {
+    if (
+      mod.id === 'its.minha_it' ||
+      mod.id === 'rotina.comunicados' ||
+      mod.id === 'pessoas.holerites' ||
+      mod.id === 'pessoas.ferias' ||
+      mod.id === 'rotina.mensagens'
+    ) {
+      actions.add('view');
+      if (mod.id === 'pessoas.ferias' || mod.id === 'rotina.mensagens') {
+        actions.add('create');
+      }
+    }
+    return actions;
+  }
+
+  return actions;
+}
+
+/**
+ * Matriz estática do Aprenda Mais (SPEC §3.4): leitura para os perfis de leitura,
+ * curadoria para MASTER/ADMIN/SUBSTITUTO, aprovação/publicação para MASTER/ADMIN e
+ * escrita no Radar somente MASTER. VISITANTE e papéis desconhecidos: nenhuma ação.
+ */
+function getAprendaMaisStaticActions(
+  role: string,
+  moduleId: string,
+  supported: ModuleAction[]
+): Set<ModuleAction> {
+  const actions = new Set<ModuleAction>();
+  const add = (a: ModuleAction) => {
+    if (supported.includes(a)) actions.add(a);
+  };
+  const isReader = (APRENDA_MAIS_READ_ROLES as readonly string[]).includes(role);
+  const isCurator = (APRENDA_MAIS_CURATOR_ROLES as readonly string[]).includes(role);
+  const isPublisher = (APRENDA_MAIS_PUBLISHER_ROLES as readonly string[]).includes(role);
+  const isRadarWriter = (APRENDA_MAIS_RADAR_WRITE_ROLES as readonly string[]).includes(role);
+
+  if (!isReader) return actions;
+
+  if (moduleId === 'aprenda_mais.hub') {
+    add('view');
+    add('export');
+    return actions;
+  }
+
+  if (moduleId === 'aprenda_mais.gestao') {
+    if (!isCurator) return actions;
+    add('view');
+    add('create');
+    add('edit');
+    add('export');
+    if (isPublisher) add('approve');
+    return actions;
+  }
+
+  if (moduleId === 'aprenda_mais.radar') {
+    add('view');
+    if (isRadarWriter) {
+      add('create');
+      add('edit');
+      add('approve');
+    }
     return actions;
   }
 

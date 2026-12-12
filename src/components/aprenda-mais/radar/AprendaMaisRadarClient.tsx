@@ -1,0 +1,406 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { CheckCircle, ExternalLink, PlusCircle, Radio, Search } from 'lucide-react';
+import { NORMA_TIPOS } from '@/lib/aprenda-mais/schemas';
+import {
+  AprendaMaisLegalFooter,
+  AprendaMaisShellBanner,
+} from '@/components/aprenda-mais/AprendaMaisShellBanner';
+
+export interface RadarNormaItem {
+  id: string;
+  tipo: string;
+  numero: string;
+  ano: number;
+  orgao: string;
+  esfera: string;
+  titulo: string;
+  ementa: string;
+  dataPublicacao: string | null;
+  fonteUrl: string;
+  status: string;
+  temas: Array<{ temaId: string; slug: string; titulo: string }>;
+}
+
+interface AprendaMaisRadarClientProps {
+  normas: RadarNormaItem[];
+  canCurate: boolean;
+  isMaster: boolean;
+}
+
+export function AprendaMaisRadarClient({
+  normas,
+  canCurate,
+  isMaster,
+}: AprendaMaisRadarClientProps) {
+  const router = useRouter();
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [search, setSearch] = useState('');
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Cadastro manual (MASTER)
+  const [tipo, setTipo] = useState<(typeof NORMA_TIPOS)[number]>('IN_RFB');
+  const [numero, setNumero] = useState('');
+  const [ano, setAno] = useState('2026');
+  const [orgao, setOrgao] = useState('');
+  const [esfera, setEsfera] = useState<'FEDERAL' | 'ESTADUAL' | 'MUNICIPAL' | 'CORREGEDORIA' | 'CNJ'>('FEDERAL');
+  const [titulo, setTitulo] = useState('');
+  const [ementa, setEmenta] = useState('');
+  const [fonteUrl, setFonteUrl] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return normas.filter((n) => {
+      if (statusFilter !== 'ALL' && n.status !== statusFilter) return false;
+      if (!q) return true;
+      return `${n.titulo} ${n.orgao} ${n.ementa}`.toLowerCase().includes(q);
+    });
+  }, [normas, statusFilter, search]);
+
+  async function handleCreateNorma(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/aprenda-mais/normas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tipo,
+          numero: numero.trim(),
+          ano: Number(ano),
+          orgao: orgao.trim(),
+          esfera,
+          titulo: titulo.trim(),
+          ementa: ementa.trim(),
+          fonteUrl: fonteUrl.trim(),
+          textoIntegral: '',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Erro ao cadastrar norma.');
+      }
+      setFeedback(`Norma "${json.norma.titulo}" cadastrada com status A_VALIDAR.`);
+      setNumero('');
+      setTitulo('');
+      setEmenta('');
+      setFonteUrl('');
+      router.refresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar norma.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleStatusUpdate(normaId: string, status: 'VALIDADO' | 'REVOGADO' | 'A_VALIDAR') {
+    setFeedback(null);
+    setErrorMsg(null);
+    const res = await fetch('/api/aprenda-mais/normas', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ normaId, status }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      setErrorMsg(json.error || 'Falha ao atualizar status da norma.');
+      return;
+    }
+    setFeedback(`Status da norma atualizado para ${json.norma.status}.`);
+    router.refresh();
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+      <AprendaMaisShellBanner
+        title="Radar Normativo Global"
+        subtitle="Repositório de atos e leis oficiais monitorados pelo 7º RI. Normas com selo A_VALIDAR aguardam conferência jurídica humana."
+        activeSection="radar"
+        canCurate={canCurate}
+      />
+
+      {feedback && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-200"
+        >
+          {feedback}
+        </div>
+      )}
+      {errorMsg && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300"
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row gap-3 justify-between">
+        <div className="relative flex-1 max-w-md">
+          <Search
+            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filtrar por órgão, título ou ementa..."
+            className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+          />
+        </div>
+        <select
+          aria-label="Filtrar normas por status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+        >
+          <option value="ALL">Todos os status</option>
+          <option value="VALIDADO">Validadas</option>
+          <option value="A_VALIDAR">A validar</option>
+          <option value="REVOGADO">Revogadas</option>
+        </select>
+      </div>
+
+      <section aria-labelledby="ttl-radar-lista" className="space-y-3">
+        <h2 id="ttl-radar-lista" className="text-sm font-bold flex items-center gap-2">
+          <Radio className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+          Normas Registradas ({filtered.length})
+        </h2>
+
+        {filtered.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-500">
+            Nenhuma norma encontrada para os filtros selecionados.
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-4">
+            {filtered.map((n) => (
+              <article
+                key={n.id}
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      {n.titulo}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {n.orgao} • {n.esfera}
+                      {n.dataPublicacao ? ` • ${n.dataPublicacao.split('-').reverse().join('/')}` : ''}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded font-mono text-[10px] border ${
+                      n.status === 'VALIDADO'
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    {n.status}
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {n.ementa}
+                </p>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <a
+                    href={n.fonteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                  >
+                    Fonte oficial (HTTPS)
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+
+                  {isMaster && (
+                    <div className="flex gap-1.5">
+                      {n.status !== 'VALIDADO' && (
+                        <button
+                          type="button"
+                          onClick={() => handleStatusUpdate(n.id, 'VALIDADO')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold"
+                        >
+                          <CheckCircle className="w-3 h-3" aria-hidden="true" />
+                          Validar (MASTER)
+                        </button>
+                      )}
+                      {n.status !== 'REVOGADO' && (
+                        <button
+                          type="button"
+                          onClick={() => handleStatusUpdate(n.id, 'REVOGADO')}
+                          className="px-2.5 py-1 rounded-lg border border-rose-500/40 text-rose-700 dark:text-rose-300 text-[11px]"
+                        >
+                          Revogar
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {isMaster && (
+        <section
+          aria-labelledby="ttl-nova-norma"
+          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-4"
+        >
+          <h2
+            id="ttl-nova-norma"
+            className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2"
+          >
+            <PlusCircle className="w-4 h-4 text-purple-600" aria-hidden="true" />
+            Cadastro Manual de Norma (exclusivo MASTER)
+          </h2>
+
+          <form onSubmit={handleCreateNorma} className="space-y-3">
+            <div className="grid sm:grid-cols-4 gap-3">
+              <div>
+                <label htmlFor="nr-tipo" className="block text-xs font-semibold mb-1">
+                  Tipo
+                </label>
+                <select
+                  id="nr-tipo"
+                  value={tipo}
+                  onChange={(e) => setTipo(e.target.value as (typeof NORMA_TIPOS)[number])}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                >
+                  {NORMA_TIPOS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="nr-num" className="block text-xs font-semibold mb-1">
+                  Número
+                </label>
+                <input
+                  id="nr-num"
+                  required
+                  value={numero}
+                  onChange={(e) => setNumero(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+              <div>
+                <label htmlFor="nr-ano" className="block text-xs font-semibold mb-1">
+                  Ano
+                </label>
+                <input
+                  id="nr-ano"
+                  required
+                  value={ano}
+                  onChange={(e) => setAno(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+              <div>
+                <label htmlFor="nr-esfera" className="block text-xs font-semibold mb-1">
+                  Esfera
+                </label>
+                <select
+                  id="nr-esfera"
+                  value={esfera}
+                  onChange={(e) =>
+                    setEsfera(
+                      e.target.value as 'FEDERAL' | 'ESTADUAL' | 'MUNICIPAL' | 'CORREGEDORIA' | 'CNJ'
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                >
+                  <option value="FEDERAL">FEDERAL</option>
+                  <option value="ESTADUAL">ESTADUAL</option>
+                  <option value="MUNICIPAL">MUNICIPAL</option>
+                  <option value="CORREGEDORIA">CORREGEDORIA</option>
+                  <option value="CNJ">CNJ</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="nr-orgao" className="block text-xs font-semibold mb-1">
+                  Órgão
+                </label>
+                <input
+                  id="nr-orgao"
+                  required
+                  value={orgao}
+                  onChange={(e) => setOrgao(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+              <div>
+                <label htmlFor="nr-titulo" className="block text-xs font-semibold mb-1">
+                  Título
+                </label>
+                <input
+                  id="nr-titulo"
+                  required
+                  value={titulo}
+                  onChange={(e) => setTitulo(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="nr-url" className="block text-xs font-semibold mb-1">
+                URL oficial (HTTPS, domínio na allowlist oficial)
+              </label>
+              <input
+                id="nr-url"
+                type="url"
+                required
+                value={fonteUrl}
+                onChange={(e) => setFonteUrl(e.target.value)}
+                placeholder="https://www.planalto.gov.br/..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="nr-ementa" className="block text-xs font-semibold mb-1">
+                Ementa
+              </label>
+              <textarea
+                id="nr-ementa"
+                required
+                rows={2}
+                value={ementa}
+                onChange={(e) => setEmenta(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {saving ? 'Salvando...' : 'Salvar como A_VALIDAR'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      <AprendaMaisLegalFooter />
+    </div>
+  );
+}

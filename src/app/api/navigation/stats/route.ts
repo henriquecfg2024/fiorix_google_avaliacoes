@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 
 import { requireAuth } from "@/lib/auth-helpers";
+import { countPendingCienciasForUser } from "@/lib/aprenda-mais/ciencia";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -36,14 +37,23 @@ function formatNumber(num: number) {
 
 export async function GET() {
   try {
-    const { tenantId } = await requireAuth();
-    const [{ biTotal, metasTotal, prodTotal, auditoriaTotal, importTotal }, pendingReviewsCount] =
-      await Promise.all([
-        getNavigationStatsForTenant(tenantId),
-        prisma.review
-          .count({ where: { tenantId, status: "PENDING", deletedFromGoogle: false } })
-          .catch(() => 0),
-      ]);
+    const { tenantId, id: userId, role, departamento } = await requireAuth();
+    const [
+      { biTotal, metasTotal, prodTotal, auditoriaTotal, importTotal },
+      pendingReviewsCount,
+      aprendaMaisPendentes,
+    ] = await Promise.all([
+      getNavigationStatsForTenant(tenantId),
+      prisma.review
+        .count({ where: { tenantId, status: "PENDING", deletedFromGoogle: false } })
+        .catch(() => 0),
+      countPendingCienciasForUser({
+        tenantId,
+        userId,
+        role: String(role),
+        userDepartamentoName: departamento,
+      }).catch(() => 0),
+    ]);
 
     return NextResponse.json({
       success: true,
@@ -54,6 +64,7 @@ export async function GET() {
         auditoriaCount: formatNumber(auditoriaTotal),
         importCount: formatNumber(importTotal),
         pendingReviewsCount,
+        ...(aprendaMaisPendentes > 0 ? { aprendaMaisPendentes } : {}),
       },
     });
   } catch (error: any) {
