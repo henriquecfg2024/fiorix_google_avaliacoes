@@ -57,6 +57,8 @@ export default async function AprendaMaisHubPage() {
         id: n.id,
         titulo: n.titulo,
         orgao: n.orgao,
+        esfera: n.esfera,
+        ementa: n.ementa,
         status: n.status,
         fonteUrl: n.fonteUrl,
         dataPublicacao: n.dataPublicacao,

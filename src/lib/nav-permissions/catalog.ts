@@ -347,7 +347,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/aprenda-mais',
         groupId: 'aprendaMais',
         groupLabel: 'APRENDA MAIS',
-        description: 'Hub de novos temas que afetam os departamentos, ciência por versão, ferramentas e Radar Normativo (leitura)',
+        description: 'Espaço de estudo contínuo, reciclagem de aprendizado e novidades jurídicas cartorárias do 7º RI (leitura)',
       },
       {
         id: 'aprenda_mais_gestao',

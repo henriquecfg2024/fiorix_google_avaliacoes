@@ -246,7 +246,7 @@ export const navigationGroups = {
         label: "Aprenda Mais",
         href: "/aprenda-mais",
         icon: GraduationCap,
-        description: "Novos temas que afetam o seu departamento, ciência e ferramentas",
+        description: "Estudos, reciclagem de aprendizado e novidades jurídicas cartorárias",
         badgeKey: "aprendaMaisPendentes",
         badgeVariant: "amber",
       },

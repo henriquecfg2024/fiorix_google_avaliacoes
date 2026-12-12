@@ -1,6 +1,12 @@
 # FIORIX › Aprenda Mais
 
-Hub permanente de capacitação e atualização normativa do **7º Oficial de Registro de Imóveis da Capital – SP**.
+Hub permanente de capacitação contínua, reciclagem de aprendizado e novidades jurídicas cartorárias do **7º Oficial de Registro de Imóveis da Capital – SP**.
+
+## Pilares da Experiência dos Colaboradores
+
+- **Estudar:** trilhas organizadas por módulos didáticos, filtros por área em português (`Fiscal & Tributário`, `Registral`, `Normativo CNJ / CGJ-SP`, etc.), ferramentas práticas e Tira-dúvidas, com progresso local de leitura por módulo (`localStorage`) e navegação sequencial entre módulos.
+- **Reciclagem do Aprendizado:** área dedicada aos temas já concluídos (`CIENTE`) e acervo arquivado para revisão periódica, incluindo botão **Iniciar reciclagem dos módulos** dentro da página do tema sem alterar o registro formal de ciência no banco.
+- **Novidades Jurídicas Cartorárias:** destaque para temas `REGISTRAL`, `NORMATIVO_CNJ_CGJ` e `FISCAL` e atos monitorados no Radar Normativo com filtros por esfera jurídica (`CNJ`, `Corregedoria / CGJ-SP`, `Estadual (SP)`, `Federal`, `Municipal`).
 
 ## Arquitetura (Entrega 1 — Base)
 

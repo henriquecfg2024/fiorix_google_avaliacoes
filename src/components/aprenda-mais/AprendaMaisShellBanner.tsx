@@ -56,7 +56,7 @@ export function AprendaMaisShellBanner({
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-            Hub de Temas
+            Estudo & Reciclagem
           </Link>
           <Link
             href="/aprenda-mais/radar"
@@ -67,7 +67,7 @@ export function AprendaMaisShellBanner({
             }`}
           >
             <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-            Radar Normativo
+            Novidades Jurídicas
           </Link>
           {canCurate && (
             <Link

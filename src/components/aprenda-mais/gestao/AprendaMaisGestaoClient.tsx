@@ -16,6 +16,7 @@ import {
 import type { CienciaPanelTemaSummary } from '@/lib/aprenda-mais/ciencia';
 import type { DepartamentoRecord } from '@/lib/aprenda-mais/departamentos';
 import { TEMA_CATEGORIAS, TEMA_IMPACTOS } from '@/lib/aprenda-mais/schemas';
+import { formatTemaCategoria } from '@/lib/aprenda-mais/labels';
 import {
   AprendaMaisLegalFooter,
   AprendaMaisShellBanner,
@@ -346,7 +347,9 @@ export function AprendaMaisGestaoClient({
                     >
                       {t.titulo}
                     </Link>
-                    <p className="text-xs font-mono text-slate-500">{t.slug}</p>
+                    <p className="text-xs font-mono text-slate-500">
+                      {formatTemaCategoria(t.categoria)} · {t.slug}
+                    </p>
                   </td>
                   <td className="p-3 align-top font-mono text-xs">
                     <span className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700">
@@ -543,7 +546,7 @@ export function AprendaMaisGestaoClient({
               >
                 {TEMA_CATEGORIAS.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {formatTemaCategoria(c)}
                   </option>
                 ))}
               </select>
@@ -605,7 +608,7 @@ export function AprendaMaisGestaoClient({
 
           <div>
             <span className="block text-xs font-semibold mb-1">
-              Departamentos afetados (deixe nenhum marcado para TODOS)
+              Departamentos afetados (deixe nenhum marcado para disponibilizar o estudo/reciclagem para TODOS os departamentos)
             </span>
             <div className="flex flex-wrap gap-3 text-xs">
               {departamentos.map((dep) => {

@@ -12,6 +12,7 @@ import {
   Search,
 } from 'lucide-react';
 import { NORMA_TIPOS } from '@/lib/aprenda-mais/schemas';
+import { formatNormaEsfera, formatNormaStatus } from '@/lib/aprenda-mais/labels';
 import {
   AprendaMaisLegalFooter,
   AprendaMaisShellBanner,
@@ -73,6 +74,9 @@ export function AprendaMaisRadarClient({
 }: AprendaMaisRadarClientProps) {
   const router = useRouter();
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [esferaFilter, setEsferaFilter] = useState<
+    'ALL' | 'CNJ' | 'CORREGEDORIA' | 'ESTADUAL' | 'FEDERAL' | 'MUNICIPAL'
+  >('ALL');
   const [search, setSearch] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -93,10 +97,13 @@ export function AprendaMaisRadarClient({
     const q = search.trim().toLowerCase();
     return normas.filter((n) => {
       if (statusFilter !== 'ALL' && n.status !== statusFilter) return false;
+      if (esferaFilter !== 'ALL' && n.esfera !== esferaFilter) return false;
       if (!q) return true;
-      return `${n.titulo} ${n.orgao} ${n.ementa}`.toLowerCase().includes(q);
+      return `${n.titulo} ${n.orgao} ${n.esfera} ${formatNormaEsfera(n.esfera)} ${n.ementa}`
+        .toLowerCase()
+        .includes(q);
     });
-  }, [normas, statusFilter, search]);
+  }, [normas, statusFilter, esferaFilter, search]);
 
   async function handleCreateNorma(e: React.FormEvent) {
     e.preventDefault();
@@ -185,8 +192,8 @@ export function AprendaMaisRadarClient({
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
       <AprendaMaisShellBanner
-        title="Radar Normativo Global"
-        subtitle="Repositório de atos e leis oficiais monitorados pelo 7º RI. Normas com selo A_VALIDAR aguardam conferência jurídica humana."
+        title="Novidades Jurídicas Cartorárias & Radar Normativo"
+        subtitle="Acompanhe provimentos do CNJ, normas da CGJ-SP, legislação estadual/federal, notas técnicas e comunicados que impactam as rotinas do 7º RI."
         activeSection="radar"
         canCurate={canCurate}
       />
@@ -222,6 +229,29 @@ export function AprendaMaisRadarClient({
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
           />
         </div>
+        <select
+          aria-label="Filtrar normas por esfera jurídica"
+          value={esferaFilter}
+          onChange={(e) =>
+            setEsferaFilter(
+              e.target.value as
+                | 'ALL'
+                | 'CNJ'
+                | 'CORREGEDORIA'
+                | 'ESTADUAL'
+                | 'FEDERAL'
+                | 'MUNICIPAL'
+            )
+          }
+          className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+        >
+          <option value="ALL">Todas as esferas</option>
+          <option value="CNJ">CNJ</option>
+          <option value="CORREGEDORIA">Corregedoria / CGJ-SP</option>
+          <option value="ESTADUAL">Estadual (SP)</option>
+          <option value="FEDERAL">Federal</option>
+          <option value="MUNICIPAL">Municipal</option>
+        </select>
         <select
           aria-label="Filtrar normas por status"
           value={statusFilter}
@@ -269,7 +299,7 @@ export function AprendaMaisRadarClient({
                       {n.titulo}
                     </h3>
                     <p className="text-xs text-slate-500">
-                      {n.orgao} • {n.esfera}
+                      {n.orgao} • {formatNormaEsfera(n.esfera)}
                       {n.dataPublicacao ? ` • ${n.dataPublicacao.split('-').reverse().join('/')}` : ''}
                     </p>
                   </div>
@@ -280,7 +310,7 @@ export function AprendaMaisRadarClient({
                         : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
                     }`}
                   >
-                    {n.status}
+                    {formatNormaStatus(n.status)}
                   </span>
                 </div>
 

@@ -3,6 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
   CheckCircle2,
   Download,
   ExternalLink,
@@ -10,11 +13,13 @@ import {
   HelpCircle,
   Loader2,
   MessageSquareText,
+  RotateCcw,
   Send,
   ShieldAlert,
 } from 'lucide-react';
 import { getRegisteredFerramentas } from '@/lib/aprenda-mais/ferramentas/registry';
 import type { TiraDuvidasResponse } from '@/lib/aprenda-mais/faq-engine';
+import { formatTemaCategoria, formatTemaImpacto } from '@/lib/aprenda-mais/labels';
 import {
   AprendaMaisLegalFooter,
   AprendaMaisShellBanner,
@@ -126,6 +131,53 @@ export function AprendaMaisTemaClient({
   const [ciencia, setCiencia] = useState(tema.minhaCiencia);
   const [confirming, setConfirming] = useState(false);
   const [cienciaError, setCienciaError] = useState<string | null>(null);
+
+  // Progresso local de estudo e reciclagem por módulo (SSR-safe via useEffect)
+  const studyStorageKey = `fiorix:aprenda-mais:study:${tema.id}:v${tema.versao}`;
+  const [completedModuleKeys, setCompletedModuleKeys] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(studyStorageKey);
+      if (!raw) {
+        setCompletedModuleKeys([]);
+        return;
+      }
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const validKeys = new Set(tema.modulos.map((m) => m.chave));
+        setCompletedModuleKeys(
+          parsed.filter((k): k is string => typeof k === 'string' && validKeys.has(k))
+        );
+      }
+    } catch {
+      setCompletedModuleKeys([]);
+    }
+  }, [studyStorageKey, tema.modulos]);
+
+  function persistStudyProgress(nextKeys: string[]) {
+    setCompletedModuleKeys(nextKeys);
+    try {
+      window.localStorage.setItem(studyStorageKey, JSON.stringify(nextKeys));
+    } catch {
+      // Ignora indisponibilidade de storage local
+    }
+  }
+
+  function toggleModuleStudied(chave: string) {
+    const exists = completedModuleKeys.includes(chave);
+    const next = exists
+      ? completedModuleKeys.filter((k) => k !== chave)
+      : [...completedModuleKeys, chave];
+    persistStudyProgress(next);
+  }
+
+  function handleStartReciclagem() {
+    persistStudyProgress([]);
+    if (tema.modulos[0]) {
+      setActiveTab(tema.modulos[0].chave);
+    }
+  }
 
   const recentlyUpdatedModuleKeys = React.useMemo(() => {
     const cutoff = Date.now() - 72 * 3_600_000;
@@ -277,7 +329,10 @@ export function AprendaMaisTemaClient({
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="px-2.5 py-1 rounded-full font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300">
-            Impacto {tema.impacto}
+            Impacto {formatTemaImpacto(tema.impacto)}
+          </span>
+          <span className="px-2.5 py-1 rounded-full font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300">
+            {formatTemaCategoria(tema.categoria)}
           </span>
           <span className="px-2.5 py-1 rounded-full font-mono border border-slate-200 dark:border-slate-700">
             Status: {tema.status} • v{tema.versao}
@@ -565,6 +620,52 @@ export function AprendaMaisTemaClient({
             )}
           </section>
 
+          {/* Progresso do Estudo & Reciclagem */}
+          {tema.modulos.length > 0 && (() => {
+            const totalModules = tema.modulos.length;
+            const completedCount = completedModuleKeys.length;
+            const progressPercent = Math.round((completedCount / totalModules) * 100);
+            const alreadyCiente = Boolean(ciencia?.dataCiencia);
+            return (
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                    Progresso do estudo: {completedCount} de {totalModules} módulo(s) estudado(s) ({progressPercent}%)
+                  </span>
+                  {alreadyCiente && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                        Ciência v{tema.versao} confirmada
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleStartReciclagem}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold transition-colors"
+                      >
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                        Iniciar reciclagem dos módulos
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Progresso de estudo dos módulos"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progressPercent}
+                  className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
+                >
+                  <div
+                    className="h-full bg-blue-600 dark:bg-blue-500 transition-all duration-300"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Abas: Módulos + Ferramentas */}
           <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-5">
             <div
@@ -572,30 +673,39 @@ export function AprendaMaisTemaClient({
               aria-label="Módulos e ferramentas do tema"
               className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-3"
             >
-              {tema.modulos.map((mod) => (
-                <button
-                  key={mod.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={activeTab === mod.chave}
-                  onClick={() => setActiveTab(mod.chave)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium transition-colors ${
-                    activeTab === mod.chave
-                      ? 'border-blue-500 bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <span>{mod.titulo}</span>
-                  {recentlyUpdatedModuleKeys.has(mod.chave) && (
-                    <span
-                      aria-label="Atualizado nas últimas 72 horas"
-                      className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold"
-                    >
-                      Atualizado agora
-                    </span>
-                  )}
-                </button>
-              ))}
+              {tema.modulos.map((mod) => {
+                const modCompleted = completedModuleKeys.includes(mod.chave);
+                return (
+                  <button
+                    key={mod.id}
+                    role="tab"
+                    type="button"
+                    aria-selected={activeTab === mod.chave}
+                    onClick={() => setActiveTab(mod.chave)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium transition-colors ${
+                      activeTab === mod.chave
+                        ? 'border-blue-500 bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                        : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {modCompleted && (
+                      <CheckCircle2
+                        className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                        aria-label="Módulo estudado"
+                      />
+                    )}
+                    <span>{mod.titulo}</span>
+                    {recentlyUpdatedModuleKeys.has(mod.chave) && (
+                      <span
+                        aria-label="Atualizado nas últimas 72 horas"
+                        className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold"
+                      >
+                        Atualizado agora
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
               {registeredTools.map((tool) => (
                 <button
                   key={tool.key}
@@ -614,13 +724,65 @@ export function AprendaMaisTemaClient({
               ))}
             </div>
 
-            {tema.modulos.map((mod) =>
-              activeTab === mod.chave ? (
-                <div key={`panel-${mod.id}`} role="tabpanel">
+            {tema.modulos.map((mod, idx) => {
+              if (activeTab !== mod.chave) return null;
+              const isCompleted = completedModuleKeys.includes(mod.chave);
+              const prevMod = idx > 0 ? tema.modulos[idx - 1] : null;
+              const nextMod = idx < tema.modulos.length - 1 ? tema.modulos[idx + 1] : null;
+              const firstTool = registeredTools[0] ?? null;
+              return (
+                <div key={`panel-${mod.id}`} role="tabpanel" className="space-y-5">
                   <MarkdownSafeRenderer markdown={mod.conteudoMd} />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => toggleModuleStudied(mod.chave)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                        isCompleted
+                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      {isCompleted ? 'Módulo estudado ✓' : 'Marcar módulo como estudado'}
+                    </button>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {prevMod && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab(prevMod.chave)}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                          Módulo anterior
+                        </button>
+                      )}
+                      {nextMod ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab(nextMod.chave)}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                        >
+                          Próximo módulo
+                          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      ) : firstTool ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab(firstTool.key)}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                        >
+                          Ir para ferramenta prática
+                          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
-              ) : null
-            )}
+              );
+            })}
 
             {registeredTools.map((tool) =>
               activeTab === tool.key ? (
