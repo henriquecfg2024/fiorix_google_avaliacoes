@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { recordAuditLog } from '@/lib/audit';
-import { canCurateAprendaMais } from '@/lib/aprenda-mais/access';
 import {
   buildAprendaMaisErrorResponse,
+  canUserAccessAprendaMaisGestao,
   handleAprendaMaisUnexpectedError,
   requireAprendaMaisSession,
 } from '@/lib/aprenda-mais/http';
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
     if (!authRes.ok) return authRes.response;
     const { user } = authRes;
 
-    if (!canCurateAprendaMais(user.role)) {
+    if (!(await canUserAccessAprendaMaisGestao(user))) {
       return buildAprendaMaisErrorResponse(403, 'Sem permissão para editar temas de curadoria.');
     }
 
@@ -163,7 +163,7 @@ export async function PATCH(req: NextRequest) {
     if (!authRes.ok) return authRes.response;
     const { user } = authRes;
 
-    if (!canCurateAprendaMais(user.role)) {
+    if (!(await canUserAccessAprendaMaisGestao(user))) {
       return buildAprendaMaisErrorResponse(403, 'Sem permissão para alterar o fluxo editorial.');
     }
 

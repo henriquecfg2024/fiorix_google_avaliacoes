@@ -4,8 +4,42 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { requireAuth, type AuthenticatedUser } from '@/lib/auth-helpers';
-import { canReadAprendaMais } from './access';
+import { canCurateAprendaMais, canReadAprendaMais } from './access';
 import { isAprendaMaisEnabledForRole } from './feature-flags';
+import {
+  isNavPermissionsFeatureEnabled,
+  isRouteAllowedForUser,
+} from '@/lib/nav-permissions/service';
+
+export type AprendaMaisAccessUser = {
+  id: string;
+  role: string;
+  tenantId: string;
+  departamento?: string | null;
+};
+
+export async function canUserAccessAprendaMais(
+  user: AprendaMaisAccessUser
+): Promise<boolean> {
+  if (!isAprendaMaisEnabledForRole(user.role)) return false;
+  if (user.role === 'MASTER') return true;
+  if (isNavPermissionsFeatureEnabled()) {
+    return isRouteAllowedForUser('/aprenda-mais', user);
+  }
+  return canReadAprendaMais(user.role);
+}
+
+export async function canUserAccessAprendaMaisGestao(
+  user: AprendaMaisAccessUser
+): Promise<boolean> {
+  if (!isAprendaMaisEnabledForRole(user.role)) return false;
+  if (user.role === 'MASTER') return true;
+  if (!canCurateAprendaMais(user.role)) return false;
+  if (isNavPermissionsFeatureEnabled()) {
+    return isRouteAllowedForUser('/aprenda-mais/gestao', user);
+  }
+  return true;
+}
 
 export function buildAprendaMaisErrorResponse(
   status: number,
@@ -57,10 +91,10 @@ export async function requireAprendaMaisSession(): Promise<
     return { ok: false, response: buildAprendaMaisErrorResponse(404, 'Módulo indisponível.') };
   }
 
-  if (!canReadAprendaMais(user.role)) {
+  if (!(await canUserAccessAprendaMais(user))) {
     return {
       ok: false,
-      response: buildAprendaMaisErrorResponse(403, 'Perfil sem acesso ao módulo Aprenda Mais.'),
+      response: buildAprendaMaisErrorResponse(403, 'Sem permissão de acesso ao módulo Aprenda Mais.'),
     };
   }
 

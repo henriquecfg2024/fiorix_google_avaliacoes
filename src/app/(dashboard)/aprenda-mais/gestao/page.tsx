@@ -3,10 +3,13 @@ import { notFound, redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { requireAuth, type AuthenticatedUser } from '@/lib/auth-helpers';
 import {
-  canCurateAprendaMais,
   canPublishAprendaMais,
   canViewCienciaPanel,
 } from '@/lib/aprenda-mais/access';
+import {
+  canUserAccessAprendaMais,
+  canUserAccessAprendaMaisGestao,
+} from '@/lib/aprenda-mais/http';
 import { loadCienciaPanelForTenant } from '@/lib/aprenda-mais/ciencia';
 import { listActiveDepartamentosForTenant } from '@/lib/aprenda-mais/departamentos';
 import { isAprendaMaisEnabledForRole } from '@/lib/aprenda-mais/feature-flags';
@@ -28,11 +31,16 @@ export default async function AprendaMaisGestaoPage() {
     notFound();
   }
 
-  if (!canCurateAprendaMais(user.role)) {
+  const [hasHubAccess, hasGestaoAccess] = await Promise.all([
+    canUserAccessAprendaMais(user),
+    canUserAccessAprendaMaisGestao(user),
+  ]);
+
+  if (!hasGestaoAccess) {
     return (
       <AprendaMaisAccessDenied
-        backHref="/aprenda-mais"
-        backLabel="Voltar ao Hub"
+        backHref={hasHubAccess ? '/aprenda-mais' : '/minha-conta'}
+        backLabel={hasHubAccess ? 'Voltar ao Hub' : 'Ir para Minha Conta'}
         message="A curadoria e o painel de ciência são restritos a MASTER, ADMIN e SUBSTITUTO."
       />
     );

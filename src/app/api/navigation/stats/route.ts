@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { requireAuth } from "@/lib/auth-helpers";
 import { countPendingCienciasForUser } from "@/lib/aprenda-mais/ciencia";
+import { canUserAccessAprendaMais } from "@/lib/aprenda-mais/http";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -37,23 +38,28 @@ function formatNumber(num: number) {
 
 export async function GET() {
   try {
-    const { tenantId, id: userId, role, departamento } = await requireAuth();
+    const authUser = await requireAuth();
+    const { tenantId, id: userId, role, departamento } = authUser;
     const [
       { biTotal, metasTotal, prodTotal, auditoriaTotal, importTotal },
       pendingReviewsCount,
-      aprendaMaisPendentes,
+      aprendaMaisAllowed,
     ] = await Promise.all([
       getNavigationStatsForTenant(tenantId),
       prisma.review
         .count({ where: { tenantId, status: "PENDING", deletedFromGoogle: false } })
         .catch(() => 0),
-      countPendingCienciasForUser({
-        tenantId,
-        userId,
-        role: String(role),
-        userDepartamentoName: departamento,
-      }).catch(() => 0),
+      canUserAccessAprendaMais(authUser).catch(() => false),
     ]);
+    const aprendaMaisPendentes = aprendaMaisAllowed
+      ? await countPendingCienciasForUser({
+          tenantId,
+          userId,
+          role: String(role),
+          userDepartamentoName: departamento,
+          accessGranted: true,
+        }).catch(() => 0)
+      : 0;
 
     return NextResponse.json({
       success: true,
@@ -67,10 +73,11 @@ export async function GET() {
         ...(aprendaMaisPendentes > 0 ? { aprendaMaisPendentes } : {}),
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching navigation stats:", error);
+    const message = error instanceof Error ? error.message : "Erro ao carregar estatísticas.";
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: message },
       { status: 500 }
     );
   }

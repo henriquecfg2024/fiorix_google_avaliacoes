@@ -1,8 +1,11 @@
 import React from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { requireAuth, type AuthenticatedUser } from '@/lib/auth-helpers';
-import { canCurateAprendaMais, canReadAprendaMais } from '@/lib/aprenda-mais/access';
 import { isAprendaMaisEnabledForRole } from '@/lib/aprenda-mais/feature-flags';
+import {
+  canUserAccessAprendaMais,
+  canUserAccessAprendaMaisGestao,
+} from '@/lib/aprenda-mais/http';
 import { loadTemaDetailForUser } from '@/lib/aprenda-mais/temas';
 import { AprendaMaisAccessDenied } from '@/components/aprenda-mais/AprendaMaisAccessDenied';
 import { AprendaMaisTemaClient } from '@/components/aprenda-mais/tema/AprendaMaisTemaClient';
@@ -25,7 +28,7 @@ export default async function AprendaMaisTemaPage({
     notFound();
   }
 
-  if (!canReadAprendaMais(user.role)) {
+  if (!(await canUserAccessAprendaMais(user))) {
     return (
       <AprendaMaisAccessDenied
         backHref="/minha-conta"
@@ -34,13 +37,16 @@ export default async function AprendaMaisTemaPage({
     );
   }
 
-  const detail = await loadTemaDetailForUser({
-    tenantId: user.tenantId,
-    slug: params.slug,
-    userId: user.id,
-    role: String(user.role),
-    userDepartamentoName: user.departamento,
-  });
+  const [detail, canCurate] = await Promise.all([
+    loadTemaDetailForUser({
+      tenantId: user.tenantId,
+      slug: params.slug,
+      userId: user.id,
+      role: String(user.role),
+      userDepartamentoName: user.departamento,
+    }),
+    canUserAccessAprendaMaisGestao(user),
+  ]);
 
   if (!detail.found) {
     notFound();
@@ -74,7 +80,7 @@ export default async function AprendaMaisTemaPage({
         })),
       }}
       taxRates={detail.taxRates}
-      canCurate={canCurateAprendaMais(user.role)}
+      canCurate={canCurate}
     />
   );
 }

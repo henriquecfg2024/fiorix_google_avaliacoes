@@ -2,11 +2,13 @@ import React from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { requireAuth, type AuthenticatedUser } from '@/lib/auth-helpers';
 import {
-  canCurateAprendaMais,
-  canReadAprendaMais,
   canWriteRadar,
 } from '@/lib/aprenda-mais/access';
 import { isAprendaMaisEnabledForRole } from '@/lib/aprenda-mais/feature-flags';
+import {
+  canUserAccessAprendaMais,
+  canUserAccessAprendaMaisGestao,
+} from '@/lib/aprenda-mais/http';
 import { listGlobalNormas, listRecentSyncLogs } from '@/lib/aprenda-mais/normas';
 import { RADAR_MANUAL_QUEUE_REFERENCES } from '@/lib/aprenda-mais/normativeRadar';
 import { AprendaMaisAccessDenied } from '@/components/aprenda-mais/AprendaMaisAccessDenied';
@@ -26,7 +28,7 @@ export default async function AprendaMaisRadarPage() {
     notFound();
   }
 
-  if (!canReadAprendaMais(user.role)) {
+  if (!(await canUserAccessAprendaMais(user))) {
     return (
       <AprendaMaisAccessDenied
         backHref="/minha-conta"
@@ -35,9 +37,10 @@ export default async function AprendaMaisRadarPage() {
     );
   }
 
-  const [normas, syncLogs] = await Promise.all([
+  const [normas, syncLogs, canCurate] = await Promise.all([
     listGlobalNormas(),
     listRecentSyncLogs(10),
+    canUserAccessAprendaMaisGestao(user),
   ]);
 
   return (
@@ -64,7 +67,7 @@ export default async function AprendaMaisRadarPage() {
       }))}
       syncLogs={syncLogs}
       manualQueue={[...RADAR_MANUAL_QUEUE_REFERENCES]}
-      canCurate={canCurateAprendaMais(user.role)}
+      canCurate={canCurate}
       isMaster={canWriteRadar(user.role)}
     />
   );

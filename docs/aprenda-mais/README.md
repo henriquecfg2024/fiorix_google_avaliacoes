@@ -4,11 +4,12 @@ Hub permanente de capacitação e atualização normativa do **7º Oficial de Re
 
 ## Arquitetura (Entrega 1 — Base)
 
-- **Multi-tenant & RBAC:** toda consulta e mutação no banco filtra por `tenantId` e passa por `requireAuth()`, `isAprendaMaisEnabledForRole()` e regras em `src/lib/aprenda-mais/access.ts`.
-  - `FINANCEIRO`: perfil de menor privilégio com acesso apenas ao **Aprenda Mais** (`/aprenda-mais`) e páginas pessoais comuns (`minha-conta`, `minha-it`, `mensagens`, `comunicados`).
+- **Multi-tenant & RBAC:** toda consulta e mutação no banco filtra por `tenantId` e passa por `requireAuth()`, `isAprendaMaisEnabledForRole()` e controle efetivo em `src/lib/aprenda-mais/http.ts` (`canUserAccessAprendaMais` / `canUserAccessAprendaMaisGestao`) integrado às **Permissões de Menu** (`aprenda_mais_hub` e `aprenda_mais_gestao` em `src/lib/nav-permissions/`).
+  - **Hub de leitura (`/aprenda-mais`, `/aprenda-mais/[slug]`, `/aprenda-mais/radar`):** pode ser acessado por **qualquer usuário autenticado com permissão concedida** em `/configuracoes/permissoes-menu` (por perfil, departamento ou exceção individual `ALLOW`, inclusive `VISITANTE`), e bloqueado imediatamente quando revogado (`DENY`). Na ausência de regra explícita, vale a visibilidade padrão do legado (`MASTER`, `ADMIN`, `SUBSTITUTO`, `RH`, `USER`, `COLABORADOR`, `FINANCEIRO`).
+  - `FINANCEIRO`: perfil de menor privilégio com acesso padrão apenas ao **Aprenda Mais** (`/aprenda-mais`) e páginas pessoais comuns (`minha-conta`, `minha-it`, `mensagens`, `comunicados`).
   - `MASTER` (no escopo atual do FIORIX): perfil administrativo máximo do cartório/SaaS — único papel habilitado a criar/validar normas globais (`AprendaMaisNorma`) e executar expurgo LGPD (`/api/aprenda-mais/retencao`).
   - `ADMIN` / `MASTER`: podem aprovar revisão e publicar/arquivar temas dentro do tenant.
-  - `SUBSTITUTO`: lê todos os departamentos, cria/edita temas até `EM_REVISAO` (não aprova nem publica) e visualiza o painel de ciência restrito ao próprio departamento.
+  - `SUBSTITUTO`: lê todos os departamentos, cria/edita temas até `EM_REVISAO` (não aprova nem publica) e visualiza o painel de ciência restrito ao próprio departamento (desde que não tenha `DENY` em `aprenda_mais_gestao`).
 - **Revisão obrigatória por duas pessoas:** `EM_REVISAO -> PUBLICADO` exige `revisadoPorId` (`ADMIN`/`MASTER`) distinto do curador e do último editor, com `revisaoHash === hashConteudo`. Qualquer edição altera `hashConteudo` e invalida a revisão anterior.
 - **Motor Fiscal (`taxEngine7RI.ts`):** cálculos em centavos usando `bigint`, suportando o critério da 3ª casa decimal da Lei Estadual SP nº 11.331/2002 (§ 1º do art. 6º por analogia — Comunicado ANOREG/SP de 11/12/2026) e `ROUND_HALF_UP`, nos cenários `TABELA_SP_EXCETO_MUNICIPIO`, `LIQUIDA` e `BRUTA`.
 

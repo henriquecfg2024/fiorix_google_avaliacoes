@@ -12,6 +12,9 @@ const mockPrisma = vi.hoisted(() => ({
   aprendaMaisAgendaVinculo: { count: vi.fn(), deleteMany: vi.fn() },
   aprendaMaisSyncLog: { count: vi.fn(), deleteMany: vi.fn() },
   $queryRaw: vi.fn(),
+  $queryRawUnsafe: vi.fn<
+    (sql: string) => Promise<Array<{ item_id: string; override?: string; visible?: boolean }>>
+  >(async () => []),
 }));
 
 vi.mock('@/lib/auth-helpers', () => ({
@@ -44,6 +47,7 @@ describe('Aprenda Mais — AuthZ & Segurança das APIs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.FEATURE_APRENDA_MAIS_ENABLED = 'true';
+    mockPrisma.$queryRawUnsafe.mockResolvedValue([]);
     mockPrisma.$queryRaw.mockResolvedValue([
       {
         id: '11111111-1111-4111-8111-111111111111',
@@ -262,5 +266,69 @@ describe('Aprenda Mais — AuthZ & Segurança das APIs', () => {
     );
     expect(blockedRes.status).toBe(429);
     expect(blockedRes.headers.get('Retry-After')).toBeTruthy();
+  });
+
+  it('permite leitura do hub a VISITANTE com permissão concedida e bloqueia quando revogada (DENY)', async () => {
+    // 1) VISITANTE com ALLOW em aprende_mais_hub acessa GET /temas (200), mas não pode curar/editar Radar (403)
+    mockPrisma.$queryRawUnsafe.mockImplementation(async (sql: string) => {
+      if (sql.includes('fiorix_nav_user_rules')) {
+        return [{ item_id: 'aprenda_mais_hub', override: 'ALLOW' }];
+      }
+      return [];
+    });
+
+    const visitanteComPermissao = {
+      id: 'u-vis-allow',
+      role: 'VISITANTE',
+      tenantId: 't-1',
+    };
+    mockRequireAuth.mockResolvedValueOnce(visitanteComPermissao);
+    const getOk = await getTemas(new NextRequest('http://localhost/api/aprenda-mais/temas'));
+    expect(getOk.status).toBe(200);
+
+    mockRequireAuth.mockResolvedValueOnce(visitanteComPermissao);
+    const postCuradoriaDenied = await postTemas(
+      jsonReq('http://localhost/api/aprenda-mais/temas', 'POST', { titulo: 'X' })
+    );
+    expect(postCuradoriaDenied.status).toBe(403);
+
+    mockRequireAuth.mockResolvedValueOnce(visitanteComPermissao);
+    const postRadarDenied = await postNormas(
+      jsonReq('http://localhost/api/aprenda-mais/normas', 'POST', { titulo: 'N' })
+    );
+    expect(postRadarDenied.status).toBe(403);
+
+    // 2) FINANCEIRO com DENY em aprende_mais_hub perde acesso ao GET /temas (403)
+    mockPrisma.$queryRawUnsafe.mockImplementation(async (sql: string) => {
+      if (sql.includes('fiorix_nav_user_rules')) {
+        return [{ item_id: 'aprenda_mais_hub', override: 'DENY' }];
+      }
+      return [];
+    });
+    mockRequireAuth.mockResolvedValueOnce({
+      id: 'u-fin-deny',
+      role: 'FINANCEIRO',
+      tenantId: 't-1',
+      departamento: 'Financeiro',
+    });
+    const finDenied = await getTemas(new NextRequest('http://localhost/api/aprenda-mais/temas'));
+    expect(finDenied.status).toBe(403);
+
+    // 3) SUBSTITUTO com DENY em aprende_mais_gestao mantém leitura do hub (200), mas perde curadoria (403)
+    mockPrisma.$queryRawUnsafe.mockImplementation(async (sql: string) => {
+      if (sql.includes('fiorix_nav_user_rules')) {
+        return [{ item_id: 'aprenda_mais_gestao', override: 'DENY' }];
+      }
+      return [];
+    });
+    mockRequireAuth.mockResolvedValueOnce({
+      id: 'u-sub-deny',
+      role: 'SUBSTITUTO',
+      tenantId: 't-1',
+    });
+    const subDenied = await postTemas(
+      jsonReq('http://localhost/api/aprenda-mais/temas', 'POST', { titulo: 'X' })
+    );
+    expect(subDenied.status).toBe(403);
   });
 });

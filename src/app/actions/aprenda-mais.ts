@@ -6,10 +6,12 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth-helpers';
 import { recordAuditLog } from '@/lib/audit';
 import {
-  canCurateAprendaMais,
   canReadAllDepartments,
-  canReadAprendaMais,
 } from '@/lib/aprenda-mais/access';
+import {
+  canUserAccessAprendaMais,
+  canUserAccessAprendaMaisGestao,
+} from '@/lib/aprenda-mais/http';
 import { recordTemaViewOrCiencia } from '@/lib/aprenda-mais/ciencia';
 import {
   canReadTemaByDepartment,
@@ -51,7 +53,7 @@ function getClientIpFromHeaders(): string {
 
 export async function saveTemaCuradoriaAction(rawInput: unknown) {
   const user = await requireAuth();
-  if (!isAprendaMaisEnabledForRole(user.role) || !canCurateAprendaMais(user.role)) {
+  if (!isAprendaMaisEnabledForRole(user.role) || !(await canUserAccessAprendaMaisGestao(user))) {
     throw new Error('Acesso negado: perfil sem permissão de curadoria.');
   }
 
@@ -100,7 +102,7 @@ export async function saveTemaCuradoriaAction(rawInput: unknown) {
 
 export async function transitionTemaWorkflowAction(rawInput: unknown) {
   const user = await requireAuth();
-  if (!isAprendaMaisEnabledForRole(user.role) || !canCurateAprendaMais(user.role)) {
+  if (!isAprendaMaisEnabledForRole(user.role) || !(await canUserAccessAprendaMaisGestao(user))) {
     throw new Error('Acesso negado: perfil sem permissão de fluxo editorial.');
   }
 
@@ -168,8 +170,8 @@ export async function transitionTemaWorkflowAction(rawInput: unknown) {
 
 export async function confirmarCienciaAction(rawInput: unknown) {
   const user = await requireAuth();
-  if (!isAprendaMaisEnabledForRole(user.role) || !canReadAprendaMais(user.role)) {
-    throw new Error('Acesso negado: perfil sem acesso ao Aprenda Mais.');
+  if (!isAprendaMaisEnabledForRole(user.role) || !(await canUserAccessAprendaMais(user))) {
+    throw new Error('Acesso negado: sem permissão de acesso ao Aprenda Mais.');
   }
 
   const parsed = cienciaActionSchema.safeParse(rawInput);

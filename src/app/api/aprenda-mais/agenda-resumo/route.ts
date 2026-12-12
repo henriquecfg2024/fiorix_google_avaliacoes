@@ -5,8 +5,8 @@ import {
 } from '@/lib/agenda/feature-flags';
 import { handleAgendaApiError } from '@/lib/agenda/api-helpers';
 import { requireAgendaAccess } from '@/lib/agenda/permissions';
-import { canReadAprendaMais } from '@/lib/aprenda-mais/access';
 import { isAprendaMaisEnabledForRole } from '@/lib/aprenda-mais/feature-flags';
+import { canUserAccessAprendaMais } from '@/lib/aprenda-mais/http';
 import { loadHubDataForUser } from '@/lib/aprenda-mais/temas';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     if (
       !isAgendaAprendaMaisLinkEnabled() ||
       !isAprendaMaisEnabledForRole(ctx.user.role) ||
-      !canReadAprendaMais(ctx.user.role)
+      !(await canUserAccessAprendaMais(ctx.user))
     ) {
       return NextResponse.json({
         enabled: false,

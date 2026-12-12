@@ -348,7 +348,6 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         groupId: 'aprendaMais',
         groupLabel: 'APRENDA MAIS',
         description: 'Hub de novos temas que afetam os departamentos, ciência por versão, ferramentas e Radar Normativo (leitura)',
-        structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'RH', 'USER', 'COLABORADOR', 'FINANCEIRO'],
       },
       {
         id: 'aprenda_mais_gestao',

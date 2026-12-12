@@ -2,11 +2,13 @@ import React from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { requireAuth, type AuthenticatedUser } from '@/lib/auth-helpers';
 import {
-  canCurateAprendaMais,
   canReadAllDepartments,
-  canReadAprendaMais,
 } from '@/lib/aprenda-mais/access';
 import { isAprendaMaisEnabledForRole } from '@/lib/aprenda-mais/feature-flags';
+import {
+  canUserAccessAprendaMais,
+  canUserAccessAprendaMaisGestao,
+} from '@/lib/aprenda-mais/http';
 import { listGlobalNormas } from '@/lib/aprenda-mais/normas';
 import { loadHubDataForUser } from '@/lib/aprenda-mais/temas';
 import { AprendaMaisAccessDenied } from '@/components/aprenda-mais/AprendaMaisAccessDenied';
@@ -26,17 +28,17 @@ export default async function AprendaMaisHubPage() {
     notFound();
   }
 
-  if (!canReadAprendaMais(user.role)) {
+  if (!(await canUserAccessAprendaMais(user))) {
     return (
       <AprendaMaisAccessDenied
         backHref="/minha-conta"
         backLabel="Ir para Minha Conta"
-        message="O perfil Visitante ou perfis sem permissão de leitura não acessam o hub Aprenda Mais."
+        message="Você ainda não possui permissão concedida para acessar o hub Aprenda Mais. Solicite a liberação em Permissões de Menu."
       />
     );
   }
 
-  const [hub, normas] = await Promise.all([
+  const [hub, normas, canCurate] = await Promise.all([
     loadHubDataForUser({
       tenantId: user.tenantId,
       userId: user.id,
@@ -45,6 +47,7 @@ export default async function AprendaMaisHubPage() {
       includeAllDepartments: false,
     }),
     listGlobalNormas(),
+    canUserAccessAprendaMaisGestao(user),
   ]);
 
   return (
@@ -58,7 +61,7 @@ export default async function AprendaMaisHubPage() {
         fonteUrl: n.fonteUrl,
         dataPublicacao: n.dataPublicacao,
       }))}
-      canCurate={canCurateAprendaMais(user.role)}
+      canCurate={canCurate}
       canCrossDepartments={canReadAllDepartments(user.role)}
     />
   );
