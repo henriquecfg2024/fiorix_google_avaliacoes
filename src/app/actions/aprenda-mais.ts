@@ -26,6 +26,12 @@ import {
   runTemaWorkflowTransition,
   saveTemaCuradoria,
 } from '@/lib/aprenda-mais/temas';
+import {
+  buildAgendaContextFromUser,
+  syncCienciaConfirmedToAgenda,
+  syncTemaArchivedToAgenda,
+  syncTemaPublishedToAgenda,
+} from '@/lib/aprenda-mais/agenda-link';
 
 const WORKFLOW_AUDIT_MAP = {
   SUBMIT_REVIEW: 'REVISAO',
@@ -33,6 +39,7 @@ const WORKFLOW_AUDIT_MAP = {
   REJECT_REVIEW: 'REJEICAO',
   PUBLISH: 'PUBLICACAO',
   ARCHIVE: 'ARQUIVAMENTO',
+  RESEND_AGENDA: 'ALTERACAO',
 } as const;
 
 function getClientIpFromHeaders(): string {
@@ -129,6 +136,26 @@ export async function transitionTemaWorkflowAction(rawInput: unknown) {
     ipOrigem: getClientIpFromHeaders(),
   });
 
+  if (parsed.data.action === 'PUBLISH' || parsed.data.action === 'RESEND_AGENDA') {
+    try {
+      await syncTemaPublishedToAgenda({
+        ctx: buildAgendaContextFromUser(user),
+        temaId: result.tema.id,
+      });
+    } catch (agendaErr) {
+      console.error('[transitionTemaWorkflowAction] Falha não bloqueante na Agenda:', agendaErr);
+    }
+  } else if (parsed.data.action === 'ARCHIVE') {
+    try {
+      await syncTemaArchivedToAgenda({
+        ctx: buildAgendaContextFromUser(user),
+        temaId: result.tema.id,
+      });
+    } catch (agendaErr) {
+      console.error('[transitionTemaWorkflowAction] Falha ao arquivar na Agenda:', agendaErr);
+    }
+  }
+
   revalidatePath('/aprenda-mais');
   revalidatePath(`/aprenda-mais/${result.tema.slug}`);
   revalidatePath('/aprenda-mais/gestao');
@@ -201,6 +228,17 @@ export async function confirmarCienciaAction(rawInput: unknown) {
       userOverride: user,
       ipOrigem: ip,
     });
+
+    try {
+      await syncCienciaConfirmedToAgenda({
+        tenantId: user.tenantId,
+        temaId: tema.id,
+        temaVersao: tema.versao,
+        userId: user.id,
+      });
+    } catch (agendaErr) {
+      console.error('[confirmarCienciaAction] Falha não bloqueante na Agenda:', agendaErr);
+    }
   }
 
   revalidatePath('/aprenda-mais');

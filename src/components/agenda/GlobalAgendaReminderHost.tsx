@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BellRing, CheckCircle2, Clock, Eye, X } from 'lucide-react';
+import { BellRing, BookOpen, CheckCircle2, Clock, Eye, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AgendaNotificationJobDTO, AgendaWelcomeResponse } from '@/lib/agenda/types';
 import { formatCountdownLabel, formatLocalDateBr } from '@/lib/agenda/timezone';
@@ -304,6 +304,22 @@ export function GlobalAgendaReminderHost() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+            {currentReminder.payloadJson?.origem === 'APRENDA_MAIS' &&
+              typeof currentReminder.payloadJson.slug === 'string' &&
+              /^[a-z0-9-]+$/.test(currentReminder.payloadJson.slug) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const slug = String(currentReminder.payloadJson?.slug);
+                    void actOnCurrentReminder('MARK_READ');
+                    router.push(`/aprenda-mais/${slug}`);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#43239D] text-white px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#371c84]"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  Abrir no Aprenda Mais
+                </button>
+              )}
             <button
               type="button"
               onClick={() => {

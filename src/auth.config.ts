@@ -129,6 +129,7 @@ export const authConfig = {
             nextUrl.pathname === '/minha-conta' ||
             nextUrl.pathname === '/meu-perfil' ||
             nextUrl.pathname === '/sem-acesso' ||
+            nextUrl.pathname.startsWith('/agenda') ||
             nextUrl.pathname.startsWith('/minha-it') ||
             nextUrl.pathname.startsWith('/mensagens')
           ) {

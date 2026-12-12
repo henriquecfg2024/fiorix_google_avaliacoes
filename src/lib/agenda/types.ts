@@ -254,6 +254,7 @@ export interface AgendaNotificationJobDTO {
   attempts: number;
   maxAttempts: number;
   lastError: string | null;
+  payloadJson?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -343,6 +344,7 @@ export interface AgendaWelcomeResponse {
   totalOverdue: number;
   todayItems: AgendaWelcomeSummaryItem[];
   remainingCount: number;
+  normativasPendentes?: number;
 }
 
 export const DEFAULT_AGENDA_CATEGORIES: Array<{

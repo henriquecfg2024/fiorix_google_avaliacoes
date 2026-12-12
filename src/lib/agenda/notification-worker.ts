@@ -45,6 +45,7 @@ export function syncNotificationJobsForEvent(params: {
   store: AgendaSandboxTenantData;
   event: AgendaEventDTO;
   now?: Date;
+  extraPayloadJson?: Record<string, unknown>;
 }): { created: number; invalidated: number } {
   const { store, event } = params;
   const now = params.now ?? new Date();
@@ -105,8 +106,11 @@ export function syncNotificationJobsForEvent(params: {
 
     for (const rem of event.reminders) {
       if (!rem.isActive) continue;
+      const allowAudienceReminder =
+        rem.isMandatory &&
+        (event.visibility === 'SETORIAL' || event.visibility === 'INSTITUCIONAL');
       const recipientIds = rem.userId
-        ? activeParticipantIds.has(rem.userId)
+        ? activeParticipantIds.has(rem.userId) || allowAudienceReminder
           ? [rem.userId]
           : []
         : [...activeParticipantIds];
@@ -169,6 +173,7 @@ export function syncNotificationJobsForEvent(params: {
           attempts: 0,
           maxAttempts: 4,
           lastError: null,
+          ...(params.extraPayloadJson ? { payloadJson: params.extraPayloadJson } : {}),
           createdAt: now.toISOString(),
           updatedAt: now.toISOString(),
         };
@@ -186,6 +191,12 @@ export function syncNotificationJobsForEvent(params: {
       job.status !== 'PENDENTE' &&
       job.status !== 'DISPONIVEL' &&
       job.status !== 'ADIADO'
+    ) {
+      continue;
+    }
+    if (
+      job.occurrenceKey.includes('::IMMEDIATE::') ||
+      job.occurrenceKey.includes('::NORMA_UPDATE::')
     ) {
       continue;
     }
@@ -250,6 +261,26 @@ export async function processDueAgendaNotificationJobs(params: {
 
   for (const tid of tenantIds) {
     const store = ensureTenantSandboxData({ tenantId: tid });
+    // Rematerializa lembretes obrigatórios de eventos SETORIAL/INSTITUCIONAL que entraram na janela de 95 dias
+    for (const ev of store.events) {
+      if (
+        (ev.visibility === 'SETORIAL' || ev.visibility === 'INSTITUCIONAL') &&
+        ev.status !== 'CANCELADO' &&
+        ev.status !== 'CONCLUIDO' &&
+        ev.reminders.some((r) => r.isActive && r.isMandatory)
+      ) {
+        const samplePayload = store.jobs.find(
+          (j) => j.eventId === ev.id && j.payloadJson
+        )?.payloadJson ?? undefined;
+        syncNotificationJobsForEvent({
+          store,
+          event: ev,
+          now,
+          extraPayloadJson: samplePayload ?? undefined,
+        });
+      }
+    }
+
     const eventById = new Map(store.events.map((e) => [e.id, e]));
     const prefByUser = new Map(store.preferences.map((p) => [p.userId, p]));
 

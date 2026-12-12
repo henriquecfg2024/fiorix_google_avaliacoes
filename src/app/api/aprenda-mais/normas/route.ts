@@ -12,6 +12,10 @@ import {
   updateNormaValidationStatus,
 } from '@/lib/aprenda-mais/normas';
 import { createNormaSchema, validateNormaSchema } from '@/lib/aprenda-mais/schemas';
+import {
+  buildAgendaContextFromUser,
+  syncNormaValidatedToAgenda,
+} from '@/lib/aprenda-mais/agenda-link';
 import { getRequestIp } from '@/lib/security/requestIp';
 
 export const dynamic = 'force-dynamic';
@@ -119,6 +123,18 @@ export async function PATCH(req: NextRequest) {
       userOverride: user,
       ipOrigem: getRequestIp(req),
     });
+
+    if (parsed.data.status === 'VALIDADO') {
+      try {
+        await syncNormaValidatedToAgenda({
+          ctx: buildAgendaContextFromUser(user),
+          normaId: norma.id,
+          hashConteudo: norma.hashConteudo,
+        });
+      } catch (agendaErr) {
+        console.error('[PATCH /api/aprenda-mais/normas] Falha não bloqueante na Agenda:', agendaErr);
+      }
+    }
 
     return NextResponse.json({
       success: true,

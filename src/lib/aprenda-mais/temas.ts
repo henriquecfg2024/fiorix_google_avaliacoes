@@ -465,7 +465,13 @@ export async function runTemaWorkflowTransition(params: {
   tenantId: string;
   userId: string;
   role: string;
-  action: 'SUBMIT_REVIEW' | 'APPROVE_REVIEW' | 'REJECT_REVIEW' | 'PUBLISH' | 'ARCHIVE';
+  action:
+    | 'SUBMIT_REVIEW'
+    | 'APPROVE_REVIEW'
+    | 'REJECT_REVIEW'
+    | 'PUBLISH'
+    | 'ARCHIVE'
+    | 'RESEND_AGENDA';
   temaId: string;
   motivo?: string;
 }) {
@@ -555,6 +561,17 @@ export async function runTemaWorkflowTransition(params: {
       },
     });
     return { ok: true as const, tema: updated };
+  }
+
+  if (params.action === 'RESEND_AGENDA') {
+    if (tema.status !== 'PUBLICADO') {
+      return {
+        ok: false as const,
+        status: 400,
+        error: 'Somente temas publicados podem ser reenviados para a Agenda.',
+      };
+    }
+    return { ok: true as const, tema };
   }
 
   // ARCHIVE

@@ -199,6 +199,10 @@ export const workflowActionSchema = z.discriminatedUnion('action', [
     action: z.literal('ARCHIVE'),
     temaId: z.string().trim().min(1),
   }),
+  z.object({
+    action: z.literal('RESEND_AGENDA'),
+    temaId: z.string().trim().min(1),
+  }),
 ]);
 
 export const cienciaActionSchema = z.object({
