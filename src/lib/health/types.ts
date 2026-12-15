@@ -49,6 +49,7 @@ export interface IncrementalModuleStatus {
   activeFailedBatchesCount?: number;
   resolvedFailedBatches24hCount?: number;
   lastFailedError?: string | null;
+  lastSqlError?: string | null;
   status: 'OK' | 'WARNING' | 'ERROR' | 'UNKNOWN';
   lastSyncAt: string | null;
   nextExpectedAt: string | null;

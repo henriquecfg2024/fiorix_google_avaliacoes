@@ -4,6 +4,8 @@ import {
   checkBusinessHoursState,
   getSaoPauloDateDetails,
   getNextBusinessDay,
+  evaluateActiveSqlSourceError,
+  computeIncrementalSyncSummary,
 } from '@/lib/health/operations-service';
 
 describe('Cálculo de agendamento e sincronização incremental (Operations)', () => {
@@ -112,5 +114,83 @@ describe('Cálculo de agendamento e sincronização incremental (Operations)', (
 
     // O momento atual ultrapassou a próxima esperada em mais de 9 horas
     expect(now.getTime()).toBeGreaterThan(result.nextExpectedDate.getTime());
+  });
+
+  it('detecta imediatamente erro de timeout SQL recente sem esperar janela de 90 min', () => {
+    const lastSuccess = new Date('2026-12-15T11:45:00.328Z'); // 08:45 BRT
+    const failedRun = new Date('2026-12-15T12:45:00.211Z'); // 09:45 BRT
+
+    const evalErr = evaluateActiveSqlSourceError({
+      statusEntry: {
+        status: 'error',
+        lastSyncAt: failedRun,
+        lastSuccessAt: lastSuccess,
+        lastErrorAt: failedRun,
+        lastError: 'Timeout: Request failed to complete in 45000ms',
+      },
+      lastSyncDate: lastSuccess,
+      consecutiveFailures: 1,
+    });
+
+    expect(evalErr.hasActiveSqlError).toBe(true);
+    expect(evalErr.errorMessage).toBe('Timeout: Request failed to complete in 45000ms');
+
+    // Após recuperação posterior, erro antigo não deve mais permanecer ativo
+    const recoveredAt = new Date('2026-12-15T12:47:05.000Z');
+    const evalOk = evaluateActiveSqlSourceError({
+      statusEntry: {
+        status: 'healthy',
+        lastSyncAt: recoveredAt,
+        lastSuccessAt: recoveredAt,
+        lastErrorAt: failedRun,
+        lastError: null,
+      },
+      lastSyncDate: recoveredAt,
+      consecutiveFailures: 0,
+    });
+
+    expect(evalOk.hasActiveSqlError).toBe(false);
+    expect(evalOk.errorMessage).toBeNull();
+  });
+
+  it('calcula dinamicamente o resumo de pontualidade dos módulos (rodapé no prazo)', () => {
+    const allOk = computeIncrementalSyncSummary([
+      { status: 'OK', delaySeconds: 0 },
+      { status: 'OK', delaySeconds: 0 },
+      { status: 'OK', delaySeconds: 0 },
+    ]);
+    expect(allOk).toEqual({
+      total: 3,
+      onTime: 3,
+      delayedOrError: 0,
+      onTimePercent: 100,
+      hasErrors: false,
+      hasWarnings: false,
+    });
+
+    const withDelayAndWarn = computeIncrementalSyncSummary([
+      { status: 'OK', delaySeconds: 0 },
+      { status: 'OK', delaySeconds: 0 },
+      { status: 'OK', delaySeconds: 0 },
+      { status: 'WARNING', delaySeconds: 660 },
+      { status: 'OK', delaySeconds: 0 },
+      { status: 'OK', delaySeconds: 0 },
+      { status: 'OK', delaySeconds: 0 },
+    ]);
+    expect(withDelayAndWarn).toEqual({
+      total: 7,
+      onTime: 6,
+      delayedOrError: 1,
+      onTimePercent: 86,
+      hasErrors: false,
+      hasWarnings: true,
+    });
+
+    const withError = computeIncrementalSyncSummary([
+      { status: 'OK', delaySeconds: 0 },
+      { status: 'ERROR', delaySeconds: 660 },
+    ]);
+    expect(withError.onTimePercent).toBe(50);
+    expect(withError.hasErrors).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Clock, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Clock, CheckCircle2, AlertTriangle, AlertCircle, ArrowRight } from 'lucide-react';
 import type { IncrementalModuleStatus, BatchHistoryItem } from '@/lib/health/types';
 import { BatchHistoryModal } from './BatchHistoryModal';
 
@@ -22,6 +22,14 @@ const MODULE_PROCEDURES: Record<string, { proc: string; desc: string; modeLabel:
 
 export function IncrementalSyncTable({ modules, recentBatches }: Props) {
   const [selectedModule, setSelectedModule] = useState<{ name: string; key: string } | null>(null);
+
+  const totalModules = modules.length;
+  const onTimeModules = modules.filter(
+    (m) => m.status === 'OK' && (m.delaySeconds === null || m.delaySeconds === 0)
+  ).length;
+  const onTimePercent = totalModules > 0 ? Math.round((onTimeModules / totalModules) * 100) : 100;
+  const hasErrors = modules.some((m) => m.status === 'ERROR');
+  const hasDelayedOrWarn = onTimeModules < totalModules;
 
   return (
     <>
@@ -141,6 +149,16 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
                               ✓ {item.resolvedFailedBatches24hCount} lote{item.resolvedFailedBatches24hCount! > 1 ? 's' : ''} corrigido{item.resolvedFailedBatches24hCount! > 1 ? 's' : ''}
                             </span>
                           )}
+                          {(item.activeFailedBatchesCount ?? 0) === 0 && item.lastSqlError && (
+                            <span
+                              className={`text-[10px] font-sans ${isWarning ? 'text-amber-400' : 'text-rose-400'}`}
+                              title={item.statusNote || item.lastSqlError}
+                            >
+                              {/timeout|timed out/i.test(item.lastSqlError)
+                                ? '⚠ Timeout SQL (retry automático)'
+                                : `⚠ Falha SQL`}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-3 pl-3 text-right">
@@ -164,10 +182,22 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
         {/* Footer */}
         <div className="mt-4 pt-3 border-t border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-400 font-sans">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            {hasErrors ? (
+              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+            ) : hasDelayedOrWarn ? (
+              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            )}
             <span>Rotinas pausadas à noite e aos domingos. A plataforma SaaS permanece operacional 24/7.</span>
           </div>
-          <span className="font-mono text-[11px] text-emerald-400 shrink-0">100% no prazo</span>
+          <span
+            className={`font-mono text-[11px] shrink-0 ${
+              hasErrors ? 'text-rose-400' : hasDelayedOrWarn ? 'text-amber-400' : 'text-emerald-400'
+            }`}
+          >
+            {hasDelayedOrWarn ? `${onTimePercent}% no prazo (${onTimeModules}/${totalModules})` : '100% no prazo'}
+          </span>
         </div>
       </div>
 

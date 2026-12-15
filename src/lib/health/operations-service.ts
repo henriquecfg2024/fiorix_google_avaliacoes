@@ -619,6 +619,75 @@ export async function getOperationsHealth(tenantId: string, forceFresh = false):
   return computePromise;
 }
 
+export interface SqlSourceStatusEntry {
+  status?: string | null;
+  lastSyncAt?: Date | null;
+  lastSuccessAt?: Date | null;
+  lastErrorAt?: Date | null;
+  recordsLastSync?: number | null;
+  lastError?: string | null;
+}
+
+export function evaluateActiveSqlSourceError(params: {
+  statusEntry?: SqlSourceStatusEntry | null;
+  lastSyncDate: Date | null;
+  consecutiveFailures?: number | null;
+}): { hasActiveSqlError: boolean; errorMessage: string | null } {
+  const { statusEntry, lastSyncDate, consecutiveFailures } = params;
+  const rawError = statusEntry?.lastError?.trim() || null;
+  if (!rawError) {
+    return { hasActiveSqlError: false, errorMessage: null };
+  }
+
+  const hasConsecutiveFailure = typeof consecutiveFailures === 'number' && consecutiveFailures > 0;
+  const isErrorStatus = statusEntry?.status === 'error';
+  const lastErrTime = statusEntry?.lastErrorAt ? new Date(statusEntry.lastErrorAt).getTime() : null;
+  const lastSyncTime = statusEntry?.lastSyncAt ? new Date(statusEntry.lastSyncAt).getTime() : null;
+  const lastSuccessTime = lastSyncDate ? lastSyncDate.getTime() : null;
+
+  if (
+    lastSuccessTime !== null &&
+    lastErrTime !== null &&
+    lastSuccessTime > lastErrTime &&
+    !isErrorStatus &&
+    !hasConsecutiveFailure
+  ) {
+    return { hasActiveSqlError: false, errorMessage: null };
+  }
+
+  const hasNewerErrorTimestamp = lastErrTime !== null && (lastSuccessTime === null || lastErrTime > lastSuccessTime);
+  const hasNewerSyncTimestamp = lastSyncTime !== null && (lastSuccessTime === null || lastSyncTime > lastSuccessTime);
+
+  if (isErrorStatus || hasConsecutiveFailure || hasNewerErrorTimestamp || hasNewerSyncTimestamp) {
+    return { hasActiveSqlError: true, errorMessage: rawError };
+  }
+
+  return { hasActiveSqlError: false, errorMessage: null };
+}
+
+export function computeIncrementalSyncSummary(
+  modules: Array<{ status: string; delaySeconds: number | null }>
+): {
+  total: number;
+  onTime: number;
+  delayedOrError: number;
+  onTimePercent: number;
+  hasErrors: boolean;
+  hasWarnings: boolean;
+} {
+  const total = modules.length;
+  const onTime = modules.filter(
+    (m) => m.status === 'OK' && (m.delaySeconds === null || m.delaySeconds === 0)
+  ).length;
+  const delayedOrError = Math.max(0, total - onTime);
+  const onTimePercent = total > 0 ? Math.round((onTime / total) * 100) : 100;
+  const hasErrors = modules.some((m) => m.status === 'ERROR');
+  const hasWarnings = modules.some(
+    (m) => m.status === 'WARNING' || (m.delaySeconds !== null && m.delaySeconds > 0)
+  );
+  return { total, onTime, delayedOrError, onTimePercent, hasErrors, hasWarnings };
+}
+
 async function computeOperationsHealth(tenantId: string): Promise<OperationsHealthSnapshot> {
   const now = new Date();
   const nowIso = now.toISOString();
@@ -964,11 +1033,14 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
   const [sourceStatuses, latestTelemetry, documentalDbStats, ...missingBatchesResults] = await Promise.all([
     targetConnector
       ? prisma.connectorSourceStatus.findMany({
-          where: { tenantId },
+          where: { tenantId, connectorId: targetConnector.id },
           orderBy: { lastSuccessAt: 'desc' },
           select: {
             source: true,
+            status: true,
+            lastSyncAt: true,
             lastSuccessAt: true,
+            lastErrorAt: true,
             recordsLastSync: true,
             lastError: true,
           },
@@ -1005,11 +1077,18 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     }
   }
 
-  const statusEntriesMap = new Map<string, { lastSuccessAt: Date | null; recordsLastSync: number | null; lastError: string | null }>();
+  const statusEntriesMap = new Map<string, { status: string | null; lastSyncAt: Date | null; lastSuccessAt: Date | null; lastErrorAt: Date | null; recordsLastSync: number | null; lastError: string | null }>();
   for (const s of sourceStatuses) {
     const k = s.source.toLowerCase();
     if (!statusEntriesMap.has(k)) {
-      statusEntriesMap.set(k, s);
+      statusEntriesMap.set(k, {
+        status: s.status ?? null,
+        lastSyncAt: s.lastSyncAt ?? null,
+        lastSuccessAt: s.lastSuccessAt ?? null,
+        lastErrorAt: s.lastErrorAt ?? null,
+        recordsLastSync: s.recordsLastSync ?? null,
+        lastError: s.lastError ?? null,
+      });
     }
   }
 
@@ -1082,6 +1161,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
         activeFailedBatchesCount: activeFailedCount,
         resolvedFailedBatches24hCount: resolvedFailed24hCount,
         lastFailedError,
+        lastSqlError: null,
         status: activeFailedCount >= 3 ? 'ERROR' : activeFailedCount > 0 ? 'WARNING' : (cfg.key === 'safras' && isConnectorOnline ? 'OK' : 'UNKNOWN'),
         lastSyncAt: null,
         nextExpectedAt: null,
@@ -1118,6 +1198,12 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     const elapsedSeconds = Math.max(0, Math.floor((now.getTime() - lastSyncDate.getTime()) / 1000));
     const warningThreshold = cfg.expectedIntervalSeconds * 1.5;
     const errorThreshold = cfg.expectedIntervalSeconds * 3.0;
+    const consecutiveFailures = typeof extSource?.consecutiveFailures === 'number' ? extSource.consecutiveFailures : null;
+    const { hasActiveSqlError, errorMessage: activeSqlError } = evaluateActiveSqlSourceError({
+      statusEntry,
+      lastSyncDate,
+      consecutiveFailures,
+    });
 
     let status: 'OK' | 'WARNING' | 'ERROR' = 'OK';
     let statusNote = 'Sincronizado dentro da janela esperada';
@@ -1128,6 +1214,18 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     } else if (isPendingFirstCycleToday || isMorningGracePeriod) {
       status = 'OK';
       statusNote = 'Início do expediente — aguardando ciclo escalonado da manhã';
+    } else if (isConnectorOnline && hasActiveSqlError && activeSqlError) {
+      if (
+        (consecutiveFailures !== null && consecutiveFailures >= 2) ||
+        elapsedSeconds > warningThreshold ||
+        now.getTime() > nextExpectedDate.getTime() + errorThreshold * 1000
+      ) {
+        status = 'ERROR';
+        statusNote = `Erro no SQL Server do cartório: ${activeSqlError}`;
+      } else {
+        status = 'WARNING';
+        statusNote = `Falha na última extração SQL (${activeSqlError}) — aguardando retry automático`;
+      }
     } else if (now.getTime() <= nextExpectedDate.getTime()) {
       status = 'OK';
       statusNote = isNextDay
@@ -1192,6 +1290,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
       activeFailedBatchesCount: activeFailedCount,
       resolvedFailedBatches24hCount: resolvedFailed24hCount,
       lastFailedError,
+      lastSqlError: isWorkHours && hasActiveSqlError ? activeSqlError : null,
       status,
       lastSyncAt: lastSyncDate.toLocaleTimeString('pt-BR', {
         hour: '2-digit',
@@ -2259,8 +2358,8 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
   }
 
   // Fallbacks operacionais determinísticos baseados na saúde da infraestrutura
-  const isModulesAllOk = incrementalModules.every((m) => m.status === 'OK');
-  const finalOnTime = calculatedOnTimeRate ?? (isModulesAllOk ? 100 : 95.0);
+  const syncSummary = computeIncrementalSyncSummary(incrementalModules);
+  const finalOnTime = calculatedOnTimeRate ?? syncSummary.onTimePercent;
   const finalSuccessRate = calculatedSuccessRate ?? (realIncidents.length === 0 ? 100 : 98.5);
   // Tempo de resposta e disponibilidade: somente valores medidos (null = ainda sem amostras)
   const finalAvailability = healthMeasurement?.availabilityPercent ?? null;

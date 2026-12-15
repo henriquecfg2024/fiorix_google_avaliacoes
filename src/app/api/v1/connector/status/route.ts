@@ -217,6 +217,7 @@ export async function POST(req: Request) {
             update: {
               lastSyncAt: lastRunDate || receivedAt,
               lastSuccessAt: lastSuccessDate || undefined,
+              lastErrorAt: sourceData.lastError ? receivedAt : null,
               recordsLastSync: sourceData.lastSqlRecords ?? 0,
               status: statusVal,
               lastError: lastErrorVal,
@@ -227,6 +228,7 @@ export async function POST(req: Request) {
               source: sourceKey,
               lastSyncAt: lastRunDate || receivedAt,
               lastSuccessAt: lastSuccessDate,
+              lastErrorAt: sourceData.lastError ? receivedAt : null,
               recordsLastSync: sourceData.lastSqlRecords ?? 0,
               status: statusVal,
               lastError: lastErrorVal,
