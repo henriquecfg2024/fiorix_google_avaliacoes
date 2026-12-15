@@ -183,6 +183,26 @@ describe('MSSQL Service', () => {
     expect(mockRequest.query).toHaveBeenCalledWith('SELECT 1 AS ping, DB_NAME() AS db');
     expect(mockPool.close).toHaveBeenCalled();
   });
+
+  it('configura sessão READ UNCOMMITTED e requestTimeout de 45000ms para evitar bloqueios LCK_M_S', async () => {
+    mockRequest.execute.mockResolvedValueOnce({
+      recordset: [{ id: 1 }]
+    });
+
+    await executeTarefasIncrementalProcedure({
+      dataInicial: '2026-12-15',
+      dataFinal: '2026-12-30',
+      somenteAbertas: 0,
+      cursorValue: '2026-12-15T08:42:37.777',
+      overlapMinutes: 5,
+    });
+
+    const connectConfig = mockedSql.connect.mock.calls[0]?.[0] as any;
+    expect(connectConfig?.requestTimeout).toBe(45000);
+    expect(connectConfig?.options?.requestTimeout).toBe(45000);
+    expect(connectConfig?.options?.connectionIsolationLevel).toBe(1);
+    expect(mockRequest.timeout).toBe(45000);
+  });
 });
 
 

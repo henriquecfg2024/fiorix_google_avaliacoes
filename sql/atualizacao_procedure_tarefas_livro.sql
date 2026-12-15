@@ -16,6 +16,7 @@ ALTER PROCEDURE dbo.pr_Fiorix_BI_TAREFAS_Incremental_v2
 AS
 BEGIN
   SET NOCOUNT ON;
+  SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 
   SET @DataInicial = ISNULL(@DataInicial, CAST(GETDATE() AS date));
   SET @DataFinal = ISNULL(@DataFinal, DATEADD(day, 15, CAST(GETDATE() AS date)));
@@ -186,6 +187,7 @@ BEGIN
     AND Recp.DtCancelamento IS NULL
     AND (@CursorStart IS NULL OR T.PK_Id IN (SELECT TC.ID_TAREFA FROM TarefasCandidatas TC))
     AND (@CursorStart IS NULL OR C.cursor_value >= @CursorStart)
-  ORDER BY C.cursor_value, T.PK_Id, H.ID_HISTORICO;
+  ORDER BY C.cursor_value, T.PK_Id, H.ID_HISTORICO
+  OPTION (MAXDOP 2, RECOMPILE);
 END;
 GO

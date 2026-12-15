@@ -84,6 +84,44 @@ export interface SourceRuntimeStatus {
 
 import { connectorEnv } from '../config/env.js';
 
+export const DEFAULT_SQL_EXTRACTION_RETRY_DELAYS_MS = [120_000, 300_000] as const;
+
+export function isTransientSqlExtractionError(message: string): boolean {
+  const normalized = String(message || '').toLowerCase();
+  if (!normalized.trim()) return false;
+
+  const nonTransientPatterns = [
+    'permission was denied',
+    'could not find stored procedure',
+    'invalid column name',
+    'invalid object name',
+    'syntax error',
+    'must declare the scalar variable',
+    'too many arguments',
+  ];
+  if (nonTransientPatterns.some((p) => normalized.includes(p))) {
+    return false;
+  }
+
+  const transientPatterns = [
+    'timeout',
+    'timed out',
+    'etimedout',
+    'esocket',
+    'econnreset',
+    'econnrefused',
+    'deadlock',
+    'victim',
+    'lock request time out',
+    'transport-level',
+    'connection is closed',
+    'failed to connect',
+    'socket hang up',
+    'aborted',
+  ];
+  return transientPatterns.some((p) => normalized.includes(p));
+}
+
 export function getMetaRecordMaxDate(record: any): string | null {
   const dateFields = [
     record.DataDoTituloApresentado,
@@ -141,8 +179,11 @@ export class Scheduler {
   private lastCpuUsage = process.cpuUsage();
   private lastCpuSampleTimeMs = Date.now();
   private lastTelemetryPingAtMs = 0;
+  private extractionRetryTimers = new Map<string, NodeJS.Timeout>();
+  private extractionRetryAttempts = new Map<string, number>();
+  private readonly extractionRetryDelaysMs: number[];
 
-  constructor(db?: DatabaseSync) {
+  constructor(db?: DatabaseSync, options?: { extractionRetryDelaysMs?: number[] }) {
     const dbName = process.env.NODE_ENV === 'test'
       ? ':memory:'
       : (connectorEnv === 'production' ? 'queue_production.db' : 'queue.db');
@@ -153,6 +194,9 @@ export class Scheduler {
       PRAGMA synchronous = NORMAL;
     `);
     initializeCheckpointSchema(this.db);
+    this.extractionRetryDelaysMs = options?.extractionRetryDelaysMs
+      ? [...options.extractionRetryDelaysMs]
+      : [...DEFAULT_SQL_EXTRACTION_RETRY_DELAYS_MS];
     this.initializeStatusMap();
   }
 
@@ -469,8 +513,68 @@ export class Scheduler {
     this.infraBriefingInitialTimeoutId = undefined;
     for (const t of this.catchupTimeouts) clearTimeout(t);
     this.catchupTimeouts = [];
+    for (const timer of this.extractionRetryTimers.values()) clearTimeout(timer);
+    this.extractionRetryTimers.clear();
+    this.extractionRetryAttempts.clear();
     this.isRunning = false;
     logger.info('CONNECTOR_STOP: Agendador parado.');
+  }
+
+  private clearExtractionRetry(source: string): void {
+    const existing = this.extractionRetryTimers.get(source);
+    if (existing) {
+      clearTimeout(existing);
+      this.extractionRetryTimers.delete(source);
+    }
+    this.extractionRetryAttempts.delete(source);
+  }
+
+  private scheduleExtractionRetry(config: SourceScheduleConfig, errMsg: string): void {
+    if (!this.isRunning) return;
+    if (!runtimeDirective.shouldRunSqlSync()) return;
+    if (!isBusinessHours(new Date())) return;
+    if (config.intervalSec < 300) return;
+    if (!isTransientSqlExtractionError(errMsg)) return;
+    if (this.extractionRetryTimers.has(config.name)) return;
+
+    const attemptIdx = this.extractionRetryAttempts.get(config.name) ?? 0;
+    if (attemptIdx >= this.extractionRetryDelaysMs.length) {
+      logger.warn(
+        `EXTRACTION_RETRY_EXHAUSTED: Fonte ${config.name} atingiu o limite de ${this.extractionRetryDelaysMs.length} retentativa(s) automática(s) neste ciclo; aguardando próximo ciclo regular.`
+      );
+      return;
+    }
+
+    const delayMs = this.extractionRetryDelaysMs[attemptIdx];
+    const nextAttempt = attemptIdx + 1;
+    this.extractionRetryAttempts.set(config.name, nextAttempt);
+
+    logger.info(
+      `EXTRACTION_RETRY_SCHEDULED: Fonte ${config.name} falhou por erro transitório SQL (${errMsg}). Retentativa ${nextAttempt}/${this.extractionRetryDelaysMs.length} agendada para daqui a ${Math.round(delayMs / 1000)}s.`
+    );
+
+    const timer = setTimeout(() => {
+      this.extractionRetryTimers.delete(config.name);
+      if (
+        !this.isRunning ||
+        this.activeLocks.has(config.name) ||
+        !runtimeDirective.shouldRunSqlSync() ||
+        !isBusinessHours(new Date())
+      ) {
+        return;
+      }
+      const latestCfg = this.getSourceConfigs().find((c) => c.name === config.name) || config;
+      if (!latestCfg.enabled) return;
+
+      logger.info(
+        `EXTRACTION_RETRY_RUN: Executando retentativa ${nextAttempt}/${this.extractionRetryDelaysMs.length} para fonte ${config.name}...`
+      );
+      this.runExtraction(latestCfg, new Date()).catch((retryErr) => {
+        logger.error(`EXTRACTION_RETRY_ERROR: Erro inesperado no retry da fonte ${config.name}: ${retryErr.message}`);
+      });
+    }, delayMs);
+    timer.unref?.();
+    this.extractionRetryTimers.set(config.name, timer);
   }
 
   private sampleCpuPercent(): number {
@@ -594,6 +698,7 @@ export class Scheduler {
           lastMorningReconnectOk: this.lastMorningReconnectOk,
           lastMorningPingDate: this.lastMorningPingDate,
           startupCatchupScheduledCount: this.startupCatchupScheduledCount,
+          pendingRetries: Array.from(this.extractionRetryTimers.keys()),
         },
         network: {
           apiReachable: health.api.reachable,
@@ -751,6 +856,7 @@ export class Scheduler {
     label: string;
   }) {
     const { source, mapped, durationMs, chk, runTime, status, label } = params;
+    this.clearExtractionRetry(source);
     const storedHashes = countStoredRecordHashes(this.db, source);
     const lastReconcilMs = chk?.last_reconciliation_at
       ? new Date(chk.last_reconciliation_at).getTime()
@@ -990,6 +1096,7 @@ export class Scheduler {
         const res = await executeColaboradoresRhQuery();
         durationMs = res.durationMs;
         if (res.skippedNoPermission || res.records.length === 0) {
+          this.clearExtractionRetry(config.name);
           status.recordsRead = 0;
           status.lastDurationMs = durationMs;
           status.lastError = null;
@@ -1005,6 +1112,7 @@ export class Scheduler {
         const res = await extrairLoteCompletoCartorioVirtualReadOnly({ limiteTop: 1500 });
         durationMs = res.duracaoMs;
         if (!res.sucesso || res.registros.length === 0) {
+          if (res.sucesso) this.clearExtractionRetry(config.name);
           status.recordsRead = 0;
           status.lastDurationMs = durationMs;
           status.lastError = res.sucesso ? null : res.mensagemDiagnostico;
@@ -1040,6 +1148,7 @@ export class Scheduler {
           return;
         }
         if (res.registros.length === 0) {
+          this.clearExtractionRetry(config.name);
           const checkTimeIso = runTime.toISOString();
           status.recordsRead = 0;
           status.lastDurationMs = durationMs;
@@ -1103,6 +1212,7 @@ export class Scheduler {
 
 
       if (config.mode === 'incremental' && records.length === 0) {
+        this.clearExtractionRetry(config.name);
         logger.info(`SYNC_SKIPPED_EMPTY: Fonte ${config.name} incremental retornou 0 registros novos. Nenhum batch enfileirado.`);
         const checkTimeIso = runTime.toISOString();
         status.lastBatchId = null;
@@ -1157,6 +1267,7 @@ export class Scheduler {
         payload: JSON.stringify(payloadObj),
       });
 
+      this.clearExtractionRetry(config.name);
       status.lastBatchId = batchId;
       status.lastError = null;
       healthManager.recordRunSuccess(config.name, records.length, records.length, durationMs, batchId, runTime);
@@ -1167,9 +1278,11 @@ export class Scheduler {
       });
 
     } catch (err: any) {
-      status.lastError = err.message;
-      healthManager.recordRunFailure(config.name, err.message, Date.now() - startTime);
-      logger.error(`EXTRACTION_ERROR: Erro ao extrair fonte ${config.name}: ${err.message}`);
+      const errMsg = err?.message || String(err);
+      status.lastError = errMsg;
+      healthManager.recordRunFailure(config.name, errMsg, Date.now() - startTime);
+      logger.error(`EXTRACTION_ERROR: Erro ao extrair fonte ${config.name}: ${errMsg}`);
+      this.scheduleExtractionRetry(config, errMsg);
     } finally {
       status.running = false;
       this.activeLocks.delete(config.name);

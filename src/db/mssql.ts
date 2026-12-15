@@ -22,7 +22,8 @@ function getSqlConfig(): sql.config {
     options: {
       encrypt: process.env.SQL_SERVER_ENCRYPT !== undefined ? process.env.SQL_SERVER_ENCRYPT === 'true' : env.SQL_SERVER_ENCRYPT,
       trustServerCertificate: process.env.SQL_SERVER_TRUST_CERT !== undefined ? process.env.SQL_SERVER_TRUST_CERT !== 'false' : env.SQL_SERVER_TRUST_CERT,
-      requestTimeout: 45000
+      requestTimeout: 45000,
+      connectionIsolationLevel: sql.ISOLATION_LEVEL?.READ_UNCOMMITTED ?? 1
     }
   };
 }
@@ -72,7 +73,7 @@ export async function executeBiIncrementalProcedure(params: BiIncrementalParams)
   try {
     pool = await sql.connect(getSqlConfig());
     const request = pool.request();
-    request.timeout = 30000;
+    request.timeout = 45000;
     request.input('DataInicial', sql.VarChar(10), params.dataInicial);
     request.input('DataFinal', sql.VarChar(10), params.dataFinal);
     request.input('Flag', sql.Int, params.flag);
@@ -112,7 +113,7 @@ export async function executeBiIncrementalV2Procedure(params: BiIncrementalV2Par
   try {
     pool = await sql.connect(getSqlConfig());
     const request = pool.request();
-    request.timeout = 30000;
+    request.timeout = 45000;
     if (params.dataInicial) request.input('DataInicial', sql.VarChar(10), params.dataInicial);
     if (params.dataFinal) request.input('DataFinal', sql.VarChar(10), params.dataFinal);
     request.input('Flag', sql.Int, params.flag ?? 0);
@@ -157,7 +158,7 @@ export async function executeProdutividadeIncrementalProcedure(params: Produtivi
   try {
     pool = await sql.connect(getSqlConfig());
     const request = pool.request();
-    request.timeout = 30000;
+    request.timeout = 45000;
     request.input('DataInicial', sql.VarChar(10), params.dataInicial);
     request.input('DataFinal', sql.VarChar(10), params.dataFinal);
     request.input('IDCaixa', sql.VarChar(3), params.idCaixa ?? '0');
@@ -193,7 +194,7 @@ export async function executeTarefasIncrementalProcedure(params: TarefasIncremen
   try {
     pool = await sql.connect(getSqlConfig());
     const request = pool.request();
-    request.timeout = 30000;
+    request.timeout = 45000;
     if (params.dataInicial) request.input('DataInicial', sql.Date, params.dataInicial);
     if (params.dataFinal) request.input('DataFinal', sql.Date, params.dataFinal);
     request.input('SomenteAbertas', sql.Bit, params.somenteAbertas ?? 0);
@@ -326,7 +327,7 @@ export async function executeTarefasIncrementalV1FallbackProcedure(params: Taref
   try {
     pool = await sql.connect(getSqlConfig());
     const request = pool.request();
-    request.timeout = 30000;
+    request.timeout = 45000;
     if (params.dataInicial) request.input('DataInicial', sql.Date, params.dataInicial);
     if (params.dataFinal) request.input('DataFinal', sql.Date, params.dataFinal);
     request.input('SomenteAbertas', sql.Bit, params.somenteAbertas ?? 1);

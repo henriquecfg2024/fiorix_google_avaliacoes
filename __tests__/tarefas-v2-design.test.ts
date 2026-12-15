@@ -83,4 +83,21 @@ describe('Tarefas Incremental v2 SQL Design Validation', () => {
       expect(v2Section).toContain(col);
     }
   });
+
+  it('enforces READ UNCOMMITTED and MAXDOP 2 in all Tarefas v2 SQL scripts to prevent lock/CXPACKET timeouts', () => {
+    const incrementalV2 = sqlContent.split('CREATE PROCEDURE dbo.pr_Fiorix_BI_TAREFAS_Incremental_v2')[1];
+    expect(incrementalV2).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
+    expect(incrementalV2).toContain('OPTION (MAXDOP 2, RECOMPILE)');
+
+    const atualizacaoSql = fs.readFileSync(path.join(__dirname, '../sql/atualizacao_procedure_tarefas_livro.sql'), 'utf8');
+    expect(atualizacaoSql).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
+    expect(atualizacaoSql).toContain('OPTION (MAXDOP 2, RECOMPILE)');
+
+    const dbaScriptSql = fs.readFileSync(path.join(__dirname, '../sql/otimizacao_procedure_tarefas_nolock_maxdop.sql'), 'utf8');
+    expect(dbaScriptSql).toContain('ALTER PROCEDURE dbo.pr_Fiorix_BI_TAREFAS_Incremental_v2');
+    expect(dbaScriptSql).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
+    expect(dbaScriptSql).toContain('OPTION (MAXDOP 2, RECOMPILE)');
+    expect(dbaScriptSql).toContain('NUMERO_LIVRO');
+    expect(dbaScriptSql).toContain('OBSERVACAO_RECEPCAO');
+  });
 });
