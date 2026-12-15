@@ -406,3 +406,49 @@ export async function collectZabbixWindowsHostTelemetry(
     volumes,
   };
 }
+
+/**
+ * Consulta o Working Set (em MB) de um processo Windows via Zabbix Agent 2 (`proc_info[<proc>,wkset,sum]`).
+ * No Zabbix para Windows, `proc_info[...,wkset,...]` retorna o valor em kilobytes (KB).
+ */
+export async function queryZabbixWindowsProcessWorkingSetMb(
+  host: string,
+  processName = 'w3wp.exe',
+  port = 10050,
+  timeoutMs = 1500
+): Promise<number | null> {
+  if (!host || !processName) return null;
+  const raw = await queryZabbixAgentKey(host, `proc_info[${processName},wkset,sum]`, port, timeoutMs);
+  const kb = parsePositiveFiniteNumber(raw);
+  if (kb !== null && kb > 0) {
+    return round1(kb / 1024);
+  }
+  return null;
+}
+
+/**
+ * Coleta extras do SO no SRVSQL via Zabbix Agent 2 (`system.uptime` em 64-bit e RAM do `w3wp.exe`)
+ * para uso como fallback quando o WMI/CIM remoto estiver indisponível.
+ */
+export async function collectZabbixSrvsqlOsExtras(
+  host: string,
+  port = 10050,
+  timeoutMs = 1500
+): Promise<{ osUptimeSeconds: number | null; w3wpWorkingSetMb: number | null }> {
+  if (!host) {
+    return { osUptimeSeconds: null, w3wpWorkingSetMb: null };
+  }
+
+  const [uptimeRaw, w3wpWorkingSetMb] = await Promise.all([
+    queryZabbixAgentKey(host, 'system.uptime', port, timeoutMs),
+    queryZabbixWindowsProcessWorkingSetMb(host, 'w3wp.exe', port, timeoutMs),
+  ]);
+
+  const uptimeNum = parsePositiveFiniteNumber(uptimeRaw);
+  const osUptimeSeconds = uptimeNum !== null ? Math.floor(uptimeNum) : null;
+
+  return {
+    osUptimeSeconds,
+    w3wpWorkingSetMb,
+  };
+}

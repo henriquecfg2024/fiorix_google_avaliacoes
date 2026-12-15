@@ -3,10 +3,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   SQL_BACKGROUND_SYSTEM_COMMANDS,
+  collectZabbixSrvsqlOsExtras,
   collectZabbixWindowsHostTelemetry,
   encodeZabbixPassiveRequest,
   mergeWindowsVolumes,
   parseZabbixPassiveResponse,
+  queryZabbixWindowsProcessWorkingSetMb,
 } from '../zabbix-client.js';
 
 describe('srvsql-hardening-and-zabbix', () => {
@@ -97,5 +99,26 @@ describe('srvsql-hardening-and-zabbix', () => {
     );
     expect(briefingSrc).toContain('collectZabbixWindowsHostTelemetry');
     expect(briefingSrc).toContain("Windows Server (via Zabbix Agent 2)");
+  });
+
+  it('coleta RAM do w3wp.exe (KB -> MB) e uptime 64-bit via Zabbix Agent 2 além de w3wp_uptime_seconds no SQL', () => {
+    expect(typeof queryZabbixWindowsProcessWorkingSetMb).toBe('function');
+    expect(typeof collectZabbixSrvsqlOsExtras).toBe('function');
+
+    const zabbixSrc = readFileSync(
+      join(process.cwd(), 'src', 'services', 'zabbix-client.ts'),
+      'utf8'
+    );
+    expect(zabbixSrc).toContain('proc_info[${processName},wkset,sum]');
+    expect(zabbixSrc).toContain('round1(kb / 1024)');
+    expect(zabbixSrc).toContain("queryZabbixAgentKey(host, 'system.uptime'");
+
+    const briefingSrc = readFileSync(
+      join(process.cwd(), 'src', 'services', 'infra-briefing-telemetry.ts'),
+      'utf8'
+    );
+    expect(briefingSrc).toContain('DATEDIFF(SECOND, MIN(s.login_time), GETDATE())');
+    expect(briefingSrc).toContain('w3wp_uptime_seconds');
+    expect(briefingSrc).toContain('collectZabbixSrvsqlOsExtras');
   });
 });

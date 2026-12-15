@@ -18,6 +18,7 @@ import {
 } from '../db/siplania-readonly.js';
 import {
   SQL_BACKGROUND_COMMANDS_IN_CLAUSE,
+  collectZabbixSrvsqlOsExtras,
   collectZabbixWindowsHostTelemetry,
   collectZabbixWindowsVolumes,
   mergeWindowsVolumes,
@@ -75,6 +76,7 @@ export interface InfraBriefingSrvsqlRaw {
   iisLatencyMs: number | null;
   w3wpPid: number | null;
   w3wpFirstConnIso: string | null;
+  w3wpUptimeSeconds?: number | null;
   w3wpConnectionsCount: number | null;
   w3wpWorkingSetMb: number | null;
   perfIndexesCount: number | null;
@@ -639,6 +641,7 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
     iisLatencyMs: null,
     w3wpPid: null,
     w3wpFirstConnIso: null,
+    w3wpUptimeSeconds: null,
     w3wpConnectionsCount: null,
     w3wpWorkingSetMb: null,
     perfIndexesCount: null,
@@ -710,6 +713,7 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
         SELECT TOP (1)
           s.host_process_id AS w3wp_pid,
           CONVERT(VARCHAR(33), MIN(s.login_time), 126) AS w3wp_first_conn_iso,
+          CASE WHEN MIN(s.login_time) IS NOT NULL THEN DATEDIFF(SECOND, MIN(s.login_time), GETDATE()) ELSE NULL END AS w3wp_uptime_seconds,
           COUNT(*) AS w3wp_connections_count
         FROM sys.dm_exec_sessions s
         WHERE s.is_user_process = 1
@@ -818,6 +822,8 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
     result.w3wpPid = parseSqlFiniteNumber(w.w3wp_pid);
     result.w3wpFirstConnIso = w.w3wp_first_conn_iso ? String(w.w3wp_first_conn_iso) : null;
     result.w3wpConnectionsCount = parseSqlFiniteNumber(w.w3wp_connections_count);
+    const w3wpUptimeRaw = parseSqlFiniteNumber(w.w3wp_uptime_seconds);
+    result.w3wpUptimeSeconds = w3wpUptimeRaw !== null && w3wpUptimeRaw >= 0 ? w3wpUptimeRaw : null;
 
     result.perfIndexesCount = parseSqlFiniteNumber(pIdx.perf_indexes_count);
     result.perfIndexesSeeks = parseSqlFiniteNumber(pIdx.perf_indexes_seeks);
@@ -881,8 +887,21 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
   if (cim.cimAvailable) {
     result.w3wpWorkingSetMb = cim.w3wpWorkingSetMb;
     result.services = cim.services;
+    if (cim.osUptimeSeconds !== null && cim.osUptimeSeconds >= 0) {
+      result.osUptimeSeconds = cim.osUptimeSeconds;
+    }
     if (cim.volumes.length > 0) {
       result.volumes = mergeWindowsVolumes(result.volumes, cim.volumes);
+    }
+  }
+
+  if (zabbixVols.length > 0 && (result.w3wpWorkingSetMb === null || !cim.cimAvailable)) {
+    const zabbixExtras = await collectZabbixSrvsqlOsExtras(host, 10050, 1500);
+    if (result.w3wpWorkingSetMb === null && zabbixExtras.w3wpWorkingSetMb !== null) {
+      result.w3wpWorkingSetMb = zabbixExtras.w3wpWorkingSetMb;
+    }
+    if (!cim.cimAvailable && zabbixExtras.osUptimeSeconds !== null) {
+      result.osUptimeSeconds = zabbixExtras.osUptimeSeconds;
     }
   }
 
