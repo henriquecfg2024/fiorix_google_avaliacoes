@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.43 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.44 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -111,6 +111,35 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-15-briefing-srvsql-w3wp-timezone-zabbix-v2644',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'PERFORMANCE',
+    status: 'ATIVO',
+    title:
+      'Correção de Telemetria SRVSQL no Briefing Matinal: Idade w3wp (BRT/UTC) e Fallback Zabbix Agent 2 (OTA v2.6.44)',
+    implementedAt: '2026-12-15',
+    connectorVersion: 'v2.6.44',
+    summarySimple:
+      'A tela do Briefing Matinal exibia diferença de +3,0h na idade do processo w3wp.exe do IIS (3.4h quando o servidor havia subido há 24 min) e omitia a RAM do w3wp.exe ("--") quando o WMI/CIM remoto ao SRVSQL estava indisponível. Corrigimos o tratamento de fuso horário BRT/UTC na engine e adicionamos leitura direta da idade no SQL Server + fallback via Zabbix Agent 2 (porta 10050) para RAM do w3wp.exe e uptime 64-bit do Windows.',
+    problemBefore:
+      'No fiorix-connector, a query do w3wp enviava w3wp_first_conn_iso em horário local BRT sem offset e o engine.ts do FIORIX fazia Date.parse() assumindo UTC, somando +3,0h artificiais. Além disso, sem WMI/CIM remoto ativo entre SRVFILES e SRVSQL, w3wpWorkingSetMb permanecia null ("--") e osUptimeSeconds dependia de sys.dm_os_sys_info.ms_ticks (contador de 32 bits sujeito a wraparound após 49,7 dias).',
+    solutionApplied:
+      '1) No fiorix-connector (v2.6.44): adicionadas queryZabbixWindowsProcessWorkingSetMb (proc_info[w3wp.exe,wkset,sum] convertendo KB para MB) e collectZabbixSrvsqlOsExtras (system.uptime + w3wp.exe via TCP 10050) em zabbix-client.ts, além do cálculo de w3wp_uptime_seconds via DATEDIFF(SECOND, MIN(s.login_time), GETDATE()) e fallback Zabbix em infra-briefing-telemetry.ts. 2) No painel FIORIX: parseSqlLocalTimestampMs com offset padrão -03:00 e precedência para w3wpUptimeSeconds em engine.ts/types.ts.',
+    metricBefore: 'Idade w3wp com +3,0h de desvio · RAM w3wp: -- · Uptime SO limitado a ms_ticks 32-bit',
+    metricAfter: 'Idade w3wp exata (BRT) · RAM w3wp via Zabbix (MB) · Uptime SO 64-bit via Zabbix/CIM',
+    impactBadge: 'Telemetria Exata SRVSQL',
+    technicalDetails:
+      'No Zabbix Agent 2 para Windows, o item proc_info[w3wp.exe,wkset,sum] retorna o Working Set agregado em kilobytes (KB), convertido para MB com arredondamento de 1 casa decimal. Quando o CIM remoto responde, seu osUptimeSeconds também prevalece sobre ms_ticks.',
+    commandsSnippet: `-- Cálculo direto no SRVSQL e chaves Zabbix Agent 2 (10.0.0.25:10050):
+SELECT DATEDIFF(SECOND, MIN(s.login_time), GETDATE()) AS w3wp_uptime_seconds ...
+-- Zabbix passivo: proc_info[w3wp.exe,wkset,sum] (KB -> MB) e system.uptime`,
+    rollbackPlan:
+      'Reverter o OTA via painel HA para v2.6.43 e desfazer as alterações de parseSqlLocalTimestampMs / w3wpUptimeSeconds no FIORIX.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-15T21:42:00.000Z',
+  },
   {
     id: 'imp-2026-12-15-tarefas-timeout-read-uncommitted-retry-v2643',
     source: 'OFICIAL_CODIGO',

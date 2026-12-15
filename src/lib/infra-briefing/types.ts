@@ -67,6 +67,7 @@ export interface InfraBriefingSrvsqlRaw {
   iisLatencyMs: number | null;
   w3wpPid: number | null;
   w3wpFirstConnIso: string | null;
+  w3wpUptimeSeconds?: number | null;
   w3wpConnectionsCount: number | null;
   w3wpWorkingSetMb: number | null;
   perfIndexesCount: number | null;

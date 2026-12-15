@@ -20,6 +20,19 @@ function round2(val: number): number {
   return Math.round(val * 100) / 100;
 }
 
+export function parseSqlLocalTimestampMs(
+  iso: string | null | undefined,
+  defaultOffset = '-03:00',
+): number {
+  if (!iso) return Number.NaN;
+  const trimmed = iso.trim();
+  if (!trimmed) return Number.NaN;
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+    return Date.parse(trimmed);
+  }
+  return Date.parse(`${trimmed}${defaultOffset}`);
+}
+
 export function getBrtDateString(date: Date = new Date()): string {
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
@@ -418,9 +431,15 @@ export function evaluateInfraMorningBriefing(params: {
     srvsql.services = rawSql.services || [];
     srvsql.error = rawSql.error;
 
-    if (rawSql.w3wpFirstConnIso) {
+    if (
+      typeof rawSql.w3wpUptimeSeconds === 'number' &&
+      Number.isFinite(rawSql.w3wpUptimeSeconds) &&
+      rawSql.w3wpUptimeSeconds >= 0
+    ) {
+      srvsql.w3wpUptimeHours = round1(rawSql.w3wpUptimeSeconds / 3600);
+    } else if (rawSql.w3wpFirstConnIso) {
       const refMs = Date.parse(sample.observedAt || generatedAt);
-      const startMs = Date.parse(rawSql.w3wpFirstConnIso);
+      const startMs = parseSqlLocalTimestampMs(rawSql.w3wpFirstConnIso);
       if (Number.isFinite(refMs) && Number.isFinite(startMs) && refMs >= startMs) {
         srvsql.w3wpUptimeHours = round1((refMs - startMs) / 3_600_000);
       }
@@ -1131,13 +1150,16 @@ export function evaluateInfraMorningBriefing(params: {
       });
     }
 
+    let iaCpuStatus: 'OK' | 'WARNING' | 'CRITICAL' = 'OK';
+    let iaDiskStatus: InfraServerStatus = 'NO_DATA';
+
     if (rawIa.cimAvailable) {
       if (rawIa.cpuPercent !== null) {
-        const cpuStatus = rawIa.cpuPercent >= 85 ? 'CRITICAL' : rawIa.cpuPercent >= 70 ? 'WARNING' : 'OK';
-        if (cpuStatus !== 'OK') {
+        iaCpuStatus = rawIa.cpuPercent >= 85 ? 'CRITICAL' : rawIa.cpuPercent >= 70 ? 'WARNING' : 'OK';
+        if (iaCpuStatus !== 'OK') {
           srvsiplania.status = elevateServerStatus(
             srvsiplania.status,
-            cpuStatus === 'CRITICAL' ? 'CRITICAL' : 'WARNING',
+            iaCpuStatus === 'CRITICAL' ? 'CRITICAL' : 'WARNING',
           );
           preventiveActions.push(
             `CPU do SRVSIPLANIA em ${rawIa.cpuPercent}% (${rawIa.vcpuCount ?? 4} vCPUs): monitorar concorrência de OCR/exame IA.`,
@@ -1148,12 +1170,12 @@ export function evaluateInfraMorningBriefing(params: {
           server: 'SRVSIPLANIA',
           category: 'Processamento',
           label: 'CPU (4 vCPUs)',
-          status: cpuStatus,
+          status: iaCpuStatus,
           currentValue: `${rawIa.cpuPercent}% (${rawIa.vcpuCount ?? '--'} vCPUs)`,
           previousValue:
             previousBriefing?.srvsiplania.cpuPercent != null ? `${previousBriefing.srvsiplania.cpuPercent}%` : null,
           deltaLabel: null,
-          recommendation: cpuStatus === 'OK' ? null : 'Avaliar exames simultâneos no SiplanIA.',
+          recommendation: iaCpuStatus === 'OK' ? null : 'Avaliar exames simultâneos no SiplanIA.',
         });
       }
 
@@ -1187,7 +1209,7 @@ export function evaluateInfraMorningBriefing(params: {
         critFreePct: 10,
         critFreeGb: 15,
       });
-      const iaDiskStatus = addDiskChecks(
+      iaDiskStatus = addDiskChecks(
         'SRVSIPLANIA',
         srvsiplania.volumes,
         previousBriefing?.srvsiplania.volumes,
@@ -1219,7 +1241,13 @@ export function evaluateInfraMorningBriefing(params: {
       srvsiplania.status === 'OFFLINE'
         ? 'Portal SiplanIA e PostgreSQL inacessíveis em 10.0.0.6'
         : srvsiplania.status === 'CRITICAL'
-        ? `PostgreSQL (:${rawIa.postgresPort}) com falha ou contenção crítica em 10.0.0.6`
+        ? !rawIa.postgresReachable || pgAnomaliaCrit
+          ? `PostgreSQL (:${rawIa.postgresPort}) com falha ou contenção crítica em 10.0.0.6`
+          : iaCpuStatus === 'CRITICAL'
+          ? `Sobrecarga crítica de CPU no SRVSIPLANIA (${rawIa.cpuPercent}% · verificar OCR/exame IA)`
+          : iaDiskStatus === 'CRITICAL'
+          ? 'Alerta crítico de espaço em disco no SRVSIPLANIA'
+          : 'Alerta crítico de memória/recursos no SRVSIPLANIA'
         : !rawIa.cimAvailable
         ? rawIa.webReachable
           ? `Rede OK (Portal :${rawIa.webPort ?? '--'} + ${pgResumido}) · WMI/CIM Pendente`
@@ -1242,9 +1270,23 @@ export function evaluateInfraMorningBriefing(params: {
     overallStatus = 'ATTENTION';
   }
 
+  const firstCriticalCheck = checks.find((c) => c.status === 'CRITICAL');
+  const primaryCriticalAction =
+    (firstCriticalCheck
+      ? preventiveActions.find(
+          (a) =>
+            a.includes(firstCriticalCheck.server) &&
+            !/^Atenção preventiva\b/i.test(a),
+        ) ??
+        firstCriticalCheck.recommendation ??
+        `${firstCriticalCheck.server} — ${firstCriticalCheck.label}: ${firstCriticalCheck.currentValue}`
+      : null) ||
+    preventiveActions[0] ||
+    'anomalia crítica detectada na infraestrutura.';
+
   const executiveHeadline =
     overallStatus === 'CRITICAL'
-      ? `Ação Imediata: ${preventiveActions[0] || 'anomalia crítica detectada na infraestrutura.'}`
+      ? `Ação Imediata: ${primaryCriticalAction}`
       : overallStatus === 'ATTENTION'
       ? `Expediente liberado com ${preventiveActions.length} ponto(s) preventivo(s) de atenção.`
       : 'Todos os sistemas prontos para o expediente — SRVSQL, SRVFILES e SRVSIPLANIA estáveis.';

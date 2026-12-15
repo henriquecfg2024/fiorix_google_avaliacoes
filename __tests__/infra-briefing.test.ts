@@ -662,4 +662,79 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     expect(json.reason).toBe('connector_not_active');
     expect(querySpy).toHaveBeenCalled();
   });
+
+  it('10. Calcula idade do w3wp sem erro de +3h (BRT vs UTC) e prioriza w3wpUptimeSeconds quando enviado', () => {
+    // 1) Timestamp SQL local BRT sem offset ("17:18:00.000") vs observedAt UTC ("20:42:05.000Z" = 17:42:05 BRT -> 0.4h, nunca 3.4h)
+    const brtSample = buildHealthySample({
+      observedAt: '2026-12-15T20:42:05.000Z',
+    });
+    brtSample.srvsql!.w3wpFirstConnIso = '2026-12-15T17:18:00.000';
+    delete brtSample.srvsql!.w3wpUptimeSeconds;
+
+    const brtBriefing = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-15',
+      generatedAt: '2026-12-15T20:42:05.000Z',
+      trigger: 'PERIODIC',
+      sample: brtSample,
+    });
+    expect(brtBriefing.srvsql.w3wpUptimeHours).toBe(0.4);
+
+    // 2) Timestamp explícito em UTC ("07:00:00.000Z") vs observedAt ("10:15:05.000Z" -> 3.3h)
+    const utcSample = buildHealthySample({
+      observedAt: '2026-11-17T10:15:05.000Z',
+    });
+    utcSample.srvsql!.w3wpFirstConnIso = '2026-11-17T07:00:00.000Z';
+    delete utcSample.srvsql!.w3wpUptimeSeconds;
+
+    const utcBriefing = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-11-17',
+      generatedAt: '2026-11-17T10:15:05.000Z',
+      trigger: 'PERIODIC',
+      sample: utcSample,
+    });
+    expect(utcBriefing.srvsql.w3wpUptimeHours).toBe(3.3);
+
+    // 3) w3wpUptimeSeconds explícito tem precedência sobre w3wpFirstConnIso
+    const secSample = buildHealthySample({
+      observedAt: '2026-12-15T20:42:05.000Z',
+    });
+    secSample.srvsql!.w3wpFirstConnIso = '2026-12-15T14:00:00.000';
+    secSample.srvsql!.w3wpUptimeSeconds = 1440;
+
+    const secBriefing = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-15',
+      generatedAt: '2026-12-15T20:42:05.000Z',
+      trigger: 'PERIODIC',
+      sample: secSample,
+    });
+    expect(secBriefing.srvsql.w3wpUptimeHours).toBe(0.4);
+  });
+
+  it('11. Em CRITICAL por CPU no SRVSIPLANIA com WARNING em disco do SRVSQL, executiveHeadline e srvsiplania.headline destacam o motivo crítico real', () => {
+    const sample = buildHealthySample();
+    sample.srvsql!.volumes = [
+      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 299.51, freeGb: 59.19, freePercent: 19.8 },
+      { mountPoint: 'D:\\', label: 'SQL', totalGb: 1599.9, freeGb: 1109.4, freePercent: 69.3 },
+    ];
+    sample.srvsiplania!.cpuPercent = 88.8;
+
+    const briefing = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-15',
+      generatedAt: '2026-12-15T21:52:06.000Z',
+      trigger: 'PERIODIC',
+      sample,
+    });
+
+    expect(briefing.overallStatus).toBe('CRITICAL');
+    expect(briefing.srvsql.status).toBe('WARNING');
+    expect(briefing.srvsiplania.status).toBe('CRITICAL');
+    expect(briefing.executiveHeadline).toContain('SRVSIPLANIA');
+    expect(briefing.executiveHeadline).not.toContain('Atenção preventiva em SRVSQL');
+    expect(briefing.srvsiplania.headline).toContain('CPU');
+    expect(briefing.srvsiplania.headline).not.toContain('PostgreSQL');
+  });
 });
