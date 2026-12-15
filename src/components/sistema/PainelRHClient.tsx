@@ -35,6 +35,7 @@ import { supabase } from "@/lib/supabase";
 import { HoleriteUploader } from "@/components/rh/HoleriteUploader";
 import { CLT135Validator } from "@/components/rh/CLT135Validator";
 import { ComunicadoAuditModal, AuditEntry } from "@/components/rh/ComunicadoAuditModal";
+import { ComunicadosPendentesModal } from "@/components/rh/ComunicadosPendentesModal";
 import { Planejamento2027Tab } from "@/components/rh/Planejamento2027Tab";
 import { EscalaAnualClient } from "@/components/ferias/EscalaAnualClient";
 import {
@@ -172,6 +173,7 @@ export function PainelRHClient({
 
   // Modais de Comunicados
   const [auditComunicado, setAuditComunicado] = useState<ComunicadoItem | null>(null);
+  const [pendentesModalOpen, setPendentesModalOpen] = useState(false);
   const [novoModalOpen, setNovoModalOpen] = useState(false);
   const [viewComunicadoModal, setViewComunicadoModal] = useState<ComunicadoItem | null>(null);
   const [editComunicadoModal, setEditComunicadoModal] = useState<ComunicadoItem | null>(null);
@@ -559,7 +561,16 @@ export function PainelRHClient({
             </div>
 
             {/* KPI 3: Ciências Pendentes */}
-            <div className="rounded-[24px] border border-white/15 bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => setPendentesModalOpen(true)}
+              aria-label="Visualizar colaboradores com ciências pendentes"
+              className={`w-full text-left rounded-[24px] border border-white/15 bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4 cursor-pointer group transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 ${
+                pendentesCriticos > 0
+                  ? "hover:border-amber-400/50 hover:bg-[#10182E]/95"
+                  : "hover:border-indigo-400/40 hover:bg-[#10182E]/95"
+              }`}
+            >
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -589,9 +600,21 @@ export function PainelRHClient({
                     ? "Aguardando leitura e confirmação no mural"
                     : "Todos os destinatários confirmaram ciência"}
                 </p>
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-1 transition-colors ${
+                    pendentesCriticos > 0
+                      ? "text-amber-300/90 group-hover:text-amber-200"
+                      : "text-indigo-300/90 group-hover:text-indigo-200"
+                  }`}
+                >
+                  <span>
+                    {pendentesCriticos > 0 ? "Ver colaboradores pendentes" : "Consultar resumo nominal"}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </span>
               </div>
               <div
-                className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-inner ${
+                className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-inner transition-transform group-hover:scale-105 ${
                   pendentesCriticos > 0
                     ? "bg-amber-500/15 border-amber-500/30 text-amber-400"
                     : "bg-indigo-500/15 border-indigo-500/30 text-indigo-400"
@@ -603,7 +626,7 @@ export function PainelRHClient({
                   <ShieldCheck className="w-6 h-6" />
                 )}
               </div>
-            </div>
+            </button>
           </div>
         )}
 
@@ -1330,6 +1353,20 @@ export function PainelRHClient({
           totalCiencias={auditComunicado.ciencias}
           auditorias={auditComunicado.auditorias || []}
           onClose={() => setAuditComunicado(null)}
+        />
+      )}
+
+      {/* Modal Colaboradores com Ciências Pendentes */}
+      {pendentesModalOpen && (
+        <ComunicadosPendentesModal
+          comunicados={comunicadosPublicados}
+          totalPendenciasCard={pendentesCriticos}
+          onClose={() => setPendentesModalOpen(false)}
+          onOpenComunicadoAudit={(comunicadoId) => {
+            const found = comunicadosPublicados.find((c) => c.id === comunicadoId);
+            setPendentesModalOpen(false);
+            if (found) setAuditComunicado(found);
+          }}
         />
       )}
 
