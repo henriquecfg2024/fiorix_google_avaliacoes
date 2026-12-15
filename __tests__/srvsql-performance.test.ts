@@ -16,6 +16,9 @@ import {
   evaluateWebriSessionAssociation,
   formatMetricOrMissing,
   generateEvidenceDiagnostics,
+  isSignificantBlockingContention,
+  SRVSQL_VISUAL_BLOCKING_WARNING_MIN_SECONDS,
+  SRVSQL_VISUAL_BLOCKING_WARNING_MIN_SESSIONS,
   sortCostlyQueries,
   sortDatabaseSpaces,
   sortFileIoDeltas,
@@ -1801,7 +1804,7 @@ describe('Módulo Performance do SRVSQL — Validação Técnica (Seção 11)', 
           hostName: 'SRVSQL',
           programName: '.Net SqlClient Data Provider',
           databaseName: 'WEBRI',
-          sessionStatus: 'running',
+          sessionStatus: 'running' as const,
           requestStatus: 'running',
           command: 'SELECT',
           waitType: null,
@@ -2413,5 +2416,177 @@ describe('Módulo Performance do SRVSQL — Validação Técnica (Seção 11)', 
     expect(snap.kpis.diskWriteLatencyMs).toBe(0);
     expect(snap.overallHealth).toBe('NORMAL');
     expect(snap.bannerMessage).not.toContain('Aumento de latência de escrita em dados (.mdf) do WEBRI');
+  });
+
+  it('26. Limiar visual de contenção por bloqueios exige >= 3s de espera ou >= 3 sessões bloqueadas', () => {
+    expect(SRVSQL_VISUAL_BLOCKING_WARNING_MIN_SECONDS).toBe(3);
+    expect(SRVSQL_VISUAL_BLOCKING_WARNING_MIN_SESSIONS).toBe(3);
+    expect(isSignificantBlockingContention({ blockedSessionsCount: 0, maxBlockedDurationSeconds: 0 })).toBe(false);
+    expect(isSignificantBlockingContention({ blockedSessionsCount: 1, maxBlockedDurationSeconds: 0.5 })).toBe(false);
+    expect(isSignificantBlockingContention({ blockedSessionsCount: 2, maxBlockedDurationSeconds: 2.9 })).toBe(false);
+    expect(isSignificantBlockingContention({ blockedSessionsCount: 1, maxBlockedDurationSeconds: 3 })).toBe(true);
+    expect(isSignificantBlockingContention({ blockedSessionsCount: 3, maxBlockedDurationSeconds: 0.5 })).toBe(true);
+
+    const makeSample = (tenantTag: string, waitMs: number, blockedIds: number[]) => ({
+      observedAt: new Date(Date.now() - 15_000).toISOString(),
+      collectionDurationMs: 40,
+      simpleConnectivityPingMs: 3,
+      cpuTotalPercent: 20,
+      sqlCpuPercent: 14,
+      cpuCount: 10,
+      totalUserSessionsCount: 720,
+      sqlMetadata: {
+        serverName: `SRVSQL-${tenantTag}`,
+        machineName: 'SRVSQL',
+        instanceName: 'MSSQLSERVER',
+        edition: 'Standard Edition (64-bit)',
+        productVersion: '11.0.7507.2',
+        productLevel: 'SP4',
+        majorVersion: 11,
+        sqlServerStartTime: '2026-11-01T07:00:00.000',
+        loginUsed: 'fiorix_connector',
+        hasViewServerState: true,
+        hasViewServerPerformanceState: false,
+        hasViewAnyDefinition: true,
+        queryStoreSupported: false,
+        queryStoreEnabled: null,
+        requiredPermissionLabel: 'VIEW SERVER STATE ativo',
+      },
+      windowsMemory: {
+        totalPhysicalMb: 73999,
+        availablePhysicalMb: 9100,
+        usedPhysicalMb: 64899,
+        usedPercent: 88,
+        committedMb: 68000,
+        commitLimitMb: 95000,
+        commitPercent: 72,
+        pagesPerSec: null,
+        pageInputsPerSec: null,
+        pageFaultsPerSec: null,
+        windowsMemoryPressure: 'NORMAL' as const,
+      },
+      windowsVolumes: [
+        {
+          volume: 'D:',
+          label: 'Volume SQL D:\\',
+          role: 'SQL_DATA' as const,
+          readLatencyMs: 0,
+          writeLatencyMs: 0,
+          readsPerSec: null,
+          writesPerSec: null,
+          throughputMbPerSec: null,
+          queueLength: null,
+          freeSpaceGb: 900,
+          totalSpaceGb: 1600,
+          freePercent: 56,
+        },
+      ],
+      windowsServices: [],
+      concurrentEvents: [],
+      windowsProcesses: [],
+      windowsNetwork: [],
+      waitStatsRaw: [],
+      fileIoRaw: [],
+      sqlMemory: {
+        totalServerMemoryMb: 44032,
+        targetServerMemoryMb: 44032,
+        maxServerMemoryConfigMb: 44032,
+        minServerMemoryConfigMb: 16,
+        sqlProcessWorkingSetMb: 44032,
+        sqlProcessPrivateMb: 44032,
+        pageLifeExpectancySec: 1851,
+        bufferCacheHitRatioPercent: 100,
+        memoryGrantsPending: 0,
+        memoryGrantsActive: 0,
+        grantedWorkspaceMemoryMb: 0,
+        maxWorkspaceMemoryMb: null,
+        processPhysicalMemoryLow: false,
+        processVirtualMemoryLow: false,
+      },
+      databaseSpaces: [],
+      costlyQueries: [],
+      activeSessions: [
+        {
+          sessionId: 610,
+          loginName: 'webri',
+          hostName: 'EST-01',
+          programName: '.Net SqlClient Data Provider',
+          databaseName: 'WEBRI',
+          sessionStatus: 'running' as const,
+          requestStatus: 'running',
+          command: 'SELECT',
+          waitType: null,
+          waitTimeMs: 0,
+          waitResource: null,
+          blockingSessionId: null,
+          cpuTimeMs: 1200,
+          elapsedTimeMs: 5200,
+          logicalReads: 350000,
+          writes: 0,
+          openTransactionCount: 0,
+          transactionBeginTimeIso: null,
+          lastRequestStartTimeIso: null,
+          lastRequestEndTimeIso: null,
+          queryHash: '0xDD1C370F747B1B2A',
+          queryPlanHash: null,
+          operationSummary: 'SELECT em WEBRI',
+          isWebriAssociated: true,
+          webriConfidence: 'ALTA' as const,
+          webriMatchReason: 'WEBRI',
+        },
+        ...blockedIds.map((sid) => ({
+          sessionId: sid,
+          loginName: 'webri',
+          hostName: 'EST-02',
+          programName: '.Net SqlClient Data Provider',
+          databaseName: 'WEBRI',
+          sessionStatus: 'running' as const,
+          requestStatus: 'suspended',
+          command: 'UPDATE',
+          waitType: 'LCK_M_IX',
+          waitTimeMs: waitMs,
+          waitResource: 'OBJECT: 20:226099846:0',
+          blockingSessionId: 610,
+          cpuTimeMs: 10,
+          elapsedTimeMs: waitMs + 10,
+          logicalReads: 120,
+          writes: 2,
+          openTransactionCount: 2,
+          transactionBeginTimeIso: null,
+          lastRequestStartTimeIso: null,
+          lastRequestEndTimeIso: null,
+          queryHash: '0x2E9EE2391EA13723',
+          queryPlanHash: null,
+          operationSummary: 'Bloqueada pela sessão 610',
+          isWebriAssociated: true,
+          webriConfidence: 'ALTA' as const,
+          webriMatchReason: 'WEBRI',
+        })),
+      ],
+    });
+
+    // a) 1 sessão bloqueada por 499 ms (0.5s) -> mantém NORMAL, preservando registro de bloqueio
+    const tBrief = 'tenant-blocking-brief-05s';
+    ingestCollectorSample(tBrief, makeSample(tBrief, 499, [592]));
+    const snapBrief = buildSrvsqlPerformanceSnapshot(tBrief, 'LIVE_OR_REAL', '30m');
+    expect(snapBrief.kpis.blockedSessionsCount).toBe(1);
+    expect(snapBrief.kpis.maxBlockedDurationSeconds).toBe(0.5);
+    expect(snapBrief.blockingChains).toHaveLength(1);
+    expect(snapBrief.overallHealth).toBe('NORMAL');
+
+    // b) 1 sessão bloqueada por 4005 ms (4s >= 3s) -> eleva para ATENCAO
+    const tWait4s = 'tenant-blocking-wait-4s';
+    ingestCollectorSample(tWait4s, makeSample(tWait4s, 4005, [463]));
+    const snapWait4s = buildSrvsqlPerformanceSnapshot(tWait4s, 'LIVE_OR_REAL', '30m');
+    expect(snapWait4s.kpis.blockedSessionsCount).toBe(1);
+    expect(snapWait4s.kpis.maxBlockedDurationSeconds).toBe(4);
+    expect(snapWait4s.overallHealth).toBe('ATENCAO');
+
+    // c) 3 sessões bloqueadas por 500 ms (0.5s, >= 3 sessões) -> eleva para ATENCAO
+    const tMulti = 'tenant-blocking-3sessions';
+    ingestCollectorSample(tMulti, makeSample(tMulti, 500, [592, 593, 594]));
+    const snapMulti = buildSrvsqlPerformanceSnapshot(tMulti, 'LIVE_OR_REAL', '30m');
+    expect(snapMulti.kpis.blockedSessionsCount).toBe(3);
+    expect(snapMulti.overallHealth).toBe('ATENCAO');
   });
 });

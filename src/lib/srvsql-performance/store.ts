@@ -27,6 +27,7 @@ import {
   evaluateAlertsWithHysteresis,
   evaluateWebriSessionAssociation,
   generateEvidenceDiagnostics,
+  isSignificantBlockingContention,
 } from './engine';
 import type {
   AlertEventRecord,
@@ -2543,6 +2544,10 @@ export function buildSrvsqlPerformanceSnapshot(
       });
       state.alerts = evaluatedAlerts;
 
+      const hasSignificantBlocking = isSignificantBlockingContention({
+        blockedSessionsCount: blockedCount,
+        maxBlockedDurationSeconds: maxBlockedSec,
+      });
       const hasCrit =
         liveDiagnostics.some((d) => d.severity === 'CRITICO') ||
         evaluatedAlerts.some((a) => a.active && a.severity === 'CRITICAL');
@@ -2550,7 +2555,7 @@ export function buildSrvsqlPerformanceSnapshot(
         collectorStatus === 'STALE' ||
         liveDiagnostics.some((d) => d.severity === 'ATENCAO') ||
         evaluatedAlerts.some((a) => a.active && a.severity === 'WARNING') ||
-        blockedCount > 0;
+        hasSignificantBlocking;
 
       const overallHealth =
         collectorStatus === 'OFFLINE'

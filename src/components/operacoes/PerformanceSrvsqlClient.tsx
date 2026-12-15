@@ -24,6 +24,7 @@ import {
   bucketTimelinePoints,
   buildSiplanIncidentReport,
   formatMetricOrMissing,
+  isSignificantBlockingContention,
   sortCostlyQueries,
   sortDatabaseSpaces,
   sortFileIoDeltas,
@@ -674,6 +675,11 @@ export function PerformanceSrvsqlClient({
     };
   }, [snapshot.timeline]);
 
+  const hasSignificantBlocking = isSignificantBlockingContention({
+    blockedSessionsCount: snapshot.kpis.blockedSessionsCount,
+    maxBlockedDurationSeconds: snapshot.kpis.maxBlockedDurationSeconds,
+  });
+
   const statusPill = useMemo(() => {
     if (snapshot.overallHealth === 'COLETOR_INDISPONIVEL') {
       return {
@@ -694,7 +700,7 @@ export function PerformanceSrvsqlClient({
       };
     }
     const hasRealContention =
-      snapshot.blockingChains.length > 0 ||
+      hasSignificantBlocking ||
       (snapshot.kpis.diskWriteLatencyMs !== null && snapshot.kpis.diskWriteLatencyMs >= 20) ||
       (snapshot.kpis.serverCpuPercent !== null && snapshot.kpis.serverCpuPercent >= 85);
 
@@ -721,7 +727,7 @@ export function PerformanceSrvsqlClient({
     };
   }, [
     snapshot.overallHealth,
-    snapshot.blockingChains.length,
+    hasSignificantBlocking,
     snapshot.kpis.diskWriteLatencyMs,
     snapshot.kpis.serverCpuPercent,
     snapshot.dataSourceMode,
@@ -980,7 +986,7 @@ export function PerformanceSrvsqlClient({
               ) : (
                 <span
                   className={`text-3xl font-extrabold tracking-tight ${
-                    snapshot.kpis.blockedSessionsCount > 0 ? 'text-amber-300' : 'text-slate-100'
+                    hasSignificantBlocking ? 'text-amber-300' : 'text-slate-100'
                   }`}
                 >
                   {formatMetricOrMissing(snapshot.kpis.blockedSessionsCount)}

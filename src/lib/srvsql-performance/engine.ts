@@ -977,6 +977,22 @@ export function evaluateMemoryPressureEvidence(params: {
 /**
  * Gera diagnósticos estruturados com evidências, diferenciando correlação de causa comprovada (Seção 6 e Seção 9).
  */
+export const SRVSQL_VISUAL_BLOCKING_WARNING_MIN_SECONDS = 3;
+export const SRVSQL_VISUAL_BLOCKING_WARNING_MIN_SESSIONS = 3;
+
+export function isSignificantBlockingContention(params: {
+  blockedSessionsCount: number | null | undefined;
+  maxBlockedDurationSeconds: number | null | undefined;
+}): boolean {
+  const count = Number(params.blockedSessionsCount ?? 0);
+  if (!Number.isFinite(count) || count <= 0) return false;
+  const maxSec = Number(params.maxBlockedDurationSeconds ?? 0);
+  return (
+    (Number.isFinite(maxSec) && maxSec >= SRVSQL_VISUAL_BLOCKING_WARNING_MIN_SECONDS) ||
+    count >= SRVSQL_VISUAL_BLOCKING_WARNING_MIN_SESSIONS
+  );
+}
+
 export function generateEvidenceDiagnostics(params: {
   intervalLabel: string;
   cpuPercent: number | null;
@@ -1082,7 +1098,8 @@ export function generateEvidenceDiagnostics(params: {
     const blockSeverity: EvidenceDiagnosticItem['severity'] =
       effectiveBlockSec >= blockingThresh.crit
         ? 'CRITICO'
-        : effectiveBlockSec >= blockingThresh.warn || primary.totalBlockedSessions >= 2
+        : effectiveBlockSec >= blockingThresh.warn ||
+            primary.totalBlockedSessions >= SRVSQL_VISUAL_BLOCKING_WARNING_MIN_SESSIONS
           ? 'ATENCAO'
           : 'INFORMATIVO';
 
