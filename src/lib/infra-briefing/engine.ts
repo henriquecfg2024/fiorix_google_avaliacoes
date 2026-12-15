@@ -750,7 +750,7 @@ export function evaluateInfraMorningBriefing(params: {
       }
 
       srvsql.volumes = evaluateVolumesList(rawSql.volumes || [], previousBriefing?.srvsql.volumes, {
-        warnFreePct: 20,
+        warnFreePct: 15,
         critFreePct: 10,
         critFreeGb: 15,
       });
@@ -1155,7 +1155,7 @@ export function evaluateInfraMorningBriefing(params: {
 
     if (rawIa.cimAvailable) {
       if (rawIa.cpuPercent !== null) {
-        iaCpuStatus = rawIa.cpuPercent >= 85 ? 'CRITICAL' : rawIa.cpuPercent >= 70 ? 'WARNING' : 'OK';
+        iaCpuStatus = rawIa.cpuPercent >= 92 ? 'CRITICAL' : rawIa.cpuPercent >= 80 ? 'WARNING' : 'OK';
         if (iaCpuStatus !== 'OK') {
           srvsiplania.status = elevateServerStatus(
             srvsiplania.status,

@@ -566,7 +566,7 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     sample.srvsql!.sqlLockedPagesMb = 42100;
     sample.srvsql!.sqlMaxServerMemoryMb = 44032;
     sample.srvsql!.volumes = [
-      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 120, freeGb: 18, freePercent: 15.0 },
+      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 120, freeGb: 17.4, freePercent: 14.5 },
       { mountPoint: 'D:\\', label: 'SQL', totalGb: 1599.9, freeGb: 1104.5, freePercent: 69.0 },
       { mountPoint: 'E:\\', label: 'BKP_SQL', totalGb: 1000, freeGb: 85, freePercent: 8.5 },
     ];
@@ -605,11 +605,11 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
 
     expect(okBriefing.highlights.some((h) => h.includes('zero pressão de memória'))).toBe(true);
 
-    // Quando apenas C:\ está em WARNING (19,9% livre), o subtítulo do card deve citar Disco C: explicitamente
+    // Quando apenas C:\ está em WARNING (< 15% livre), o subtítulo do card deve citar Disco C: explicitamente
     const diskWarnSample = buildHealthySample();
     diskWarnSample.srvsql!.freeRamMb = 8320;
     diskWarnSample.srvsql!.volumes = [
-      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 299.5, freeGb: 59.5, freePercent: 19.9 },
+      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 299.5, freeGb: 43.5, freePercent: 14.5 },
       { mountPoint: 'D:\\', label: 'SQL', totalGb: 1599.9, freeGb: 1103.9, freePercent: 69.0 },
     ];
     const diskWarnBriefing = evaluateInfraMorningBriefing({
@@ -716,10 +716,10 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
   it('11. Em CRITICAL por CPU no SRVSIPLANIA com WARNING em disco do SRVSQL, executiveHeadline e srvsiplania.headline destacam o motivo crítico real', () => {
     const sample = buildHealthySample();
     sample.srvsql!.volumes = [
-      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 299.51, freeGb: 59.19, freePercent: 19.8 },
+      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 299.51, freeGb: 42.0, freePercent: 14.0 },
       { mountPoint: 'D:\\', label: 'SQL', totalGb: 1599.9, freeGb: 1109.4, freePercent: 69.3 },
     ];
-    sample.srvsiplania!.cpuPercent = 88.8;
+    sample.srvsiplania!.cpuPercent = 93.5;
 
     const briefing = evaluateInfraMorningBriefing({
       tenantId: 't-7ri',
@@ -736,5 +736,23 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     expect(briefing.executiveHeadline).not.toContain('Atenção preventiva em SRVSQL');
     expect(briefing.srvsiplania.headline).toContain('CPU');
     expect(briefing.srvsiplania.headline).not.toContain('PostgreSQL');
+
+    // Cenário recalibrado: SRVSQL C:\ em 19,8% (59,22 GB) e CPU SRVSIPLANIA em 77,9% ficam HEALTHY
+    const calibratedSample = buildHealthySample();
+    calibratedSample.srvsql!.volumes = [
+      { mountPoint: 'C:\\', label: 'SO / PageFile', totalGb: 299.51, freeGb: 59.22, freePercent: 19.8 },
+      { mountPoint: 'D:\\', label: 'SQL', totalGb: 1599.9, freeGb: 1109.4, freePercent: 69.3 },
+    ];
+    calibratedSample.srvsiplania!.cpuPercent = 77.9;
+    const okBriefing = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-15',
+      generatedAt: '2026-12-15T22:27:58.000Z',
+      trigger: 'PERIODIC',
+      sample: calibratedSample,
+    });
+    expect(okBriefing.overallStatus).toBe('HEALTHY');
+    expect(okBriefing.srvsql.status).toBe('HEALTHY');
+    expect(okBriefing.srvsiplania.status).toBe('HEALTHY');
   });
 });

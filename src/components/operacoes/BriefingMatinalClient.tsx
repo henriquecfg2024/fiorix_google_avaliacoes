@@ -890,9 +890,9 @@ export function BriefingMatinalClient({
                       tone={
                         b.srvsiplania.cpuPercent === null
                           ? 'neutral'
-                          : b.srvsiplania.cpuPercent >= 85
+                          : b.srvsiplania.cpuPercent >= 92
                           ? 'crit'
-                          : b.srvsiplania.cpuPercent >= 70
+                          : b.srvsiplania.cpuPercent >= 80
                           ? 'warn'
                           : 'ok'
                       }
