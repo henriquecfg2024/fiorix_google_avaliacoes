@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.42 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.43 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -111,6 +111,44 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-15-tarefas-timeout-read-uncommitted-retry-v2643',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'PERFORMANCE',
+    status: 'ATIVO',
+    title:
+      'Blindagem BI contra Bloqueios LCK_M_S / CXPACKET (READ UNCOMMITTED + MAXDOP 2 em Tarefas v2) e Retry Curto 2m/5m (OTA v2.6.43)',
+    implementedAt: '2026-12-15',
+    connectorVersion: 'v2.6.43',
+    summarySimple:
+      'Às 09:45 do dia 15/12/2026, o módulo Tarefas sofreu um timeout de 45s por concorrência com extrações paralelas do Power BI Gateway (Mashup Engine), exibindo 11m de atraso sem aviso visual na tabela. Blindamos todas as conexões SQL do conector com isolamento READ UNCOMMITTED, aplicamos MAXDOP 2 + RECOMPILE na procedure de Tarefas (caindo para 2,3s ao vivo), adicionamos retentativas automáticas em 2m/5m e corrigimos o painel para exibir falhas SQL imediatamente.',
+    problemBefore:
+      'Na janela de 09:35–09:47 BRT, 10–17 sessões simultâneas do Power BI Gateway (SPCM_EPP, queryHash 0x29F97C851E451D4C) e uma consulta de CLAYTON-FINANCE geraram saturação de paralelismo (CXPACKET +2,95M ms) e uma cadeia de 12 bloqueios no WEBRI (SPID 156 presa 456s em LCK_M_IX). A execução SPID 446 de dbo.pr_Fiorix_BI_TAREFAS_Incremental_v2 rodava em READ COMMITTED padrão e atingiu 45.000 ms às 09:45:45, sem retry automático (ficaria parada até 10:45) e mascarada no painel sob bolinha verde e "100% no prazo".',
+    solutionApplied:
+      '1) No fiorix-connector (v2.6.43): adicionado connectionIsolationLevel READ UNCOMMITTED global no pool mssql/tedious, alinhado request.timeout=45000 e criado retry automático curto [120s, 300s] no Scheduler para erros transitórios no expediente. 2) No SRVSQL\\WEBRI: aplicado sql/otimizacao_procedure_tarefas_nolock_maxdop.sql na dbo.pr_Fiorix_BI_TAREFAS_Incremental_v2 (SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED + OPTION (MAXDOP 2, RECOMPILE)). 3) No painel FIORIX: persistência de lastErrorAt no heartbeat e exibição imediata de falhas SQL + rodapé dinâmico na IncrementalSyncTable.',
+    metricBefore: 'Timeout 45.000 ms às 09:45 · Sem retry (60 min espera) · Bolinha verde mascarando erro',
+    metricAfter: 'Tarefas v2 executando em 2.286 ms (99 regs) · Retry automático 2m/5m · Alerta SQL imediato',
+    impactBadge: '0 Locks · Retry 2m/5m',
+    technicalDetails:
+      'Telemetria DMV comprovou disco saudável (tempdb 0,9–5,4 ms), RAM saudável (PLE 3.265 s, Memory Grants Pending = 0) e fila SQLite WAL zerada, sem perda de registros. A negociação READ UNCOMMITTED no handshake TDS protege todas as 7 procedures incrementais e cursores mesmo sob contenção externa.',
+    commandsSnippet: `-- Script aplicado pelo DBA em SRVSQL\\WEBRI (otimizacao_procedure_tarefas_nolock_maxdop.sql):
+USE [WEBRI];
+GO
+ALTER PROCEDURE dbo.pr_Fiorix_BI_TAREFAS_Incremental_v2
+...
+BEGIN
+  SET NOCOUNT ON;
+  SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+  ...
+  ORDER BY C.cursor_value, T.PK_Id, H.ID_HISTORICO
+  OPTION (MAXDOP 2, RECOMPILE);
+END;`,
+    rollbackPlan:
+      'Reverter o OTA via painel HA para v2.6.42 e reexecutar o ALTER PROCEDURE de pr_Fiorix_BI_TAREFAS_Incremental_v2 sem READ UNCOMMITTED / MAXDOP 2, RECOMPILE.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-15T13:25:00.000Z',
+  },
   {
     id: 'imp-2026-12-10-srvsql-contraditorio-sessao-presa-unificacao-itau',
     source: 'OFICIAL_CODIGO',

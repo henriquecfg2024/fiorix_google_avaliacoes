@@ -1,11 +1,11 @@
 {
-  "version": "v2.6.42",
-  "publishedAt": "2026-12-09T17:30:26.515Z",
+  "version": "v2.6.43",
+  "publishedAt": "2026-12-15T13:25:29.832Z",
   "bundle": {
     "fileName": "index.js",
-    "sha256": "b78f667a33d107f069bc8bd1546c65d4726097e7b2002a0a08b96138f3c7b148",
-    "sizeBytes": 6425724,
-    "gzipBytes": 1277661
+    "sha256": "b7e7102fbd15fb3eb381a68d0f7ee8457c586d955417c383d58becd77a42ae64",
+    "sizeBytes": 6429939,
+    "gzipBytes": 1278628
   },
   "nssm": {
     "sha256": "eee9c44c29c2be011f1f1e43bb8c3fca888cb81053022ec5a0060035de16d848",
