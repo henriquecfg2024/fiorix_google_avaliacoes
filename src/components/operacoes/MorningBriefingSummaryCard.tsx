@@ -8,11 +8,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
-  Cpu,
-  Database,
-  HardDrive,
   RefreshCw,
-  Server,
   Sunrise,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -32,25 +28,11 @@ function pickLowestVolume(
   return [...candidates].sort((a, b) => (a.freePercent ?? 100) - (b.freePercent ?? 100))[0] ?? null;
 }
 
-function formatShortDisk(
-  vol: InfraBriefingVolumeEvaluated | null,
-  missingTitle = 'Coleta de disco do SO pendente',
-): { label: string; value: string; title: string; missing: boolean } {
-  if (!vol) {
-    return { label: 'Disco', value: '—', title: missingTitle, missing: true };
-  }
+function formatVolumeTooltip(vol: InfraBriefingVolumeEvaluated | null): string {
+  if (!vol) return 'Disco: pendente';
   const drive = vol.mountPoint.replace(/\\+$/, '');
-  return {
-    label: `Disco ${drive}`,
-    value:
-      vol.freePercent !== null
-        ? `${Math.round(vol.freePercent)}%`
-        : vol.freeGb !== null
-          ? `${vol.freeGb} GB`
-          : '—',
-    title: `${vol.mountPoint}: ${vol.freeGb ?? '--'} GB livres de ${vol.totalGb ?? '--'} GB (${vol.freePercent ?? '--'}%)`,
-    missing: false,
-  };
+  const pct = vol.freePercent !== null ? `${Math.round(vol.freePercent)}%` : '--';
+  return `Disco ${drive} ${pct} livre`;
 }
 
 function formatShortTimeBrt(iso: string | null | undefined): string {
@@ -102,18 +84,22 @@ function getOverallStyle(status: InfraOverallStatus): {
   }
 }
 
-function getServerPillBadge(status: InfraServerStatus): { label: string; className: string } {
+function getServerDotStyle(status: InfraServerStatus): {
+  label: string;
+  dotClass: string;
+  textClass: string;
+} {
   switch (status) {
     case 'HEALTHY':
-      return { label: 'Saudável', className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' };
+      return { label: 'Saudável', dotClass: 'bg-emerald-400', textClass: 'text-emerald-300' };
     case 'WARNING':
-      return { label: 'Atenção', className: 'border-amber-500/30 bg-amber-500/10 text-amber-300' };
+      return { label: 'Atenção', dotClass: 'bg-amber-400', textClass: 'text-amber-300' };
     case 'CRITICAL':
-      return { label: 'Crítico', className: 'border-rose-500/35 bg-rose-500/15 text-rose-300' };
+      return { label: 'Crítico', dotClass: 'bg-rose-400', textClass: 'text-rose-300' };
     case 'OFFLINE':
-      return { label: 'Offline', className: 'border-rose-500/40 bg-rose-500/20 text-rose-200' };
+      return { label: 'Offline', dotClass: 'bg-rose-500', textClass: 'text-rose-300' };
     default:
-      return { label: 'Sem dados', className: 'border-slate-700 bg-slate-800/70 text-slate-400' };
+      return { label: 'Sem dados', dotClass: 'bg-slate-500', textClass: 'text-slate-400' };
   }
 }
 
@@ -190,13 +176,15 @@ export function MorningBriefingSummaryCard() {
 
   if (loading && !data) {
     return (
-      <section className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-4 animate-pulse">
-        <div className="h-5 w-64 bg-white/10 rounded mb-3" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="h-16 bg-white/5 rounded-xl" />
-          <div className="h-16 bg-white/5 rounded-xl" />
-          <div className="h-16 bg-white/5 rounded-xl" />
+      <section className="rounded-2xl border border-white/10 bg-[#0B1020]/90 px-4 py-3.5 animate-pulse flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-xl bg-white/10" />
+          <div className="space-y-1.5">
+            <div className="h-4 w-48 bg-white/10 rounded" />
+            <div className="h-3 w-64 bg-white/5 rounded" />
+          </div>
         </div>
+        <div className="h-8 w-36 bg-white/10 rounded-xl hidden sm:block" />
       </section>
     );
   }
@@ -212,228 +200,135 @@ export function MorningBriefingSummaryCard() {
   const filesLowestVol = pickLowestVolume(b.srvfiles.volumes);
   const siplaniaLowestVol = pickLowestVolume(b.srvsiplania.volumes);
 
-  type HostMetricSlot = {
-    label: string;
-    value: string;
-    title: string;
-    missing?: boolean;
-  };
-
-  const buildDiskSlot = (
-    vol: InfraBriefingVolumeEvaluated | null,
-    missingTitle?: string,
-  ): HostMetricSlot => formatShortDisk(vol, missingTitle);
-
-  const serverCards: Array<{
+  const serverItems: Array<{
     key: string;
-    title: string;
-    ip: string;
+    name: string;
     status: InfraServerStatus;
-    hostMetrics: [HostMetricSlot, HostMetricSlot, HostMetricSlot];
-    serviceLine: string;
-    Icon: React.ComponentType<{ className?: string }>;
+    tooltip: string;
   }> = [
     {
       key: 'srvsql',
-      title: 'SRVSQL',
-      ip: b.srvsql.host || '10.0.0.25',
+      name: 'SRVSQL',
       status: b.srvsql.status,
-      Icon: Database,
-      hostMetrics: [
-        {
-          label: 'CPU',
-          value: b.srvsql.cpuTotalPercent !== null ? `${Math.round(b.srvsql.cpuTotalPercent)}%` : '—',
-          title: `CPU Total ${b.srvsql.cpuTotalPercent ?? '--'}% · SQL ${b.srvsql.sqlCpuPercent ?? '--'}%`,
-          missing: b.srvsql.cpuTotalPercent === null,
-        },
-        {
-          label: 'RAM livre',
-          value: b.srvsql.freeRamMb !== null ? formatRamGb(b.srvsql.freeRamMb) : '—',
-          title: `${formatRamGb(b.srvsql.freeRamMb)} livres de ${formatRamGb(b.srvsql.totalRamMb)}`,
-          missing: b.srvsql.freeRamMb === null,
-        },
-        buildDiskSlot(sqlLowestVol),
-      ],
-      serviceLine: b.srvsql.sqlReachable
-        ? `SQL · PLE ${b.srvsql.pleSeconds !== null ? b.srvsql.pleSeconds.toLocaleString('pt-BR') : '--'}s · Bloq ${b.srvsql.blockedRequestsCount ?? 0}`
-        : b.srvsql.headline,
+      tooltip: `${b.srvsql.host || '10.0.0.25'} · ${getServerDotStyle(b.srvsql.status).label} · CPU ${
+        b.srvsql.cpuTotalPercent !== null ? `${Math.round(b.srvsql.cpuTotalPercent)}%` : '--'
+      } · RAM livre ${b.srvsql.freeRamMb !== null ? formatRamGb(b.srvsql.freeRamMb) : '--'} · ${formatVolumeTooltip(
+        sqlLowestVol,
+      )}`,
     },
     {
       key: 'srvfiles',
-      title: 'SRVFILES',
-      ip: b.srvfiles.lanIp || '10.0.0.40',
+      name: 'SRVFILES',
       status: b.srvfiles.status,
-      Icon: HardDrive,
-      hostMetrics: [
-        {
-          label: 'CPU',
-          value: b.srvfiles.cpuPercent !== null ? `${Math.round(b.srvfiles.cpuPercent)}%` : '—',
-          title: `CPU local ${b.srvfiles.cpuPercent ?? '--'}% (${b.srvfiles.vcpuCount ?? '--'} vCPUs)`,
-          missing: b.srvfiles.cpuPercent === null,
-        },
-        {
-          label: 'RAM livre',
-          value: b.srvfiles.freeRamMb !== null ? formatRamGb(b.srvfiles.freeRamMb) : '—',
-          title: `${formatRamGb(b.srvfiles.freeRamMb)} livres de ${formatRamGb(b.srvfiles.totalRamMb)}`,
-          missing: b.srvfiles.freeRamMb === null,
-        },
-        buildDiskSlot(filesLowestVol),
-      ],
-      serviceLine: b.srvfiles.available
-        ? `Connector ${b.srvfiles.connectorVersion || 'ativo'} · Fila ${b.srvfiles.queuePending ?? 0} pend · ${b.srvfiles.queueFailed ?? 0} err`
-        : b.srvfiles.headline,
+      tooltip: `${b.srvfiles.lanIp || '10.0.0.40'} · ${getServerDotStyle(b.srvfiles.status).label} · CPU ${
+        b.srvfiles.cpuPercent !== null ? `${Math.round(b.srvfiles.cpuPercent)}%` : '--'
+      } · RAM livre ${b.srvfiles.freeRamMb !== null ? formatRamGb(b.srvfiles.freeRamMb) : '--'} · ${formatVolumeTooltip(
+        filesLowestVol,
+      )}`,
     },
     {
       key: 'srvsiplania',
-      title: b.srvsiplania.name || 'SRVSIPLANIA',
-      ip: b.srvsiplania.host || '10.0.0.6',
+      name: b.srvsiplania.name || 'SRVSIPLANIA',
       status: b.srvsiplania.status,
-      Icon: Cpu,
-      hostMetrics: [
-        {
-          label: 'CPU',
-          value: b.srvsiplania.cpuPercent !== null ? `${Math.round(b.srvsiplania.cpuPercent)}%` : '—',
-          title:
-            b.srvsiplania.cpuPercent !== null
-              ? `CPU ${b.srvsiplania.cpuPercent}%`
-              : 'WMI/CIM ou Zabbix pendente em 10.0.0.6',
-          missing: b.srvsiplania.cpuPercent === null,
-        },
-        {
-          label: 'RAM livre',
-          value: b.srvsiplania.freeRamMb !== null ? formatRamGb(b.srvsiplania.freeRamMb) : '—',
-          title:
-            b.srvsiplania.freeRamMb !== null
-              ? `${formatRamGb(b.srvsiplania.freeRamMb)} livres de ${formatRamGb(b.srvsiplania.totalRamMb)}`
-              : 'WMI/CIM ou Zabbix pendente em 10.0.0.6',
-          missing: b.srvsiplania.freeRamMb === null,
-        },
-        buildDiskSlot(siplaniaLowestVol, 'WMI/CIM ou Zabbix pendente em 10.0.0.6'),
-      ],
-      serviceLine: b.srvsiplania.available
-        ? b.srvsiplania.postgresSqlAuthenticated && b.srvsiplania.postgresDbSizeMb != null
-          ? `${(b.srvsiplania.postgresVersion || 'PG 18').replace(/^PostgreSQL\s+/i, 'PG ')} · ${(b.srvsiplania.postgresDbSizeMb / 1024).toFixed(1)} GB · Hit ${b.srvsiplania.postgresCacheHitPercent != null ? Math.round(b.srvsiplania.postgresCacheHitPercent) : '--'}% · ${b.srvsiplania.postgresTotalConnections ?? 0} conns`
-          : b.srvsiplania.webReachable
-          ? `Portal ${b.srvsiplania.webLatencyMs ?? 0}ms · PG ${b.srvsiplania.postgresReachable ? `${b.srvsiplania.postgresLatencyMs ?? 0}ms` : 'OFF'}`
-          : b.srvsiplania.postgresReachable
-          ? `PG :${b.srvsiplania.postgresPort} Online (${b.srvsiplania.postgresLatencyMs ?? 0}ms)`
-          : 'Portal e PostgreSQL indisponíveis'
-        : b.srvsiplania.headline,
+      tooltip: `${b.srvsiplania.host || '10.0.0.6'} · ${getServerDotStyle(b.srvsiplania.status).label} · CPU ${
+        b.srvsiplania.cpuPercent !== null ? `${Math.round(b.srvsiplania.cpuPercent)}%` : '--'
+      } · RAM livre ${b.srvsiplania.freeRamMb !== null ? formatRamGb(b.srvsiplania.freeRamMb) : '--'} · ${formatVolumeTooltip(
+        siplaniaLowestVol,
+      )}`,
     },
   ];
 
+  const showOtaPending = Boolean(
+    data.connectorInstalledVersion &&
+      data.latestReleaseVersion &&
+      data.connectorInstalledVersion !== data.latestReleaseVersion,
+  );
+
   return (
     <section
-      className={`rounded-2xl border p-4 shadow-xl space-y-3 transition-all ${style.containerClass}`}
+      className={`rounded-2xl border px-4 py-3 shadow-xl transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${style.containerClass}`}
     >
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-3">
-          <div className="h-9 w-9 rounded-xl border border-amber-400/25 bg-amber-500/10 text-amber-300 flex items-center justify-center shrink-0">
-            <Sunrise className="h-4.5 w-4.5" />
-          </div>
-          <div className="space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-bold text-white tracking-tight">
-                Briefing Matinal da Infraestrutura (07:15 BRT)
-              </h2>
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${style.badgeClass}`}
-              >
-                <HeroIcon className="h-3 w-3" />
-                {style.label}
-              </span>
-              {b.isOfficial0715 && (
-                <span className="px-2 py-0.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-[10px] font-semibold">
-                  Oficial 07:15
-                </span>
-              )}
-              <span className="text-[11px] font-mono text-slate-400">
-                {formatShortTimeBrt(data.liveObservedAt)}
-              </span>
-            </div>
-            <p className="text-xs text-slate-300">{b.executiveHeadline}</p>
-          </div>
+      <div className="flex items-start sm:items-center gap-3 min-w-0">
+        <div className="h-9 w-9 rounded-xl border border-amber-400/25 bg-amber-500/10 text-amber-300 flex items-center justify-center shrink-0">
+          <Sunrise className="h-4.5 w-4.5" />
         </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleRefreshNow}
-            disabled={isWaitingConnector}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 hover:text-white border border-white/10 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isWaitingConnector ? 'animate-spin text-cyan-400' : 'text-slate-400'}`} />
-            <span>{isWaitingConnector ? 'Coletando...' : 'Atualizar Briefing'}</span>
-          </button>
-
-          <Link
-            href="/sistema/briefing-matinal"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 text-xs font-semibold transition-all"
-          >
-            <span>Ver Briefing Completo</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        {serverCards.map((srv) => {
-          const pill = getServerPillBadge(srv.status);
-          const SrvIcon = srv.Icon;
-          return (
-            <Link
-              key={srv.key}
-              href="/sistema/briefing-matinal"
-              className="rounded-xl border border-white/10 bg-[#070B16]/85 hover:border-white/20 p-3 flex flex-col gap-2 transition-colors"
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-bold text-white tracking-tight">Briefing Matinal</h2>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${style.badgeClass}`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0" title={`${srv.title} (${srv.ip})`}>
-                  <SrvIcon className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                  <span className="text-xs font-bold text-white shrink-0">{srv.title}</span>
-                  <span className="text-[11px] font-mono text-slate-500 truncate">({srv.ip})</span>
-                </div>
-                <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${pill.className}`}>
-                  {pill.label}
-                </span>
-              </div>
+              <HeroIcon className="h-3 w-3" />
+              {style.label}
+            </span>
+            {b.isOfficial0715 && (
+              <span className="px-2 py-0.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-[10px] font-mono font-semibold">
+                07:15
+              </span>
+            )}
+            <span className="text-[11px] font-mono text-slate-400">
+              {formatShortTimeBrt(data.liveObservedAt)}
+            </span>
+          </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
-                {srv.hostMetrics.map((m) => (
-                  <div
-                    key={m.label}
-                    title={m.title}
-                    className="rounded-lg bg-white/[0.03] border border-white/5 px-2 py-1 min-w-0"
-                  >
-                    <div className="text-[10px] text-slate-500 truncate">{m.label}</div>
-                    <div
-                      className={`text-xs font-mono font-semibold truncate ${
-                        m.missing ? 'text-slate-500' : 'text-slate-100'
-                      }`}
-                    >
-                      {m.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            {serverItems.map((srv) => {
+              const dot = getServerDotStyle(srv.status);
+              return (
+                <Link
+                  key={srv.key}
+                  href={`/sistema/briefing-matinal#${srv.key}`}
+                  title={srv.tooltip}
+                  className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors"
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${dot.dotClass}`} />
+                  <span className="font-mono text-[11px] font-semibold">{srv.name}</span>
+                  {srv.status !== 'HEALTHY' && (
+                    <span className={`text-[11px] font-medium ${dot.textClass}`}>({dot.label})</span>
+                  )}
+                </Link>
+              );
+            })}
 
-              <div className="text-[11px] text-slate-300 truncate" title={srv.serviceLine}>
-                {srv.serviceLine}
-              </div>
-            </Link>
-          );
-        })}
+            {b.preventiveActions.length > 0 && (
+              <Link
+                href="/sistema/briefing-matinal"
+                className={`text-[11px] font-medium hover:underline ${
+                  b.overallStatus === 'CRITICAL' ? 'text-rose-300' : 'text-amber-300'
+                }`}
+              >
+                {b.preventiveActions.length}{' '}
+                {b.preventiveActions.length === 1 ? 'alerta ativo' : 'alertas ativos'}
+              </Link>
+            )}
+
+            {showOtaPending && (
+              <span className="text-[11px] text-amber-300 font-medium">
+                OTA {data.connectorInstalledVersion} → {data.latestReleaseVersion}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
-        <span className="inline-flex items-center gap-1">
-          <Server className="h-3 w-3" />
-          Consolidação diária automática seg–sáb às 07:15 BRT com histórico de 90 dias.
-        </span>
-        {data.connectorInstalledVersion && data.latestReleaseVersion && data.connectorInstalledVersion !== data.latestReleaseVersion && (
-          <span className="text-amber-300 font-medium">
-            Connector em {data.connectorInstalledVersion} · auto-update para {data.latestReleaseVersion} em andamento
-          </span>
-        )}
+      <div className="flex flex-wrap items-center gap-2 shrink-0 self-end lg:self-auto">
+        <button
+          type="button"
+          onClick={handleRefreshNow}
+          disabled={isWaitingConnector}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 hover:text-white border border-white/10 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${isWaitingConnector ? 'animate-spin text-cyan-400' : 'text-slate-400'}`} />
+          <span>{isWaitingConnector ? 'Coletando...' : 'Atualizar'}</span>
+        </button>
+
+        <Link
+          href="/sistema/briefing-matinal"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 text-xs font-semibold transition-all"
+        >
+          <span>Abrir Briefing</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
       </div>
     </section>
   );

@@ -430,79 +430,10 @@ export function BriefingMatinalClient({
       ? b.executiveHeadline.replace(/^Ação Imediata:\s*/i, '')
       : 'Aguardando 1ª coleta do Connector';
 
-  const srvsqlSummary = (() => {
-    if (b.srvsql.sqlReachable === false) return 'SQL Offline';
-    if (b.srvsql.status === 'NO_DATA') return 'Aguardando coleta';
-    const parts: string[] = [];
-    if (b.srvsql.pleSeconds !== null) parts.push(`PLE ${b.srvsql.pleSeconds.toLocaleString('pt-BR')}s`);
-    if (b.srvsql.cpuTotalPercent !== null) parts.push(`CPU ${b.srvsql.cpuTotalPercent}%`);
-    if (b.srvsql.freeRamMb !== null) parts.push(`RAM ${formatRamGb(b.srvsql.freeRamMb)}`);
-    if (parts.length === 0) {
-      return b.srvsql.sqlLatencyMs !== null ? `SQL ${b.srvsql.sqlLatencyMs}ms` : 'Online';
-    }
-    return parts.join(' · ');
-  })();
-
-  const srvfilesSummary = (() => {
-    if (!b.srvfiles.available) return 'Aguardando coleta';
-    const parts: string[] = [];
-    if (b.srvfiles.connectorVersion) {
-      parts.push(
-        b.srvfiles.connectorVersion.startsWith('v')
-          ? b.srvfiles.connectorVersion
-          : `v${b.srvfiles.connectorVersion}`,
-      );
-    }
-    if (b.srvfiles.cpuPercent !== null) parts.push(`CPU ${b.srvfiles.cpuPercent}%`);
-    const qPending = b.srvfiles.queuePending ?? 0;
-    const qFailed = b.srvfiles.queueFailed ?? 0;
-    parts.push(qPending + qFailed === 0 ? 'Fila 0' : `Fila ${qPending}p/${qFailed}f`);
-    return parts.join(' · ');
-  })();
-
-  const srvsiplaniaSummary = (() => {
-    if (!b.srvsiplania.available && b.srvsiplania.status === 'NO_DATA') return 'Aguardando coleta';
-    const parts: string[] = [];
-    if (b.srvsiplania.postgresReachable) {
-      parts.push(`PG ${b.srvsiplania.postgresSqlLatencyMs ?? b.srvsiplania.postgresLatencyMs ?? 0}ms`);
-    } else if (b.srvsiplania.postgresReachable === false) {
-      parts.push('PG Offline');
-    }
-    if (b.srvsiplania.cimAvailable) {
-      if (b.srvsiplania.cpuPercent !== null) parts.push(`CPU ${b.srvsiplania.cpuPercent}%`);
-      if (b.srvsiplania.freeRamMb !== null) parts.push(`RAM ${formatRamGb(b.srvsiplania.freeRamMb)}`);
-    } else {
-      if (b.srvsiplania.webReachable) parts.push(`HTTP ${b.srvsiplania.webLatencyMs ?? 0}ms`);
-      parts.push('CIM pendente');
-    }
-    return parts.join(' · ') || 'Online';
-  })();
-
   const heroServers = [
-    {
-      anchor: 'srvsql',
-      name: 'SRVSQL',
-      Icon: Database,
-      iconColor: 'text-cyan-400',
-      status: b.srvsql.status,
-      summary: srvsqlSummary,
-    },
-    {
-      anchor: 'srvfiles',
-      name: 'SRVFILES',
-      Icon: HardDrive,
-      iconColor: 'text-emerald-400',
-      status: b.srvfiles.status,
-      summary: srvfilesSummary,
-    },
-    {
-      anchor: 'srvsiplania',
-      name: 'SRVSIPLANIA',
-      Icon: Cpu,
-      iconColor: 'text-indigo-400',
-      status: b.srvsiplania.status,
-      summary: srvsiplaniaSummary,
-    },
+    { anchor: 'srvsql', name: 'SRVSQL', status: b.srvsql.status },
+    { anchor: 'srvfiles', name: 'SRVFILES', status: b.srvfiles.status },
+    { anchor: 'srvsiplania', name: 'SRVSIPLANIA', status: b.srvsiplania.status },
   ];
 
   return (
@@ -581,8 +512,8 @@ export function BriefingMatinalClient({
         </div>
 
         {/* HERO SEMÁFORO EXECUTIVO */}
-        <section className={`rounded-2xl border p-4 sm:p-5 shadow-2xl space-y-3.5 ${hero.border}`}>
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <section className={`rounded-2xl border p-4 sm:px-5 sm:py-4 shadow-2xl space-y-3 ${hero.border}`}>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
               <div className={`h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 ${hero.badge}`}>
                 <HeroIcon className="h-5 w-5" />
@@ -617,45 +548,36 @@ export function BriefingMatinalClient({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400 shrink-0">
-              <span title={formatBrtDateTime(b.observedAt)}>{formatBrtTime(b.observedAt)}</span>
-              {b.comparedWithDate && (
-                <>
-                  <span className="text-slate-600">·</span>
-                  <span title={`Comparado com ${formatDateBr(b.comparedWithDate)}`}>
-                    vs. {formatDateShortBr(b.comparedWithDate)}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            {heroServers.map((srv) => {
-              const tone = SERVER_CHIP_TONE[srv.status] ?? SERVER_CHIP_TONE.NO_DATA;
-              const SrvIcon = srv.Icon;
-              return (
-                <a
-                  key={srv.anchor}
-                  href={`#${srv.anchor}`}
-                  className="rounded-xl border border-white/10 bg-[#070B16]/75 hover:bg-[#0B1020] hover:border-white/20 px-3.5 py-2.5 transition-colors flex flex-col gap-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
-                      <SrvIcon className={`h-3.5 w-3.5 ${srv.iconColor}`} />
-                      <span>{srv.name}</span>
-                    </span>
-                    <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${tone.text}`}>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {heroServers.map((srv) => {
+                  const tone = SERVER_CHIP_TONE[srv.status] ?? SERVER_CHIP_TONE.NO_DATA;
+                  return (
+                    <a
+                      key={srv.anchor}
+                      href={`#${srv.anchor}`}
+                      title={`${srv.name}: ${tone.label}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#070B16]/75 hover:bg-[#0B1020] hover:border-white/20 px-2.5 py-1 text-[11px] font-mono text-slate-200 transition-colors"
+                    >
                       <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
-                      <span>{tone.label}</span>
+                      <span>{srv.name}</span>
+                    </a>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+                <span title={formatBrtDateTime(b.observedAt)}>{formatBrtTime(b.observedAt)}</span>
+                {b.comparedWithDate && (
+                  <>
+                    <span className="text-slate-600">·</span>
+                    <span title={`Comparado com ${formatDateBr(b.comparedWithDate)}`}>
+                      vs. {formatDateShortBr(b.comparedWithDate)}
                     </span>
-                  </div>
-                  <div className="text-[11px] font-mono text-slate-400 truncate" title={srv.summary}>
-                    {srv.summary}
-                  </div>
-                </a>
-              );
-            })}
+                  </>
+                )}
+              </div>
+            </div>
           </div>
 
           {b.preventiveActions.length > 0 && (
