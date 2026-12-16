@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.44 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.45 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -111,6 +111,33 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-16-connector-sql-auto-recovery-standby-v2645',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVFILES',
+    category: 'ALTA_DISPONIBILIDADE',
+    status: 'ATIVO',
+    title:
+      'Auto-recuperação SQL em STANDBY/ACTIVE e Rotação de Logs Resiliente (OTA v2.6.45)',
+    implementedAt: '2026-12-16',
+    connectorVersion: 'v2.6.45',
+    summarySimple:
+      'Após uma falha transitória de DNS (ENOTFOUND srvsql) às 06:58 BRT na estação reserva (HCFG-001 em STANDBY), o indicador SQL WEBRI permanecia preso como "Falha SQL" mesmo depois que a rede voltava ao normal, exigindo reinício manual do serviço. Também detectamos travamento da rotação diária de logs na virada da meia-noite no Windows durante compactação gzip. A v2.6.45 automatiza a sondagem/recuperação SQL a cada 2 minutos e torna a rotação de logs resiliente.',
+    problemBefore:
+      'No scheduler.ts, when/MORNING_RECONNECT (06:58) rodava em modo STANDBY (SQL Sync desativado) e falhava com ENOTFOUND srvsql por multi-NIC/DNS transitório, health.setDbConnected(false) marcava SQL Offline permanentemente e o logger emitia falso sucesso ("Conexão SQL Server reestabelecida") mesmo com poolOk === false. Em STANDBY nenhuma extração roda, impedindo a autocorreção automática. Além disso, zippedArchive: true no winston-daily-rotate-file travou a gravação de logs após 00:00 no Windows.',
+    solutionApplied:
+      '1) HealthManager ganhou isDbConnected() para consulta direta de estado. 2) Scheduler ganhou loop de auto-recuperação SQL (DEFAULT_SQL_RECOVERY_INTERVAL_MS = 120_000 ms, método maybeRecoverSqlConnection) ativo tanto em ACTIVE quanto em STANDBY (pula apenas PAUSED), executando ensurePoolHealthy(), restaurando dbConnected=true, atualizando lastMorningReconnectOk e enviando heartbeat imediato ao recuperar. 3) MORNING_RECONNECT agora só registra sucesso quando poolOk === true e classifica ENOTFOUND/EAI_AGAIN como erros transitórios de DNS/rede. 4) Logger ajustado com zippedArchive: false e listener de erro nos transports.',
+    metricBefore: 'HCFG-001 preso em "Falha SQL" após erro transitório às 06:58 · Rotação de log travada à 00:00',
+    metricAfter: 'Auto-recuperação SQL em até 2 min (STANDBY/ACTIVE) · Rotação diária de logs contínua sem gzip',
+    impactBadge: 'Auto-recuperação HA 24/7',
+    technicalDetails:
+      'Em estações com Ethernet corporativa (10.0.0.x) e Wi-Fi secundário, oscilações breves de DNS podem retornar ENOTFOUND srvsql durante a janela 06:58. O ciclo maybeRecoverSqlConnection roda no tick de manutenção (cooldown de 120s, ou 30s após erro) sem depender de extração BI ativa, mantendo o Hot-Standby pronto para failover instantâneo.',
+    commandsSnippet: `-- Validado via 34 arquivos / 215 testes unitários (inclui testes #5, #6 e #7 em morning-reconnect-and-zero-records.test.ts)`,
+    rollbackPlan:
+      'Reverter o OTA via Central de Operações para v2.6.44.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-16T13:45:00.000Z',
+  },
   {
     id: 'imp-2026-12-15-briefing-srvsql-w3wp-timezone-zabbix-v2644',
     source: 'OFICIAL_CODIGO',
