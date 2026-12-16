@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import { requireAuth } from '@/lib/auth-helpers';
@@ -37,26 +38,22 @@ export default async function MemorialInfraestruturaPage() {
   const masterName = dbUser.name || dbUser.email || 'MASTER';
 
   return (
-    <div className="min-h-screen bg-[#070A12] text-white relative overflow-hidden pb-16 font-sans">
-      {/* Ambient Glow (Padrão FIORIX) */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-32 left-1/2 h-72 w-[48rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-amber-500/8 via-cyan-500/8 to-emerald-500/8 blur-3xl" />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-      </div>
-
-      <div className="relative mx-auto max-w-[1600px] p-4 md:p-6 lg:p-8 space-y-6">
+    <div className="min-h-screen bg-[#060911] text-[#F1F5F9] pb-16 font-sans">
+      <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 pt-6 space-y-5">
         {/* Barra compacta em linha única (div para evitar conflito com regra global header de globals.css) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1 pb-3 border-b border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 text-xs font-mono">
-              <span className="text-slate-400 tracking-wider">SISTEMA &amp; TECNOLOGIA</span>
+              <Link href="/sistema/operacoes" className="text-slate-400 hover:text-white transition-colors tracking-wider">
+                SISTEMA &amp; TECNOLOGIA
+              </Link>
               <span className="text-slate-600">/</span>
-              <span className="text-cyan-400 font-extrabold tracking-wider">MEMORIAL DOS SERVIDORES</span>
+              <span className="text-sky-400 font-bold tracking-wider">MEMORIAL DOS SERVIDORES</span>
               <h1 className="sr-only">Memorial Técnico e Executivo dos Servidores do 7º RI</h1>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-200">
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-800 bg-[#0C111D] px-2.5 py-0.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300">
+              <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
               Exclusivo MASTER
             </span>
           </div>
