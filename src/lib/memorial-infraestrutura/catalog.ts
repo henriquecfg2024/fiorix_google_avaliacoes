@@ -101,16 +101,55 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
   {
     id: 'gov-srvsiplania-governor',
     server: 'SRVSIPLANIA',
-    subject: 'Governor de CPU do SiplanIA (Siplan.IA.AtualizadorMatriculas)',
+    subject: 'Governor de CPU v2 do SiplanIA (Atualizador, Desktop e TiWorker)',
     portOrScope: 'Task Scheduler Windows · C:\\Scripts\\fiorix-governor-siplania.ps1',
     mode: 'Controle Não-Invasivo por Tarefas SYSTEM',
-    protection: 'Prioridade BelowNormal + Teto de 2 vCPUs (Affinity=12) no expediente comercial',
+    protection:
+      'Prioridade BelowNormal + Teto de 2 vCPUs (Affinity=12) a cada 5 min no expediente; PostgreSQL, Portal :3000 e ProtocolizacaoRobo livres nas 4 vCPUs',
     notes:
-      'FIORIX_Governor_SiplanIA_Expediente (Seg–Sex 07:00–19:00 a cada 30 min) fixa BelowNormal + Affinity=12; FIORIX_Governor_SiplanIA_Noite (19:30 diário) devolve Normal + Affinity=15 (4 vCPUs). Não interrompe nem reinicia o serviço do SiplanIA.',
+      'FIORIX_Governor_SiplanIA_Expediente (Seg–Sex 07:00–19:00 a cada 5 min) fixa BelowNormal + Affinity=12 em Siplan.IA.AtualizadorMatriculas, Siplan.IA.Desktop e TiWorker; FIORIX_Governor_SiplanIA_Noite (19:30 diário) devolve Normal + Affinity=15 (4 vCPUs). Não interrompe nem reinicia serviços.',
   },
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-16-srvsiplania-governor-v2-desktop-tiworker',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSIPLANIA',
+    category: 'PERFORMANCE',
+    status: 'ATIVO',
+    title:
+      'Governor de CPU v2 no SRVSIPLANIA (88,4% -> 61,0%): Ciclo 5 min + Siplan.IA.Desktop e TiWorker',
+    implementedAt: '2026-12-16',
+    connectorVersion: 'v2.6.45',
+    summarySimple:
+      'Após alerta preventivo de CPU em 88,4% no Briefing Matinal às 16:05 BRT causado por execução simultânea de Siplan.IA.Desktop, Windows Update (TiWorker) e janela pós-reinício do AtualizadorMatriculas, atualizamos o Governor do SRVSIPLANIA para agir a cada 5 minutos e conter também Desktop e TiWorker em 2 vCPUs (BelowNormal), derrubando a CPU para 61,0% sem afetar o PostgreSQL 18, o Portal nem os robôs.',
+    problemBefore:
+      'Às 16:05 BRT de 16/12/2026, a CPU do SRVSIPLANIA (10.0.0.6, 4 vCPUs) atingiu 88,4% devido à soma de processos fora do Governor v1: Siplan.IA.Desktop (27,7%), TiWorker (24,2%, 522,9 MB), svchost (7,0%), sessão remota teamviewer_desktop (9,8%) e janela de até ~30 min após reinício do Siplan.IA.AtualizadorMatriculas (17:33). PostgreSQL 18 e Siplan.IA.ProtocolizacaoRobo operavam saudáveis sem bloqueios.',
+    solutionApplied:
+      '1) Criado backup do script anterior no SRVSIPLANIA e implantado C:\\Scripts\\fiorix-governor-siplania.ps1 (v2) cobrindo Siplan.IA.AtualizadorMatriculas, Siplan.IA.Desktop e TiWorker com PriorityClass=BelowNormal e ProcessorAffinity=12 (2 vCPUs) no modo Expediente, liberando Affinity=15 e Normal às 19:30 no modo Noite. 2) Intervalo da tarefa SYSTEM FIORIX_Governor_SiplanIA_Expediente reduzido de 20–30 min para 5 min (Seg–Sex 07:00–19:00), preservando postgres, node (:3000) e Siplan.IA.ProtocolizacaoRobo em Normal nas 4 vCPUs.',
+    metricBefore: 'CPU SRVSIPLANIA em 88,4% (Atenção Preventiva · ciclo Governor de 30 min)',
+    metricAfter:
+      'CPU SRVSIPLANIA em 61,0% (-27,4 p.p., Saudável) · ciclo de 5 min ativo (LastTaskResult=0)',
+    impactBadge: '-27,4 p.p. CPU SRVSIPLANIA',
+    technicalDetails:
+      'Validação imediata após disparo manual (17:48:48 BRT, LastTaskResult=0): AtualizadorMatriculas (PID 8880), Siplan.IA.Desktop (PID 3756) e TiWorker (PID 5480) confirmados em BelowNormal com ProcessorAffinity=12; Siplan.IA.ProtocolizacaoRobo (PID 5468) preservado em Normal com ProcessorAffinity=15. Próxima execução agendada em 5 minutos (17:50:50 BRT).',
+    commandsSnippet: `# Governor v2 no SRVSIPLANIA (C:\\Scripts\\fiorix-governor-siplania.ps1)
+param([ValidateSet('Expediente','Noite')][string]$Mode = 'Expediente')
+$targets = @('Siplan.IA.AtualizadorMatriculas', 'Siplan.IA.Desktop', 'TiWorker')
+$priority = if ($Mode -eq 'Expediente') { 'BelowNormal' } else { 'Normal' }
+$affinity = if ($Mode -eq 'Expediente') { [IntPtr]12 } else { [IntPtr]15 }
+foreach ($name in $targets) {
+  Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
+    $_.PriorityClass = $priority
+    $_.ProcessorAffinity = $affinity
+  }
+}`,
+    rollbackPlan:
+      'Restaurar o arquivo de backup C:\\Scripts\\fiorix-governor-siplania.ps1.bak-* no SRVSIPLANIA e aplicar ProcessorAffinity=[IntPtr]15 + PriorityClass="Normal" nos processos se necessário.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-16T20:50:00.000Z',
+  },
   {
     id: 'imp-2026-12-16-connector-sql-auto-recovery-standby-v2645',
     source: 'OFICIAL_CODIGO',
