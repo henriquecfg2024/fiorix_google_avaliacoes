@@ -220,7 +220,8 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     expect(attBriefing.overallStatus).toBe('ATTENTION');
     expect(attBriefing.srvsql.status).toBe('WARNING');
     expect(attBriefing.srvfiles.status).toBe('WARNING');
-    expect(attBriefing.preventiveActions.some((a) => a.includes('iisreset'))).toBe(true);
+    expect(attBriefing.preventiveActions.some((a) => a.includes('Restart-WebAppPool -Name "WEBRI"'))).toBe(true);
+    expect(attBriefing.preventiveActions.some((a) => a.toLowerCase().includes('iisreset'))).toBe(false);
     expect(attBriefing.preventiveActions.some((a) => a.includes('SRVFILES (E:)'))).toBe(true);
 
     // Caso B: CRITICAL por bloqueio SQL + quarentena no Connector + Portal/PostgreSQL offline
