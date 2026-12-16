@@ -55,12 +55,19 @@ export const maskSecrets = winston.format((info) => {
   return info;
 });
 
+const isTestRuntime = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+
 const transport = new winston.transports.DailyRotateFile({
   filename: `logs/connector-${connectorEnv}-%DATE%.log`,
   datePattern: 'YYYY-MM-DD',
-  zippedArchive: true,
+  zippedArchive: false,
   maxSize: '20m',
   maxFiles: '14d',
+  silent: isTestRuntime,
+});
+
+transport.on('error', (err) => {
+  console.error(`[LOGGER_FILE_ERROR] Falha no arquivo de log rotativo: ${err?.message || err}`);
 });
 
 export const logger = winston.createLogger({

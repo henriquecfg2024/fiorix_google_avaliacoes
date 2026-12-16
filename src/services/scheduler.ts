@@ -85,6 +85,7 @@ export interface SourceRuntimeStatus {
 import { connectorEnv } from '../config/env.js';
 
 export const DEFAULT_SQL_EXTRACTION_RETRY_DELAYS_MS = [120_000, 300_000] as const;
+export const DEFAULT_SQL_RECOVERY_INTERVAL_MS = 120_000;
 
 export function isTransientSqlExtractionError(message: string): boolean {
   const normalized = String(message || '').toLowerCase();
@@ -116,6 +117,8 @@ export function isTransientSqlExtractionError(message: string): boolean {
     'transport-level',
     'connection is closed',
     'failed to connect',
+    'enotfound',
+    'eai_again',
     'socket hang up',
     'aborted',
   ];
@@ -182,8 +185,14 @@ export class Scheduler {
   private extractionRetryTimers = new Map<string, NodeJS.Timeout>();
   private extractionRetryAttempts = new Map<string, number>();
   private readonly extractionRetryDelaysMs: number[];
+  private isRecoveringSqlConnection = false;
+  private lastSqlRecoveryAttemptMs = 0;
+  private readonly sqlRecoveryIntervalMs: number;
 
-  constructor(db?: DatabaseSync, options?: { extractionRetryDelaysMs?: number[] }) {
+  constructor(
+    db?: DatabaseSync,
+    options?: { extractionRetryDelaysMs?: number[]; sqlRecoveryIntervalMs?: number }
+  ) {
     const dbName = process.env.NODE_ENV === 'test'
       ? ':memory:'
       : (connectorEnv === 'production' ? 'queue_production.db' : 'queue.db');
@@ -197,6 +206,10 @@ export class Scheduler {
     this.extractionRetryDelaysMs = options?.extractionRetryDelaysMs
       ? [...options.extractionRetryDelaysMs]
       : [...DEFAULT_SQL_EXTRACTION_RETRY_DELAYS_MS];
+    this.sqlRecoveryIntervalMs =
+      typeof options?.sqlRecoveryIntervalMs === 'number' && options.sqlRecoveryIntervalMs > 0
+        ? options.sqlRecoveryIntervalMs
+        : DEFAULT_SQL_RECOVERY_INTERVAL_MS;
     this.initializeStatusMap();
   }
 
@@ -516,8 +529,56 @@ export class Scheduler {
     for (const timer of this.extractionRetryTimers.values()) clearTimeout(timer);
     this.extractionRetryTimers.clear();
     this.extractionRetryAttempts.clear();
+    this.isRecoveringSqlConnection = false;
+    this.lastSqlRecoveryAttemptMs = 0;
     this.isRunning = false;
     logger.info('CONNECTOR_STOP: Agendador parado.');
+  }
+
+  private async maybeRecoverSqlConnection(now: Date): Promise<boolean> {
+    if (healthManager.isDbConnected()) {
+      return false;
+    }
+    if (this.isRecoveringSqlConnection) {
+      return false;
+    }
+    const opState = runtimeDirective.getOperationalState();
+    if (opState === 'PAUSED') {
+      return false;
+    }
+    if (
+      this.lastSqlRecoveryAttemptMs > 0 &&
+      now.getTime() - this.lastSqlRecoveryAttemptMs < this.sqlRecoveryIntervalMs
+    ) {
+      return false;
+    }
+
+    this.isRecoveringSqlConnection = true;
+    this.lastSqlRecoveryAttemptMs = now.getTime();
+    try {
+      logger.info(
+        `[SQL_RECOVERY] Tentando auto-recuperação da conexão SQL Server (WEBRI) [estado=${opState}]...`
+      );
+      const ok = await resetSqlServerPool();
+      if (ok) {
+        const sp = getSaoPauloDateTime(now);
+        if (this.lastMorningReconnectDate === sp.dateStr && this.lastMorningReconnectOk === false) {
+          this.lastMorningReconnectOk = true;
+        }
+        logger.info('[SQL_RECOVERY] Conexão com SQL Server (WEBRI) restabelecida automaticamente.');
+        if (now.getSeconds() !== 50) {
+          await this.sendTelemetryPing();
+        }
+        return true;
+      }
+
+      logger.warn(
+        `[SQL_RECOVERY] Auto-recuperação SQL ainda sem sucesso; nova tentativa em ${Math.round(this.sqlRecoveryIntervalMs / 1000)}s.`
+      );
+      return false;
+    } finally {
+      this.isRecoveringSqlConnection = false;
+    }
   }
 
   private clearExtractionRetry(source: string): void {
@@ -770,9 +831,18 @@ export class Scheduler {
         resetApiClient();
         const poolOk = await resetSqlServerPool();
         this.lastMorningReconnectOk = poolOk;
-        logger.info('[MORNING_RECONNECT] Reconexão matinal preventiva concluída com sucesso para a abertura das 07h.');
+        if (poolOk) {
+          this.lastSqlRecoveryAttemptMs = 0;
+          logger.info('[MORNING_RECONNECT] Reconexão matinal preventiva concluída com sucesso para a abertura das 07h.');
+        } else {
+          this.lastSqlRecoveryAttemptMs = now.getTime();
+          logger.warn(
+            `[MORNING_RECONNECT] Reconexão matinal preventiva falhou ao validar o SQL Server (WEBRI). Auto-recuperação tentará novamente em ${Math.round(this.sqlRecoveryIntervalMs / 1000)}s.`
+          );
+        }
       } catch (recErr: any) {
         this.lastMorningReconnectOk = false;
+        this.lastSqlRecoveryAttemptMs = now.getTime();
         logger.error(`[MORNING_RECONNECT] Erro na rotina de reconexão matinal: ${recErr.message}`);
       }
     }
@@ -801,6 +871,11 @@ export class Scheduler {
       collectAndSendInfraBriefing('SCHEDULED_0715', this.db).catch((briefErr) => {
         logger.warn(`[INFRA_BRIEFING] Falha na coleta matinal das 07:15: ${briefErr?.message || briefErr}`);
       });
+    }
+
+    // 2c. Auto-recuperação de conectividade SQL (inclui nós em STANDBY para não travar em "Falha SQL")
+    if (!healthManager.isDbConnected()) {
+      await this.maybeRecoverSqlConnection(now);
     }
 
     // 3. Heartbeat periódico no segundo 50 de cada minuto para não colidir com extrações

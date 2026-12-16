@@ -298,6 +298,10 @@ export class HealthManager {
     this.dbConnected = false;
   }
 
+  public isDbConnected(): boolean {
+    return this.dbConnected;
+  }
+
   public getHealth(db?: DatabaseSync, schedulerEnabled = true): ConnectorHealth {
     const now = Date.now();
     const uptimeSeconds = Math.floor((now - this.startedAtDate.getTime()) / 1000);
