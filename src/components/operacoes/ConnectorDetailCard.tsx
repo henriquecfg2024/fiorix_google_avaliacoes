@@ -19,14 +19,14 @@ export function ConnectorDetailCard({ connector, onRefresh }: Props) {
   const isHotStandbyOp = connector.operationalState === 'STANDBY' && connector.heartbeatAgoSeconds !== null && connector.heartbeatAgoSeconds <= 120;
 
   const pillClass = isPausedOp
-    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+    ? 'bg-amber-500/12 text-amber-300 border-amber-500/30'
     : isHotStandbyOp
-    ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+    ? 'bg-sky-500/12 text-sky-300 border-sky-500/30'
     : isOnline
-    ? 'bg-[rgba(16,185,129,0.1)] text-[#10B981] border-[rgba(16,185,129,0.2)]'
+    ? 'bg-emerald-500/12 text-emerald-300 border-emerald-500/30'
     : isStandby
-    ? 'bg-[#818CF8]/10 text-[#818CF8] border-[#818CF8]/20'
-    : 'bg-[#F59E0B]/10 text-[#F59E0B] border-[#F59E0B]/20';
+    ? 'bg-sky-500/12 text-sky-300 border-sky-500/30'
+    : 'bg-amber-500/12 text-amber-300 border-amber-500/30';
 
   const statusLabel = isPausedOp
     ? 'PAUSADO'
@@ -76,62 +76,62 @@ export function ConnectorDetailCard({ connector, onRefresh }: Props) {
   const gov = sqliteResilience?.governance;
 
   return (
-    <div className="rounded-2xl border border-[#1E293B] bg-[#111729] p-5 shadow-sm space-y-4 h-full flex flex-col justify-between">
+    <div className="rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg space-y-4 h-full flex flex-col justify-between">
       <div className="space-y-4">
         {/* Header do Card */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-[#151A2C] text-cyan-400 border border-[#1E293B]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="p-2 rounded-lg bg-[#090D17] text-slate-300 border border-slate-800 shrink-0">
               <Workflow className="h-4 w-4" />
             </span>
-            <div>
-              <h3 className="font-semibold text-xs text-[#F1F5F9]">
+            <div className="min-w-0">
+              <h3 className="font-semibold text-xs text-slate-100 truncate">
                 {connector.connectorName ? connector.connectorName : 'FIORIX Connector'}
               </h3>
-              <p className="text-[10px] text-[#64748B]">
+              <p className="text-[10px] text-slate-400 font-mono tabular-nums">
                 {connector.pid ? `Serviço Windows · PID ${connector.pid}` : 'Serviço Windows Local'}
               </p>
             </div>
           </div>
-          <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase border font-mono ${pillClass}`}>
+          <span className={`px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase border font-mono shrink-0 ${pillClass}`}>
             {statusLabel}
           </span>
         </div>
 
         {/* Telemetria em Lista Compacta */}
-        <div className="space-y-2 text-xs divide-y divide-[#1E293B]/40 font-mono">
+        <div className="space-y-2 text-xs divide-y divide-slate-800/70 font-mono tabular-nums">
           <div className="flex items-center justify-between pt-1">
-            <span className="text-[#64748B] font-sans">Origem</span>
-            <span className="text-[#F1F5F9] text-[11px] truncate max-w-[180px]" title={connector.server}>
+            <span className="text-slate-400 font-sans">Origem</span>
+            <span className="text-slate-100 text-[11px] truncate max-w-[180px]" title={connector.server}>
               {connector.server || 'Servidor Cartório'}
             </span>
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[#64748B] font-sans">Windows Service</span>
+            <span className="text-slate-400 font-sans">Windows Service</span>
             <span className={`text-[11px] flex items-center gap-1.5 font-semibold ${
-              isOnline ? 'text-[#10B981]' : (isStandby ? 'text-[#818CF8]' : 'text-[#F59E0B]')
+              isOnline ? 'text-emerald-400' : (isStandby ? 'text-sky-300' : 'text-amber-400')
             }`}>
               <span className={`h-1.5 w-1.5 rounded-full ${
-                isOnline ? 'bg-[#10B981]' : (isStandby ? 'bg-[#818CF8]' : 'bg-[#F59E0B]')
+                isOnline ? 'bg-emerald-400' : (isStandby ? 'bg-sky-400' : 'bg-amber-400')
               }`} />
               {isOnline ? 'Em execução' : (isStandby ? 'Repouso programado' : 'Sem sinal recente')}
             </span>
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[#64748B] font-sans">Uptime do Serviço</span>
-            <span className="text-[#F1F5F9] text-[11px]">
+            <span className="text-slate-400 font-sans">Uptime do Serviço</span>
+            <span className="text-slate-100 text-[11px]">
               {connector.uptimeFormatted ?? (isOnline ? 'Ativo' : '—')}
             </span>
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[#64748B] font-sans flex items-center gap-1">
-              <Cpu className="h-3 w-3 text-[#64748B]" />
+            <span className="text-slate-400 font-sans flex items-center gap-1">
+              <Cpu className="h-3 w-3 text-slate-400" />
               Uso de CPU
             </span>
-            <span className="text-[#F1F5F9] text-[11px]">
+            <span className="text-slate-100 text-[11px]">
               {connector.cpuPercent !== null && connector.cpuPercent !== undefined
                 ? `${connector.cpuPercent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`
                 : 'Aguardando amostra'}
@@ -139,11 +139,11 @@ export function ConnectorDetailCard({ connector, onRefresh }: Props) {
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[#64748B] font-sans flex items-center gap-1">
-              <HardDrive className="h-3 w-3 text-[#64748B]" />
+            <span className="text-slate-400 font-sans flex items-center gap-1">
+              <HardDrive className="h-3 w-3 text-slate-400" />
               Memória RAM
             </span>
-            <span className="text-cyan-400 text-[11px]">
+            <span className="text-slate-100 text-[11px]">
               {connector.ramMb !== null && connector.ramMb !== undefined
                 ? `${connector.ramMb} MB${connector.heapMb ? ` (Heap ${connector.heapMb} MB)` : ''}`
                 : 'Aguardando amostra'}
@@ -151,9 +151,9 @@ export function ConnectorDetailCard({ connector, onRefresh }: Props) {
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[#64748B] font-sans">Fila SQLite WAL</span>
+            <span className="text-slate-400 font-sans">Fila SQLite WAL</span>
             <span className={`text-[11px] font-semibold ${
-              hasQuarantine ? 'text-rose-400' : (hasBacklog || hasFailedQueue ? 'text-[#F59E0B]' : 'text-[#10B981]')
+              hasQuarantine ? 'text-rose-400' : (hasBacklog || hasFailedQueue ? 'text-amber-400' : 'text-emerald-400')
             }`}>
               {hasQuarantine
                 ? `${connector.quarantinedQueue} quarentena · ${connector.pendingQueue ?? 0} pend`
@@ -161,16 +161,16 @@ export function ConnectorDetailCard({ connector, onRefresh }: Props) {
                 ? `${connector.pendingQueue ?? 0} pend · ${connector.failedQueue ?? 0} erros`
                 : resolvedWal24h > 0
                 ? `0 pend · 0 erros (✓ ${resolvedWal24h} corrigidos)`
-                : '0 pendentes • Livre'}
+                : '0 pendentes · Livre'}
             </span>
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[#64748B] font-sans flex items-center gap-1">
-              <Clock className="h-3 w-3 text-[#64748B]" />
+            <span className="text-slate-400 font-sans flex items-center gap-1">
+              <Clock className="h-3 w-3 text-slate-400" />
               Último Sinal
             </span>
-            <span className="text-[#94A3B8] text-[11px]">
+            <span className="text-slate-200 text-[11px]">
               {connector.heartbeatAgoSeconds !== null 
                 ? `há ${connector.heartbeatAgoSeconds}s` 
                 : (isOnline ? 'tempo real' : 'pausado')}
@@ -178,13 +178,13 @@ export function ConnectorDetailCard({ connector, onRefresh }: Props) {
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[#64748B] font-sans">Motores Ativos</span>
-            <span className="text-[#F1F5F9] text-[11px]">7 SQL + Documental 24/7</span>
+            <span className="text-slate-400 font-sans">Motores Ativos</span>
+            <span className="text-slate-100 text-[11px]">7 SQL + Documental 24/7</span>
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[#64748B] font-sans">Reconexão Matinal</span>
-            <span className="text-emerald-400 text-[11px]">
+            <span className="text-slate-400 font-sans">Reconexão Matinal</span>
+            <span className="text-slate-100 text-[11px]">
               {gov?.morningReconnectTime?.slice(0, 5) ?? '06:58'} · {gov?.proxyEnabled ? 'Proxy' : 'Direto'}
             </span>
           </div>
@@ -192,10 +192,10 @@ export function ConnectorDetailCard({ connector, onRefresh }: Props) {
 
         {/* Alerta de Backlog, Erros WAL ou Quarentena */}
         {(hasBacklog || hasQuarantine || hasFailedQueue) && (
-          <div className={`p-2.5 rounded-xl text-[11px] flex items-center gap-2 border ${
+          <div className={`p-2.5 rounded-lg text-[11px] flex items-center gap-2 border ${
             hasQuarantine
-              ? 'bg-rose-500/10 border-rose-500/25 text-rose-400'
-              : 'bg-[#F59E0B]/10 border-[#F59E0B]/20 text-[#F59E0B]'
+              ? 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+              : 'bg-amber-500/10 border-amber-500/25 text-amber-300'
           }`}>
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
@@ -210,14 +210,14 @@ export function ConnectorDetailCard({ connector, onRefresh }: Props) {
       </div>
 
       {/* Botão de Testar Conexão / Handshake */}
-      <div className="pt-2 border-t border-[#1E293B]">
+      <div className="pt-2 border-t border-slate-800/80">
         <button
           type="button"
           onClick={handleTestConnection}
           disabled={testing}
-          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#151A2C] hover:bg-[#1E293B] text-xs font-semibold text-[#94A3B8] hover:text-[#F1F5F9] border border-[#1E293B] transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#090D17] hover:bg-[#111827] text-xs font-semibold text-slate-200 hover:text-white border border-slate-800 hover:border-slate-700 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin text-cyan-400' : 'text-[#64748B]'}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin text-sky-400' : 'text-slate-400'}`} />
           <span>{testing ? 'Testando Conexão...' : 'Testar Conexão do Servidor'}</span>
         </button>
       </div>

@@ -77,10 +77,10 @@ function InfoTooltip({ id, text }: { id: string; text: string }) {
       {isOpen && (
         <div
           role="tooltip"
-          className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3 rounded-xl bg-[#0F172A] border border-white/15 text-xs text-slate-200 shadow-2xl backdrop-blur-md pointer-events-none animate-in fade-in zoom-in-95 duration-150 leading-relaxed font-normal"
+          className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3 rounded-xl bg-[#0C111D] border border-slate-700/80 text-xs text-slate-200 shadow-2xl backdrop-blur-md pointer-events-none animate-in fade-in zoom-in-95 duration-150 leading-relaxed font-normal"
         >
           {text}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-[#0F172A]" />
+          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-[#0C111D]" />
         </div>
       )}
     </div>
@@ -257,19 +257,16 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
     : `${falhas.toLocaleString('pt-BR')} ${falhas === 1 ? 'falha' : 'falhas'} em ${verificacoesTexto} ${periodoMedicao}`;
 
   return (
-    <div className="min-h-screen bg-[#070A14] text-[#F1F5F9] selection:bg-emerald-500/20 relative overflow-hidden pb-16 font-sans">
-      {/* Ambient Backdrop Glows */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[70rem] h-[30rem] bg-gradient-to-r from-blue-600/10 via-emerald-500/10 to-indigo-600/8 blur-3xl rounded-full" />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-      </div>
+    <div className="min-h-screen bg-[#060911] text-[#F1F5F9] selection:bg-sky-500/20 relative overflow-hidden pb-16 font-sans">
+      {/* Subtle Top Precision Hairline */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 h-px bg-slate-800/80" />
 
       <main className="relative max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-5">
         {/* TRILHA DE NAVEGAÇÃO COMPACTA */}
         <div className="flex items-center gap-2 text-xs font-mono">
           <span className="text-slate-400 tracking-wider">SISTEMA & TECNOLOGIA</span>
           <span className="text-slate-600">/</span>
-          <span className="text-cyan-400 font-extrabold tracking-wider">OPERAÇÕES</span>
+          <span className="text-sky-400 font-bold tracking-wider">OPERAÇÕES</span>
         </div>
 
         {/* 1. TÍTULO E AMBIENTE */}
@@ -277,7 +274,7 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
           <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
             Central de Operações
           </h1>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/10 bg-white/5 text-xs text-slate-300 font-medium">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-[#0C111D] text-xs text-slate-300 font-medium">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
             <span>{ambienteReal}</span>
           </div>
@@ -285,26 +282,26 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
 
         {/* 2. FAIXA DE STATUS GERAL ("STATUS EM DESTAQUE") */}
         <section
-          className={`rounded-2xl border p-4 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-all ${
+          className={`rounded-xl border border-slate-800/90 border-l-2 bg-[#0C111D] p-4 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-all ${
             isStandby
-              ? 'border-indigo-500/25 bg-indigo-950/20'
+              ? 'border-l-sky-400'
               : isOperacional
-              ? 'border-emerald-500/25 bg-emerald-950/20'
+              ? 'border-l-emerald-500'
               : isDegradado
-              ? 'border-amber-500/25 bg-amber-950/20'
-              : 'border-rose-500/25 bg-rose-950/20'
+              ? 'border-l-amber-400 bg-amber-500/[0.05]'
+              : 'border-l-rose-500 bg-rose-500/[0.06]'
           }`}
         >
           <div className="flex items-center gap-3.5">
             <div
-              className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 border ${
+              className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 border ${
                 isStandby
-                  ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300'
+                  ? 'border-sky-500/35 bg-sky-500/12 text-sky-400'
                   : isOperacional
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
+                  ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-400'
                   : isDegradado
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-400'
-                  : 'border-rose-500/40 bg-rose-500/15 text-rose-400'
+                  ? 'border-amber-500/40 bg-amber-500/12 text-amber-400'
+                  : 'border-rose-500/40 bg-rose-500/12 text-rose-400'
               }`}
             >
               {isStandby ? (
@@ -328,7 +325,7 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
                   ? 'Atenção: Degradação de sincronização'
                   : 'Instabilidade detectada nos serviços'}
               </span>
-              <span className="text-xs text-slate-400 font-normal">
+              <span className="text-xs text-slate-400 font-normal tabular-nums">
                 {isStandby
                   ? 'Rotinas pausadas até 07:00 · Próximo ciclo agendado'
                   : `Última verificação há ${secondsAgo} s`}
@@ -341,13 +338,13 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
               type="button"
               onClick={handleManualRefresh}
               disabled={isPending}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 hover:text-white border border-white/10 hover:border-white/20 text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 cursor-pointer shadow-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#090D17] hover:bg-[#111827] text-slate-200 hover:text-white border border-slate-800 hover:border-slate-700 text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500/40"
               title="Atualizar agora (Atalho: R)"
               aria-label="Atualizar dados de operações"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 text-slate-400 group-hover:text-white transition-transform ${
-                  isPending ? 'animate-spin text-cyan-400' : ''
+                className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                  isPending ? 'animate-spin text-sky-400' : ''
                 }`}
               />
               <span>Atualizar</span>
@@ -361,10 +358,12 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
         {/* 3. INDICADORES ABAIXO DO STATUS (TEMPO DE RESPOSTA E DISPONIBILIDADE) */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Card: Tempo de resposta (95%) */}
-          <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-5 shadow-xl space-y-2 relative">
+          <div className="rounded-xl border border-slate-800/90 bg-[#0C111D] p-4 sm:p-5 shadow-lg space-y-2 relative">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400 font-medium">Tempo de resposta (95%)</span>
+                <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                  Tempo de resposta (95%)
+                </span>
                 <InfoTooltip
                   id="tooltip-p95"
                   text="95% das verificações do banco de dados no período responderam em até este tempo (os 5% restantes demoraram mais; não é uma média). As verificações acontecem a cada atualização desta tela e a cada sinal do conector do cartório."
@@ -372,7 +371,7 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
               </div>
             </div>
 
-            <div className="text-2xl sm:text-3xl font-bold font-mono text-white tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white tracking-tight">
               {p95Display}
             </div>
 
@@ -382,18 +381,26 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
           </div>
 
           {/* Card: Disponibilidade */}
-          <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-5 shadow-xl space-y-2 relative">
+          <div className="rounded-xl border border-slate-800/90 bg-[#0C111D] p-4 sm:p-5 shadow-lg space-y-2 relative">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400 font-medium">Disponibilidade</span>
+                <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                  Disponibilidade
+                </span>
                 <InfoTooltip
                   id="tooltip-uptime"
                   text="Percentual das verificações do período em que o banco de dados respondeu. Arredondado para baixo: qualquer falha impede exibir 100%."
                 />
               </div>
+              {totalVerificacoes > 0 && (
+                <span
+                  className={`h-2 w-2 rounded-full ${falhas === 0 ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                  title={falhas === 0 ? 'Sem falhas no período' : `${falhas} falha(s) no período`}
+                />
+              )}
             </div>
 
-            <div className="text-2xl sm:text-3xl font-bold font-mono text-white tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white tracking-tight">
               {availabilityDisplay}
             </div>
 
@@ -408,7 +415,7 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
                   id="btn-detalhes-falhas"
                   aria-expanded={showFailures}
                   onClick={() => setShowFailures((v) => !v)}
-                  className="inline-flex items-center gap-2 text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer focus:outline-none"
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-sky-400 hover:text-sky-300 cursor-pointer focus:outline-none"
                 >
                   <span>{showFailures ? 'Ocultar detalhes' : 'Ver detalhes das falhas'}</span>
                   <span className={falhasAbertas === 0 ? 'text-emerald-400' : 'text-amber-400'}>
@@ -421,21 +428,21 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
                 {showFailures && (
                   <ul id="lista-falhas" className="mt-3 space-y-2">
                     {listaFalhas.length === 0 && (
-                      <li className="text-xs text-slate-500">
+                      <li className="text-xs text-slate-400">
                         Detalhes indisponíveis para as falhas registradas antes desta atualização.
                       </li>
                     )}
                     {listaFalhas.map((f) => (
                       <li
                         key={f.id}
-                        className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs space-y-1"
+                        className="rounded-lg border border-slate-800 bg-[#090D17] p-3 text-xs space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-white">
                             {f.source === 'heartbeat' ? 'Sinal do conector' : 'Verificação da Central'}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                            className={`px-2 py-0.5 rounded-md border text-[10px] font-bold font-mono ${
                               f.resolved
                                 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                                 : 'border-amber-500/30 bg-amber-500/10 text-amber-400'
@@ -445,7 +452,7 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
                           </span>
                         </div>
                         <div className="text-slate-300">{f.detail}</div>
-                        <div className="text-slate-500">
+                        <div className="text-slate-500 font-mono text-[11px] tabular-nums">
                           Ocorreu em {formatarHora(f.checkedAt)}
                           {f.resolved && f.resolvedAt
                             ? ` · normalizada em ${formatarHora(f.resolvedAt)} (${duracaoEntre(f.checkedAt, f.resolvedAt)})`
@@ -463,14 +470,14 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
         {/* ══════════════════════════════════════════════════════════════════
              NAVEGAÇÃO SECUNDÁRIA (VISÃO GERAL, AUDITORIA & ALERTAS)
              ══════════════════════════════════════════════════════════════════ */}
-        <div className="flex items-center gap-2 border-b border-[#1E293B] pb-3 text-xs font-medium">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3 text-xs font-medium">
           <button
             type="button"
             onClick={() => setActiveTab('overview')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl transition-all ${
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
               activeTab === 'overview'
-                ? 'bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/20 font-semibold'
-                : 'text-[#64748B] hover:text-[#F1F5F9] hover:bg-[#151A2C]'
+                ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30 font-semibold'
+                : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900 border border-transparent'
             }`}
           >
             <BarChart3 className="h-4 w-4" />
@@ -480,10 +487,10 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
           <button
             type="button"
             onClick={() => setActiveTab('audit')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl transition-all ${
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
               activeTab === 'audit'
-                ? 'bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/20 font-semibold'
-                : 'text-[#64748B] hover:text-[#F1F5F9] hover:bg-[#151A2C]'
+                ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30 font-semibold'
+                : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900 border border-transparent'
             }`}
           >
             <Database className="h-4 w-4" />
@@ -493,10 +500,10 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
           <button
             type="button"
             onClick={() => setActiveTab('alerts')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl transition-all ${
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
               activeTab === 'alerts'
-                ? 'bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/20 font-semibold'
-                : 'text-[#64748B] hover:text-[#F1F5F9] hover:bg-[#151A2C]'
+                ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30 font-semibold'
+                : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900 border border-transparent'
             }`}
           >
             <Bell className="h-4 w-4" />
@@ -538,7 +545,7 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
 
             {/* Seletor rápido de telemetria profunda quando houver múltiplos Connectors */}
             {clusterNodes.length > 1 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0B1020]/80 px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#0C111D] px-4 py-2.5 text-xs">
                 <span className="text-slate-400">
                   Inspecionando subsistemas locais do servidor:
                 </span>
@@ -552,8 +559,8 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
                         onClick={() => setSelectedConnectorId(n.connectorId)}
                         className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer border ${
                           active
-                            ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/40'
-                            : 'bg-white/5 text-slate-400 hover:text-white border-white/10'
+                            ? 'bg-sky-500/15 text-sky-200 border-sky-500/35'
+                            : 'bg-[#090D17] text-slate-400 hover:text-white border-slate-800 hover:border-slate-700'
                         }`}
                       >
                         {n.name} ·{' '}

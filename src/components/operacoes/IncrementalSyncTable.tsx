@@ -33,7 +33,7 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
 
   return (
     <>
-      <div className="rounded-2xl border border-[#1E293B] bg-[#111729] p-5 shadow-sm flex flex-col justify-between h-full">
+      <div className="rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg flex flex-col justify-between h-full">
         <div>
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -45,7 +45,7 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
                 SQL Server WEBRI · 7 procedures ativas · ciclos de 60 min escalonados a cada 15 min
               </p>
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#151A2C] border border-[#1E293B] text-xs text-slate-300 font-mono shrink-0">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#090D17] border border-slate-800 text-xs text-slate-300 font-mono shrink-0 tabular-nums">
               <Clock className="h-3.5 w-3.5 text-slate-400" />
               <span>Seg–Sáb · 07h–19h</span>
             </div>
@@ -53,9 +53,9 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
 
           {/* Table */}
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-mono">
+            <table className="w-full text-left text-xs font-mono tabular-nums">
               <thead>
-                <tr className="border-b border-[#1E293B] text-[11px] uppercase tracking-wider text-[#64748B] font-semibold font-sans">
+                <tr className="border-b border-slate-800/80 text-[11px] uppercase tracking-wider text-slate-400 font-semibold font-sans">
                   <th className="pb-3 pr-4">Módulo / Procedure SQL</th>
                   <th className="pb-3 px-3">Janela</th>
                   <th className="pb-3 px-3">Última Execução</th>
@@ -66,15 +66,15 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
                   <th className="pb-3 pl-3 text-right">Lotes</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1E293B]/60 text-[#94A3B8]">
+              <tbody className="divide-y divide-slate-800/70 text-slate-300">
                 {modules.map((item) => {
                   const isOk = item.status === 'OK';
                   const isWarning = item.status === 'WARNING';
-                  const dotColor = isOk ? 'bg-[#10B981]' : (isWarning ? 'bg-[#F59E0B]' : 'bg-[#F43F5E]');
+                  const dotColor = isOk ? 'bg-emerald-400' : (isWarning ? 'bg-amber-400' : 'bg-rose-500');
                   const delayText = item.delaySeconds !== null 
                     ? (item.delaySeconds === 0 ? '0s' : `${Math.round(item.delaySeconds / 60)}m`) 
                     : '-';
-                  const delayColor = item.delaySeconds === 0 ? 'text-[#10B981] font-semibold' : 'text-[#F59E0B]';
+                  const delayColor = item.delaySeconds === 0 ? 'text-slate-300' : 'text-amber-400 font-semibold';
                   
                   const procInfo = MODULE_PROCEDURES[item.key];
                   const procedureName = item.procedureSql || procInfo?.proc;
@@ -85,35 +85,35 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
                   return (
                     <tr 
                       key={item.key} 
-                      className="hover:bg-[#151A2C] transition-colors group"
+                      className="hover:bg-[#111827]/70 transition-colors group"
                       title={item.statusNote || undefined}
                     >
                       <td className="py-3 pr-4">
                         <div className="flex items-center gap-2">
                           <span className={`h-2 w-2 rounded-full ${dotColor} shrink-0`} />
-                          <span className="font-sans font-semibold text-[#F1F5F9]">{item.module}</span>
+                          <span className="font-sans font-semibold text-slate-100">{item.module}</span>
                           {procInfo?.modeLabel && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#151A2C] border border-[#1E293B] text-[9px] font-mono text-slate-400">
+                            <span className="px-1.5 py-0.5 rounded bg-[#090D17] border border-slate-800 text-[9px] font-mono text-slate-400">
                               {procInfo.modeLabel}
                             </span>
                           )}
                         </div>
                         {procedureName && (
-                          <span className="font-mono text-[10px] text-[#64748B] block pl-4 group-hover:text-cyan-400/90 transition-colors">
+                          <span className="font-mono text-[10px] text-slate-500 block pl-4 group-hover:text-sky-300 transition-colors">
                             {procedureName}
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-3 text-[#64748B]">
+                      <td className="py-3 px-3 text-slate-400">
                         {item.expectedIntervalSeconds ? `${Math.round(item.expectedIntervalSeconds / 60)} min` : '60 min'}
                       </td>
-                      <td className="py-3 px-3 text-[#94A3B8]">
+                      <td className="py-3 px-3 text-slate-300">
                         {item.lastSyncAt ?? 'Não disponível'}
                       </td>
-                      <td className="py-3 px-3 text-[#94A3B8] font-mono">
+                      <td className="py-3 px-3 text-slate-300 font-mono">
                         {durationDisplay}
                       </td>
-                      <td className="py-3 px-3 text-[#F1F5F9]">
+                      <td className="py-3 px-3 text-slate-100">
                         {item.nextExpectedAt ?? '-'}
                       </td>
                       <td className={`py-3 px-3 ${delayColor}`}>
@@ -130,17 +130,17 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
                             </span>
                           ) : item.recordsCount !== null ? (
                             item.recordsCount === 0 ? (
-                              <span className="text-[#64748B]">0 (sem alterações)</span>
+                              <span className="text-slate-400">0 (sem alterações)</span>
                             ) : (
-                              <span className="text-[#F1F5F9] font-semibold">
+                              <span className="text-slate-100 font-semibold">
                                 {item.recordsCount.toLocaleString('pt-BR')} reg{item.recordsCount > 1 ? 's' : ''}
                               </span>
                             )
                           ) : (
-                            <span className="text-[#F59E0B]">Pendente</span>
+                            <span className="text-amber-400">Pendente</span>
                           )}
                           {(item.activeFailedBatchesCount ?? 0) > 0 && item.recordsCount !== null && (
-                            <span className="text-[10px] text-[#64748B]">
+                            <span className="text-[10px] text-slate-400">
                               último ok: {item.recordsCount.toLocaleString('pt-BR')} reg{item.recordsCount === 1 ? '' : 's'}
                             </span>
                           )}
@@ -165,7 +165,7 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
                         <button
                           type="button"
                           onClick={() => setSelectedModule({ name: item.module, key: item.key })}
-                          className="p-1.5 rounded-lg bg-[#151A2C] hover:bg-[#1E293B] text-[#64748B] hover:text-[#3B82F6] transition-all"
+                          className="p-1.5 rounded-lg bg-[#090D17] hover:bg-[#111827] border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-sky-300 transition-all cursor-pointer"
                           title="Ver Histórico de Lotes"
                         >
                           <ArrowRight className="h-4 w-4" />
@@ -180,7 +180,7 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
         </div>
 
         {/* Footer */}
-        <div className="mt-4 pt-3 border-t border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-400 font-sans">
+        <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-400 font-sans">
           <div className="flex items-center gap-2">
             {hasErrors ? (
               <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
@@ -192,8 +192,8 @@ export function IncrementalSyncTable({ modules, recentBatches }: Props) {
             <span>Rotinas pausadas à noite e aos domingos. A plataforma SaaS permanece operacional 24/7.</span>
           </div>
           <span
-            className={`font-mono text-[11px] shrink-0 ${
-              hasErrors ? 'text-rose-400' : hasDelayedOrWarn ? 'text-amber-400' : 'text-emerald-400'
+            className={`font-mono tabular-nums text-[11px] shrink-0 ${
+              hasErrors ? 'text-rose-400 font-semibold' : hasDelayedOrWarn ? 'text-amber-400 font-semibold' : 'text-emerald-400'
             }`}
           >
             {hasDelayedOrWarn ? `${onTimePercent}% no prazo (${onTimeModules}/${totalModules})` : '100% no prazo'}

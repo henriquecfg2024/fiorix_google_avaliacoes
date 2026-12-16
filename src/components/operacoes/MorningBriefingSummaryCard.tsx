@@ -50,35 +50,40 @@ function getOverallStyle(status: InfraOverallStatus): {
   label: string;
   containerClass: string;
   badgeClass: string;
+  iconBoxClass: string;
   Icon: React.ComponentType<{ className?: string }>;
 } {
   switch (status) {
     case 'HEALTHY':
       return {
         label: 'Pronto para o Expediente',
-        containerClass: 'border-emerald-500/25 bg-[#0B1020]/95',
-        badgeClass: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
+        containerClass: 'border-slate-800/90 border-l-2 border-l-emerald-500 bg-[#0C111D]',
+        badgeClass: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300',
+        iconBoxClass: 'border-slate-800 bg-[#090D17] text-slate-300',
         Icon: CheckCircle2,
       };
     case 'ATTENTION':
       return {
         label: 'Atenção Preventiva',
-        containerClass: 'border-amber-500/30 bg-amber-950/15',
-        badgeClass: 'border-amber-500/35 bg-amber-500/15 text-amber-300',
+        containerClass: 'border-slate-800/90 border-l-2 border-l-amber-400 bg-amber-500/[0.05]',
+        badgeClass: 'border-amber-500/35 bg-amber-500/12 text-amber-300',
+        iconBoxClass: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
         Icon: AlertTriangle,
       };
     case 'CRITICAL':
       return {
         label: 'Ação Imediata',
-        containerClass: 'border-rose-500/35 bg-rose-950/20',
+        containerClass: 'border-slate-800/90 border-l-2 border-l-rose-500 bg-rose-500/[0.07]',
         badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
+        iconBoxClass: 'border-rose-500/35 bg-rose-500/12 text-rose-300',
         Icon: AlertOctagon,
       };
     default:
       return {
         label: 'Aguardando 1ª Coleta',
-        containerClass: 'border-slate-700/70 bg-[#0B1020]/90',
-        badgeClass: 'border-slate-600/50 bg-slate-800/70 text-slate-300',
+        containerClass: 'border-slate-800/90 border-l-2 border-l-slate-600 bg-[#0C111D]',
+        badgeClass: 'border-slate-700 bg-slate-800/70 text-slate-300',
+        iconBoxClass: 'border-slate-800 bg-[#090D17] text-slate-400',
         Icon: Clock,
       };
   }
@@ -176,15 +181,15 @@ export function MorningBriefingSummaryCard() {
 
   if (loading && !data) {
     return (
-      <section className="rounded-2xl border border-white/10 bg-[#0B1020]/90 px-4 py-3.5 animate-pulse flex items-center justify-between gap-3">
+      <section className="rounded-xl border border-slate-800/90 bg-[#0C111D] px-4 py-3.5 animate-pulse flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-white/10" />
+          <div className="h-9 w-9 rounded-lg bg-slate-800/80" />
           <div className="space-y-1.5">
-            <div className="h-4 w-48 bg-white/10 rounded" />
-            <div className="h-3 w-64 bg-white/5 rounded" />
+            <div className="h-4 w-48 bg-slate-800/80 rounded" />
+            <div className="h-3 w-64 bg-slate-800/50 rounded" />
           </div>
         </div>
-        <div className="h-8 w-36 bg-white/10 rounded-xl hidden sm:block" />
+        <div className="h-8 w-36 bg-slate-800/80 rounded-lg hidden sm:block" />
       </section>
     );
   }
@@ -246,10 +251,10 @@ export function MorningBriefingSummaryCard() {
 
   return (
     <section
-      className={`rounded-2xl border px-4 py-3 shadow-xl transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${style.containerClass}`}
+      className={`rounded-xl border px-4 py-3.5 shadow-lg transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${style.containerClass}`}
     >
       <div className="flex items-start sm:items-center gap-3 min-w-0">
-        <div className="h-9 w-9 rounded-xl border border-amber-400/25 bg-amber-500/10 text-amber-300 flex items-center justify-center shrink-0">
+        <div className={`h-9 w-9 rounded-lg border flex items-center justify-center shrink-0 ${style.iconBoxClass}`}>
           <Sunrise className="h-4.5 w-4.5" />
         </div>
         <div className="space-y-1 min-w-0">
@@ -262,11 +267,11 @@ export function MorningBriefingSummaryCard() {
               {style.label}
             </span>
             {b.isOfficial0715 && (
-              <span className="px-2 py-0.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-[10px] font-mono font-semibold">
+              <span className="px-2 py-0.5 rounded-md border border-slate-700 bg-[#090D17] text-sky-300 text-[10px] font-mono font-semibold tabular-nums">
                 07:15
               </span>
             )}
-            <span className="text-[11px] font-mono text-slate-400">
+            <span className="text-[11px] font-mono tabular-nums text-slate-400">
               {formatShortTimeBrt(data.liveObservedAt)}
             </span>
           </div>
@@ -303,7 +308,7 @@ export function MorningBriefingSummaryCard() {
             )}
 
             {showOtaPending && (
-              <span className="text-[11px] text-amber-300 font-medium">
+              <span className="text-[11px] text-amber-300 font-medium font-mono">
                 OTA {data.connectorInstalledVersion} → {data.latestReleaseVersion}
               </span>
             )}
@@ -316,15 +321,15 @@ export function MorningBriefingSummaryCard() {
           type="button"
           onClick={handleRefreshNow}
           disabled={isWaitingConnector}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 hover:text-white border border-white/10 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090D17] hover:bg-[#111827] text-slate-200 hover:text-white border border-slate-800 hover:border-slate-700 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${isWaitingConnector ? 'animate-spin text-cyan-400' : 'text-slate-400'}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${isWaitingConnector ? 'animate-spin text-sky-400' : 'text-slate-400'}`} />
           <span>{isWaitingConnector ? 'Coletando...' : 'Atualizar'}</span>
         </button>
 
         <Link
           href="/sistema/briefing-matinal"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 text-xs font-semibold transition-all"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/30 text-xs font-semibold transition-all"
         >
           <span>Abrir Briefing</span>
           <ArrowRight className="h-3.5 w-3.5" />

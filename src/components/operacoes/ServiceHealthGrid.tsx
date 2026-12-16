@@ -36,42 +36,42 @@ export function ServiceHealthGrid({ services }: Props) {
     }
   };
 
-  const getIconColor = (id: string) => {
-    switch (id) {
-      case 'fiorix-web': return 'text-[#3B82F6]';
-      case 'fiorix-api': return 'text-[#818CF8]';
-      case 'supabase': return 'text-[#10B981]';
-      case 'vercel': return 'text-[#94A3B8]';
-      case 'connector': return 'text-cyan-400';
-      case 'webri-sql': return 'text-purple-400';
-      case 'documental-worker': return 'text-sky-400';
-      case 'smb-acervo': return 'text-emerald-400';
-      case 'local-file-server': return 'text-indigo-400';
-      case 'rust-cli-sqlite': return 'text-amber-400';
-      case 'github': return 'text-[#94A3B8]';
-      default: return 'text-[#3B82F6]';
+  const getIconColor = (status: ServiceHealthItem['status']) => {
+    switch (status) {
+      case 'degraded': return 'text-amber-400';
+      case 'offline': return 'text-rose-400';
+      case 'operational': return 'text-slate-400 group-hover:text-slate-200';
+      default: return 'text-slate-500';
     }
   };
 
   const getStatusDot = (status: ServiceHealthItem['status']) => {
     switch (status) {
       case 'operational':
-        return <span className="h-2 w-2 rounded-full bg-[#10B981]" />;
+        return <span className="h-2 w-2 rounded-full bg-emerald-400" />;
       case 'degraded':
-        return <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />;
+        return <span className="h-2 w-2 rounded-full bg-amber-400" />;
       case 'offline':
-        return <span className="h-2 w-2 rounded-full bg-[#F43F5E]" />;
+        return <span className="h-2 w-2 rounded-full bg-rose-500" />;
       default:
-        return <span className="h-2 w-2 rounded-full bg-[#64748B]" />;
+        return <span className="h-2 w-2 rounded-full bg-slate-500" />;
     }
   };
 
   const getSignalColor = (status: ServiceHealthItem['status']) => {
     switch (status) {
-      case 'operational': return 'text-[#10B981]';
-      case 'degraded': return 'text-[#F59E0B]';
-      case 'offline': return 'text-[#F43F5E]';
-      default: return 'text-[#94A3B8]';
+      case 'operational': return 'text-slate-400';
+      case 'degraded': return 'text-amber-400 font-semibold';
+      case 'offline': return 'text-rose-400 font-semibold';
+      default: return 'text-slate-400';
+    }
+  };
+
+  const getCardAccent = (status: ServiceHealthItem['status']) => {
+    switch (status) {
+      case 'degraded': return 'border-l-2 border-l-amber-400 bg-amber-500/[0.04]';
+      case 'offline': return 'border-l-2 border-l-rose-500 bg-rose-500/[0.06]';
+      default: return '';
     }
   };
 
@@ -95,41 +95,43 @@ export function ServiceHealthGrid({ services }: Props) {
     <div className="space-y-4">
       {/* Grupo 1: Plataforma SaaS Cloud & Edge (4 colunas) */}
       <div>
-        <div className="text-[11px] uppercase font-semibold tracking-wider text-[#64748B] mb-2.5 flex items-center gap-2">
+        <div className="text-[11px] uppercase font-semibold tracking-wider text-slate-400 mb-2.5 flex items-center gap-2">
           <span>Plataforma</span>
-          <span className="text-[#1E293B] font-normal">/</span>
-          <span className="text-[10px] text-[#64748B] font-mono font-normal">SaaS Cloud & Edge</span>
+          <span className="text-slate-700 font-normal">/</span>
+          <span className="text-[10px] text-slate-500 font-mono font-normal">SaaS Cloud & Edge</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {platformServices.map((service) => {
             const Icon = getIcon(service.id);
-            const iconColor = getIconColor(service.id);
+            const iconColor = getIconColor(service.status);
+            const signalColor = getSignalColor(service.status);
             const isDb = service.id === 'supabase';
 
             return (
               <div
                 key={service.id}
-                className="rounded-xl border border-[#1E293B] bg-[#111729] p-3.5 h-[76px] flex flex-col justify-between hover:bg-[#151A2C] hover:border-slate-700 transition-all group"
+                className={`rounded-xl border border-slate-800/90 bg-[#0C111D] p-3.5 h-[76px] flex flex-col justify-between hover:bg-[#111827] hover:border-slate-700 transition-colors group ${getCardAccent(service.status)}`}
                 title={service.reason ? `${service.details || ''} - ${service.reason}` : service.details || undefined}
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Icon className={`h-4 w-4 ${iconColor}`} />
-                    <span className="font-semibold text-xs text-[#F1F5F9] truncate">{service.name}</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon className={`h-4 w-4 ${iconColor} transition-colors shrink-0`} />
+                    <span className="font-semibold text-xs text-slate-100 truncate">{service.name}</span>
                   </div>
-                  {isDb && service.latencyMs !== null ? (
-                    <span className="px-1.5 py-0.5 rounded bg-[rgba(16,185,129,0.1)] text-[#10B981] text-[10px] font-mono border border-[rgba(16,185,129,0.2)]">
-                      {service.latencyMs} ms
-                    </span>
-                  ) : (
-                    getStatusDot(service.status)
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isDb && service.latencyMs !== null && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#090D17] text-slate-200 text-[10px] font-mono tabular-nums border border-slate-800">
+                        {service.latencyMs} ms
+                      </span>
+                    )}
+                    {getStatusDot(service.status)}
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span className="truncate pr-2">{service.details || service.reason || 'SaaS'}</span>
-                  <span className="font-mono text-[10px] text-[#10B981] shrink-0">
-                    {service.status === 'operational' ? 'Ativo • LIVE' : service.status.toUpperCase()}
+                  <span className={`font-mono text-[10px] tabular-nums ${signalColor} shrink-0`}>
+                    {service.status === 'operational' ? 'Ativo · LIVE' : service.status.toUpperCase()}
                   </span>
                 </div>
               </div>
@@ -140,37 +142,37 @@ export function ServiceHealthGrid({ services }: Props) {
 
       {/* Grupo 2: Servidor do Cartório, Banco Local & Subsistemas Connector (6 cards / 3 colunas) */}
       <div>
-        <div className="text-[11px] uppercase font-semibold tracking-wider text-[#64748B] mb-2.5 flex items-center gap-2">
+        <div className="text-[11px] uppercase font-semibold tracking-wider text-slate-400 mb-2.5 flex items-center gap-2">
           <span>Servidor do Cartório & Subsistemas do Connector</span>
-          <span className="text-[#1E293B] font-normal">/</span>
-          <span className="text-[10px] text-[#64748B] font-mono font-normal">SQL WEBRI · Worker 24/7 · SMB · Porta 8765 · Rust CLI · SQLite WAL</span>
+          <span className="text-slate-700 font-normal">/</span>
+          <span className="text-[10px] text-slate-500 font-mono font-normal">SQL WEBRI · Worker 24/7 · SMB · Porta 8765 · Rust CLI · SQLite WAL</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {cartorioServices.map((service) => {
             const Icon = getIcon(service.id);
-            const iconColor = getIconColor(service.id);
+            const iconColor = getIconColor(service.status);
             const signalColor = getSignalColor(service.status);
 
             return (
               <div
                 key={service.id}
-                className="rounded-xl border border-[#1E293B] bg-[#111729] p-3.5 h-[76px] flex flex-col justify-between hover:bg-[#151A2C] hover:border-slate-700 transition-all group"
+                className={`rounded-xl border border-slate-800/90 bg-[#0C111D] p-3.5 h-[76px] flex flex-col justify-between hover:bg-[#111827] hover:border-slate-700 transition-colors group ${getCardAccent(service.status)}`}
                 title={service.reason ? `${service.details || ''} - ${service.reason}` : service.details || undefined}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Icon className={`h-4 w-4 ${iconColor} shrink-0`} />
-                    <span className="font-semibold text-xs text-[#F1F5F9] truncate">{service.name}</span>
+                    <Icon className={`h-4 w-4 ${iconColor} transition-colors shrink-0`} />
+                    <span className="font-semibold text-xs text-slate-100 truncate">{service.name}</span>
                   </div>
                   {getStatusDot(service.status)}
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span className="truncate pr-2">{service.details || 'Serviço'}</span>
-                  <span className={`font-mono text-[10px] ${signalColor} shrink-0`}>
+                  <span className={`font-mono text-[10px] tabular-nums ${signalColor} shrink-0`}>
                     {service.lastSignalAt && service.lastSignalAt !== 'Não disponível' 
-                      ? `${service.lastSignalAt} • ${service.provenance === 'live' ? 'LIVE' : 'CALC'}`
-                      : (service.status === 'operational' ? 'Ativo • LIVE' : service.status.toUpperCase())}
+                      ? `${service.lastSignalAt} · ${service.provenance === 'live' ? 'LIVE' : 'CALC'}`
+                      : (service.status === 'operational' ? 'Ativo · LIVE' : service.status.toUpperCase())}
                   </span>
                 </div>
               </div>
@@ -186,18 +188,18 @@ export function ServiceHealthGrid({ services }: Props) {
             return (
               <div
                 key={service.id}
-                className="rounded-xl border border-[#1E293B] bg-[#111729] p-3.5 h-[76px] flex flex-col justify-between hover:bg-[#151A2C] transition-all"
+                className={`rounded-xl border border-slate-800/90 bg-[#0C111D] p-3.5 h-[76px] flex flex-col justify-between hover:bg-[#111827] hover:border-slate-700 transition-colors ${getCardAccent(service.status)}`}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Icon className="h-4 w-4 text-[#3B82F6]" />
-                    <span className="font-semibold text-xs text-[#F1F5F9]">{service.name}</span>
+                    <Icon className={`h-4 w-4 ${getIconColor(service.status)}`} />
+                    <span className="font-semibold text-xs text-slate-100">{service.name}</span>
                   </div>
                   {getStatusDot(service.status)}
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span className="truncate">{service.details}</span>
-                  <span className="font-mono text-[10px] text-[#10B981]">{service.status}</span>
+                  <span className={`font-mono text-[10px] ${getSignalColor(service.status)}`}>{service.status}</span>
                 </div>
               </div>
             );

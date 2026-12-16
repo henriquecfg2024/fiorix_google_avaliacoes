@@ -403,22 +403,22 @@ export function ConnectorClusterSection({
   }
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#0B1020]/95 backdrop-blur-xl p-5 shadow-xl space-y-4">
+    <section className="rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg space-y-4">
       {/* Cabeçalho Executivo HA & Provisionamento SaaS */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-white/10 pb-4">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
+            <span className="p-1.5 rounded-lg bg-[#090D17] border border-slate-800 text-slate-300">
               <Server className="h-4 w-4" />
             </span>
             <h2 className="text-sm sm:text-base font-bold text-white tracking-tight">
               Redundância & Seletor de Servidores Connector
             </h2>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 font-mono">
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#090D17] text-slate-300 border border-slate-800 font-mono tabular-nums">
               {nodes.length} {nodes.length === 1 ? 'Servidor' : 'Servidores'}
             </span>
             {latestVersion && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/5 text-slate-300 border border-white/10 font-mono">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#090D17] text-slate-300 border border-slate-800 font-mono tabular-nums">
                 Release SaaS {latestVersion}
               </span>
             )}
@@ -431,7 +431,7 @@ export function ConnectorClusterSection({
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Seletor Manual vs Failover Automático */}
           <div
-            className="inline-flex items-center rounded-xl bg-[#070A14] p-1 border border-white/10 text-[11px]"
+            className="inline-flex items-center rounded-lg bg-[#060911] p-1 border border-slate-800 text-[11px]"
             role="group"
             aria-label="Modo de chaveamento"
           >
@@ -439,10 +439,10 @@ export function ConnectorClusterSection({
               type="button"
               disabled={busyAction !== null}
               onClick={() => handleFailoverModeChange('MANUAL')}
-              className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
                 failoverMode === 'MANUAL'
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
             >
               Seletor Manual
@@ -451,10 +451,10 @@ export function ConnectorClusterSection({
               type="button"
               disabled={busyAction !== null}
               onClick={() => handleFailoverModeChange('AUTO')}
-              className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
                 failoverMode === 'AUTO'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
               title="Promove automaticamente o Hot-Standby se o servidor Ativo ficar sem sinal por 3 minutos"
             >
@@ -467,9 +467,9 @@ export function ConnectorClusterSection({
               type="button"
               disabled={busyAction !== null}
               onClick={handleRollingUpdate}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-500/30 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/30 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
             >
-              <Sparkles className="h-3.5 w-3.5 text-indigo-300" />
+              <Sparkles className="h-3.5 w-3.5 text-sky-300" />
               <span>Atualizar Todos ({latestVersion})</span>
             </button>
           )}
@@ -477,9 +477,9 @@ export function ConnectorClusterSection({
           <button
             type="button"
             onClick={openCreateEnrollModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/35 text-xs font-semibold transition-all shadow-sm cursor-pointer active:scale-95"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/35 text-xs font-semibold transition-all cursor-pointer active:scale-95"
           >
-            <Plus className="h-3.5 w-3.5 text-emerald-300" />
+            <Plus className="h-3.5 w-3.5 text-sky-300" />
             <span>Adicionar Servidor Connector</span>
           </button>
         </div>
@@ -487,23 +487,23 @@ export function ConnectorClusterSection({
 
       {/* Faixa de Rolling Update em andamento */}
       {rollingUpdate?.active && (
-        <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-indigo-200">
+        <div className="rounded-lg border border-sky-500/30 bg-sky-500/[0.06] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-sky-200">
           <div className="flex items-center gap-2">
-            <RefreshCw className="h-4 w-4 animate-spin text-indigo-400 shrink-0" />
+            <RefreshCw className="h-4 w-4 animate-spin text-sky-400 shrink-0" />
             <span>
               <strong>Rolling Update em execução ({rollingUpdate.targetVersion}):</strong>{' '}
               {rollingUpdate.message || 'Atualizando servidores sem interromper a operação.'}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/30">
+            <span className="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30">
               {rollingUpdate.phase}
             </span>
             <button
               type="button"
               disabled={busyAction !== null}
               onClick={handleCancelRollingUpdate}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/10 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#090D17] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-[#111827] cursor-pointer disabled:opacity-50"
               title="Encerrar e limpar faixa de Rolling Update"
             >
               <X className="h-3 w-3" />
@@ -574,23 +574,25 @@ export function ConnectorClusterSection({
             const accessibleSmb = smbRoots.filter((r) => r.accessible === true).length;
             const sqlConnected = node.telemetry.subsystems?.sqliteAndResilience.governance.sqlConnected;
 
-            const cardBorder = isActive
-              ? 'border-emerald-500/35 bg-gradient-to-br from-emerald-950/20 via-[#111729] to-[#0B1020]'
+            const cardBorder = isActive && node.isOnline
+              ? 'border-slate-800/90 border-l-2 border-l-emerald-500 bg-[#090D17]'
+              : isActive && !node.isOnline
+              ? 'border-slate-800/90 border-l-2 border-l-rose-500 bg-rose-500/[0.06]'
               : isPaused
-              ? 'border-amber-500/35 bg-gradient-to-br from-amber-950/15 via-[#111729] to-[#0B1020]'
+              ? 'border-slate-800/90 border-l-2 border-l-amber-400 bg-amber-500/[0.05]'
               : !node.isOnline
-              ? 'border-rose-500/30 bg-[#111729]/80'
-              : 'border-cyan-500/25 bg-[#111729]';
+              ? 'border-slate-800/90 border-l-2 border-l-rose-500 bg-[#090D17]'
+              : 'border-slate-800/90 border-l-2 border-l-sky-400 bg-[#090D17]';
 
             const stateBadge = isUpdating
               ? {
                   label: `ATUALIZANDO (${node.targetVersion || latestVersion || ''})`,
-                  cls: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+                  cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
                 }
               : isActive && node.isOnline
               ? {
                   label: 'ATIVO EM PRODUÇÃO',
-                  cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+                  cls: 'bg-emerald-500/12 text-emerald-300 border-emerald-500/30',
                 }
               : isActive && !node.isOnline
               ? {
@@ -600,23 +602,23 @@ export function ConnectorClusterSection({
               : isPaused
               ? {
                   label: 'PAUSADO / MANUTENÇÃO',
-                  cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+                  cls: 'bg-amber-500/12 text-amber-300 border-amber-500/30',
                 }
               : node.isOnline
               ? {
                   label: 'HOT-STANDBY PRONTO',
-                  cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+                  cls: 'bg-sky-500/12 text-sky-300 border-sky-500/30',
                 }
               : {
                   label: 'RESERVA OFFLINE',
-                  cls: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+                  cls: 'bg-slate-800/80 text-slate-400 border-slate-700',
                 };
 
             return (
               <div
                 key={node.connectorId}
-                className={`rounded-2xl border p-4 transition-all flex flex-col justify-between gap-4 ${cardBorder} ${
-                  isSelected ? 'ring-1 ring-cyan-400/50 shadow-lg shadow-cyan-950/30' : ''
+                className={`rounded-xl border p-4 transition-all flex flex-col justify-between gap-4 ${cardBorder} ${
+                  isSelected ? 'ring-1 ring-sky-400/50' : ''
                 }`}
               >
                 <div className="space-y-3">
@@ -628,21 +630,21 @@ export function ConnectorClusterSection({
                         <span
                           className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border font-mono ${
                             node.role === 'PRIMARY'
-                              ? 'bg-white/10 text-white border-white/20'
-                              : 'bg-slate-800/80 text-slate-300 border-white/10'
+                              ? 'bg-[#111827] text-slate-200 border-slate-700'
+                              : 'bg-[#111827]/70 text-slate-400 border-slate-800'
                           }`}
                         >
                           {node.role === 'PRIMARY' ? 'Principal' : 'Secundário'}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 font-mono flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      <div className="text-[11px] text-slate-400 font-mono flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
                         <span>Host: {node.hostname || 'Aguardando sinal'}</span>
                         <span>·</span>
                         <span>Versão: {node.version || 'legado'}</span>
                         {node.lanUrl && (
                           <>
                             <span>·</span>
-                            <span className="text-cyan-400 inline-flex items-center gap-1">
+                            <span className="text-sky-300 inline-flex items-center gap-1">
                               <Wifi className="h-3 w-3" />
                               {node.lanUrl}
                             </span>
@@ -652,7 +654,7 @@ export function ConnectorClusterSection({
                     </div>
 
                     <span
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase border font-mono ${stateBadge.cls}`}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase border font-mono ${stateBadge.cls}`}
                     >
                       {stateBadge.label}
                     </span>
@@ -660,11 +662,11 @@ export function ConnectorClusterSection({
 
                   {/* Mini-grade de Telemetria em Tempo Real do Nó */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                    <div className="rounded-xl bg-[#070A14]/70 border border-white/5 px-3 py-2">
+                    <div className="rounded-lg bg-[#111827]/75 border border-slate-800/80 px-3 py-2">
                       <div className="text-[10px] text-slate-400">Último Sinal</div>
                       <div
-                        className={`text-xs font-mono font-semibold mt-0.5 ${
-                          node.isOnline ? 'text-emerald-400' : 'text-amber-400'
+                        className={`text-xs font-mono tabular-nums font-semibold mt-0.5 ${
+                          node.isOnline ? 'text-slate-100' : 'text-amber-400'
                         }`}
                       >
                         {node.heartbeatAgoSeconds !== null
@@ -673,11 +675,11 @@ export function ConnectorClusterSection({
                       </div>
                     </div>
 
-                    <div className="rounded-xl bg-[#070A14]/70 border border-white/5 px-3 py-2">
+                    <div className="rounded-lg bg-[#111827]/75 border border-slate-800/80 px-3 py-2">
                       <div className="text-[10px] text-slate-400 flex items-center gap-1">
                         <Cpu className="h-3 w-3" /> CPU / RAM
                       </div>
-                      <div className="text-xs font-mono font-semibold text-slate-200 mt-0.5">
+                      <div className="text-xs font-mono tabular-nums font-semibold text-slate-100 mt-0.5">
                         {node.telemetry.cpuPercent !== null && node.telemetry.cpuPercent !== undefined
                           ? `${node.telemetry.cpuPercent.toFixed(0)}%`
                           : '—'}{' '}
@@ -686,7 +688,7 @@ export function ConnectorClusterSection({
                       </div>
                     </div>
 
-                    <div className="rounded-xl bg-[#070A14]/70 border border-white/5 px-3 py-2">
+                    <div className="rounded-lg bg-[#111827]/75 border border-slate-800/80 px-3 py-2">
                       <div className="text-[10px] text-slate-400 flex items-center gap-1">
                         <Database className="h-3 w-3" /> SQL WEBRI
                       </div>
@@ -707,11 +709,11 @@ export function ConnectorClusterSection({
                       </div>
                     </div>
 
-                    <div className="rounded-xl bg-[#070A14]/70 border border-white/5 px-3 py-2">
+                    <div className="rounded-lg bg-[#111827]/75 border border-slate-800/80 px-3 py-2">
                       <div className="text-[10px] text-slate-400 flex items-center gap-1">
                         <FolderCheck className="h-3 w-3" /> Acervo SMB
                       </div>
-                      <div className="text-xs font-mono font-semibold text-cyan-300 mt-0.5">
+                      <div className="text-xs font-mono tabular-nums font-semibold text-slate-100 mt-0.5">
                         {smbRoots.length > 0 && smbRoots[0].provenance === 'live'
                           ? `${accessibleSmb}/${smbRoots.length} pastas`
                           : node.isOnline
@@ -724,33 +726,37 @@ export function ConnectorClusterSection({
                   {/* Mensagem de status de auto-update quando houver */}
                   {node.updateMessage && node.updateStatus !== 'IDLE' && (
                     <div
-                      className={`rounded-xl px-3 py-1.5 text-[11px] border flex items-center justify-between gap-2 ${
+                      className={`rounded-lg px-3 py-1.5 text-[11px] border flex items-center justify-between gap-2 ${
                         node.updateStatus === 'ROLLED_BACK' || node.updateStatus === 'FAILED'
                           ? 'bg-rose-500/10 border-rose-500/25 text-rose-300'
                           : node.updateStatus === 'SUCCEEDED'
-                          ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
-                          : 'bg-blue-500/10 border-blue-500/25 text-blue-200'
+                          ? 'bg-[#111827]/70 border-slate-800 text-slate-300'
+                          : 'bg-sky-500/10 border-sky-500/25 text-sky-200'
                       }`}
                     >
                       <span className="truncate">{node.updateMessage}</span>
-                      <span className="font-mono text-[10px] uppercase shrink-0">
+                      <span
+                        className={`font-mono text-[10px] uppercase shrink-0 font-semibold ${
+                          node.updateStatus === 'SUCCEEDED' ? 'text-emerald-400' : ''
+                        }`}
+                      >
                         {node.updateStatus}
                       </span>
                     </div>
                   )}
                 </div>
 
-                {/* Barra de Ações Operacionais */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
+                {/* Barra de Ações Operacionais (Safety-First) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/80">
                   <div className="flex flex-wrap items-center gap-2">
                     {!isActive && !isPaused && (
                       <button
                         type="button"
                         disabled={busyAction !== null}
                         onClick={() => handlePromote(node)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/35 text-xs font-semibold transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-emerald-500/15 text-slate-200 hover:text-emerald-200 border border-slate-700/80 hover:border-emerald-500/35 text-xs font-semibold transition-all cursor-pointer active:scale-95 disabled:opacity-50"
                       >
-                        <ArrowLeftRight className="h-3.5 w-3.5 text-emerald-300" />
+                        <ArrowLeftRight className="h-3.5 w-3.5 text-emerald-400" />
                         <span>Tornar Principal Ativo</span>
                       </button>
                     )}
@@ -760,9 +766,9 @@ export function ConnectorClusterSection({
                         type="button"
                         disabled={busyAction !== null}
                         onClick={() => handleResume(node)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/35 text-xs font-semibold transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-emerald-500/15 text-slate-200 hover:text-emerald-200 border border-slate-700/80 hover:border-emerald-500/35 text-xs font-semibold transition-all cursor-pointer active:scale-95 disabled:opacity-50"
                       >
-                        <PlayCircle className="h-3.5 w-3.5 text-emerald-300" />
+                        <PlayCircle className="h-3.5 w-3.5 text-emerald-400" />
                         <span>Reativar Servidor</span>
                       </button>
                     ) : (
@@ -770,10 +776,10 @@ export function ConnectorClusterSection({
                         type="button"
                         disabled={busyAction !== null}
                         onClick={() => handlePause(node)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 border border-amber-500/25 text-xs font-semibold transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-amber-500/15 text-slate-300 hover:text-amber-200 border border-slate-700/80 hover:border-amber-500/35 text-xs font-semibold transition-all cursor-pointer active:scale-95 disabled:opacity-50"
                         title="Pausa sincronizações SQL e buscas documentais neste servidor (promovendo o reserva se ativo)"
                       >
-                        <PauseCircle className="h-3.5 w-3.5 text-amber-300" />
+                        <PauseCircle className="h-3.5 w-3.5 text-amber-400" />
                         <span>{isActive ? 'Pausar / Manutenção' : 'Pausar'}</span>
                       </button>
                     )}
@@ -783,9 +789,9 @@ export function ConnectorClusterSection({
                         type="button"
                         disabled={busyAction !== null}
                         onClick={() => handleTriggerNodeUpdate(node)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-500/30 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/30 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
                       >
-                        <Sparkles className="h-3.5 w-3.5 text-indigo-300" />
+                        <Sparkles className="h-3.5 w-3.5 text-sky-300" />
                         <span>Atualizar ({latestVersion})</span>
                       </button>
                     )}
@@ -795,7 +801,7 @@ export function ConnectorClusterSection({
                     <button
                       type="button"
                       onClick={() => openRemoteConfigModal(node)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 text-xs font-medium transition-all cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-slate-700 text-xs font-medium transition-all cursor-pointer"
                       title="Configurar URL LAN :8765, Host SQL e Pastas SMB remotamente"
                     >
                       <Settings2 className="h-3.5 w-3.5" />
@@ -805,10 +811,10 @@ export function ConnectorClusterSection({
                     <button
                       type="button"
                       onClick={() => onSelectConnector(node.connectorId)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/35'
-                          : 'bg-white/5 hover:bg-white/10 text-slate-300 border-white/10'
+                          ? 'bg-sky-500/15 text-sky-200 border-sky-500/35'
+                          : 'bg-[#111827] hover:bg-slate-800 text-slate-300 hover:text-white border-slate-800 hover:border-slate-700'
                       }`}
                     >
                       <Eye className="h-3.5 w-3.5" />
@@ -820,7 +826,7 @@ export function ConnectorClusterSection({
                         type="button"
                         disabled={busyAction !== null}
                         onClick={() => handleDeleteNode(node)}
-                        className="inline-flex items-center justify-center p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 transition-all cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center justify-center p-1.5 rounded-lg bg-[#111827] hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 border border-slate-800 hover:border-rose-500/35 transition-all cursor-pointer disabled:opacity-50"
                         title="Remover este servidor reserva/inativo do painel"
                       >
                         <Trash2 className="h-3.5 w-3.5" />

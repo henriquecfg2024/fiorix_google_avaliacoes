@@ -46,35 +46,35 @@ const OVERALL_META: Record<
 > = {
   HEALTHY: {
     label: 'Pronto para o Expediente',
-    border: 'border-emerald-500/30 bg-emerald-950/15',
-    badge: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+    border: 'border-slate-800/90 border-l-2 border-l-emerald-500 bg-[#0C111D]',
+    badge: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300',
     Icon: CheckCircle2,
   },
   ATTENTION: {
     label: 'Atenção Preventiva',
-    border: 'border-amber-500/35 bg-amber-950/20',
-    badge: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+    border: 'border-slate-800/90 border-l-2 border-l-amber-400 bg-amber-500/[0.05]',
+    badge: 'border-amber-500/35 bg-amber-500/12 text-amber-300',
     Icon: AlertTriangle,
   },
   CRITICAL: {
     label: 'Ação Imediata Necessária',
-    border: 'border-rose-500/40 bg-rose-950/25',
-    badge: 'border-rose-500/45 bg-rose-500/15 text-rose-300',
+    border: 'border-slate-800/90 border-l-2 border-l-rose-500 bg-rose-500/[0.07]',
+    badge: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
     Icon: AlertOctagon,
   },
   AWAITING_TELEMETRY: {
     label: 'Aguardando 1ª Coleta',
-    border: 'border-slate-700 bg-[#0B1020]/90',
-    badge: 'border-slate-600/60 bg-slate-800/80 text-slate-300',
+    border: 'border-slate-800/90 border-l-2 border-l-slate-600 bg-[#0C111D]',
+    badge: 'border-slate-700 bg-slate-800/80 text-slate-300',
     Icon: Clock,
   },
 };
 
 const SERVER_BADGE: Record<InfraServerStatus, { label: string; className: string }> = {
-  HEALTHY: { label: 'Saudável', className: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300' },
-  WARNING: { label: 'Atenção', className: 'border-amber-500/35 bg-amber-500/15 text-amber-300' },
+  HEALTHY: { label: 'Saudável', className: 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300' },
+  WARNING: { label: 'Atenção', className: 'border-amber-500/35 bg-amber-500/12 text-amber-300' },
   CRITICAL: { label: 'Crítico', className: 'border-rose-500/40 bg-rose-500/15 text-rose-300' },
-  OFFLINE: { label: 'Offline', className: 'border-rose-500/50 bg-rose-500/25 text-rose-200' },
+  OFFLINE: { label: 'Offline', className: 'border-rose-500/45 bg-rose-500/20 text-rose-200' },
   NO_DATA: { label: 'Sem dados', className: 'border-slate-700 bg-slate-800/80 text-slate-400' },
 };
 
@@ -127,7 +127,7 @@ function formatDateShortBr(dateStr: string): string {
 function ServerStatusBadge({ status }: { status: InfraServerStatus }) {
   const cfg = SERVER_BADGE[status] ?? SERVER_BADGE.NO_DATA;
   return (
-    <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 ${cfg.className}`}>
+    <span className={`px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold shrink-0 ${cfg.className}`}>
       {cfg.label}
     </span>
   );
@@ -150,14 +150,14 @@ function MetricTile({
       : tone === 'warn'
       ? 'text-amber-300'
       : tone === 'ok'
-      ? 'text-emerald-300'
-      : 'text-white';
+      ? 'text-slate-100'
+      : 'text-slate-200';
 
   return (
-    <div className="rounded-xl border border-white/10 bg-[#070B16]/85 p-3 space-y-0.5">
+    <div className="rounded-lg border border-slate-800/80 bg-[#090D17] p-3 space-y-0.5">
       <div className="text-[11px] text-slate-400 font-medium">{label}</div>
-      <div className={`text-sm font-bold font-mono ${valueClass}`}>{value}</div>
-      {subValue && <div className="text-[11px] text-slate-500 truncate" title={subValue}>{subValue}</div>}
+      <div className={`text-sm font-bold font-mono tabular-nums ${valueClass}`}>{value}</div>
+      {subValue && <div className="text-[11px] text-slate-400 font-mono tabular-nums truncate" title={subValue}>{subValue}</div>}
     </div>
   );
 }
@@ -202,10 +202,10 @@ function RamProgressBar({
       : 'bg-emerald-400';
 
   return (
-    <div className="rounded-xl border border-white/10 bg-[#070B16]/85 p-3 space-y-1.5">
+    <div className="rounded-lg border border-slate-800/80 bg-[#090D17] p-3 space-y-1.5">
       <div className="flex items-center justify-between text-xs">
         <span className="text-slate-400 font-medium">Memória RAM</span>
-        <span className="font-mono text-white font-semibold">
+        <span className="font-mono tabular-nums text-slate-100 font-semibold">
           {freeMb !== null && totalMb !== null
             ? `${formatRamGb(freeMb)} livres / ${formatRamGb(totalMb)}`
             : 'Sem dados'}
@@ -214,7 +214,7 @@ function RamProgressBar({
       <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
         <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct ?? 0}%` }} />
       </div>
-      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
         <span className="whitespace-nowrap">Uso atual: {pct !== null ? `${pct.toLocaleString('pt-BR')}%` : '--'}</span>
         <span className="truncate text-right" title={footerRight}>
           {footerRight ?? (variant === 'sql_server' ? 'Meta SO >= 4,5 GB' : 'Meta: < 85%')}
@@ -227,7 +227,7 @@ function RamProgressBar({
 function VolumeBarsBlock({ volumes }: { volumes: InfraBriefingVolumeEvaluated[] }) {
   if (volumes.length === 0) {
     return (
-      <div className="rounded-xl border border-white/5 bg-[#070B16]/60 p-3 text-xs text-slate-500">
+      <div className="rounded-lg border border-slate-800/70 bg-[#090D17] p-3 text-xs text-slate-400">
         Nenhum volume reportado nesta amostra.
       </div>
     );
@@ -247,17 +247,17 @@ function VolumeBarsBlock({ volumes }: { volumes: InfraBriefingVolumeEvaluated[] 
             : v.status === 'WARNING'
             ? 'bg-amber-400'
             : v.status === 'HEALTHY'
-            ? 'bg-cyan-400'
+            ? 'bg-sky-400'
             : 'bg-slate-600';
 
         return (
-          <div key={v.mountPoint} className="rounded-xl border border-white/10 bg-[#070B16]/85 p-2.5 space-y-1">
+          <div key={v.mountPoint} className="rounded-lg border border-slate-800/80 bg-[#090D17] p-2.5 space-y-1">
             <div className="flex items-center justify-between text-xs gap-2">
-              <span className="font-mono font-semibold text-white truncate">
+              <span className="font-mono font-semibold text-slate-100 truncate">
                 {v.mountPoint}
                 {v.label ? <span className="text-slate-400 font-sans font-normal"> · {v.label}</span> : ''}
               </span>
-              <span className="font-mono text-slate-200 shrink-0">
+              <span className="font-mono tabular-nums text-slate-200 shrink-0">
                 {v.freeGb !== null ? `${v.freeGb.toLocaleString('pt-BR')} GB livres` : '--'}
                 {freePct !== null ? ` (${freePct.toLocaleString('pt-BR')}%)` : ''}
               </span>
@@ -265,7 +265,7 @@ function VolumeBarsBlock({ volumes }: { volumes: InfraBriefingVolumeEvaluated[] 
             <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
               <div className={`h-full rounded-full ${barColor}`} style={{ width: `${usedPct}%` }} />
             </div>
-            <div className="flex items-center justify-between text-[10px] text-slate-500">
+            <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono tabular-nums">
               <span>Capacidade: {v.totalGb !== null ? `${v.totalGb.toLocaleString('pt-BR')} GB` : '--'}</span>
               {v.deltaFreeGbVsPrev !== null && (
                 <span className={v.deltaFreeGbVsPrev < -5 ? 'text-amber-300' : 'text-slate-400'}>
@@ -295,10 +295,11 @@ function ServicesPills({ services }: { services: InfraBriefingServiceRaw[] }) {
             title={`${s.displayName} (${s.startMode})`}
             className={`px-2 py-0.5 rounded-md border text-[10px] font-mono ${
               s.state === 'RUNNING'
-                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
-                : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                ? 'border-slate-800 bg-[#090D17] text-slate-300'
+                : 'border-amber-500/35 bg-amber-500/12 text-amber-300'
             }`}
           >
+            <span className={`inline-block h-1.5 w-1.5 rounded-full mr-1.5 ${s.state === 'RUNNING' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
             {s.serviceName}: {s.state === 'RUNNING' ? 'ON' : 'OFF'}
           </span>
         ))}
@@ -437,7 +438,7 @@ export function BriefingMatinalClient({
   ];
 
   return (
-    <div className="min-h-screen bg-[#070A14] text-[#F1F5F9] pb-16 font-sans">
+    <div className="min-h-screen bg-[#060911] text-[#F1F5F9] pb-16 font-sans">
       <main className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* TRILHA & CABEÇALHO */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -447,10 +448,10 @@ export function BriefingMatinalClient({
                 SISTEMA &amp; TECNOLOGIA
               </Link>
               <span className="text-slate-600">/</span>
-              <span className="text-amber-300 font-bold">BRIEFING MATINAL</span>
+              <span className="text-sky-400 font-bold tracking-wider">BRIEFING MATINAL</span>
             </div>
             <div className="flex items-center gap-2.5">
-              <Sunrise className="h-6 w-6 text-amber-300" />
+              <Sunrise className="h-6 w-6 text-slate-300" />
               <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                 Briefing Matinal da Infraestrutura
               </h1>
@@ -462,7 +463,7 @@ export function BriefingMatinalClient({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {data.history.length > 0 && (
-              <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#0B1020] px-3 py-1.5 text-xs">
+              <div className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0C111D] px-3 py-1.5 text-xs">
                 <Calendar className="h-3.5 w-3.5 text-slate-400" />
                 <label htmlFor="briefing-history-select" className="text-slate-400">
                   Histórico:
@@ -472,15 +473,15 @@ export function BriefingMatinalClient({
                   value={b.briefingDate}
                   disabled={loadingDate}
                   onChange={(e) => void loadDateBriefing(e.target.value)}
-                  className="bg-transparent text-white font-mono focus:outline-none cursor-pointer"
+                  className="bg-transparent text-white font-mono tabular-nums focus:outline-none cursor-pointer"
                 >
                   {!data.history.some((h) => h.briefingDate === b.briefingDate) && (
-                    <option value={b.briefingDate} className="bg-[#0B1020]">
+                    <option value={b.briefingDate} className="bg-[#0C111D]">
                       {formatDateBr(b.briefingDate)} (Atual)
                     </option>
                   )}
                   {data.history.map((h) => (
-                    <option key={h.briefingDate} value={h.briefingDate} className="bg-[#0B1020]">
+                    <option key={h.briefingDate} value={h.briefingDate} className="bg-[#0C111D]">
                       {formatDateBr(h.briefingDate)} {h.isOfficial0715 ? '· 07:15' : '· Manual'}
                     </option>
                   ))}
@@ -491,7 +492,7 @@ export function BriefingMatinalClient({
             <button
               type="button"
               onClick={handleCopySummary}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 hover:text-white transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-800 bg-[#0C111D] hover:bg-[#111827] hover:border-slate-700 text-xs font-semibold text-slate-200 hover:text-white transition-all cursor-pointer"
             >
               <Copy className="h-3.5 w-3.5 text-slate-400" />
               <span>Copiar Resumo</span>
@@ -502,7 +503,7 @@ export function BriefingMatinalClient({
                 type="button"
                 onClick={handleRefreshNow}
                 disabled={isWaitingConnector}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-cyan-500/35 bg-cyan-500/15 hover:bg-cyan-500/25 text-xs font-semibold text-cyan-200 transition-all disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 text-xs font-semibold text-sky-200 transition-all disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isWaitingConnector ? 'animate-spin' : ''}`} />
                 <span>{isWaitingConnector ? 'Coletando...' : 'Atualizar Agora'}</span>
@@ -512,28 +513,28 @@ export function BriefingMatinalClient({
         </div>
 
         {/* HERO SEMÁFORO EXECUTIVO */}
-        <section className={`rounded-2xl border p-4 sm:px-5 sm:py-4 shadow-2xl space-y-3 ${hero.border}`}>
+        <section className={`rounded-xl border p-4 sm:px-5 sm:py-4 shadow-lg space-y-3 ${hero.border}`}>
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
-              <div className={`h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 ${hero.badge}`}>
+              <div className={`h-10 w-10 rounded-lg border flex items-center justify-center shrink-0 ${hero.badge}`}>
                 <HeroIcon className="h-5 w-5" />
               </div>
               <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base sm:text-lg font-bold text-white leading-tight">{hero.label}</h2>
                   {b.isOfficial0715 && (
-                    <span className="px-2 py-0.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-[11px] font-mono font-semibold">
+                    <span className="px-2 py-0.5 rounded-md border border-slate-700 bg-[#090D17] text-sky-300 text-[11px] font-mono tabular-nums font-semibold">
                       07:15
                     </span>
                   )}
                   {evaluatedChecks.length > 0 && (
                     <span
-                      className={`px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold ${
+                      className={`px-2 py-0.5 rounded-md border text-[11px] font-mono tabular-nums font-semibold ${
                         alertChecksCount === 0
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                          ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300'
                           : b.overallStatus === 'CRITICAL'
                           ? 'border-rose-500/35 bg-rose-500/15 text-rose-300'
-                          : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                          : 'border-amber-500/30 bg-amber-500/12 text-amber-300'
                       }`}
                     >
                       {alertChecksCount === 0
@@ -557,7 +558,7 @@ export function BriefingMatinalClient({
                       key={srv.anchor}
                       href={`#${srv.anchor}`}
                       title={`${srv.name}: ${tone.label}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#070B16]/75 hover:bg-[#0B1020] hover:border-white/20 px-2.5 py-1 text-[11px] font-mono text-slate-200 transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#090D17] hover:bg-[#111827] hover:border-slate-700 px-2.5 py-1 text-[11px] font-mono text-slate-200 transition-colors"
                     >
                       <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
                       <span>{srv.name}</span>
@@ -566,7 +567,7 @@ export function BriefingMatinalClient({
                 })}
               </div>
 
-              <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+              <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-400">
                 <span title={formatBrtDateTime(b.observedAt)}>{formatBrtTime(b.observedAt)}</span>
                 {b.comparedWithDate && (
                   <>
@@ -582,7 +583,7 @@ export function BriefingMatinalClient({
 
           {b.preventiveActions.length > 0 && (
             <div
-              className={`w-full rounded-xl border p-3.5 space-y-1.5 ${
+              className={`w-full rounded-lg border p-3.5 space-y-1.5 ${
                 b.overallStatus === 'CRITICAL'
                   ? 'border-rose-500/30 bg-rose-950/20'
                   : 'border-amber-500/25 bg-amber-950/15'
@@ -608,12 +609,12 @@ export function BriefingMatinalClient({
         {/* GRID DOS 3 SERVIDORES */}
         <section className="grid grid-cols-1 xl:grid-cols-3 gap-5">
           {/* CARD 1: SRVSQL */}
-          <article id="srvsql" className="scroll-mt-6 rounded-2xl border border-white/10 bg-[#0B1020]/95 p-5 shadow-xl flex flex-col justify-between space-y-4">
+          <article id="srvsql" className="scroll-mt-6 rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg flex flex-col justify-between space-y-4">
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <Database className="h-4.5 w-4.5 text-cyan-400" />
+                    <Database className="h-4.5 w-4.5 text-slate-300" />
                     <h2 className="text-base font-bold text-white">SRVSQL</h2>
                     <span className="text-xs font-mono text-slate-400">({b.srvsql.host})</span>
                   </div>
@@ -622,7 +623,7 @@ export function BriefingMatinalClient({
                 <ServerStatusBadge status={b.srvsql.status} />
               </div>
 
-              <div className="text-xs text-slate-300 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2">
+              <div className="text-xs text-slate-300 rounded-lg border border-slate-800/70 bg-[#090D17] px-3 py-2 font-mono tabular-nums">
                 {b.srvsql.headline}
               </div>
 
@@ -706,18 +707,18 @@ export function BriefingMatinalClient({
                 })()}
               />
 
-              <div className="rounded-xl border border-white/10 bg-[#070B16]/85 p-3 space-y-1.5 text-xs">
+              <div className="rounded-lg border border-slate-800/80 bg-[#090D17] p-3 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400 font-medium">WebRI IIS (:80) &amp; w3wp.exe</span>
-                  <span className={b.srvsql.iisReachable ? 'text-emerald-300 font-mono' : 'text-rose-300 font-mono'}>
+                  <span className={b.srvsql.iisReachable ? 'text-slate-100 font-mono tabular-nums' : 'text-rose-300 font-mono'}>
                     {b.srvsql.iisReachable ? `Online (${b.srvsql.iisLatencyMs ?? 0}ms)` : b.srvsql.iisReachable === false ? 'Inacessível' : '--'}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400 font-mono">
+                <div className="text-[11px] text-slate-400 font-mono tabular-nums">
                   PID: {b.srvsql.w3wpPid ?? '--'} · RAM w3wp: {b.srvsql.w3wpWorkingSetMb !== null ? `${b.srvsql.w3wpWorkingSetMb} MB` : '--'} · Idade: {b.srvsql.w3wpUptimeHours !== null ? `${b.srvsql.w3wpUptimeHours}h` : '--'}
                 </div>
                 {b.srvsql.perfIndexesCount !== null && (
-                  <div className="text-[11px] text-cyan-300/90">
+                  <div className="text-[11px] text-slate-300 font-mono tabular-nums">
                     Índices IX_Perf_*: {b.srvsql.perfIndexesCount} ativos ({(b.srvsql.perfIndexesSeeks ?? 0).toLocaleString('pt-BR')} seeks)
                     {b.srvsql.openCdsTasksCount !== null ? ` · Tarefas abertas: ${b.srvsql.openCdsTasksCount.toLocaleString('pt-BR')}` : ''}
                   </div>
@@ -728,13 +729,13 @@ export function BriefingMatinalClient({
               <ServicesPills services={b.srvsql.services} />
             </div>
 
-            <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-mono">
+            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+              <span className="text-slate-400 font-mono tabular-nums">
                 Uptime SO: {formatDurationCompact(b.srvsql.osUptimeSeconds)}
               </span>
               <Link
                 href="/sistema/performance-srvsql"
-                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-semibold"
+                className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
               >
                 <span>Abrir Performance do SRVSQL</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -743,12 +744,12 @@ export function BriefingMatinalClient({
           </article>
 
           {/* CARD 2: SRVFILES */}
-          <article id="srvfiles" className="scroll-mt-6 rounded-2xl border border-white/10 bg-[#0B1020]/95 p-5 shadow-xl flex flex-col justify-between space-y-4">
+          <article id="srvfiles" className="scroll-mt-6 rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg flex flex-col justify-between space-y-4">
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <HardDrive className="h-4.5 w-4.5 text-emerald-400" />
+                    <HardDrive className="h-4.5 w-4.5 text-slate-300" />
                     <h2 className="text-base font-bold text-white">{b.srvfiles.host || 'SRVFILES'}</h2>
                     <span className="text-xs font-mono text-slate-400">({b.srvfiles.lanIp ?? '10.0.0.40'})</span>
                   </div>
@@ -757,7 +758,7 @@ export function BriefingMatinalClient({
                 <ServerStatusBadge status={b.srvfiles.status} />
               </div>
 
-              <div className="text-xs text-slate-300 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2">
+              <div className="text-xs text-slate-300 rounded-lg border border-slate-800/70 bg-[#090D17] px-3 py-2 font-mono tabular-nums">
                 {b.srvfiles.headline}
               </div>
 
@@ -830,13 +831,13 @@ export function BriefingMatinalClient({
               <ServicesPills services={b.srvfiles.services} />
             </div>
 
-            <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-mono">
+            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+              <span className="text-slate-400 font-mono tabular-nums">
                 Uptime Windows: {formatDurationCompact(b.srvfiles.osUptimeSeconds)}
               </span>
               <Link
                 href="/sistema/operacoes"
-                className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 font-semibold"
+                className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
               >
                 <span>Ver Central de Operações</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -845,12 +846,12 @@ export function BriefingMatinalClient({
           </article>
 
           {/* CARD 3: SRVSIPLANIA */}
-          <article id="srvsiplania" className="scroll-mt-6 rounded-2xl border border-white/10 bg-[#0B1020]/95 p-5 shadow-xl flex flex-col justify-between space-y-4">
+          <article id="srvsiplania" className="scroll-mt-6 rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg flex flex-col justify-between space-y-4">
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <Cpu className="h-4.5 w-4.5 text-indigo-400" />
+                    <Cpu className="h-4.5 w-4.5 text-slate-300" />
                     <h2 className="text-base font-bold text-white">{b.srvsiplania.name || 'SRVSIPLANIA'}</h2>
                     <span className="text-xs font-mono text-slate-400">({b.srvsiplania.host})</span>
                   </div>
@@ -859,7 +860,7 @@ export function BriefingMatinalClient({
                 <ServerStatusBadge status={b.srvsiplania.status} />
               </div>
 
-              <div className="text-xs text-slate-300 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2">
+              <div className="text-xs text-slate-300 rounded-lg border border-slate-800/70 bg-[#090D17] px-3 py-2 font-mono tabular-nums">
                 {b.srvsiplania.headline}
               </div>
 
@@ -1016,7 +1017,7 @@ export function BriefingMatinalClient({
               )}
             </div>
 
-            <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs text-slate-500 font-mono">
+            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 font-mono tabular-nums">
               <span>Uptime SO: {formatDurationCompact(b.srvsiplania.osUptimeSeconds)}</span>
               <span>Coleta: WinRM / TCP / HTTP</span>
             </div>
@@ -1024,26 +1025,26 @@ export function BriefingMatinalClient({
         </section>
 
         {/* CHECKLIST COMPARATIVO AUDITADO */}
-        <section className="rounded-2xl border border-white/10 bg-[#0B1020]/95 p-5 shadow-xl space-y-3">
+        <section className="rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-cyan-400" />
+              <Activity className="h-4 w-4 text-sky-400" />
               <h2 className="text-sm font-bold text-white">Checklist Auditado dos 3 Servidores</h2>
             </div>
-            <span className="text-xs text-slate-400 font-mono">
+            <span className="text-xs text-slate-400 font-mono tabular-nums">
               {b.checks.length} verificação(ões) · Coletor {b.collectorVersion ?? '--'} ({b.connectorHost ?? '--'})
             </span>
           </div>
 
           {b.checks.length === 0 ? (
-            <div className="rounded-xl border border-white/5 bg-[#070B16]/70 p-6 text-center text-xs text-slate-400">
+            <div className="rounded-lg border border-slate-800/80 bg-[#090D17] p-6 text-center text-xs text-slate-400">
               Aguardando a primeira amostra consolidada para exibir o comparativo item a item.
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs tabular-nums">
                 <thead>
-                  <tr className="border-b border-white/10 text-slate-400 font-semibold">
+                  <tr className="border-b border-slate-800/80 text-slate-400 font-semibold">
                     <th className="py-2 pr-3">Servidor</th>
                     <th className="py-2 px-3">Categoria</th>
                     <th className="py-2 px-3">Item Verificado</th>
@@ -1053,19 +1054,19 @@ export function BriefingMatinalClient({
                     <th className="py-2 pl-3">Status &amp; Ação</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
+                <tbody className="divide-y divide-slate-800/70">
                   {b.checks.map((chk) => {
                     const badgeClass =
                       chk.status === 'OK'
                         ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                         : chk.status === 'WARNING'
-                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                        ? 'border-amber-500/30 bg-amber-500/12 text-amber-300'
                         : chk.status === 'CRITICAL'
                         ? 'border-rose-500/35 bg-rose-500/15 text-rose-300'
                         : 'border-slate-700 bg-slate-800/70 text-slate-400';
 
                     return (
-                      <tr key={chk.id} className="hover:bg-white/[0.02]">
+                      <tr key={chk.id} className="hover:bg-[#111827]/65 transition-colors">
                         <td className="py-2.5 pr-3 font-mono font-bold text-slate-200 whitespace-nowrap">
                           {chk.server}
                         </td>
@@ -1073,9 +1074,9 @@ export function BriefingMatinalClient({
                         <td className="py-2.5 px-3 text-white font-medium">{chk.label}</td>
                         <td className="py-2.5 px-3 font-mono text-slate-200">{chk.currentValue}</td>
                         <td className="py-2.5 px-3 font-mono text-slate-400">{chk.previousValue ?? '—'}</td>
-                        <td className="py-2.5 px-3 font-mono text-cyan-300">{chk.deltaLabel ?? '—'}</td>
+                        <td className="py-2.5 px-3 font-mono text-sky-300">{chk.deltaLabel ?? '—'}</td>
                         <td className="py-2.5 pl-3 space-y-1">
-                          <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${badgeClass}`}>
+                          <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold ${badgeClass}`}>
                             {chk.status}
                           </span>
                           {chk.recommendation && (
@@ -1091,12 +1092,12 @@ export function BriefingMatinalClient({
           )}
         </section>
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
+        <footer className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 px-1">
           <span className="inline-flex items-center gap-1.5">
             <Server className="h-3.5 w-3.5" />
             Briefing automático diário às 07:15 BRT (segunda a sábado) · Retenção de 90 dias no PostgreSQL FIORIX
           </span>
-          <span className="font-mono">
+          <span className="font-mono tabular-nums">
             Versão Connector instalada: {data.connectorInstalledVersion ?? '--'} · Pacote disponível: {data.latestReleaseVersion ?? '--'}
           </span>
         </footer>
