@@ -41,10 +41,10 @@ export function PasswordForm() {
     >
       {message && (
         <div
-          className={`md:col-span-3 rounded-xl border px-4 py-3 text-sm font-medium ${
+          className={`md:col-span-3 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
             message.type === 'error'
-              ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+              ? 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
           }`}
         >
           {message.text}
@@ -52,33 +52,37 @@ export function PasswordForm() {
       )}
 
       <div>
-        <label className="mb-2 block text-sm font-medium text-white/80">Senha Atual *</label>
+        <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          Senha Atual *
+        </label>
         <input
           type="password"
           value={currentPassword}
           onChange={(e) => setCurrentPassword(e.target.value)}
           required
           placeholder="••••••••"
-          className="w-full rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-white/30 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+          className="h-10 w-full rounded-lg border border-slate-800 bg-[#090D17] px-3.5 text-xs text-slate-100 outline-none placeholder:text-slate-500 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/30 transition-colors"
         />
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium text-white/80">Nova Senha *</label>
+        <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          Nova Senha *
+        </label>
         <input
           type="password"
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           required
           placeholder="No mínimo 6 caracteres"
-          className="w-full rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-white/30 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+          className="h-10 w-full rounded-lg border border-slate-800 bg-[#090D17] px-3.5 text-xs text-slate-100 outline-none placeholder:text-slate-500 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/30 transition-colors"
         />
       </div>
 
       <button
         type="submit"
         disabled={loading}
-        className="rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-all shadow-md shadow-blue-600/20 disabled:cursor-not-allowed disabled:opacity-50"
+        className="h-10 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-4 text-xs font-semibold text-sky-200 hover:text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
       >
         {loading ? 'Salvando...' : 'Salvar Nova Senha'}
       </button>
