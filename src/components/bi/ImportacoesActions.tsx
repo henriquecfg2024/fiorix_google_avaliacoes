@@ -902,10 +902,10 @@ export function ImportacoesActions() {
 
       {/* Progress Bar (Active when uploading) */}
       {isAnyImporting && (
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 shadow-sm backdrop-blur-xl">
-          <div className="flex items-center justify-between text-xs font-semibold text-emerald-300">
-            <span className="flex items-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+        <div className="rounded-xl border border-sky-500/35 border-l-2 border-l-sky-400 bg-[#0C111D] p-4">
+          <div className="flex items-center justify-between text-xs font-mono tabular-nums font-semibold text-sky-200">
+            <span className="flex items-center gap-2 font-sans">
+              <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
               Processando envio de contingência ({activeImportModule})...
             </span>
             <span>
@@ -914,9 +914,9 @@ export function ImportacoesActions() {
               {Math.round((importProgress.current / (importProgress.total || 1)) * 100)}%)
             </span>
           </div>
-          <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-emerald-950/60">
+          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
             <div
-              className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300"
+              className="h-full bg-sky-400 transition-all duration-300"
               style={{
                 width: `${Math.min(
                   100,
@@ -929,19 +929,19 @@ export function ImportacoesActions() {
       )}
 
       {/* Bloco 1: Enviar arquivo de contingência */}
-      <div className="rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-5 shadow-sm backdrop-blur-xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-white/8 pb-3">
+      <div className="rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-800/80 pb-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-              <UploadCloud className="h-5 w-5 text-emerald-400" />
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <UploadCloud className="h-4 w-4 text-sky-400" />
               Enviar arquivo de contingência
             </h2>
-            <p className="text-xs text-slate-500 dark:text-white/55 mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5">
               Selecione o módulo para upload manual somente quando o FIORIX Connector estiver
               indisponível.
             </p>
           </div>
-          <Badge className="self-start sm:self-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+          <Badge className="self-start sm:self-center rounded-md border border-slate-800 bg-[#090D17] px-2.5 py-1 text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-300">
             CARGA MANUAL DE CONTINGÊNCIA
           </Badge>
         </div>
@@ -951,9 +951,9 @@ export function ImportacoesActions() {
           <Link href="/bi/importar" className="w-full">
             <Button
               variant="outline"
-              className="w-full justify-start gap-2 border-white/10 bg-white/[0.04] text-xs font-medium text-slate-800 dark:text-white hover:bg-white/[0.08] hover:border-cyan-500/40"
+              className="h-10 w-full justify-start gap-2 rounded-lg border-slate-800 bg-[#090D17] text-xs font-semibold text-slate-200 hover:bg-[#111827] hover:border-sky-500/40 hover:text-white transition-colors cursor-pointer"
             >
-              <UploadCloud className="h-4 w-4 text-cyan-400 shrink-0" />
+              <UploadCloud className="h-4 w-4 text-sky-400 shrink-0" />
               <span className="truncate">Módulo BI</span>
             </Button>
           </Link>
@@ -962,7 +962,7 @@ export function ImportacoesActions() {
             onClick={() => fileInputRef.current?.click()}
             disabled={isAnyImporting}
             variant="outline"
-            className="w-full justify-start gap-2 border-white/10 bg-white/[0.04] text-xs font-medium text-slate-800 dark:text-white hover:bg-white/[0.08] hover:border-emerald-500/40"
+            className="h-10 w-full justify-start gap-2 rounded-lg border-slate-800 bg-[#090D17] text-xs font-semibold text-slate-200 hover:bg-[#111827] hover:border-sky-500/40 hover:text-white transition-colors cursor-pointer"
           >
             <Users className="h-4 w-4 text-emerald-400 shrink-0" />
             <span className="truncate">Produtividade</span>
@@ -972,9 +972,9 @@ export function ImportacoesActions() {
             onClick={() => metasInputRef.current?.click()}
             disabled={isAnyImporting}
             variant="outline"
-            className="w-full justify-start gap-2 border-white/10 bg-white/[0.04] text-xs font-medium text-slate-800 dark:text-white hover:bg-white/[0.08] hover:border-violet-500/40"
+            className="h-10 w-full justify-start gap-2 rounded-lg border-slate-800 bg-[#090D17] text-xs font-semibold text-slate-200 hover:bg-[#111827] hover:border-sky-500/40 hover:text-white transition-colors cursor-pointer"
           >
-            <Target className="h-4 w-4 text-violet-400 shrink-0" />
+            <Target className="h-4 w-4 text-indigo-400 shrink-0" />
             <span className="truncate">Metas</span>
           </Button>
 
@@ -982,9 +982,9 @@ export function ImportacoesActions() {
             onClick={() => tarefasInputRef.current?.click()}
             disabled={isAnyImporting}
             variant="outline"
-            className="w-full justify-start gap-2 border-white/10 bg-white/[0.04] text-xs font-medium text-slate-800 dark:text-white hover:bg-white/[0.08] hover:border-purple-500/40"
+            className="h-10 w-full justify-start gap-2 rounded-lg border-slate-800 bg-[#090D17] text-xs font-semibold text-slate-200 hover:bg-[#111827] hover:border-sky-500/40 hover:text-white transition-colors cursor-pointer"
           >
-            <Layers3 className="h-4 w-4 text-purple-400 shrink-0" />
+            <Layers3 className="h-4 w-4 text-violet-400 shrink-0" />
             <span className="truncate">Tarefas</span>
           </Button>
 
@@ -992,9 +992,9 @@ export function ImportacoesActions() {
             onClick={() => retornosInputRef.current?.click()}
             disabled={isAnyImporting}
             variant="outline"
-            className="w-full justify-start gap-2 border-white/10 bg-white/[0.04] text-xs font-medium text-slate-800 dark:text-white hover:bg-white/[0.08] hover:border-blue-500/40"
+            className="h-10 w-full justify-start gap-2 rounded-lg border-slate-800 bg-[#090D17] text-xs font-semibold text-slate-200 hover:bg-[#111827] hover:border-sky-500/40 hover:text-white transition-colors cursor-pointer"
           >
-            <RotateCcw className="h-4 w-4 text-blue-400 shrink-0" />
+            <RotateCcw className="h-4 w-4 text-teal-400 shrink-0" />
             <span className="truncate">Retornos</span>
           </Button>
 
@@ -1002,33 +1002,37 @@ export function ImportacoesActions() {
             onClick={() => impressoesInputRef.current?.click()}
             disabled={isAnyImporting}
             variant="outline"
-            className="w-full justify-start gap-2 border-white/10 bg-white/[0.04] text-xs font-medium text-slate-800 dark:text-white hover:bg-white/[0.08] hover:border-amber-500/40"
+            className="h-10 w-full justify-start gap-2 rounded-lg border-slate-800 bg-[#090D17] text-xs font-semibold text-slate-200 hover:bg-[#111827] hover:border-sky-500/40 hover:text-white transition-colors cursor-pointer"
           >
-            <Printer className="h-4 w-4 text-amber-400 shrink-0" />
+            <Printer className="h-4 w-4 text-slate-300 shrink-0" />
             <span className="truncate">Impressões</span>
           </Button>
         </div>
       </div>
 
-      {/* Bloco 2: Ações avançadas (Área de Limpeza Destrutiva) */}
-      <div className="rounded-2xl border border-red-500/20 bg-red-950/10 p-4 shadow-sm backdrop-blur-xl transition-all">
+      {/* Bloco 2: Ações avançadas (Área de Limpeza Destrutiva — Guarded Switch) */}
+      <div
+        className={`rounded-xl border border-slate-800/90 border-l-2 border-l-rose-500/75 p-4 transition-all ${
+          showAdvanced ? "bg-rose-500/[0.04]" : "bg-[#0C111D]"
+        }`}
+      >
         <button
           type="button"
           onClick={() => setShowAdvanced((prev) => !prev)}
           className="flex w-full items-center justify-between text-left cursor-pointer select-none"
         >
           <div className="flex items-center gap-2.5">
-            <ShieldAlert className="h-4 w-4 text-red-400" />
+            <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
             <div>
-              <div className="text-xs font-semibold text-red-200">
+              <div className="text-xs font-semibold text-slate-200">
                 Ações avançadas de contingência
               </div>
-              <div className="text-[11px] text-red-300/70">
+              <div className="text-[11px] text-slate-400">
                 Operações destrutivas de redefinição de registros da serventia (Requer perfil Administrador).
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 text-xs font-medium text-red-300">
+          <div className="flex items-center gap-1.5 text-xs font-mono font-medium text-slate-400 hover:text-slate-200 shrink-0">
             <span>{showAdvanced ? "Ocultar" : "Exibir ações"}</span>
             {showAdvanced ? (
               <ChevronUp className="h-4 w-4" />
@@ -1039,9 +1043,9 @@ export function ImportacoesActions() {
         </button>
 
         {showAdvanced && (
-          <div className="mt-4 pt-3 border-t border-red-500/20 space-y-3">
-            <div className="flex items-start gap-2 rounded-lg bg-red-500/10 p-2.5 text-xs text-red-300">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-red-400 mt-0.5" />
+          <div className="mt-4 pt-3 border-t border-slate-800/80 space-y-3">
+            <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/[0.08] p-3 text-xs text-rose-200">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
               <span>
                 <strong>Atenção:</strong> A limpeza apaga todos os registros do módulo correspondente
                 deste cartório. Todas as exclusões são auditadas com data, hora e usuário responsável.
@@ -1060,7 +1064,7 @@ export function ImportacoesActions() {
                     clearAllProdutividadeData
                   )
                 }
-                className="border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:text-red-200 text-xs gap-1.5"
+                className="border-rose-500/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20 hover:text-white text-xs gap-1.5 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Limpar Produtividade
@@ -1077,7 +1081,7 @@ export function ImportacoesActions() {
                     clearAllMetasData
                   )
                 }
-                className="border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:text-red-200 text-xs gap-1.5"
+                className="border-rose-500/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20 hover:text-white text-xs gap-1.5 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Limpar Metas
@@ -1094,7 +1098,7 @@ export function ImportacoesActions() {
                     clearAllTarefasData
                   )
                 }
-                className="border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:text-red-200 text-xs gap-1.5"
+                className="border-rose-500/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20 hover:text-white text-xs gap-1.5 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Limpar Tarefas
@@ -1111,7 +1115,7 @@ export function ImportacoesActions() {
                     clearAllRetornosData
                   )
                 }
-                className="border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:text-red-200 text-xs gap-1.5"
+                className="border-rose-500/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20 hover:text-white text-xs gap-1.5 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Limpar Retornos
@@ -1128,7 +1132,7 @@ export function ImportacoesActions() {
                     clearAllImpressoesData
                   )
                 }
-                className="border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:text-red-200 text-xs gap-1.5"
+                className="border-rose-500/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20 hover:text-white text-xs gap-1.5 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Limpar Impressões
@@ -1147,43 +1151,51 @@ export function ImportacoesActions() {
           !open && setPreviewModal((prev) => ({ ...prev, open: false }))
         }
       >
-        <DialogContent className="max-w-xl border-white/20 bg-[#0B1020] text-white p-6 rounded-[24px]">
+        <DialogContent className="max-w-xl border-slate-800 bg-[#0C111D] text-slate-100 p-6 rounded-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base font-bold text-white">
-              <FileSpreadsheet className="h-5 w-5 text-emerald-400" />
+              <FileSpreadsheet className="h-5 w-5 text-sky-400" />
               Confirmar envio de contingência — {previewModal.moduleLabel}
             </DialogTitle>
-            <DialogDescription className="text-xs text-white/60">
+            <DialogDescription className="text-xs text-slate-400">
               Revise as informações do arquivo CSV antes de confirmar a gravação.
             </DialogDescription>
           </DialogHeader>
 
           {previewModal.file && (
             <div className="space-y-4 py-2 text-xs">
-              <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-800/80 bg-[#090D17] p-3">
                 <div>
-                  <span className="text-white/45">Arquivo:</span>
-                  <div className="font-semibold text-white break-all">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Arquivo
+                  </span>
+                  <div className="mt-0.5 font-mono font-semibold text-white break-all">
                     {previewModal.file.name}
                   </div>
                 </div>
                 <div>
-                  <span className="text-white/45">Tamanho:</span>
-                  <div className="font-semibold text-white">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Tamanho
+                  </span>
+                  <div className="mt-0.5 font-mono tabular-nums font-semibold text-white">
                     {formatFileSize(previewModal.file.size)}
                   </div>
                 </div>
                 <div>
-                  <span className="text-white/45">Módulo de Destino:</span>
-                  <div>
-                    <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30 font-semibold">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Módulo de Destino
+                  </span>
+                  <div className="mt-0.5">
+                    <Badge className="bg-sky-500/15 text-sky-200 border border-sky-500/30 font-semibold">
                       {previewModal.moduleLabel}
                     </Badge>
                   </div>
                 </div>
                 <div>
-                  <span className="text-white/45">Colunas Detectadas:</span>
-                  <div className="font-semibold text-white">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Colunas Detectadas
+                  </span>
+                  <div className="mt-0.5 font-mono tabular-nums font-semibold text-white">
                     {previewModal.headers.length} colunas no cabeçalho
                   </div>
                 </div>
@@ -1192,14 +1204,14 @@ export function ImportacoesActions() {
               {/* Colunas detectadas */}
               {previewModal.headers.length > 0 && (
                 <div>
-                  <div className="text-[11px] font-semibold text-white/60 uppercase tracking-wider mb-1.5">
-                    Colunas do Cabeçalho:
+                  <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                    Colunas do Cabeçalho
                   </div>
-                  <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto rounded-lg border border-white/10 bg-white/[0.02] p-2">
+                  <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto rounded-lg border border-slate-800/80 bg-[#090D17] p-2">
                     {previewModal.headers.map((h) => (
                       <span
                         key={h}
-                        className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-white/80 font-mono"
+                        className="rounded border border-slate-800 bg-[#111827] px-1.5 py-0.5 text-[10px] text-slate-200 font-mono"
                       >
                         {h}
                       </span>
@@ -1211,15 +1223,15 @@ export function ImportacoesActions() {
               {/* Amostra das primeiras linhas */}
               {previewModal.sampleRows.length > 0 && (
                 <div>
-                  <div className="text-[11px] font-semibold text-white/60 uppercase tracking-wider mb-1.5">
-                    Amostra das Primeiras Linhas (Preview):
+                  <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                    Amostra das Primeiras Linhas (Preview)
                   </div>
-                  <div className="overflow-x-auto rounded-lg border border-white/10 bg-white/[0.02] p-2">
+                  <div className="overflow-x-auto rounded-lg border border-slate-800/80 bg-[#090D17] p-2">
                     <table className="w-full text-left text-[11px]">
                       <thead>
-                        <tr className="border-b border-white/10 text-white/50">
+                        <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
                           {previewModal.headers.slice(0, 5).map((col) => (
-                            <th key={col} className="p-1 font-medium">
+                            <th key={col} className="p-1.5 font-semibold">
                               {col}
                             </th>
                           ))}
@@ -1227,9 +1239,9 @@ export function ImportacoesActions() {
                       </thead>
                       <tbody>
                         {previewModal.sampleRows.map((r, i) => (
-                          <tr key={i} className="border-b border-white/5 text-white/80">
+                          <tr key={i} className="border-b border-slate-800/60 text-slate-200">
                             {previewModal.headers.slice(0, 5).map((col) => (
-                              <td key={col} className="p-1 truncate max-w-[120px]">
+                              <td key={col} className="p-1.5 font-mono truncate max-w-[120px]">
                                 {String(r[col] ?? "-")}
                               </td>
                             ))}
@@ -1241,7 +1253,7 @@ export function ImportacoesActions() {
                 </div>
               )}
 
-              <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-[11px] text-amber-200">
+              <div className="rounded-lg border border-amber-500/30 border-l-2 border-l-amber-400 bg-amber-500/[0.06] p-3 text-[11px] text-amber-200">
                 <strong>Importante:</strong> Esta ação gravará os registros de contingência no banco
                 de dados do FIORIX e atualizará os indicadores.
               </div>
@@ -1253,14 +1265,14 @@ export function ImportacoesActions() {
               type="button"
               variant="outline"
               onClick={() => setPreviewModal((prev) => ({ ...prev, open: false }))}
-              className="border-white/20 bg-white/[0.04] text-white hover:bg-white/[0.08]"
+              className="border-slate-800 bg-[#090D17] text-slate-200 hover:bg-[#111827] hover:text-white cursor-pointer"
             >
               Cancelar
             </Button>
             <Button
               type="button"
               onClick={handleConfirmPreview}
-              className="gap-2 bg-emerald-600 text-white hover:bg-emerald-500"
+              className="gap-2 border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 hover:text-white cursor-pointer"
             >
               <CheckCircle2 className="h-4 w-4" />
               Confirmar Envio
@@ -1278,20 +1290,20 @@ export function ImportacoesActions() {
           !open && !clearModal.isLoading && setClearModal((prev) => ({ ...prev, open: false }))
         }
       >
-        <DialogContent className="max-w-md border-red-500/30 bg-[#0B1020] text-white p-6 rounded-[24px]">
+        <DialogContent className="max-w-md border-rose-500/35 bg-[#0C111D] text-slate-100 p-6 rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-red-400">
-              <AlertTriangle className="h-5 w-5 text-red-400" />
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-rose-300">
+              <AlertTriangle className="h-5 w-5 text-rose-400" />
               Exclusão Permanente — {clearModal.moduleLabel}
             </DialogTitle>
-            <DialogDescription className="text-xs text-white/60">
+            <DialogDescription className="text-xs text-slate-400">
               Esta é uma ação destrutiva irreversível e será auditada pelo sistema.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-2 text-xs">
-            <p className="text-white/80">{clearModal.description}</p>
-            <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-red-300 text-[11px]">
+            <p className="text-slate-200">{clearModal.description}</p>
+            <div className="rounded-lg border border-rose-500/35 bg-rose-500/[0.08] p-3 text-rose-200 text-[11px]">
               <strong>Atenção:</strong> Os dados apagados não poderão ser recuperados a menos que
               uma nova importação de contingência ou sincronização incremental seja executada.
             </div>
@@ -1303,7 +1315,7 @@ export function ImportacoesActions() {
               variant="outline"
               disabled={clearModal.isLoading}
               onClick={() => setClearModal((prev) => ({ ...prev, open: false }))}
-              className="border-white/20 bg-white/[0.04] text-white hover:bg-white/[0.08]"
+              className="border-slate-800 bg-[#090D17] text-slate-200 hover:bg-[#111827] hover:text-white cursor-pointer"
             >
               Cancelar
             </Button>
@@ -1311,7 +1323,7 @@ export function ImportacoesActions() {
               type="button"
               disabled={clearModal.isLoading}
               onClick={handleConfirmClear}
-              className="gap-2 bg-red-600 text-white hover:bg-red-500"
+              className="gap-2 bg-rose-600 text-white hover:bg-rose-500 cursor-pointer"
             >
               {clearModal.isLoading ? (
                 <>

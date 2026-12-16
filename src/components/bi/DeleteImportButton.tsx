@@ -36,7 +36,7 @@ export function DeleteImportButton({ id, source }: { id: string; source: Unified
     <Button 
       variant="ghost" 
       size="icon" 
-      className="h-8 w-8 text-red-400 hover:text-red-300 hover:bg-red-500/10"
+      className="h-8 w-8 text-slate-500 hover:text-rose-300 hover:bg-rose-500/12 transition-colors cursor-pointer"
       onClick={handleDelete}
       disabled={isDeleting}
       title="Excluir Importação"

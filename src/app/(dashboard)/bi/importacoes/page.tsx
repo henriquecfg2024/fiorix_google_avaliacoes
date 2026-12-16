@@ -14,13 +14,11 @@ import {
   RotateCcw,
   Target,
   UploadCloud,
-  Users,
 } from "lucide-react";
 
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-helpers";
 import { ImportacoesActions } from "@/components/bi/ImportacoesActions";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   listBiImports,
@@ -202,38 +200,41 @@ export default async function BiImportacoesPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#070A12] text-slate-900 dark:text-white selection:bg-amber-500/30 transition-colors duration-300 relative overflow-hidden">
+    <div className="min-h-screen bg-[#060911] text-[#F1F5F9] pb-16 font-sans">
       <AutoRefresh intervalMs={30000} enabled={hasActiveImports} />
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-32 left-1/2 h-72 w-[44rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/12 via-amber-500/10 to-cyan-500/8 blur-3xl" />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-slate-200 dark:via-white/10 to-transparent" />
-      </div>
 
-      <main className="relative mx-auto max-w-[1700px] px-4 py-6 lg:px-8 lg:py-8 space-y-6">
-        {/* BARRA DE NAVEGAÇÃO COMPACTA EM LINHA ÚNICA (PADRÃO FIORIX) */}
-        <div className="flex items-center justify-between gap-2 px-1 pt-1 pb-2 border-b border-slate-200 dark:border-white/6">
+      <main className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 pt-6 space-y-5">
+        {/* TRILHA & CABEÇALHO */}
+        <div className="space-y-1 pb-2 border-b border-slate-800/80">
           <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="text-slate-400 tracking-wider">SISTEMA & TECNOLOGIA</span>
+            <Link href="/sistema/operacoes" className="text-slate-400 hover:text-white transition-colors tracking-wider">
+              SISTEMA &amp; TECNOLOGIA
+            </Link>
             <span className="text-slate-600">/</span>
-            <span className="text-cyan-400 font-extrabold tracking-wider">IMPORTAÇÃO DE CONTINGÊNCIA</span>
-            <h1 className="sr-only">Importação de Contingência</h1>
+            <span className="text-sky-400 font-bold tracking-wider">IMPORTAÇÃO DE CONTINGÊNCIA</span>
           </div>
+          <div className="flex items-center gap-2.5">
+            <UploadCloud className="h-6 w-6 text-slate-300" />
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Importação de Contingência
+            </h1>
+          </div>
+          <p className="text-xs text-slate-400">
+            Carga manual de emergência · histórico unificado de ingestões do FIORIX
+          </p>
         </div>
 
         {/* Banner Contextual de Estado do Conector */}
         {isConnectorOperational ? (
-          <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 shadow-sm backdrop-blur-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="rounded-xl border border-slate-800/90 border-l-2 border-l-emerald-500 bg-[#0C111D] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-start sm:items-center gap-3">
-              <div className="rounded-xl bg-emerald-500/20 p-2 text-emerald-400 shrink-0">
-                <CheckCircle2 className="h-5 w-5" />
-              </div>
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0 mt-1 sm:mt-0" />
               <div>
-                <div className="text-sm font-bold text-emerald-300">
+                <div className="text-sm font-bold text-white">
                   FIORIX Connector operacional
                 </div>
-                <div className="text-xs text-emerald-300/80 mt-0.5">
-                  A importação manual deve ser utilizada somente em caso de indisponibilidade ou
-                  orientação técnica.
+                <div className="text-xs text-slate-400 mt-0.5">
+                  A importação manual deve ser utilizada somente em caso de indisponibilidade ou orientação técnica.
                 </div>
               </div>
             </div>
@@ -242,27 +243,26 @@ export default async function BiImportacoesPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="gap-2 border-emerald-500/30 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-xs font-semibold shrink-0 cursor-pointer"
+                className="gap-2 border-slate-800 bg-[#090D17] text-slate-200 hover:bg-[#111827] hover:border-slate-700 hover:text-white text-xs font-semibold shrink-0 cursor-pointer"
               >
-                <Activity className="h-3.5 w-3.5" />
+                <Activity className="h-3.5 w-3.5 text-slate-400" />
                 Ver Central de Operações
                 <ArrowRight className="h-3 w-3" />
               </Button>
             </Link>
           </div>
         ) : (
-          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 shadow-sm backdrop-blur-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="rounded-xl border border-amber-500/35 border-l-2 border-l-amber-400 bg-amber-500/[0.06] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-start sm:items-center gap-3">
-              <div className="rounded-xl bg-amber-500/20 p-2 text-amber-400 shrink-0">
-                <AlertTriangle className="h-5 w-5" />
+              <div className="rounded-lg bg-amber-500/15 p-2 text-amber-400 shrink-0">
+                <AlertTriangle className="h-4 w-4" />
               </div>
               <div>
                 <div className="text-sm font-bold text-amber-200">
                   Atenção: FIORIX Connector indisponível
                 </div>
                 <div className="text-xs text-amber-200/80 mt-0.5">
-                  Você pode utilizar a importação manual de contingência para manter os dados e
-                  indicadores atualizados.
+                  Você pode utilizar a importação manual de contingência para manter os dados e indicadores atualizados.
                 </div>
               </div>
             </div>
@@ -271,7 +271,7 @@ export default async function BiImportacoesPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="gap-2 border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 text-xs font-semibold shrink-0 cursor-pointer"
+                className="gap-2 border-amber-500/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 text-xs font-semibold shrink-0 cursor-pointer"
               >
                 <Activity className="h-3.5 w-3.5" />
                 Ver Central de Operações
@@ -284,100 +284,95 @@ export default async function BiImportacoesPage() {
         {/* 4 Cards Métricos de Contingência */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: Última importação manual */}
-          <div className="rounded-2xl border border-white/20 bg-[#0B1020]/90 p-4 shadow-sm backdrop-blur-xl transition-all hover:border-slate-300 dark:hover:border-white/20 flex items-start justify-between">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-white/55">
+          <div className="rounded-xl border border-slate-800/90 border-t-2 border-t-slate-600 bg-[#0C111D] p-4 flex flex-col justify-between min-h-[120px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Última importação manual
-              </div>
-              <div className="mt-2 text-lg sm:text-xl font-bold text-purple-600 dark:text-purple-300">
-                {lastManual ? formatDateTime(lastManual.importedAt) : "Nenhuma registrada"}
-              </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-white/45 truncate max-w-[220px]">
-                {lastManual
-                  ? lastManual.importedBy
-                    ? `Por ${lastManual.importedBy}`
-                    : "Envio manual"
-                  : "Sem envios manuais recentes"}
-              </div>
+              </span>
+              <Clock className="h-4 w-4 text-slate-500 shrink-0" />
             </div>
-            <div className="rounded-xl bg-purple-500/10 p-2.5 text-purple-400">
-              <Clock className="h-5 w-5" />
+            <div className="my-2 text-lg sm:text-xl font-bold font-mono tabular-nums text-white">
+              {lastManual ? formatDateTime(lastManual.importedAt) : "Nenhuma registrada"}
+            </div>
+            <div className="text-xs text-slate-400 truncate">
+              {lastManual
+                ? lastManual.importedBy
+                  ? `Por ${lastManual.importedBy}`
+                  : "Envio manual"
+                : "Sem envios manuais recentes"}
             </div>
           </div>
 
           {/* Card 2: Arquivos processados no período */}
-          <div className="rounded-2xl border border-white/20 bg-[#0B1020]/90 p-4 shadow-sm backdrop-blur-xl transition-all hover:border-slate-300 dark:hover:border-white/20 flex items-start justify-between">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-white/55">
+          <div className="rounded-xl border border-slate-800/90 border-t-2 border-t-sky-400/75 bg-[#0C111D] p-4 flex flex-col justify-between min-h-[120px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Arquivos processados no período
-              </div>
-              <div className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-300">
-                {manualFilesCount}
-              </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-white/45">
-                {manualFilesCount === 1
-                  ? "1 arquivo manual enviado"
-                  : `${manualFilesCount} arquivos manuais enviados`}
-              </div>
+              </span>
+              <FileSpreadsheet className="h-4 w-4 text-slate-500 shrink-0" />
             </div>
-            <div className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-400">
-              <FileSpreadsheet className="h-5 w-5" />
+            <div className="my-2 text-2xl font-extrabold font-mono tabular-nums text-white">
+              {manualFilesCount}
+            </div>
+            <div className="text-xs text-slate-400">
+              {manualFilesCount === 1
+                ? "1 arquivo manual enviado"
+                : `${manualFilesCount} arquivos manuais enviados`}
             </div>
           </div>
 
           {/* Card 3: Linhas importadas no período */}
-          <div className="rounded-2xl border border-white/20 bg-[#0B1020]/90 p-4 shadow-sm backdrop-blur-xl transition-all hover:border-slate-300 dark:hover:border-white/20 flex items-start justify-between">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-white/55">
+          <div className="rounded-xl border border-slate-800/90 border-t-2 border-t-indigo-400/75 bg-[#0C111D] p-4 flex flex-col justify-between min-h-[120px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Linhas importadas no período
-              </div>
-              <div className="mt-2 text-2xl font-bold text-cyan-600 dark:text-cyan-300">
-                {manualTotalLines.toLocaleString("pt-BR")}
-              </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-white/45">
-                registros manuais de contingência
-              </div>
+              </span>
+              <Layers3 className="h-4 w-4 text-slate-500 shrink-0" />
             </div>
-            <div className="rounded-xl bg-cyan-500/10 p-2.5 text-cyan-400">
-              <Layers3 className="h-5 w-5" />
+            <div className="my-2 text-2xl font-extrabold font-mono tabular-nums text-white">
+              {manualTotalLines.toLocaleString("pt-BR")}
+            </div>
+            <div className="text-xs text-slate-400">
+              registros manuais de contingência
             </div>
           </div>
 
           {/* Card 4: Pendências de validação */}
-          <div className="rounded-2xl border border-white/20 bg-[#0B1020]/90 p-4 shadow-sm backdrop-blur-xl transition-all hover:border-slate-300 dark:hover:border-white/20 flex items-start justify-between">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-white/55">
+          <div
+            className={`rounded-xl border border-slate-800/90 border-t-2 p-4 flex flex-col justify-between min-h-[120px] ${
+              pendingCount > 0
+                ? "border-t-amber-400 bg-amber-500/[0.05]"
+                : "border-t-emerald-500/80 bg-[#0C111D]"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Pendências de validação
-              </div>
-              <div
-                className={`mt-2 text-2xl font-bold ${
-                  pendingCount > 0
-                    ? "text-amber-500 dark:text-amber-300"
-                    : "text-emerald-600 dark:text-emerald-300"
+              </span>
+              <span
+                className={`h-2 w-2 rounded-full shrink-0 ${
+                  pendingCount > 0 ? "bg-amber-400" : "bg-emerald-400"
                 }`}
-              >
-                {pendingCount > 0
-                  ? `${pendingCount} pendência${pendingCount > 1 ? "s" : ""}`
-                  : "0 pendências"}
-              </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-white/45">
-                {pendingCount > 0
-                  ? "Cargas com falha ou em processamento"
-                  : "Todas as cargas validadas"}
-              </div>
+              />
             </div>
             <div
-              className={`rounded-xl p-2.5 ${
-                pendingCount > 0
-                  ? "bg-amber-500/10 text-amber-400"
-                  : "bg-emerald-500/10 text-emerald-400"
+              className={`my-2 text-2xl font-extrabold font-mono tabular-nums flex items-center gap-2 ${
+                pendingCount > 0 ? "text-amber-300" : "text-white"
               }`}
             >
               {pendingCount > 0 ? (
-                <AlertCircle className="h-5 w-5" />
+                <>
+                  <AlertCircle className="h-5 w-5 text-amber-400 shrink-0" />
+                  <span>{pendingCount} pendência{pendingCount > 1 ? "s" : ""}</span>
+                </>
               ) : (
-                <CheckCircle2 className="h-5 w-5" />
+                <span>0 pendências</span>
               )}
+            </div>
+            <div className="text-xs text-slate-400">
+              {pendingCount > 0
+                ? "Cargas com falha ou em processamento"
+                : "Todas as cargas validadas"}
             </div>
           </div>
         </div>
@@ -386,15 +381,15 @@ export default async function BiImportacoesPage() {
         <ImportacoesActions />
 
         {/* Histórico de Importações (Tabela Principal) */}
-        <div className="rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-6 shadow-sm backdrop-blur-xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-white/8 pb-3">
+        <div className="rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-800/80 pb-3">
             <div className="flex items-center gap-2">
-              <Database className="h-4 w-4 text-cyan-300" />
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+              <Database className="h-4 w-4 text-sky-400" />
+              <h2 className="text-base font-bold text-white">
                 Histórico de Importações
               </h2>
             </div>
-            <div className="text-xs text-slate-500 dark:text-white/45">
+            <div className="text-xs text-slate-400">
               Exibindo histórico unificado com badges de origem (FIORIX Connector, Manual e Inferido).
             </div>
           </div>
@@ -403,86 +398,86 @@ export default async function BiImportacoesPage() {
         </div>
 
         {/* Detalhamento por Módulo (Preservação Retrocompatível de Vistas Especializadas) */}
-        <details className="group rounded-[28px] border border-white/10 bg-[#0B1020]/50 p-6 shadow-sm backdrop-blur-xl">
-          <summary className="flex cursor-pointer items-center justify-between text-base font-semibold text-slate-900 dark:text-white select-none">
+        <details className="group rounded-xl border border-slate-800/90 bg-[#0C111D] p-5">
+          <summary className="flex cursor-pointer items-center justify-between text-sm font-bold text-white select-none">
             <div className="flex items-center gap-2">
-              <Layers3 className="h-4 w-4 text-violet-400" />
+              <Layers3 className="h-4 w-4 text-sky-400" />
               <span>Detalhamento por Módulo (Visualização Especializada)</span>
             </div>
-            <span className="text-xs font-normal text-white/50 group-open:hidden">
+            <span className="text-xs font-mono font-normal text-slate-400 group-open:hidden">
               Clique para expandir tabelas individuais por módulo
             </span>
           </summary>
 
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          <div className="mt-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {/* Produtividade */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-5 shadow-sm space-y-3">
+            <div className="rounded-xl border border-slate-800/80 border-t-2 border-t-emerald-500/70 bg-[#090D17] p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <FileSpreadsheet className="h-4 w-4 text-emerald-300" />
+                <FileSpreadsheet className="h-4 w-4 text-emerald-400" />
                 <h3 className="text-sm font-semibold text-white">Produtividade</h3>
               </div>
-              <p className="text-xs text-white/55">
-                Entradas de produtividade (dbo.pr_Fiorix_BI_Produtividade).
+              <p className="text-xs text-slate-400">
+                Entradas de produtividade (<code className="font-mono text-slate-300">dbo.pr_Fiorix_BI_Produtividade</code>).
               </p>
               <ImportTableClient rows={produtividadeAll} />
             </div>
 
             {/* Módulo BI */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-5 shadow-sm space-y-3">
+            <div className="rounded-xl border border-slate-800/80 border-t-2 border-t-sky-400/75 bg-[#090D17] p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <Database className="h-4 w-4 text-cyan-300" />
+                <Database className="h-4 w-4 text-sky-400" />
                 <h3 className="text-sm font-semibold text-white">Módulo BI</h3>
               </div>
-              <p className="text-xs text-white/55">
-                Entradas da tabela fiorix_bi_imports (dbo.pr_Fiorix_BI).
+              <p className="text-xs text-slate-400">
+                Entradas da tabela <code className="font-mono text-slate-300">fiorix_bi_imports</code> (<code className="font-mono text-slate-300">dbo.pr_Fiorix_BI</code>).
               </p>
               <ImportTableClient rows={biImports} />
             </div>
 
             {/* Metas */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-5 shadow-sm space-y-3">
+            <div className="rounded-xl border border-slate-800/80 border-t-2 border-t-indigo-400/75 bg-[#090D17] p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <Target className="h-4 w-4 text-violet-300" />
+                <Target className="h-4 w-4 text-indigo-400" />
                 <h3 className="text-sm font-semibold text-white">Metas</h3>
               </div>
-              <p className="text-xs text-white/55">
-                Entradas da tabela fiorix_metas_imports (dbo.pr_Fiorix_BI_METAS).
+              <p className="text-xs text-slate-400">
+                Entradas da tabela <code className="font-mono text-slate-300">fiorix_metas_imports</code> (<code className="font-mono text-slate-300">dbo.pr_Fiorix_BI_METAS</code>).
               </p>
               <ImportTableClient rows={metasImports} />
             </div>
 
             {/* Tarefas */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-5 shadow-sm space-y-3">
+            <div className="rounded-xl border border-slate-800/80 border-t-2 border-t-violet-400/75 bg-[#090D17] p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <Layers3 className="h-4 w-4 text-purple-300" />
+                <Layers3 className="h-4 w-4 text-violet-400" />
                 <h3 className="text-sm font-semibold text-white">Tarefas</h3>
               </div>
-              <p className="text-xs text-white/55">
-                Entradas da tabela fiorix_tarefas_imports (dbo.pr_Fiorix_BI_TAREFAS).
+              <p className="text-xs text-slate-400">
+                Entradas da tabela <code className="font-mono text-slate-300">fiorix_tarefas_imports</code> (<code className="font-mono text-slate-300">dbo.pr_Fiorix_BI_TAREFAS</code>).
               </p>
               <ImportTableClient rows={tarefasImports} />
             </div>
 
             {/* Retornos */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-5 shadow-sm space-y-3">
+            <div className="rounded-xl border border-slate-800/80 border-t-2 border-t-teal-400/75 bg-[#090D17] p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <RotateCcw className="h-4 w-4 text-blue-300" />
+                <RotateCcw className="h-4 w-4 text-teal-400" />
                 <h3 className="text-sm font-semibold text-white">Retornos</h3>
               </div>
-              <p className="text-xs text-white/55">
-                Entradas da procedure dbo.pr_Fiorix_BI_Retornos (Notas Devolutivas).
+              <p className="text-xs text-slate-400">
+                Entradas da procedure <code className="font-mono text-slate-300">dbo.pr_Fiorix_BI_Retornos</code> (Notas Devolutivas).
               </p>
               <ImportTableClient rows={retornosAll} />
             </div>
 
             {/* Impressões */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-5 shadow-sm space-y-3">
+            <div className="rounded-xl border border-slate-800/80 border-t-2 border-t-slate-500/80 bg-[#090D17] p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <Printer className="h-4 w-4 text-amber-300" />
+                <Printer className="h-4 w-4 text-slate-300" />
                 <h3 className="text-sm font-semibold text-white">Impressões</h3>
               </div>
-              <p className="text-xs text-white/55">
-                Entradas da procedure dbo.pr_Fiorix_BI_Impressoes (Livro e Certidão).
+              <p className="text-xs text-slate-400">
+                Entradas da procedure <code className="font-mono text-slate-300">dbo.pr_Fiorix_BI_Impressoes</code> (Livro e Certidão).
               </p>
               <ImportTableClient rows={impressoesAll} />
             </div>
