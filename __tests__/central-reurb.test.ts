@@ -73,8 +73,10 @@ import {
   validarRegularizacaoParaOnr,
 } from '@/lib/reurb/onr-exporter';
 import {
+  calcularFaixaAnualReurb,
   calcularPainelReurb,
   filtrarProcessosReurb,
+  hojeIsoSaoPaulo,
   isRegularizacaoAptaAtual,
   montarRelatoriosReurb,
   sanitizarDetalheRegularizacaoParaPerfil,
@@ -92,7 +94,9 @@ import {
 } from '@/lib/reurb/export-service';
 import {
   agruparPendenciasModal,
+  descricaoMesFaixaAnualReurb,
   escapePrintHtml,
+  estiloPillFaixaAnualReurb,
   filtrarPendenciasRelatorio,
   filtrarProcessosPainel,
   formatarPeriodoLabel,
@@ -101,6 +105,7 @@ import {
   hasActivePainelFilters,
   INITIAL_PAINEL_COLUMN_FILTERS,
   isExportacaoElegivelComprovante,
+  labelFaixaAnualReurbStatus,
   labelStatusImportacaoOnr,
   labelTipoLocalizacao,
 } from '@/components/reurb/reurb-ui-helpers';
@@ -271,6 +276,99 @@ describe('Central REURB — Validador & Construtor ONR v1.4', () => {
     const built = construirJsonImportacaoOnr([jaExportada]);
     expect(built.aptas).toHaveLength(1);
     expect(built.payload.regularizacoes[0]!.matricula).toBe(900104);
+  });
+});
+
+describe('Central REURB — Faixa Anual (calendário Jan–Dez)', () => {
+  it('gera 12 meses com contagem pela data de registro e status pela situação real (hoje = 17/12/2026)', () => {
+    const demo = getDemoReurbRegularizacoes();
+    const faixa = calcularFaixaAnualReurb(demo, 2026, '2026-12-17');
+
+    expect(faixa).toHaveLength(12);
+    expect(faixa.map((m) => m.mesLabel)).toEqual([
+      'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
+    ]);
+
+    // Jan–Ago sem registros (900107 é de 2025 e não entra em 2026)
+    for (let i = 0; i < 8; i += 1) {
+      expect(faixa[i]!.registradas).toBe(0);
+      expect(faixa[i]!.status).toBe('SEM_REGISTROS');
+    }
+
+    // Set: 900106 apta e não exportada
+    expect(faixa[8]).toMatchObject({ registradas: 1, aptas: 1, naoExportadas: 1, status: 'APTAS_NAO_EXPORTADAS' });
+
+    // Out: 900104 importada + 900105 apta não exportada
+    expect(faixa[9]).toMatchObject({
+      registradas: 2,
+      importadasOnr: 1,
+      naoExportadas: 1,
+      comPendencias: 0,
+      status: 'APTAS_NAO_EXPORTADAS',
+    });
+
+    // Nov: mesmos números do KPI (3 registradas, 2 aptas, 1 pendência) → pendência prevalece
+    const painelNov = calcularPainelReurb(demo, 2026, 11, true);
+    expect(faixa[10]!.registradas).toBe(painelNov.kpis.registradas);
+    expect(faixa[10]!.aptas).toBe(painelNov.kpis.aptasExportacao);
+    expect(faixa[10]!.comPendencias).toBe(painelNov.kpis.comPendencias);
+    expect(faixa[10]!.aguardandoConfirmacao).toBe(1);
+    expect(faixa[10]!.status).toBe('COM_PENDENCIAS');
+
+    // Dez: mês corrente sem registros
+    expect(faixa[11]).toMatchObject({ registradas: 0, mesVigente: true, status: 'MES_VIGENTE' });
+
+    // Soma anual = KPI do ano inteiro
+    const painelAno = calcularPainelReurb(demo, 2026, 'todos', true);
+    expect(faixa.reduce((acc, m) => acc + m.registradas, 0)).toBe(painelAno.kpis.registradas);
+  });
+
+  it('aplica prioridades de status, inclusive no mês vigente e em anos passados', () => {
+    const demo = getDemoReurbRegularizacoes();
+    const importada = demo[3]!; // 900104 IMPORTADA_ONR (27/10/2026)
+    const aguardando = demo[1]!; // 900102 EXPORTADA_AGUARDANDO_CONFIRMACAO (09/11/2026)
+    const naoExportada = demo[0]!; // 900101 apta NAO_EXPORTADA (12/11/2026)
+
+    // Mês passado só com aguardando confirmação
+    const soAguardando = calcularFaixaAnualReurb([aguardando], 2026, '2026-12-17');
+    expect(soAguardando[10]!.status).toBe('AGUARDANDO_CONFIRMACAO');
+
+    // Mês passado 100% importado
+    const soImportada = calcularFaixaAnualReurb([importada], 2026, '2026-12-17');
+    expect(soImportada[9]!.status).toBe('IMPORTADO_ONR');
+
+    // Mês vigente (Nov) com apta não exportada → MES_VIGENTE; 100% importado → IMPORTADO_ONR
+    expect(calcularFaixaAnualReurb([naoExportada], 2026, '2026-11-20')[10]!.status).toBe('MES_VIGENTE');
+    const novImportada = { ...importada, dataRegistro: '2026-11-03' };
+    expect(calcularFaixaAnualReurb([novImportada], 2026, '2026-11-20')[10]!.status).toBe('IMPORTADO_ONR');
+
+    // Mês vigente com pendência continua visível como COM_PENDENCIAS
+    expect(calcularFaixaAnualReurb([demo[2]!], 2026, '2026-11-20')[10]!.status).toBe('COM_PENDENCIAS');
+
+    // Ano passado (2025): nenhum mês vigente; 900107 pendente em Nov/2025
+    const faixa2025 = calcularFaixaAnualReurb(demo, 2025, '2026-12-17');
+    expect(faixa2025.some((m) => m.mesVigente)).toBe(false);
+    expect(faixa2025[10]).toMatchObject({ registradas: 1, status: 'COM_PENDENCIAS' });
+
+    // Registros sem data de registro são ignorados
+    const semData = calcularFaixaAnualReurb([{ ...naoExportada, dataRegistro: null }], 2026, '2026-12-17');
+    expect(semData.every((m) => m.registradas === 0)).toBe(true);
+  });
+
+  it('usa o fuso America/Sao_Paulo para definir o mês vigente e expõe rótulos/estilos/dicas', () => {
+    // 01/01/2027 01:30 UTC = 31/12/2026 22:30 em São Paulo
+    expect(hojeIsoSaoPaulo(new Date('2027-01-01T01:30:00Z'))).toBe('2026-12-31');
+
+    expect(labelFaixaAnualReurbStatus('APTAS_NAO_EXPORTADAS')).toBe('Aptas p/ Exportar');
+    expect(labelFaixaAnualReurbStatus('SEM_REGISTROS')).toBe('Sem registros');
+    expect(estiloPillFaixaAnualReurb('COM_PENDENCIAS', true)).toContain('ring-cyan-400');
+    expect(estiloPillFaixaAnualReurb('IMPORTADO_ONR', false)).toContain('emerald');
+
+    const demo = getDemoReurbRegularizacoes();
+    const nov = calcularFaixaAnualReurb(demo, 2026, '2026-12-17')[10]!;
+    expect(descricaoMesFaixaAnualReurb(nov, 2026)).toContain('11/2026 · 3 registrada(s)');
+    const dez = calcularFaixaAnualReurb(demo, 2026, '2026-12-17')[11]!;
+    expect(descricaoMesFaixaAnualReurb(dez, 2026)).toContain('mês em andamento');
   });
 });
 

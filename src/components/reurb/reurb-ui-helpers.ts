@@ -1,5 +1,7 @@
 import type {
   ReurbExportacaoDTO,
+  ReurbFaixaAnualMesDTO,
+  ReurbFaixaAnualStatus,
   ReurbPendenciaDTO,
   ReurbRegularizacaoResumo,
   ReurbRelatorioPendenciaItem,
@@ -73,6 +75,58 @@ export function labelStatusImportacaoOnr(status: string): string {
   }
   if (status === 'NAO_GERADO') return 'Não gerado';
   return 'Não exportada';
+}
+
+/** Rótulo curto exibido em cada mês da Faixa Anual REURB. */
+export function labelFaixaAnualReurbStatus(status: ReurbFaixaAnualStatus): string {
+  switch (status) {
+    case 'MES_VIGENTE':
+      return 'Mês Vigente';
+    case 'COM_PENDENCIAS':
+      return 'Com Pendências';
+    case 'APTAS_NAO_EXPORTADAS':
+      return 'Aptas p/ Exportar';
+    case 'AGUARDANDO_CONFIRMACAO':
+      return 'Aguard. Confirmação';
+    case 'IMPORTADO_ONR':
+      return 'Importado ONR';
+    case 'SEM_REGISTROS':
+      return 'Sem registros';
+  }
+}
+
+/** Classes Tailwind de cada mês da Faixa Anual REURB (mesma linguagem visual do Mapa Registral). */
+export function estiloPillFaixaAnualReurb(status: ReurbFaixaAnualStatus, isSelected: boolean): string {
+  const ring = isSelected ? 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-[#070A12]' : '';
+  switch (status) {
+    case 'IMPORTADO_ONR':
+      return `border-emerald-500/40 bg-emerald-500/15 text-emerald-200 ${ring}`;
+    case 'AGUARDANDO_CONFIRMACAO':
+      return `border-violet-500/40 bg-violet-500/15 text-violet-200 ${ring}`;
+    case 'APTAS_NAO_EXPORTADAS':
+      return `border-cyan-500/40 bg-cyan-500/15 text-cyan-200 ${ring}`;
+    case 'COM_PENDENCIAS':
+      return `border-amber-500/40 bg-amber-500/15 text-amber-200 ${ring}`;
+    case 'MES_VIGENTE':
+      return `border-blue-500/35 bg-blue-500/10 text-blue-200 ${ring}`;
+    case 'SEM_REGISTROS':
+      return `border-slate-500/30 bg-slate-500/10 text-slate-400 ${ring}`;
+  }
+}
+
+/** Dica (tooltip) com o detalhamento numérico de um mês da Faixa Anual REURB. */
+export function descricaoMesFaixaAnualReurb(comp: ReurbFaixaAnualMesDTO, ano: number): string {
+  const mesAno = `${String(comp.mes).padStart(2, '0')}/${ano}`;
+  if (comp.registradas === 0) {
+    return `${mesAno} · Nenhuma regularização registrada${comp.mesVigente ? ' (mês em andamento)' : ''}.`;
+  }
+  return [
+    `${mesAno} · ${comp.registradas} registrada(s)`,
+    `${comp.comPendencias} com pendência(s)`,
+    `${comp.naoExportadas} apta(s) não exportada(s)`,
+    `${comp.aguardandoConfirmacao} aguardando confirmação`,
+    `${comp.importadasOnr} importada(s) no Ofício Eletrônico`,
+  ].join(' · ');
 }
 
 export function triggerDownloadBlob(content: string | Blob, fileName: string, mime = 'application/json') {

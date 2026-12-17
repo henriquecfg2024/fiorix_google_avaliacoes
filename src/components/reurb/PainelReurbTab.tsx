@@ -26,12 +26,15 @@ import type {
 } from '@/lib/reurb/types';
 import {
   buildAnosDisponiveis,
+  descricaoMesFaixaAnualReurb,
+  estiloPillFaixaAnualReurb,
   filtrarProcessosPainel,
   formatarDataBr,
   gerarHtmlImpressaoPainel,
   hasActivePainelFilters,
   imprimirHtmlA4,
   INITIAL_PAINEL_COLUMN_FILTERS,
+  labelFaixaAnualReurbStatus,
   labelModalidade,
   labelStatusImportacaoOnr,
   MESES_NOMES,
@@ -212,6 +215,12 @@ export function PainelReurbTab({
   const anos = buildAnosDisponiveis(filtros.ano || new Date().getFullYear());
   const crossMonthItems =
     painelData?.derivadasPeriodoResumo.itens.filter((item) => item.deOutroMes) || [];
+
+  // Faixa anual só é exibida quando pertence ao ano selecionado (evita mostrar o ano anterior durante a troca)
+  const faixaAnual =
+    painelData && painelData.ano === filtros.ano ? painelData.faixaAnual ?? [] : [];
+  const mesFaixaSelecionado =
+    typeof filtros.mes === 'number' ? faixaAnual.find((m) => m.mes === filtros.mes) ?? null : null;
 
   const baseProcessos = useMemo(
     () => (usaConsultaServidor ? consultaData?.itens ?? [] : painelData?.processosPeriodo ?? []),
@@ -519,6 +528,95 @@ export function PainelReurbTab({
       {activeError && (
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
           {activeError}
+        </div>
+      )}
+
+      {/* Faixa Anual REURB (Jan–Dez): clique no mês altera o filtro "Mês" */}
+      {showKpis && filtros.ano !== null && filtros.ano !== undefined && (
+        <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-4 space-y-2.5 break-inside-avoid">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-slate-200">
+              Faixa Anual REURB ({filtros.ano}) — Ofício Eletrônico v1.4
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {filtros.mes === 'todos' || !filtros.mes ? (
+                <>
+                  Período selecionado: <strong className="text-white">Ano inteiro ({filtros.ano})</strong>
+                </>
+              ) : (
+                <>
+                  Competência selecionada:{' '}
+                  <strong className="text-white">
+                    {String(filtros.mes).padStart(2, '0')}/{filtros.ano}
+                  </strong>
+                  {mesFaixaSelecionado && (
+                    <>
+                      {' '}·{' '}
+                      <span
+                        className={
+                          mesFaixaSelecionado.status === 'COM_PENDENCIAS'
+                            ? 'text-amber-300 font-semibold'
+                            : mesFaixaSelecionado.status === 'IMPORTADO_ONR'
+                              ? 'text-emerald-300 font-semibold'
+                              : mesFaixaSelecionado.status === 'SEM_REGISTROS'
+                                ? 'text-slate-400'
+                                : 'text-cyan-300 font-semibold'
+                        }
+                      >
+                        {labelFaixaAnualReurbStatus(mesFaixaSelecionado.status)}
+                      </span>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-2">
+            {faixaAnual.length > 0
+              ? faixaAnual.map((comp) => {
+                  const isSel = filtros.mes === comp.mes;
+                  return (
+                    <button
+                      key={comp.mes}
+                      type="button"
+                      aria-pressed={isSel}
+                      title={descricaoMesFaixaAnualReurb(comp, filtros.ano ?? 0)}
+                      onClick={() =>
+                        onUpdateFiltros({
+                          mes: comp.mes,
+                          dataDe: null,
+                          dataAte: null,
+                          page: 1,
+                        })
+                      }
+                      className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer hover:brightness-110 ${estiloPillFaixaAnualReurb(comp.status, isSel)}`}
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span>{comp.mesLabel}</span>
+                        <span>{comp.registradas}</span>
+                      </div>
+                      <div className="text-[9px] truncate opacity-85 mt-0.5">
+                        {labelFaixaAnualReurbStatus(comp.status)}
+                      </div>
+                    </button>
+                  );
+                })
+              : MESES_NOMES.map((m) => (
+                  <div
+                    key={m.value}
+                    className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 text-[11px] font-bold text-slate-500"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>{m.label.slice(0, 3)}</span>
+                      <span>—</span>
+                    </div>
+                    <div className="text-[9px] font-normal mt-0.5">
+                      {painelLoading ? 'Carregando…' : 'Indisponível'}
+                    </div>
+                  </div>
+                ))}
+          </div>
         </div>
       )}
 

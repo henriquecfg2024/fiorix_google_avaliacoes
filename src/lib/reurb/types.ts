@@ -126,9 +126,39 @@ export interface ReurbConsultaFiltros {
   incluirArt69?: boolean;
 }
 
+/**
+ * Status de cada mês da Faixa Anual REURB (Jan–Dez).
+ * Não há prazo legal mensal parametrizado: o status reflete apenas a situação real
+ * das regularizações registradas no mês (data de registro).
+ */
+export type ReurbFaixaAnualStatus =
+  | 'SEM_REGISTROS'
+  | 'MES_VIGENTE'
+  | 'COM_PENDENCIAS'
+  | 'APTAS_NAO_EXPORTADAS'
+  | 'AGUARDANDO_CONFIRMACAO'
+  | 'IMPORTADO_ONR';
+
+export interface ReurbFaixaAnualMesDTO {
+  mes: number;
+  mesLabel: string;
+  /** Regularizações distintas pela data de registro (mesma regra do 1º card de KPI). */
+  registradas: number;
+  aptas: number;
+  comPendencias: number;
+  /** Aptas ainda não exportadas ao Ofício Eletrônico. */
+  naoExportadas: number;
+  aguardandoConfirmacao: number;
+  importadasOnr: number;
+  mesVigente: boolean;
+  status: ReurbFaixaAnualStatus;
+}
+
 export interface ReurbPainelDTO {
   ano: number;
   mes: number | 'todos';
+  /** Calendário anual (Jan–Dez) do ano selecionado; preenchido pela rota do Painel. */
+  faixaAnual?: ReurbFaixaAnualMesDTO[];
   kpis: {
     registradas: number;
     derivadasAbertas: number;

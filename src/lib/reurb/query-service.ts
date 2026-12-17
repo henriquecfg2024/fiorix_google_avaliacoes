@@ -6,6 +6,8 @@ import type {
   ReurbAtoVinculado,
   ReurbConsultaFiltros,
   ReurbDerivadaDestaqueItem,
+  ReurbFaixaAnualMesDTO,
+  ReurbFaixaAnualStatus,
   ReurbFonteCampo,
   ReurbModalidade,
   ReurbPainelDTO,
@@ -193,6 +195,87 @@ export function calcularPainelReurb(
     processosPeriodo: registradasNoPeriodo,
     demoMode,
   };
+}
+
+/** Data de hoje (YYYY-MM-DD) no fuso America/Sao_Paulo. */
+export function hojeIsoSaoPaulo(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+/**
+ * Calendário anual (Jan–Dez) da Central REURB.
+ *
+ * Regras (sem prazo legal mensal parametrizado):
+ * - número do mês = regularizações distintas pela data de registro (mesma regra do KPI);
+ * - mês sem registro: SEM_REGISTROS (ou MES_VIGENTE se for o mês corrente);
+ * - prioridade: COM_PENDENCIAS > APTAS_NAO_EXPORTADAS > AGUARDANDO_CONFIRMACAO > IMPORTADO_ONR;
+ * - no mês corrente, pendências e importação integral continuam visíveis; os demais casos
+ *   aparecem como MES_VIGENTE (mês ainda em andamento).
+ */
+export function calcularFaixaAnualReurb(
+  registros: ReurbRegularizacaoDTO[],
+  ano: number,
+  hojeIso: string = hojeIsoSaoPaulo()
+): ReurbFaixaAnualMesDTO[] {
+  const anoAtual = Number(hojeIso.slice(0, 4));
+  const mesAtual = Number(hojeIso.slice(5, 7));
+  const yearPrefix = `${String(ano).padStart(4, '0')}-`;
+
+  const meses = Array.from({ length: 12 }, (_, idx) => ({
+    registradas: 0,
+    aptas: 0,
+    comPendencias: 0,
+    naoExportadas: 0,
+    aguardandoConfirmacao: 0,
+    importadasOnr: 0,
+    mesLabel: MESES_CURTOS[idx]!,
+  }));
+
+  for (const reg of registros) {
+    const data = reg.dataRegistro?.slice(0, 10);
+    if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data) || !data.startsWith(yearPrefix)) continue;
+    const mesIdx = Number(data.slice(5, 7)) - 1;
+    const acc = meses[mesIdx];
+    if (!acc) continue;
+
+    acc.registradas += 1;
+    if (isRegularizacaoAptaAtual(reg, false)) {
+      acc.aptas += 1;
+      if (reg.statusImportacaoOnr === 'IMPORTADA_ONR') acc.importadasOnr += 1;
+      else if (reg.statusImportacaoOnr === 'EXPORTADA_AGUARDANDO_CONFIRMACAO') {
+        acc.aguardandoConfirmacao += 1;
+      } else acc.naoExportadas += 1;
+    } else {
+      acc.comPendencias += 1;
+    }
+  }
+
+  return meses.map((acc, idx) => {
+    const mes = idx + 1;
+    const mesVigente = ano === anoAtual && mes === mesAtual;
+
+    let status: ReurbFaixaAnualStatus;
+    if (acc.registradas === 0) {
+      status = mesVigente ? 'MES_VIGENTE' : 'SEM_REGISTROS';
+    } else if (acc.comPendencias > 0) {
+      status = 'COM_PENDENCIAS';
+    } else if (acc.importadasOnr === acc.registradas) {
+      status = 'IMPORTADO_ONR';
+    } else if (mesVigente) {
+      status = 'MES_VIGENTE';
+    } else if (acc.naoExportadas > 0) {
+      status = 'APTAS_NAO_EXPORTADAS';
+    } else {
+      status = 'AGUARDANDO_CONFIRMACAO';
+    }
+
+    return { mes, mesVigente, status, ...acc };
+  });
 }
 
 export function filtrarProcessosReurb(

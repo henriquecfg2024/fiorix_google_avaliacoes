@@ -1,6 +1,10 @@
 import { handleReurbApiError, parseAnoMesFromUrl, reurbJsonReply } from '@/lib/reurb/api-helpers';
 import { requireReurbAccess } from '@/lib/reurb/permissions';
-import { calcularPainelReurb, carregarRegularizacoesReurb } from '@/lib/reurb/query-service';
+import {
+  calcularFaixaAnualReurb,
+  calcularPainelReurb,
+  carregarRegularizacoesReurb,
+} from '@/lib/reurb/query-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +17,7 @@ export async function GET(req: Request) {
 
     return reurbJsonReply({
       ...painel,
+      faixaAnual: calcularFaixaAnualReurb(registros, ano),
       permissoes: {
         canExportJson: ctx.canExportJson,
         canConfirmImport: ctx.canConfirmImport,
