@@ -1,5 +1,7 @@
 import type {
   InfraBriefingCheckItem,
+  InfraBriefingLongQueryEvaluated,
+  InfraBriefingLongQueryRaw,
   InfraBriefingTrigger,
   InfraBriefingVolumeEvaluated,
   InfraBriefingVolumeRaw,
@@ -11,6 +13,81 @@ import type {
   SrvsiplaniaBriefingSummary,
   SrvsqlBriefingSummary,
 } from './types';
+
+export function formatElapsedDurationCompact(seconds: number): string {
+  const safeSec = Math.max(0, Math.round(seconds));
+  if (safeSec < 3600) {
+    const mins = Math.max(1, Math.round(safeSec / 60));
+    return `${mins} min`;
+  }
+  const hours = Math.floor(safeSec / 3600);
+  const mins = Math.round((safeSec % 3600) / 60);
+  if (mins >= 60) {
+    return `${hours + 1}h 00min`;
+  }
+  return `${hours}h ${String(mins).padStart(2, '0')}min`;
+}
+
+export function evaluateLongRunningQueries(
+  rawList: InfraBriefingLongQueryRaw[] | undefined,
+): InfraBriefingLongQueryEvaluated[] {
+  if (!Array.isArray(rawList) || rawList.length === 0) return [];
+  return [...rawList]
+    .sort((a, b) => (b.elapsedSeconds ?? 0) - (a.elapsedSeconds ?? 0))
+    .map((q) => {
+      const waitUpper = String(q.waitType || '').trim().toUpperCase();
+      const cmdUpper = String(q.command || '').trim().toUpperCase();
+      const progLower = String(q.programName || '').toLowerCase();
+      const blockingId = q.blockingSessionId ?? 0;
+      const openTrx = q.openTransactionCount ?? 0;
+      const elapsedSec = q.elapsedSeconds ?? 0;
+      const elapsedLabel = formatElapsedDurationCompact(elapsedSec);
+      const station = q.hostName?.trim() || 'estação não identificada';
+
+      const isConcurrencyRisk = blockingId > 0 || openTrx > 0;
+      const isClientWaitBenign =
+        !isConcurrencyRisk &&
+        waitUpper === 'ASYNC_NETWORK_IO' &&
+        cmdUpper === 'SELECT' &&
+        !progLower.includes('mashup');
+
+      if (isConcurrencyRisk) {
+        return {
+          ...q,
+          classification: 'CONCURRENCY_RISK',
+          severity: 'CRITICAL',
+          elapsedLabel,
+          diagnosis:
+            blockingId > 0
+              ? `Sessão com bloqueio ativo (bloqueada por SPID ${blockingId}) — risco direto de contenção no expediente.`
+              : 'Sessão prolongada mantendo transação aberta no SQL Server — risco de retenção de locks e log.',
+          recommendedAction: `Inspecionar imediatamente em Performance do SRVSQL e mitigar na estação ${station}.`,
+        };
+      }
+
+      if (isClientWaitBenign) {
+        return {
+          ...q,
+          classification: 'CLIENT_WAIT_BENIGN',
+          severity: elapsedSec >= 600 ? 'WARNING' : 'INFO',
+          elapsedLabel,
+          diagnosis:
+            'Consulta concluída no SQL Server aguardando leitura/fechamento na estação cliente (ASYNC_NETWORK_IO). Zero bloqueios e zero transações abertas — impacto operacional nulo.',
+          recommendedAction: `Solicitar ao operador na estação ${station} o fechamento da janela de pesquisa para liberar recursos.`,
+        };
+      }
+
+      return {
+        ...q,
+        classification: 'ACTIVE_EXECUTION',
+        severity: 'WARNING',
+        elapsedLabel,
+        diagnosis:
+          'Processamento prolongado em andamento no motor SQL — monitorar pressão de CPU e cache (PLE).',
+        recommendedAction: 'Acompanhar a execução em Performance do SRVSQL e validar a rotina/estação de origem.',
+      };
+    });
+}
 
 function round1(val: number): number {
   return Math.round(val * 10) / 10;
@@ -177,6 +254,7 @@ function createEmptySrvsql(host = '10.0.0.25'): SrvsqlBriefingSummary {
     userSessionsCount: null,
     blockedRequestsCount: null,
     zombieQueriesCount: null,
+    longRunningQueries: [],
     memoryGrantsPending: null,
     w3wpPid: null,
     w3wpWorkingSetMb: null,
@@ -602,23 +680,80 @@ export function evaluateInfraMorningBriefing(params: {
       }
 
       if (rawSql.zombieQueriesCount !== null && rawSql.zombieQueriesCount > 0) {
-        const zStatus = rawSql.zombieQueriesCount >= 3 ? 'CRITICAL' : 'WARNING';
-        srvsql.status = elevateServerStatus(srvsql.status, zStatus === 'CRITICAL' ? 'CRITICAL' : 'WARNING');
-        const rec = `${rawSql.zombieQueriesCount} query(s) rodando há mais de 2 minutos no SRVSQL (risco de sessão presa/zumbi).`;
-        preventiveActions.push(rec);
+        const evaluatedLongQueries = evaluateLongRunningQueries(rawSql.longRunningQueries);
+        srvsql.longRunningQueries = evaluatedLongQueries;
+
+        const nonBenignCount = evaluatedLongQueries.filter(
+          (q) => q.classification !== 'CLIENT_WAIT_BENIGN',
+        ).length;
+        const hasCritical =
+          evaluatedLongQueries.some((q) => q.severity === 'CRITICAL') ||
+          (evaluatedLongQueries.length > 0
+            ? nonBenignCount >= 3
+            : rawSql.zombieQueriesCount >= 3);
+        const hasWarning =
+          evaluatedLongQueries.length > 0
+            ? evaluatedLongQueries.some((q) => q.severity === 'WARNING')
+            : true;
+
+        const zStatus: InfraBriefingCheckItem['status'] = hasCritical
+          ? 'CRITICAL'
+          : hasWarning
+          ? 'WARNING'
+          : 'OK';
+
+        const top = evaluatedLongQueries[0] ?? null;
+        const hostLabel = top?.hostName?.trim() || 'estação não identificada';
+        const hintSuffix = top?.workloadHint ? ` · ${top.workloadHint}` : '';
+        const grantSuffix =
+          top?.memoryGrantMb != null && top.memoryGrantMb > 0
+            ? ` · ${Math.round(top.memoryGrantMb)} MB alocados`
+            : '';
+        const extraSessionsSuffix =
+          evaluatedLongQueries.length > 1
+            ? ` (+${evaluatedLongQueries.length - 1} sessão(ões) adicional(is)).`
+            : '';
+
+        let executiveMessage: string;
+        if (!top) {
+          executiveMessage = `Telemetria SRVSQL: ${rawSql.zombieQueriesCount} consulta(s) acima de 2 min em execução (detalhamento da estação indisponível nesta coleta). Validar em Performance do SRVSQL.`;
+        } else if (top.classification === 'CONCURRENCY_RISK') {
+          const reason = top.blockingSessionId > 0 ? 'bloqueio ativo' : 'transação aberta';
+          executiveMessage = `Ação Imediata · SRVSQL: sessão SPID ${top.sessionId} (${hostLabel}) ativa há ${top.elapsedLabel} com ${reason}${hintSuffix}. Risco direto ao expediente — inspecionar imediatamente em Performance do SRVSQL.${extraSessionsSuffix}`;
+        } else if (evaluatedLongQueries.every((q) => q.classification === 'CLIENT_WAIT_BENIGN')) {
+          executiveMessage = `Telemetria SRVSQL (Baixo Risco · Espera de Cliente): sessão SPID ${top.sessionId} na estação ${hostLabel} aguarda fechamento há ${top.elapsedLabel} (${top.waitType || 'ASYNC_NETWORK_IO'}${hintSuffix}${grantSuffix}). Zero bloqueios e zero transações abertas — impacto operacional nulo. Conduta recomendada: solicitar o fechamento da janela de pesquisa na estação ${hostLabel} para liberar recursos.${extraSessionsSuffix}`;
+        } else {
+          executiveMessage = `Atenção Prioritária · SRVSQL: ${evaluatedLongQueries.length} consulta(s) em processamento ativo há ${top.elapsedLabel} (SPID ${top.sessionId} · ${hostLabel}${top.waitType ? ` · ${top.waitType}` : ''}${hintSuffix} · 0 bloqueios). Monitorar CPU/PLE em Performance do SRVSQL.${extraSessionsSuffix}`;
+        }
+
+        if (zStatus !== 'OK') {
+          srvsql.status = elevateServerStatus(srvsql.status, zStatus === 'CRITICAL' ? 'CRITICAL' : 'WARNING');
+          preventiveActions.push(executiveMessage);
+        }
+
         checks.push({
           id: 'srvsql-zombies',
           server: 'SRVSQL',
           category: 'Concorrência',
           label: 'Consultas Longas (> 2 min)',
           status: zStatus,
-          currentValue: `${rawSql.zombieQueriesCount} em execução`,
+          currentValue:
+            zStatus === 'OK'
+              ? `${rawSql.zombieQueriesCount} leitura(s) em espera de cliente (< 10 min)`
+              : top
+              ? `${rawSql.zombieQueriesCount} em execução · ${hostLabel} (${top.elapsedLabel})`
+              : `${rawSql.zombieQueriesCount} em execução`,
           previousValue:
             previousBriefing?.srvsql.zombieQueriesCount != null
               ? `${previousBriefing.srvsql.zombieQueriesCount}`
               : null,
-          deltaLabel: null,
-          recommendation: rec,
+          deltaLabel:
+            zStatus === 'OK'
+              ? '0 bloq · impacto nulo'
+              : top?.waitType
+              ? `${top.waitType} · ${(rawSql.blockedRequestsCount ?? 0)} bloq`
+              : null,
+          recommendation: zStatus === 'OK' ? null : executiveMessage,
         });
       }
 

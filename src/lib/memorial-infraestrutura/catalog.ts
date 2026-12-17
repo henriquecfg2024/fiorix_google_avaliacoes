@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.45 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.46 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -112,6 +112,47 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-17-briefing-long-queries-mission-control-v2646',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'PERFORMANCE',
+    status: 'ATIVO',
+    title:
+      'Diagnóstico Automático de Sessões > 2 min no SRVSQL e Classificação de Risco no Briefing Matinal (OTA v2.6.46)',
+    implementedAt: '2026-12-17',
+    connectorVersion: 'v2.6.46',
+    summarySimple:
+      'Após duas ocorrências reais de alertas genéricos "1 query(s) rodando há mais de 2 minutos" causadas por consultas de Notas Devolutivas deixadas abertas em estações clientes (FALANGA_DELL em 14/12 e CERTIDAOHOME em 17/12, sem bloqueios nem impacto operacional), o coletor e o Briefing Matinal passaram a identificar automaticamente a estação de origem, o SPID, a duração, o wait_type e o nível real de risco (espera benigna de cliente vs. execução ativa vs. contenção/bloqueio).',
+    problemBefore:
+      'Quando uma estação deixava aberta uma janela de pesquisa de Notas Devolutivas (tblWRIVersoesDevolucao) em ASYNC_NETWORK_IO (0 bloqueios, 0 transações abertas), o Briefing exibia apenas a contagem genérica ("1 query(s) rodando há mais de 2 minutos — risco de sessão presa/zumbi"), sem informar a estação nem distinguir falso positivo curto (< 10 min) de bloqueio real, exigindo auditoria manual no SSMS.',
+    solutionApplied:
+      '1) No fiorix-connector (OTA v2.6.46): adicionada consulta condicional 100% somente leitura (SRVSQL_BRIEFING_LONG_QUERIES_SQL, TOP 5, READ UNCOMMITTED, LOCK_TIMEOUT 2000, WITH (NOLOCK)) executada apenas quando zombie_queries_count > 0, classificando o contexto estrutural via classifyLongQueryWorkloadHint sem jamais transmitir SQL bruto nem dados pessoais. 2) No FIORIX (engine.ts / store.ts / BriefingMatinalClient.tsx): adicionada classificação CLIENT_WAIT_BENIGN (ASYNC_NETWORK_IO SELECT com 0 bloq/0 trx: informativo < 10 min e aviso claro com estação/SPID >= 10 min), ACTIVE_EXECUTION e CONCURRENCY_RISK (bloqueio/transação aberta = CRITICAL), fallback imediato via cache de Performance do SRVSQL e painel dedicado estilo Mission Control no card do SRVSQL.',
+    metricBefore: 'Alerta genérico sem estação/SPID · Falso positivo de atenção após 2 min de leitura ociosa',
+    metricAfter:
+      'Estação, SPID, duração, wait_type e conduta exibidos direto no Briefing · Espera benigna < 10 min não gera alarme',
+    impactBadge: 'Zero Falsos Alertas',
+    technicalDetails:
+      'A query no SRVSQL\\WEBRI usa EXCLUSIVAMENTE VIEW SERVER STATE em sys.dm_exec_requests, sys.dm_exec_sessions e sys.dm_exec_sql_text, descartando o texto SQL imediatamente na borda do conector após extrair apenas o workloadHint (ex.: Pesquisa de Notas Devolutivas, Power BI Gateway, Contraditório). Quando o conector ainda estiver em versão anterior ao OTA v2.6.46, store.ts enriquece o payload com a amostra ativa mais recente (< 5 min) de srvsql_perf_samples.',
+    commandsSnippet: `-- Consulta condicional somente leitura adicionada ao conector (executada apenas se zombie_queries_count > 0):
+SET NOCOUNT ON;
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+SET LOCK_TIMEOUT 2000;
+SELECT TOP (5)
+  r.session_id, s.host_name, s.program_name, DB_NAME(r.database_id) AS database_name,
+  r.status, r.command, r.wait_type, ISNULL(r.blocking_session_id, 0) AS blocking_session_id,
+  ISNULL(r.open_transaction_count, 0) AS open_transaction_count,
+  r.total_elapsed_time / 1000.0 AS elapsed_seconds, r.cpu_time / 1000.0 AS cpu_seconds,
+  ISNULL(r.granted_query_memory, 0) * 8.0 / 1024.0 AS memory_grant_mb
+FROM sys.dm_exec_requests r WITH (NOLOCK)
+INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
+WHERE s.is_user_process = 1 AND r.status <> 'background' AND r.total_elapsed_time >= 120000
+ORDER BY r.total_elapsed_time DESC;`,
+    rollbackPlan:
+      'Reverter o commit no repositório fiorix (restaurando a exibição simples de zombieQueriesCount) e, caso o OTA v2.6.46 já tenha sido publicado, fazer rollback para v2.6.45 via Central de Operações.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-17T12:55:00.000Z',
+  },
   {
     id: 'imp-2026-12-16-srvsiplania-governor-v2-desktop-tiworker',
     source: 'OFICIAL_CODIGO',

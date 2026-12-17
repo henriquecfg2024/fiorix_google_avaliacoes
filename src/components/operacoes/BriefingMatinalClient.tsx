@@ -717,9 +717,16 @@ export function BriefingMatinalClient({
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 <span>{b.overallStatus === 'CRITICAL' ? 'Ação Imediata' : 'Pontos de Atenção'}</span>
               </div>
-              <ul className="space-y-1 text-xs text-slate-200 list-disc list-inside">
+              <ul className="space-y-1.5 text-xs text-slate-200 leading-relaxed">
                 {b.preventiveActions.map((act, i) => (
-                  <li key={i}>{act}</li>
+                  <li key={i} className="flex items-start gap-2">
+                    <span
+                      className={`mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 ${
+                        b.overallStatus === 'CRITICAL' ? 'bg-rose-400' : 'bg-amber-400'
+                      }`}
+                    />
+                    <span>{act}</span>
+                  </li>
                 ))}
               </ul>
             </div>
@@ -788,21 +795,131 @@ export function BriefingMatinalClient({
                       : `Hit Ratio: ${b.srvsql.bufferCacheHitRatioPercent ?? '--'}%`
                   }
                 />
-                <MetricTile
-                  label="Bloqueios / Zumbis"
-                  value={`${b.srvsql.blockedRequestsCount ?? '--'} bloq · ${b.srvsql.zombieQueriesCount ?? '--'} >2m`}
-                  tone={
-                    (b.srvsql.blockedRequestsCount ?? 0) > 0
+                {(() => {
+                  const longList = b.srvsql.longRunningQueries ?? [];
+                  const topLong = longList[0] ?? null;
+                  const hasLongCritical = longList.some((q) => q.severity === 'CRITICAL');
+                  const hasLongWarning =
+                    longList.length > 0
+                      ? longList.some((q) => q.severity === 'WARNING')
+                      : (b.srvsql.zombieQueriesCount ?? 0) > 0;
+                  const tileTone =
+                    (b.srvsql.blockedRequestsCount ?? 0) > 0 || hasLongCritical
                       ? 'crit'
-                      : (b.srvsql.zombieQueriesCount ?? 0) > 0
+                      : hasLongWarning
                       ? 'warn'
                       : b.srvsql.sqlReachable
                       ? 'ok'
-                      : 'neutral'
-                  }
-                  subValue={`Memory Grants pend.: ${b.srvsql.memoryGrantsPending ?? '--'}`}
-                />
+                      : 'neutral';
+                  const tileSub = topLong
+                    ? `Estação: ${topLong.hostName || 'SRVSQL'} · ${topLong.elapsedLabel}`
+                    : `Memory Grants pend.: ${b.srvsql.memoryGrantsPending ?? '--'}`;
+
+                  return (
+                    <MetricTile
+                      label="Bloqueios / Zumbis"
+                      value={`${b.srvsql.blockedRequestsCount ?? '--'} bloq · ${b.srvsql.zombieQueriesCount ?? '--'} >2m`}
+                      tone={tileTone}
+                      subValue={tileSub}
+                    />
+                  );
+                })()}
               </div>
+
+              {(() => {
+                const longList = b.srvsql.longRunningQueries ?? [];
+                if (longList.length === 0) return null;
+                const hasCritical = longList.some((q) => q.severity === 'CRITICAL');
+                const hasWarning = longList.some((q) => q.severity === 'WARNING');
+                const allClientBenign = longList.every((q) => q.classification === 'CLIENT_WAIT_BENIGN');
+
+                const boxClass = hasCritical
+                  ? 'border-rose-500/40 bg-rose-500/[0.08]'
+                  : hasWarning
+                  ? 'border-amber-500/35 bg-amber-500/[0.06]'
+                  : 'border-sky-500/30 bg-sky-500/[0.05]';
+                const dotClass = hasCritical
+                  ? 'bg-rose-500'
+                  : hasWarning
+                  ? 'bg-amber-400'
+                  : 'bg-sky-400';
+                const badgeClass = hasCritical
+                  ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
+                  : hasWarning
+                  ? 'border-amber-500/35 bg-amber-500/12 text-amber-200'
+                  : 'border-sky-500/35 bg-sky-500/12 text-sky-200';
+                const badgeLabel = hasCritical
+                  ? 'CRÍTICO · CONTENÇÃO'
+                  : allClientBenign
+                  ? 'BAIXO RISCO · ESPERA DE CLIENTE'
+                  : 'ATENÇÃO · PROCESSAMENTO ATIVO';
+
+                const visibleItems = longList.slice(0, 3);
+                const hiddenCount = longList.length - visibleItems.length;
+
+                return (
+                  <div className={`rounded-lg border p-3 space-y-2.5 text-xs ${boxClass}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-slate-300 font-semibold">
+                        <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${dotClass}`} />
+                        Telemetria de Sessões &gt; 2 min
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-mono font-semibold ${badgeClass}`}>
+                          {badgeLabel}
+                        </span>
+                        <span className="text-[10px] font-mono tabular-nums text-slate-400">
+                          {b.srvsql.blockedRequestsCount ?? 0} bloq ·{' '}
+                          {longList.reduce((acc, item) => acc + (item.openTransactionCount ?? 0), 0)} trx
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      {visibleItems.map((q) => (
+                        <div
+                          key={`${q.sessionId}-${q.hostName ?? 'unknown'}`}
+                          className="rounded-md border border-slate-800/80 bg-[#090D17]/90 px-2.5 py-2 space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-mono tabular-nums text-slate-200">
+                            <span className="font-bold text-white">{q.hostName || 'SRVSQL'}</span>
+                            <span className="text-slate-600">·</span>
+                            <span className="text-sky-300">SPID {q.sessionId}</span>
+                            <span className="text-slate-600">·</span>
+                            <span className="font-semibold text-amber-300">{q.elapsedLabel}</span>
+                            {q.waitType && (
+                              <>
+                                <span className="text-slate-600">·</span>
+                                <span className="text-slate-300">{q.waitType}</span>
+                              </>
+                            )}
+                            {q.memoryGrantMb != null && q.memoryGrantMb > 0 && (
+                              <>
+                                <span className="text-slate-600">·</span>
+                                <span className="text-slate-300">{Math.round(q.memoryGrantMb)} MB</span>
+                              </>
+                            )}
+                            {q.workloadHint && (
+                              <>
+                                <span className="text-slate-600">·</span>
+                                <span className="text-slate-400">{q.workloadHint}</span>
+                              </>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-300 leading-relaxed">
+                            {q.diagnosis} <span className="text-slate-200 font-medium">{q.recommendedAction}</span>
+                          </p>
+                        </div>
+                      ))}
+                      {hiddenCount > 0 && (
+                        <div className="text-[10px] font-mono text-slate-400">
+                          +{hiddenCount} sessão(ões) adicional(is) acima de 2 minutos em Performance do SRVSQL.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <RamProgressBar
                 usedPercent={b.srvsql.usedRamPercent}

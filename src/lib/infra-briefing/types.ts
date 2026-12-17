@@ -39,6 +39,31 @@ export interface InfraBriefingServiceRaw {
   pid: number | null;
 }
 
+export interface InfraBriefingLongQueryRaw {
+  sessionId: number;
+  hostName: string | null;
+  loginName: string | null;
+  programName: string | null;
+  databaseName: string | null;
+  status: string | null;
+  command: string | null;
+  waitType: string | null;
+  blockingSessionId: number;
+  openTransactionCount: number;
+  elapsedSeconds: number;
+  cpuSeconds: number | null;
+  memoryGrantMb: number | null;
+  workloadHint: string | null;
+}
+
+export interface InfraBriefingLongQueryEvaluated extends InfraBriefingLongQueryRaw {
+  classification: 'CLIENT_WAIT_BENIGN' | 'ACTIVE_EXECUTION' | 'CONCURRENCY_RISK';
+  severity: 'INFO' | 'WARNING' | 'CRITICAL';
+  elapsedLabel: string;
+  diagnosis: string;
+  recommendedAction: string;
+}
+
 export interface InfraBriefingSrvsqlRaw {
   host: string;
   sqlReachable: boolean;
@@ -62,6 +87,7 @@ export interface InfraBriefingSrvsqlRaw {
   activeRequestsCount: number | null;
   blockedRequestsCount: number | null;
   zombieQueriesCount: number | null;
+  longRunningQueries?: InfraBriefingLongQueryRaw[];
   memoryGrantsPending: number | null;
   iisReachable: boolean;
   iisLatencyMs: number | null;
@@ -191,6 +217,7 @@ export interface SrvsqlBriefingSummary {
   userSessionsCount: number | null;
   blockedRequestsCount: number | null;
   zombieQueriesCount: number | null;
+  longRunningQueries?: InfraBriefingLongQueryEvaluated[];
   memoryGrantsPending: number | null;
   w3wpPid: number | null;
   w3wpWorkingSetMb: number | null;

@@ -756,4 +756,157 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     expect(okBriefing.srvsql.status).toBe('HEALTHY');
     expect(okBriefing.srvsiplania.status).toBe('HEALTHY');
   });
+
+  it('12. Classifica sessões > 2 min por risco real (CLIENT_WAIT_BENIGN, ACTIVE_EXECUTION, CONCURRENCY_RISK e fallback legado)', () => {
+    // 12.1 CLIENT_WAIT_BENIGN < 10 min (ex.: 300s em ASYNC_NETWORK_IO, 0 bloq, 0 trx): não gera alarme
+    const benignShort = buildHealthySample();
+    benignShort.srvsql!.zombieQueriesCount = 1;
+    benignShort.srvsql!.longRunningQueries = [
+      {
+        sessionId: 300,
+        hostName: 'CERTIDAOHOME',
+        loginName: 'webri',
+        programName: '.Net SqlClient Data Provider',
+        databaseName: 'WEBRI',
+        status: 'suspended',
+        command: 'SELECT',
+        waitType: 'ASYNC_NETWORK_IO',
+        blockingSessionId: 0,
+        openTransactionCount: 0,
+        elapsedSeconds: 300,
+        cpuSeconds: 4.2,
+        memoryGrantMb: 12,
+        workloadHint: 'Pesquisa de Notas Devolutivas (tblWRIVersoesDevolucao)',
+      },
+    ];
+    const shortRes = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-17',
+      generatedAt: '2026-12-17T12:25:00.000Z',
+      trigger: 'PERIODIC',
+      sample: benignShort,
+    });
+    expect(shortRes.overallStatus).toBe('HEALTHY');
+    expect(shortRes.srvsql.status).toBe('HEALTHY');
+    expect(shortRes.checks.find((c) => c.id === 'srvsql-zombies')?.status).toBe('OK');
+    expect(shortRes.srvsql.longRunningQueries?.[0].classification).toBe('CLIENT_WAIT_BENIGN');
+
+    // 12.2 CLIENT_WAIT_BENIGN >= 10 min (ex.: 3956s em CERTIDAOHOME): WARNING executivo padrão NASA/Amazon
+    const benignLong = buildHealthySample();
+    benignLong.srvsql!.zombieQueriesCount = 1;
+    benignLong.srvsql!.longRunningQueries = [
+      {
+        sessionId: 300,
+        hostName: 'CERTIDAOHOME',
+        loginName: 'webri',
+        programName: '.Net SqlClient Data Provider',
+        databaseName: 'WEBRI',
+        status: 'suspended',
+        command: 'SELECT',
+        waitType: 'ASYNC_NETWORK_IO',
+        blockingSessionId: 0,
+        openTransactionCount: 0,
+        elapsedSeconds: 3956.6,
+        cpuSeconds: 26.7,
+        memoryGrantMb: 42,
+        workloadHint: 'Pesquisa de Notas Devolutivas (tblWRIVersoesDevolucao)',
+      },
+    ];
+    const longRes = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-17',
+      generatedAt: '2026-12-17T12:25:00.000Z',
+      trigger: 'PERIODIC',
+      sample: benignLong,
+    });
+    expect(longRes.overallStatus).toBe('ATTENTION');
+    expect(longRes.srvsql.status).toBe('WARNING');
+    const longMsg = longRes.preventiveActions[0] || '';
+    expect(longMsg).toContain('CERTIDAOHOME');
+    expect(longMsg).toContain('SPID 300');
+    expect(longMsg).toContain('ASYNC_NETWORK_IO');
+    expect(longMsg).toContain('Zero bloqueios');
+    expect(longMsg).toContain('impacto operacional nulo');
+    expect(longMsg).toContain('fechamento da janela de pesquisa');
+
+    // 12.3 CONCURRENCY_RISK (bloqueio ativo ou transação aberta) -> CRITICAL com Ação Imediata
+    const riskSample = buildHealthySample();
+    riskSample.srvsql!.zombieQueriesCount = 1;
+    riskSample.srvsql!.longRunningQueries = [
+      {
+        sessionId: 512,
+        hostName: 'GMSDELL',
+        loginName: 'webri',
+        programName: '.Net SqlClient Data Provider',
+        databaseName: 'WEBRI',
+        status: 'suspended',
+        command: 'UPDATE',
+        waitType: 'LCK_M_IX',
+        blockingSessionId: 217,
+        openTransactionCount: 1,
+        elapsedSeconds: 185,
+        cpuSeconds: 1.5,
+        memoryGrantMb: 2,
+        workloadHint: null,
+      },
+    ];
+    const riskRes = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-17',
+      generatedAt: '2026-12-17T12:25:00.000Z',
+      trigger: 'PERIODIC',
+      sample: riskSample,
+    });
+    expect(riskRes.overallStatus).toBe('CRITICAL');
+    expect(riskRes.srvsql.status).toBe('CRITICAL');
+    expect(riskRes.preventiveActions[0]).toContain('Ação Imediata');
+    expect(riskRes.preventiveActions[0]).toContain('SPID 512');
+
+    // 12.4 ACTIVE_EXECUTION (ex.: CXPACKET / Mashup Engine) -> WARNING com rotina e monitoração CPU/PLE
+    const activeExec = buildHealthySample();
+    activeExec.srvsql!.zombieQueriesCount = 1;
+    activeExec.srvsql!.longRunningQueries = [
+      {
+        sessionId: 738,
+        hostName: 'SRVSQL',
+        loginName: 'webri',
+        programName: 'Mashup Engine',
+        databaseName: 'SPCM_EPP',
+        status: 'suspended',
+        command: 'SELECT',
+        waitType: 'CXPACKET',
+        blockingSessionId: 0,
+        openTransactionCount: 0,
+        elapsedSeconds: 722,
+        cpuSeconds: 349,
+        memoryGrantMb: 452,
+        workloadHint: 'Extração Power BI Gateway (Mashup Engine)',
+      },
+    ];
+    const activeRes = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-17',
+      generatedAt: '2026-12-17T12:25:00.000Z',
+      trigger: 'PERIODIC',
+      sample: activeExec,
+    });
+    expect(activeRes.overallStatus).toBe('ATTENTION');
+    expect(activeRes.srvsql.status).toBe('WARNING');
+    expect(activeRes.preventiveActions[0]).toContain('Atenção Prioritária');
+    expect(activeRes.preventiveActions[0]).toContain('CXPACKET');
+
+    // 12.5 Fallback legado sem longRunningQueries preserva WARNING
+    const legacySample = buildHealthySample();
+    legacySample.srvsql!.zombieQueriesCount = 1;
+    delete legacySample.srvsql!.longRunningQueries;
+    const legacyRes = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-17',
+      generatedAt: '2026-12-17T12:25:00.000Z',
+      trigger: 'PERIODIC',
+      sample: legacySample,
+    });
+    expect(legacyRes.overallStatus).toBe('ATTENTION');
+    expect(legacyRes.checks.find((c) => c.id === 'srvsql-zombies')?.status).toBe('WARNING');
+  });
 });

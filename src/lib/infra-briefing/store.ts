@@ -290,12 +290,83 @@ async function upsertMorningBriefing(
   }
 }
 
+function mapActiveSessionsToLongQueries(
+  activeSessions: Array<{
+    sessionId: number;
+    loginName: string;
+    hostName: string;
+    programName: string;
+    databaseName: string;
+    requestStatus: string | null;
+    command: string | null;
+    waitType: string | null;
+    blockingSessionId: number | null;
+    cpuTimeMs: number | null;
+    elapsedTimeMs: number | null;
+    openTransactionCount: number;
+    operationSummary: string;
+  }>,
+) {
+  return activeSessions
+    .filter((s) => Boolean(s.requestStatus) && s.elapsedTimeMs !== null && s.elapsedTimeMs >= 120_000)
+    .sort((a, b) => (b.elapsedTimeMs ?? 0) - (a.elapsedTimeMs ?? 0))
+    .slice(0, 5)
+    .map((s) => ({
+      sessionId: s.sessionId,
+      hostName: s.hostName || null,
+      loginName: s.loginName || null,
+      programName: s.programName || null,
+      databaseName: s.databaseName || null,
+      status: s.requestStatus || null,
+      command: s.command || null,
+      waitType: s.waitType || null,
+      blockingSessionId: s.blockingSessionId ?? 0,
+      openTransactionCount: s.openTransactionCount ?? 0,
+      elapsedSeconds: Math.round(((s.elapsedTimeMs ?? 0) / 1000) * 10) / 10,
+      cpuSeconds: s.cpuTimeMs !== null ? Math.round((s.cpuTimeMs / 1000) * 10) / 10 : null,
+      memoryGrantMb: null,
+      workloadHint: s.operationSummary || null,
+    }));
+}
+
+async function enrichSampleLongQueriesFromPerfCache(
+  tenantId: string,
+  sample: RawInfraBriefingSample | null,
+): Promise<RawInfraBriefingSample | null> {
+  if (!sample?.srvsql) return sample;
+  if ((sample.srvsql.zombieQueriesCount ?? 0) <= 0) return sample;
+  if (Array.isArray(sample.srvsql.longRunningQueries) && sample.srvsql.longRunningQueries.length > 0) {
+    return sample;
+  }
+  try {
+    const perf = await loadSrvsqlPerformanceSnapshot(tenantId, 'LIVE_OR_REAL', '15m');
+    if (perf.dataSourceMode !== 'LIVE_COLLECTOR' || !perf.collectorHealth.lastCollectionAt) {
+      return sample;
+    }
+    const perfAgeMs = Math.abs(Date.now() - Date.parse(perf.collectorHealth.lastCollectionAt));
+    if (!Number.isFinite(perfAgeMs) || perfAgeMs > 5 * 60 * 1000) {
+      return sample;
+    }
+    const mapped = mapActiveSessionsToLongQueries(perf.activeSessions);
+    if (mapped.length === 0) return sample;
+    return {
+      ...sample,
+      srvsql: {
+        ...sample.srvsql,
+        longRunningQueries: mapped,
+      },
+    };
+  } catch {
+    return sample;
+  }
+}
+
 export async function ingestInfraBriefingSample(
   tenantId: string,
   rawPayload: unknown,
 ): Promise<{ savedDailyBriefing: boolean; briefingDate: string }> {
   await ensureInfraBriefingTables();
-  const sample = normalizeRawSample(rawPayload);
+  const sample = (await enrichSampleLongQueriesFromPerfCache(tenantId, normalizeRawSample(rawPayload))) ?? normalizeRawSample(rawPayload);
   const now = new Date();
   const clock = getBrtClock(now);
   const mem = getOrCreateMemoryState(tenantId);
@@ -392,9 +463,8 @@ async function buildFallbackSrvsqlFromPerfCache(tenantId: string): Promise<RawIn
     const usedRamPercent = perf.windowsMemory.usedPercent;
     const cpuTotalPercent = perf.kpis.serverCpuPercent;
     const blockedCount = perf.kpis.blockedSessionsCount;
-    const zombieCount = perf.activeSessions.filter(
-      (s) => s.elapsedTimeMs !== null && s.elapsedTimeMs > 120_000,
-    ).length;
+    const longRunningQueries = mapActiveSessionsToLongQueries(perf.activeSessions);
+    const zombieCount = longRunningQueries.length;
 
     const srvsqlFallback: InfraBriefingSrvsqlRaw = {
       host: perf.sqlMetadata.machineName || '10.0.0.25',
@@ -416,6 +486,7 @@ async function buildFallbackSrvsqlFromPerfCache(tenantId: string): Promise<RawIn
       activeRequestsCount: perf.activeSessions.filter((s) => Boolean(s.requestStatus)).length,
       blockedRequestsCount: blockedCount,
       zombieQueriesCount: zombieCount,
+      longRunningQueries,
       memoryGrantsPending: perf.sqlMemory.memoryGrantsPending,
       iisReachable: true,
       iisLatencyMs: null,
@@ -640,7 +711,10 @@ export async function loadInfraBriefingDashboard(
       }));
   }
 
-  const effectiveLiveSample = liveSample ?? (await buildFallbackSrvsqlFromPerfCache(tenantId));
+  const effectiveLiveSample = await enrichSampleLongQueriesFromPerfCache(
+    tenantId,
+    liveSample ?? (await buildFallbackSrvsqlFromPerfCache(tenantId)),
+  );
   const todayPrevious = await getPreviousBriefingRecord(tenantId, todayDateBrt);
   const liveBriefing = effectiveLiveSample
     ? evaluateInfraMorningBriefing({
@@ -778,7 +852,10 @@ export async function requestImmediateInfraBriefingRefresh(
     }
   }
 
-  const effectiveSample = liveSample ?? (await buildFallbackSrvsqlFromPerfCache(tenantId));
+  const effectiveSample = await enrichSampleLongQueriesFromPerfCache(
+    tenantId,
+    liveSample ?? (await buildFallbackSrvsqlFromPerfCache(tenantId)),
+  );
   if (effectiveSample) {
     const existingToday = await getSavedBriefingForDate(tenantId, todayDateBrt);
     const previous = await getPreviousBriefingRecord(tenantId, todayDateBrt);
