@@ -314,4 +314,59 @@ describe('Infra Briefing Telemetry Collector (v2.6.16)', () => {
     expect(infraBriefing.parseSqlFiniteNumber(null)).toBeNull();
     expect(infraBriefing.parseSqlFiniteNumber(undefined)).toBeNull();
   });
+
+  it('9. SRVSQL_BRIEFING_LONG_QUERIES_SQL é 100% somente leitura e classifyLongQueryWorkloadHint não vaza SQL nem literais', () => {
+    expect(infraBriefing.SRVSQL_BRIEFING_LONG_QUERIES_SQL).toContain('READ UNCOMMITTED');
+    expect(infraBriefing.SRVSQL_BRIEFING_LONG_QUERIES_SQL).toContain('LOCK_TIMEOUT 2000');
+    expect(infraBriefing.SRVSQL_BRIEFING_LONG_QUERIES_SQL).toContain('WITH (NOLOCK)');
+    expect(infraBriefing.SRVSQL_BRIEFING_LONG_QUERIES_SQL).toContain('SELECT TOP (5)');
+
+    const hintNotas = infraBriefing.classifyLongQueryWorkloadHint({
+      programName: '.Net SqlClient Data Provider',
+      databaseName: 'WEBRI',
+      sqlSample: "SELECT Texto FROM tblWRIVersoesDevolucao WHERE PatIndex('%fato 12345678901%', TextoPuro) > 0",
+    });
+    expect(hintNotas).toBe('Pesquisa de Notas Devolutivas (tblWRIVersoesDevolucao)');
+    expect(hintNotas).not.toContain('12345678901');
+
+    expect(
+      infraBriefing.classifyLongQueryWorkloadHint({
+        programName: 'Mashup Engine',
+        databaseName: 'SPCM_EPP',
+        sqlSample: 'SELECT * FROM tabela WHERE cpf = 99988877766',
+      }),
+    ).toBe('Extração Power BI Gateway (Mashup Engine)');
+
+    expect(
+      infraBriefing.classifyLongQueryWorkloadHint({
+        programName: '.Net SqlClient Data Provider',
+        databaseName: 'WEBRI',
+        sqlSample: 'SELECT dbo.fn_HabilitarImpressaoCertidaoContraditorio(1342592, 1)',
+      }),
+    ).toBe('Verificação de Contraditório / Certidões');
+
+    expect(
+      infraBriefing.classifyLongQueryWorkloadHint({
+        programName: '.Net SqlClient Data Provider',
+        databaseName: 'WEBRI',
+        sqlSample: "SELECT * FROM dbo.fn_PesquisarPessoas('JOAO DA SILVA', 1, 1)",
+      }),
+    ).toBe('Pesquisa no Indicador Pessoal');
+
+    expect(
+      infraBriefing.classifyLongQueryWorkloadHint({
+        programName: 'SQLAgent - TSQL JobStep',
+        databaseName: 'GESTOR',
+        sqlSample: 'EXEC dbo.pr_OutraCoisa',
+      }),
+    ).toBe('Rotina SQL Server Agent');
+
+    expect(
+      infraBriefing.classifyLongQueryWorkloadHint({
+        programName: 'CustomApp',
+        databaseName: 'WEBRI',
+        sqlSample: "SELECT * FROM qualquer_tabela WHERE segredo = 'XYZ'",
+      }),
+    ).toBeNull();
+  });
 });

@@ -48,6 +48,23 @@ export interface InfraBriefingServiceRaw {
   pid: number | null;
 }
 
+export interface InfraBriefingLongQueryRaw {
+  sessionId: number;
+  hostName: string | null;
+  loginName: string | null;
+  programName: string | null;
+  databaseName: string | null;
+  status: string | null;
+  command: string | null;
+  waitType: string | null;
+  blockingSessionId: number;
+  openTransactionCount: number;
+  elapsedSeconds: number;
+  cpuSeconds: number | null;
+  memoryGrantMb: number | null;
+  workloadHint: string | null;
+}
+
 export interface InfraBriefingSrvsqlRaw {
   host: string;
   sqlReachable: boolean;
@@ -71,6 +88,7 @@ export interface InfraBriefingSrvsqlRaw {
   activeRequestsCount: number | null;
   blockedRequestsCount: number | null;
   zombieQueriesCount: number | null;
+  longRunningQueries?: InfraBriefingLongQueryRaw[];
   memoryGrantsPending: number | null;
   iisReachable: boolean;
   iisLatencyMs: number | null;
@@ -612,6 +630,72 @@ export const SRVSQL_BRIEFING_PERF_INDEXES_SQL = `
   WHERE i.name LIKE 'IX_Perf_%' AND i.is_disabled = 0;
 `;
 
+export const SRVSQL_BRIEFING_LONG_QUERIES_SQL = `
+  SET NOCOUNT ON;
+  SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+  SET LOCK_TIMEOUT 2000;
+  SELECT TOP (5)
+    r.session_id,
+    NULLIF(LTRIM(RTRIM(CAST(s.host_name AS VARCHAR(128)))), '') AS host_name,
+    NULLIF(LTRIM(RTRIM(CAST(s.login_name AS VARCHAR(128)))), '') AS login_name,
+    NULLIF(LTRIM(RTRIM(CAST(s.program_name AS VARCHAR(256)))), '') AS program_name,
+    NULLIF(LTRIM(RTRIM(CAST(DB_NAME(r.database_id) AS VARCHAR(128)))), '') AS database_name,
+    NULLIF(LTRIM(RTRIM(CAST(r.status AS VARCHAR(32)))), '') AS status,
+    NULLIF(LTRIM(RTRIM(CAST(r.command AS VARCHAR(64)))), '') AS command,
+    NULLIF(LTRIM(RTRIM(CAST(r.wait_type AS VARCHAR(64)))), '') AS wait_type,
+    ISNULL(r.blocking_session_id, 0) AS blocking_session_id,
+    ISNULL(r.open_transaction_count, 0) AS open_transaction_count,
+    CAST(r.total_elapsed_time / 1000.0 AS FLOAT) AS elapsed_seconds,
+    CAST(r.cpu_time / 1000.0 AS FLOAT) AS cpu_seconds,
+    CAST(ISNULL(r.granted_query_memory, 0) * 8.0 / 1024.0 AS FLOAT) AS memory_grant_mb,
+    LEFT(ISNULL(t.text, ''), 400) AS sql_sample
+  FROM sys.dm_exec_requests r WITH (NOLOCK)
+  INNER JOIN sys.dm_exec_sessions s WITH (NOLOCK) ON r.session_id = s.session_id
+  OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t
+  WHERE s.is_user_process = 1
+    AND r.status <> 'background'
+    AND r.session_id <> @@SPID
+    AND UPPER(ISNULL(r.command, '')) NOT IN (${SQL_BACKGROUND_COMMANDS_IN_CLAUSE})
+    AND r.total_elapsed_time >= 120000
+  ORDER BY r.total_elapsed_time DESC;
+`;
+
+/**
+ * Classifica o contexto funcional de uma consulta longa usando apenas assinaturas
+ * estruturais conhecidas (objetos do WEBRI/SIPLAN ou nome do processo), descartando SQL bruto e literais.
+ */
+export function classifyLongQueryWorkloadHint(params: {
+  programName?: string | null;
+  databaseName?: string | null;
+  sqlSample?: string | null;
+}): string | null {
+  const prog = String(params.programName || '').toLowerCase();
+  const sqlText = String(params.sqlSample || '').toLowerCase();
+
+  if (prog.includes('mashup engine')) {
+    return 'Extração Power BI Gateway (Mashup Engine)';
+  }
+  if (sqlText.includes('tblwriversoesdevolucao')) {
+    return 'Pesquisa de Notas Devolutivas (tblWRIVersoesDevolucao)';
+  }
+  if (
+    sqlText.includes('fn_habilitarimpressaocertidaocontraditorio') ||
+    sqlText.includes('vwwrirealcontraditorio')
+  ) {
+    return 'Verificação de Contraditório / Certidões';
+  }
+  if (sqlText.includes('fn_pesquisarpessoas') || sqlText.includes('pr_pesquisarnomes')) {
+    return 'Pesquisa no Indicador Pessoal';
+  }
+  if (sqlText.includes('tblwriversoesextratos')) {
+    return 'Consulta de Extratos / Atos';
+  }
+  if (prog.includes('sqlagent')) {
+    return 'Rotina SQL Server Agent';
+  }
+  return null;
+}
+
 async function collectSrvsqlSection(host: string, database: string): Promise<InfraBriefingSrvsqlRaw> {
   const result: InfraBriefingSrvsqlRaw = {
     host,
@@ -636,6 +720,7 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
     activeRequestsCount: null,
     blockedRequestsCount: null,
     zombieQueriesCount: null,
+    longRunningQueries: [],
     memoryGrantsPending: null,
     iisReachable: false,
     iisLatencyMs: null,
@@ -818,6 +903,40 @@ async function collectSrvsqlSection(host: string, database: string): Promise<Inf
     result.blockedRequestsCount = parseSqlFiniteNumber(v.blocked_requests_count);
     result.zombieQueriesCount = parseSqlFiniteNumber(v.zombie_queries_count);
     result.memoryGrantsPending = parseSqlFiniteNumber(v.memory_grants_pending);
+
+    if (result.zombieQueriesCount !== null && result.zombieQueriesCount > 0) {
+      const longRes = await pool
+        .request()
+        .query(SRVSQL_BRIEFING_LONG_QUERIES_SQL)
+        .catch(() => ({ recordset: [] as any[] }));
+      result.longRunningQueries = (longRes.recordset || []).map((row: any) => {
+        const programName = row.program_name ? String(row.program_name).trim() : null;
+        const databaseName = row.database_name ? String(row.database_name).trim() : null;
+        const elapsedRaw = parseSqlFiniteNumber(row.elapsed_seconds);
+        const cpuRaw = parseSqlFiniteNumber(row.cpu_seconds);
+        const grantRaw = parseSqlFiniteNumber(row.memory_grant_mb);
+        return {
+          sessionId: Number(row.session_id || 0),
+          hostName: row.host_name ? String(row.host_name).trim() : null,
+          loginName: row.login_name ? String(row.login_name).trim() : null,
+          programName,
+          databaseName,
+          status: row.status ? String(row.status).trim() : null,
+          command: row.command ? String(row.command).trim() : null,
+          waitType: row.wait_type ? String(row.wait_type).trim() : null,
+          blockingSessionId: Number(row.blocking_session_id || 0),
+          openTransactionCount: Number(row.open_transaction_count || 0),
+          elapsedSeconds: elapsedRaw !== null ? Math.round(elapsedRaw * 10) / 10 : 0,
+          cpuSeconds: cpuRaw !== null ? Math.round(cpuRaw * 10) / 10 : null,
+          memoryGrantMb: grantRaw !== null ? Math.round(grantRaw * 10) / 10 : null,
+          workloadHint: classifyLongQueryWorkloadHint({
+            programName,
+            databaseName,
+            sqlSample: row.sql_sample ? String(row.sql_sample) : null,
+          }),
+        };
+      });
+    }
 
     result.w3wpPid = parseSqlFiniteNumber(w.w3wp_pid);
     result.w3wpFirstConnIso = w.w3wp_first_conn_iso ? String(w.w3wp_first_conn_iso) : null;
