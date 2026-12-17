@@ -947,11 +947,13 @@ export function BriefingMatinalClient({
               />
 
               {(() => {
-                const iisCrit = b.srvsql.iisReachable === false;
+                const iisCrit =
+                  b.srvsql.iisReachable === false ||
+                  (b.srvsql.w3wpWorkingSetMb !== null && b.srvsql.w3wpWorkingSetMb >= 1200);
                 const iisWarn =
                   !iisCrit &&
-                  ((b.srvsql.w3wpWorkingSetMb !== null && b.srvsql.w3wpWorkingSetMb >= 750) ||
-                    (b.srvsql.w3wpUptimeHours !== null && b.srvsql.w3wpUptimeHours >= 18));
+                  ((b.srvsql.w3wpWorkingSetMb !== null && b.srvsql.w3wpWorkingSetMb >= 950) ||
+                    (b.srvsql.w3wpUptimeHours !== null && b.srvsql.w3wpUptimeHours >= 22));
                 const iisBoxClass = iisCrit
                   ? 'border-rose-500/40 bg-rose-500/[0.08]'
                   : iisWarn

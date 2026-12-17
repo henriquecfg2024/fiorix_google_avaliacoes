@@ -202,9 +202,9 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
   });
 
   it('3. Detecta ATTENTION para w3wp.exe inchado / disco baixo e CRITICAL para bloqueio SQL ou queda no SRVSIPLANIA', () => {
-    // Caso A: ATTENTION por w3wp.exe >= 750 MB e disco do SRVFILES em alerta (< 18%)
+    // Caso A: ATTENTION por w3wp.exe >= 950 MB e disco do SRVFILES em alerta (< 18%)
     const attentionSample = buildHealthySample();
-    attentionSample.srvsql!.w3wpWorkingSetMb = 910;
+    attentionSample.srvsql!.w3wpWorkingSetMb = 980;
     attentionSample.srvfiles!.volumes = [
       { mountPoint: 'E:', label: 'Acervo', totalGb: 1000, freeGb: 140, freePercent: 14 },
     ];
@@ -908,5 +908,63 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     });
     expect(legacyRes.overallStatus).toBe('ATTENTION');
     expect(legacyRes.checks.find((c) => c.id === 'srvsql-zombies')?.status).toBe('WARNING');
+  });
+
+  it('13. Recalibra limiares do worker IIS 32-bit (w3wp.exe): OK < 950 MB/<22h, WARNING 950-1199 MB, CRITICAL >= 1200 MB', () => {
+    // 13.1 Cenário real de expediente (786.1 MB / 2.9h) -> HEALTHY sem falso positivo
+    const normalSample = buildHealthySample({
+      observedAt: '2026-12-17T13:45:00.000Z',
+    });
+    normalSample.srvsql!.w3wpFirstConnIso = '2026-12-17T07:51:00.000';
+    normalSample.srvsql!.w3wpWorkingSetMb = 786.1;
+    normalSample.srvsql!.w3wpUptimeSeconds = 10440;
+    const normalRes = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-17',
+      generatedAt: '2026-12-17T13:45:00.000Z',
+      trigger: 'PERIODIC',
+      sample: normalSample,
+    });
+    expect(normalRes.overallStatus).toBe('HEALTHY');
+    expect(normalRes.srvsql.status).toBe('HEALTHY');
+    expect(normalRes.checks.find((c) => c.id === 'srvsql-iis')?.status).toBe('OK');
+
+    // 13.2 Patamar elevado seguro (980 MB / 4h) -> WARNING orientando evitar reciclagem no pico
+    const warnSample = buildHealthySample({
+      observedAt: '2026-12-17T14:00:00.000Z',
+    });
+    warnSample.srvsql!.w3wpWorkingSetMb = 980;
+    warnSample.srvsql!.w3wpUptimeSeconds = 14400;
+    const warnRes = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-17',
+      generatedAt: '2026-12-17T14:00:00.000Z',
+      trigger: 'PERIODIC',
+      sample: warnSample,
+    });
+    expect(warnRes.overallStatus).toBe('ATTENTION');
+    expect(warnRes.srvsql.status).toBe('WARNING');
+    expect(warnRes.checks.find((c) => c.id === 'srvsql-iis')?.status).toBe('WARNING');
+    expect(warnRes.preventiveActions[0]).toContain('evitar reciclagem no pico');
+    expect(warnRes.preventiveActions[0]).toContain('18:30');
+
+    // 13.3 Próximo ao teto 32-bit (1240 MB / 6h) -> CRITICAL com Ação Imediata
+    const critSample = buildHealthySample({
+      observedAt: '2026-12-17T16:00:00.000Z',
+    });
+    critSample.srvsql!.w3wpWorkingSetMb = 1240;
+    critSample.srvsql!.w3wpUptimeSeconds = 21600;
+    const critRes = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-17',
+      generatedAt: '2026-12-17T16:00:00.000Z',
+      trigger: 'PERIODIC',
+      sample: critSample,
+    });
+    expect(critRes.overallStatus).toBe('CRITICAL');
+    expect(critRes.srvsql.status).toBe('CRITICAL');
+    expect(critRes.checks.find((c) => c.id === 'srvsql-iis')?.status).toBe('CRITICAL');
+    expect(critRes.preventiveActions[0]).toContain('Ação Imediata');
+    expect(critRes.preventiveActions[0]).toContain('~1,3 GB');
   });
 });

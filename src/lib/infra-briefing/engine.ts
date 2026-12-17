@@ -774,14 +774,33 @@ export function evaluateInfraMorningBriefing(params: {
           recommendation: rec,
         });
       } else {
-        const highRamW3wp = srvsql.w3wpWorkingSetMb !== null && srvsql.w3wpWorkingSetMb >= 750;
-        const oldW3wp = srvsql.w3wpUptimeHours !== null && srvsql.w3wpUptimeHours >= 18;
-        const iisStatus = highRamW3wp || oldW3wp ? 'WARNING' : 'OK';
-        if (iisStatus === 'WARNING') {
+        const critRamW3wp = srvsql.w3wpWorkingSetMb !== null && srvsql.w3wpWorkingSetMb >= 1200;
+        const warnRamW3wp =
+          !critRamW3wp && srvsql.w3wpWorkingSetMb !== null && srvsql.w3wpWorkingSetMb >= 950;
+        const oldW3wp = srvsql.w3wpUptimeHours !== null && srvsql.w3wpUptimeHours >= 22;
+        const iisStatus: InfraBriefingCheckItem['status'] = critRamW3wp
+          ? 'CRITICAL'
+          : warnRamW3wp || oldW3wp
+          ? 'WARNING'
+          : 'OK';
+
+        const pidLabel = srvsql.w3wpPid ? ` PID ${srvsql.w3wpPid}` : '';
+        const memLabel = srvsql.w3wpWorkingSetMb
+          ? `${srvsql.w3wpWorkingSetMb} MB`
+          : 'uso prolongado';
+        const iisRec =
+          iisStatus === 'CRITICAL'
+            ? `Ação Imediata · SRVSQL: Worker IIS 32-bit (w3wp.exe${pidLabel}) em ${memLabel} (${srvsql.w3wpUptimeHours ?? '--'}h) — próximo ao limite de estabilidade de processos 32-bit (~1,3 GB). Coordenar reciclagem segura do Application Pool WEBRI (Restart-WebAppPool -Name "WEBRI", sem reiniciar o SQL Server).`
+            : iisStatus === 'WARNING'
+            ? `Telemetria SRVSQL (Atenção Preventiva · IIS): Worker IIS 32-bit (w3wp.exe${pidLabel}) em patamar elevado (${memLabel} · ${srvsql.w3wpUptimeHours ?? '--'}h). Sem risco imediato ao expediente — evitar reciclagem no pico para não desconectar sessões; programar Restart-WebAppPool -Name "WEBRI" na janela de almoço ou após 18:30 (sem reiniciar o SQL Server).`
+            : null;
+
+        if (iisStatus === 'CRITICAL') {
+          srvsql.status = elevateServerStatus(srvsql.status, 'CRITICAL');
+          if (iisRec) preventiveActions.push(iisRec);
+        } else if (iisStatus === 'WARNING') {
           srvsql.status = elevateServerStatus(srvsql.status, 'WARNING');
-          preventiveActions.push(
-            `Worker IIS (w3wp.exe${srvsql.w3wpPid ? ` PID ${srvsql.w3wpPid}` : ''}) está com ${srvsql.w3wpWorkingSetMb ? `${srvsql.w3wpWorkingSetMb} MB` : 'uso prolongado'} (${srvsql.w3wpUptimeHours ?? '--'}h). Recomenda-se reciclar o Application Pool WEBRI fora do pico (Restart-WebAppPool -Name "WEBRI").`,
-          );
+          if (iisRec) preventiveActions.push(iisRec);
         }
         checks.push({
           id: 'srvsql-iis',
@@ -792,10 +811,7 @@ export function evaluateInfraMorningBriefing(params: {
           currentValue: `Online (${rawSql.iisLatencyMs ?? 0} ms)${srvsql.w3wpPid ? ` · PID ${srvsql.w3wpPid}` : ''}${srvsql.w3wpWorkingSetMb ? ` · ${srvsql.w3wpWorkingSetMb} MB` : ''}`,
           previousValue: null,
           deltaLabel: srvsql.w3wpUptimeHours !== null ? `${srvsql.w3wpUptimeHours}h ativo` : null,
-          recommendation:
-            iisStatus === 'WARNING'
-              ? 'Reciclar o Application Pool WEBRI fora do pico (Restart-WebAppPool -Name "WEBRI", sem reiniciar o SQL Server).'
-              : null,
+          recommendation: iisRec,
         });
       }
 
