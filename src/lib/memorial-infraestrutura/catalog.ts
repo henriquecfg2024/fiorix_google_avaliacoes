@@ -114,11 +114,11 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     server: 'SRVSQL',
     subject: 'On-premises Data Gateway do Painel de Indicadores SPCM/Siplan (PBIEgwService + OpdgUpdaterService)',
     portOrScope: 'Serviços Windows locais no SRVSQL · bases SPCM_EPP e WEBRI',
-    mode: 'Desabilitado (Suspensão Temporária)',
+    mode: 'Janela Noturna Controlada (19:05–06:55) · Monitorando',
     protection:
-      'Serviços em Stopped/Disabled + tarefas FIORIX_PBIEgw_Ligar_Noite e FIORIX_PBIEgw_Parar_Expediente em Disabled',
+      'Serviços em início Manual + tarefas SYSTEM FIORIX_PBIEgw_Ligar_Noite (19:05) e FIORIX_PBIEgw_Parar_Expediente (06:55): fora dessa janela o Gateway permanece desligado e qualquer atualização diurna falha',
     notes:
-      'Reativação somente após alinhamento formal com a Siplan (e-mail de 18/12/2026): atualizações apenas entre 19:30 e 06:30 (fora do backup 20:00–20:15), no máximo 2–3 consultas simultâneas, atualização incremental, login SQL dedicado somente leitura (não o login da aplicação WebRI) e, preferencialmente, Gateway instalado fora do servidor de banco.',
+      'Reativado em 18/12/2026 (17:07 BRT) após alinhamento formal com a Siplan: 5 conjuntos de dados (Certidões geradas, Distribuição de títulos, Emolumentos, Movimento do cartório e Títulos e Atos) agendados após 21:00, fora do backup 20:00–20:15. Pendências da Siplan: limitar 2–3 tabelas em paralelo por conjunto de dados, informar horários exatos, login SQL dedicado somente leitura (hoje usa o login da aplicação WebRI) e avaliação de máquina dedicada para o Gateway. Em caso de nova degradação do SQL Server, voltar serviços e tarefas para Disabled.',
   },
 ];
 
@@ -128,25 +128,25 @@ export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
     source: 'OFICIAL_CODIGO',
     server: 'SRVSQL',
     category: 'PERFORMANCE',
-    status: 'ATIVO',
+    status: 'MONITORANDO',
     title:
-      'Suspensão do On-premises Data Gateway (Power BI / Painel de Indicadores Siplan) no SRVSQL por Travamentos Recorrentes do SQL Server',
+      'Suspensão e Reativação Controlada (19:05–06:55) do On-premises Data Gateway (Power BI / Painel de Indicadores Siplan) no SRVSQL por Travamentos do SQL Server',
     implementedAt: '2026-12-18',
     connectorVersion: null,
     summarySimple:
-      'O Gateway do Power BI usado pelo Painel de Indicadores da Siplan roda dentro do próprio servidor de banco (SRVSQL) e, durante o expediente, disparava dezenas de consultas pesadas ao mesmo tempo, travando o SQL Server e o atendimento. Primeiro limitamos o Gateway ao período noturno (15/12) e, em 18/12/2026, desabilitamos temporariamente o serviço e suas tarefas automáticas, informando formalmente a Siplan das condições para religar com segurança.',
+      'O Gateway do Power BI usado pelo Painel de Indicadores da Siplan roda dentro do próprio servidor de banco (SRVSQL) e, durante o expediente, disparava dezenas de consultas pesadas ao mesmo tempo, travando o SQL Server e o atendimento. Primeiro limitamos o Gateway ao período noturno (15/12) e, em 18/12/2026, desabilitamos temporariamente o serviço e suas tarefas automáticas, informando formalmente a Siplan das condições para religar com segurança. Após a Siplan aceitar as condições, o Gateway foi reativado no mesmo dia somente na janela noturna controlada (19:05–06:55) e segue em monitoramento.',
     problemBefore:
       'Em 14/12/2026 o SRVSQL atingiu 93% de CPU das 08:26 às 08:52 (PLE 467 s e bloqueios LCK_M_IX no WEBRI) e 99%–100% das 14:16 às 14:42 (38 tarefas na fila), com cerca de 18 sessões simultâneas do Mashup Engine (CdsA) nas bases SPCM_EPP e WEBRI, cada uma reservando ~452 MB de memória. Em 15/12/2026, das 09:35 às 09:47, de 10 a 17 sessões do Gateway geraram uma cadeia de 12 bloqueios no WEBRI e timeout de 45 s na rotina de Tarefas do FIORIX. O Gateway usava o login da aplicação WebRI e a gestão dos agendamentos no Power BI Service é externa (Siplan), sem acesso do 7º RI.',
     solutionApplied:
-      '1) 15/12/2026: PBIEgwService e OpdgUpdaterService passados para início Manual, com as tarefas SYSTEM FIORIX_PBIEgw_Ligar_Noite (19:05) e FIORIX_PBIEgw_Parar_Expediente (06:55) restringindo o Gateway ao período noturno. 2) 18/12/2026: após a Siplan solicitar a reconexão, os dois serviços foram colocados em Stopped/Disabled e as duas tarefas em Disabled (confirmado às 13:58 BRT), sem reiniciar SQL Server nem IIS. 3) Resposta formal à Siplan com as condições de reativação: janela 19:30–06:30 fora do backup 20:00–20:15, máximo de 2–3 consultas simultâneas, atualização incremental, login SQL dedicado somente leitura e, preferencialmente, Gateway fora do servidor de banco.',
+      '1) 15/12/2026: PBIEgwService e OpdgUpdaterService passados para início Manual, com as tarefas SYSTEM FIORIX_PBIEgw_Ligar_Noite (19:05) e FIORIX_PBIEgw_Parar_Expediente (06:55) restringindo o Gateway ao período noturno. 2) 18/12/2026: após a Siplan solicitar a reconexão, os dois serviços foram colocados em Stopped/Disabled e as duas tarefas em Disabled (confirmado às 13:58 BRT), sem reiniciar SQL Server nem IIS. 3) Resposta formal à Siplan com as condições de reativação: janela 19:30–06:30 fora do backup 20:00–20:15, máximo de 2–3 consultas simultâneas, atualização incremental, login SQL dedicado somente leitura e, preferencialmente, Gateway fora do servidor de banco. 4) 18/12/2026, 17:07 BRT: com o aceite da Siplan (5 conjuntos de dados agendados após 21:00 e horários escalonados), serviços voltaram para início Manual e as tarefas foram reabilitadas, mantendo o Gateway ligado somente das 19:05 às 06:55. Pendências da Siplan: limite de 2–3 tabelas em paralelo por conjunto de dados, horários exatos, login dedicado e máquina dedicada.',
     metricBefore:
       'CPU SRVSQL 93%–100% em horário comercial (14/12) · ~18 sessões simultâneas do Gateway · cadeia de 12 bloqueios no WEBRI (15/12)',
     metricAfter:
-      'Nenhum pico diurno de CPU ≥ 70% desde a contenção de 15/12 · 0 sessões do Mashup Engine · serviços e tarefas do Gateway desabilitados',
+      'Nenhum pico diurno de CPU ≥ 70% desde a contenção de 15/12 · Gateway ligado somente 19:05–06:55 (0 sessões do Mashup Engine no expediente) · reativado em monitoramento',
     impactBadge: '0 Picos Diurnos de CPU',
     technicalDetails:
       'Evidências coletadas 100% em modo leitura (DMVs sys.dm_exec_sessions/requests com READ UNCOMMITTED, telemetria srvsql_perf_samples do FIORIX e Event Log System IDs 7036/7040). Com a restrição noturna (15/12–17/12), o Mashup Engine passou a rodar apenas às 21h, 22h e 06h, com CPU máxima de 45%–48%. O SQL Server 2012 SP4 é Standard Edition (sem Resource Governor), por isso a contenção foi feita na camada de serviços do Windows. A configuração local do Gateway (GatewayCore.dll.config) não foi alterada.',
-    commandsSnippet: `# SRVSQL (PowerShell Administrador) — suspensão do On-premises Data Gateway
+    commandsSnippet: `# SRVSQL (PowerShell Administrador) — suspensão (18/12, manhã)
 foreach ($svc in 'PBIEgwService','OpdgUpdaterService') {
   Stop-Service -Name $svc -Force -ErrorAction SilentlyContinue
   Set-Service  -Name $svc -StartupType Disabled
@@ -154,12 +154,18 @@ foreach ($svc in 'PBIEgwService','OpdgUpdaterService') {
 foreach ($t in 'FIORIX_PBIEgw_Ligar_Noite','FIORIX_PBIEgw_Parar_Expediente') {
   Disable-ScheduledTask -TaskName $t | Out-Null
 }
+
+# Reativação controlada (18/12, 17:07) — Gateway apenas 19:05–06:55
+Set-Service PBIEgwService -StartupType Manual
+Set-Service OpdgUpdaterService -StartupType Manual
+Enable-ScheduledTask -TaskName 'FIORIX_PBIEgw_Ligar_Noite' | Out-Null
+Enable-ScheduledTask -TaskName 'FIORIX_PBIEgw_Parar_Expediente' | Out-Null
 Get-Service PBIEgwService, OpdgUpdaterService | Select-Object Name, Status, StartType
 Get-ScheduledTask -TaskName 'FIORIX_PBIEgw_*' | Select-Object TaskName, State`,
     rollbackPlan:
-      'Somente após alinhamento com a Siplan: Set-Service PBIEgwService -StartupType Manual; Set-Service OpdgUpdaterService -StartupType Manual; Enable-ScheduledTask -TaskName FIORIX_PBIEgw_Ligar_Noite; Enable-ScheduledTask -TaskName FIORIX_PBIEgw_Parar_Expediente (volta ao modo noturno 19:05–06:55).',
+      'Em caso de nova degradação do SQL Server: Stop-Service e Set-Service -StartupType Disabled em PBIEgwService e OpdgUpdaterService + Disable-ScheduledTask em FIORIX_PBIEgw_Ligar_Noite e FIORIX_PBIEgw_Parar_Expediente (volta à suspensão total), comunicando a Siplan.',
     authorName: 'Henrique C. F. Gama + Antigravity',
-    updatedAtIso: '2026-12-18T17:00:00.000Z',
+    updatedAtIso: '2026-12-18T20:10:00.000Z',
   },
   {
     id: 'imp-2026-12-17-briefing-long-queries-mission-control-v2646',
