@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import { loadCurrentUserOnce } from '@/lib/navigation/client-data';
+import { invalidateNavigationStats, loadCurrentUserOnce } from '@/lib/navigation/client-data';
 import { notifyNewMessage } from '@/lib/notifications/desktop';
 import { playNotificationChime } from '@/lib/notifications/sound';
 import { toast } from 'sonner';
@@ -38,6 +38,8 @@ export function GlobalMessagingListener() {
           .on('broadcast', { event: 'new_message' }, (payload: any) => {
             const data = payload.payload;
             if (!data || data.senderId === user.id) return;
+
+            invalidateNavigationStats();
 
             // Se o usuário já estiver na tela de mensagens, o MensagensClient trata o evento
             if (typeof window !== 'undefined' && window.location.pathname.startsWith('/mensagens')) {

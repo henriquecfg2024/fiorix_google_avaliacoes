@@ -432,6 +432,7 @@ export function BriefingMatinalClient({
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const roleUpper = String(userRole).toUpperCase();
+  const isMaster = roleUpper === 'MASTER';
   const canRefresh = ['MASTER', 'ADMIN', 'SUBSTITUTO'].includes(roleUpper);
   const canAccessOperacoes = ['MASTER', 'ADMIN'].includes(roleUpper);
 
@@ -1007,17 +1008,37 @@ export function BriefingMatinalClient({
               <ServicesPills services={b.srvsql.services} />
             </div>
 
-            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+            <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-400 font-mono tabular-nums">
                 Uptime SO: {formatDurationCompact(b.srvsql.osUptimeSeconds)}
               </span>
-              <Link
-                href="/sistema/performance-srvsql"
-                className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
-              >
-                <span>Abrir Performance do SRVSQL</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              <div className="flex items-center gap-3">
+                {isMaster && (
+                  <Link
+                    href="/master/memorial-infraestrutura?servidor=SRVSQL"
+                    className="inline-flex items-center gap-1 text-slate-400 hover:text-sky-300 font-semibold transition-colors"
+                  >
+                    <span>Memorial</span>
+                  </Link>
+                )}
+                <Link
+                  href={(() => {
+                    const hasBlocks =
+                      (b.srvsql.blockedRequestsCount ?? 0) > 0 ||
+                      (b.srvsql.longRunningQueries?.length ?? 0) > 0;
+                    const hasStoppedService = (b.srvsql.services ?? []).some(
+                      (s) => s.state === 'STOPPED' && s.startMode === 'AUTO'
+                    );
+                    if (hasBlocks) return '/sistema/performance-srvsql?tab=sql_bloqueios';
+                    if (hasStoppedService) return '/sistema/performance-srvsql?tab=servicos';
+                    return '/sistema/performance-srvsql?tab=visao_geral';
+                  })()}
+                  className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
+                >
+                  <span>Abrir Performance do SRVSQL</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
           </article>
 
@@ -1111,19 +1132,29 @@ export function BriefingMatinalClient({
               <ServicesPills services={b.srvfiles.services} />
             </div>
 
-            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+            <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-400 font-mono tabular-nums">
                 Uptime Windows: {formatDurationCompact(b.srvfiles.osUptimeSeconds)}
               </span>
-              {canAccessOperacoes && (
-                <Link
-                  href="/sistema/operacoes"
-                  className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
-                >
-                  <span>Ver Central de Operações</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              )}
+              <div className="flex items-center gap-3">
+                {isMaster && (
+                  <Link
+                    href="/master/memorial-infraestrutura?servidor=SRVFILES"
+                    className="inline-flex items-center gap-1 text-slate-400 hover:text-sky-300 font-semibold transition-colors"
+                  >
+                    <span>Memorial</span>
+                  </Link>
+                )}
+                {canAccessOperacoes && (
+                  <Link
+                    href="/sistema/operacoes?tab=overview"
+                    className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
+                  >
+                    <span>Ver Central de Operações</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+              </div>
             </div>
           </article>
 
@@ -1301,9 +1332,19 @@ export function BriefingMatinalClient({
               )}
             </div>
 
-            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 font-mono tabular-nums">
+            <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-mono tabular-nums">
               <span>Uptime SO: {formatDurationCompact(b.srvsiplania.osUptimeSeconds)}</span>
-              <span>Coleta: WinRM / TCP / HTTP</span>
+              <div className="flex items-center gap-3">
+                {isMaster && (
+                  <Link
+                    href="/master/memorial-infraestrutura?servidor=SRVSIPLANIA"
+                    className="inline-flex items-center gap-1 font-sans text-slate-400 hover:text-sky-300 font-semibold transition-colors"
+                  >
+                    <span>Memorial</span>
+                  </Link>
+                )}
+                <span>Coleta: WinRM / TCP / HTTP</span>
+              </div>
             </div>
           </article>
         </section>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { syncUrlParams } from '@/lib/navigation/url-sync';
 import {
   AlertTriangle,
   BarChart3,
@@ -69,6 +70,7 @@ async function baixarArquivosSequencial(
 interface CentralReurbClientProps {
   initialAno: number;
   initialMes: number;
+  initialAba?: ReurbTabKey;
   demoMode: boolean;
   permissoes: {
     canExportJson: boolean;
@@ -81,12 +83,13 @@ interface CentralReurbClientProps {
 export function CentralReurbClient({
   initialAno,
   initialMes,
+  initialAba = 'painel',
   demoMode,
   permissoes,
   userRole,
 }: CentralReurbClientProps) {
   const isMaster = userRole.toUpperCase() === 'MASTER';
-  const [abaAtiva, setAbaAtiva] = useState<ReurbTabKey>('painel');
+  const [abaAtiva, setAbaAtiva] = useState<ReurbTabKey>(initialAba);
   const [filtros, setFiltros] = useState<ReurbConsultaFiltros>({
     ano: initialAno,
     mes: initialMes,
@@ -96,6 +99,10 @@ export function CentralReurbClient({
     page: 1,
     pageSize: 50,
   });
+
+  useEffect(() => {
+    syncUrlParams({ ano: filtros.ano, mes: filtros.mes, aba: abaAtiva });
+  }, [filtros.ano, filtros.mes, abaAtiva]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [incluirArt69, setIncluirArt69] = useState(false);
   const [generating, setGenerating] = useState(false);

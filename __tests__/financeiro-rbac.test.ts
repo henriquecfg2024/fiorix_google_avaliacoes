@@ -54,6 +54,7 @@ describe('RBAC — Perfil FINANCEIRO e Feature Flags do Aprenda Mais', () => {
     expect(groups.aprendaMais.items.map((i) => i.href)).toEqual(['/aprenda-mais']);
     expect(groups.comunicacaoInterna.items.map((i) => i.href)).toEqual(['/mensagens']);
     expect(groups.pessoas.items.map((i) => i.href)).toEqual([
+      '/pessoas',
       '/pessoas/comunicados',
       '/minha-it',
       '/pessoas/ferias',
@@ -83,6 +84,7 @@ describe('RBAC — Perfil FINANCEIRO e Feature Flags do Aprenda Mais', () => {
       '/aprenda-mais/radar',
       '/minha-conta',
       '/mensagens',
+      '/pessoas',
       '/pessoas/comunicados',
       '/minha-it',
       '/pessoas/ferias',

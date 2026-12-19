@@ -16,31 +16,49 @@ import { Input } from "@/components/ui/input";
 import { ComunicadoCard, ComunicadoItem } from "@/components/comunicados/ComunicadoCard";
 import { CienciaModal } from "@/components/comunicados/CienciaModal";
 import { SecurePDFViewer } from "@/components/comunicados/SecurePDFViewer";
+import { invalidateNavigationStats } from "@/lib/navigation/client-data";
+import { syncUrlParams } from "@/lib/navigation/url-sync";
 
 interface ComunicadosClientProps {
   userRole?: string;
   userName?: string;
   initialComunicados?: ComunicadoItem[];
+  initialTab?: "pendentes" | "todos";
+  initialComunicadoId?: string;
 }
 
 export function ComunicadosClient({
   userName = "Colaborador",
   initialComunicados = [],
+  initialTab = "pendentes",
+  initialComunicadoId,
 }: ComunicadosClientProps) {
-  const [activeTab, setActiveTab] = useState<"pendentes" | "todos">("pendentes");
+  const initialMatch = initialComunicadoId
+    ? (initialComunicados ?? []).find((c) => c.id === initialComunicadoId) ?? null
+    : null;
+  const initialMatchAlreadyCiente = Boolean(
+    initialMatch && (!initialMatch.exigeCiencia || (initialMatch.ciencias && initialMatch.ciencias.length > 0))
+  );
+  const [activeTab, setActiveTab] = useState<"pendentes" | "todos">(
+    initialMatchAlreadyCiente ? "todos" : initialTab
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterPrioridade, setFilterPrioridade] = useState<string>("TODAS");
   const [filterStatusCiencia, setFilterStatusCiencia] = useState<"TODOS" | "PENDENTE" | "CIENTE">("TODOS");
   const [filterComAnexo, setFilterComAnexo] = useState<boolean>(false);
-  const [selectedComunicado, setSelectedComunicado] = useState<ComunicadoItem | null>(null);
+  const [selectedComunicado, setSelectedComunicado] = useState<ComunicadoItem | null>(initialMatch);
   const [pdfPreview, setPdfPreview] = useState<{ title: string; url: string; id: string } | null>(null);
   const [comunicados, setComunicados] = useState<ComunicadoItem[]>(() => initialComunicados ?? []);
 
   React.useEffect(() => {
     setComunicados(initialComunicados ?? []);
   }, [initialComunicados]);
+
+  React.useEffect(() => {
+    syncUrlParams({ tab: activeTab, id: selectedComunicado?.id ?? null });
+  }, [activeTab, selectedComunicado?.id]);
 
   const isPendente = (c: ComunicadoItem) =>
     Boolean(c.exigeCiencia && (!c.ciencias || c.ciencias.length === 0));
@@ -104,6 +122,7 @@ export function ComunicadosClient({
           : item
       )
     );
+    invalidateNavigationStats();
   };
 
   const handleOpenCienciaModal = (comunicado: ComunicadoItem) => {

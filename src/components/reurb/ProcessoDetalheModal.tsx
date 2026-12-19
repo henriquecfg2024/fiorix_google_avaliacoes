@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { MatriculaLink, ProtocoloLink } from '@/components/ui/EntityLinks';
 import type {
   OnrValidationResult,
   ReurbExportacaoDTO,
@@ -174,7 +175,22 @@ export function ProcessoDetalheModal({
               Detalhe da Regularização Fundiária
             </div>
             <h2 className="text-lg font-bold text-white">
-              {reg ? `Matrícula ${reg.matricula} · ${reg.empreendimento || `Prot. ${reg.protocolo}`}` : 'Carregando...'}
+              {reg ? (
+                <span className="inline-flex flex-wrap items-baseline gap-2">
+                  <MatriculaLink numeroMatricula={reg.matricula} prefixo="Matrícula " variante="dark" />
+                  {reg.empreendimento ? <span>· {reg.empreendimento}</span> : null}
+                  {reg.protocolo ? (
+                    <ProtocoloLink
+                      protocolo={reg.protocolo}
+                      prefixo="Prot. "
+                      variante="amber"
+                      className="text-xs font-semibold"
+                    />
+                  ) : null}
+                </span>
+              ) : (
+                'Carregando...'
+              )}
             </h2>
           </div>
 
@@ -372,7 +388,9 @@ export function ProcessoDetalheModal({
                             )}
                             <span className="font-bold text-white">{p.campo}</span>
                             {p.matriculaDerivada && (
-                              <span className="text-slate-400">(Derivada {p.matriculaDerivada})</span>
+                              <span className="text-slate-400">
+                                (Derivada <MatriculaLink numeroMatricula={p.matriculaDerivada} variante="dark" />)
+                              </span>
                             )}
                           </div>
                           <p className="mt-1 text-slate-200">{p.motivo}</p>
@@ -416,7 +434,9 @@ export function ProcessoDetalheModal({
                             )}
                             <span className="font-bold text-white">{p.campo}</span>
                             {p.matriculaDerivada && (
-                              <span className="text-slate-400">(Derivada {p.matriculaDerivada})</span>
+                              <span className="text-slate-400">
+                                (Derivada <MatriculaLink numeroMatricula={p.matriculaDerivada} variante="dark" />)
+                              </span>
                             )}
                           </div>
                           <p className="mt-1 text-slate-200">{p.motivo}</p>
@@ -457,7 +477,9 @@ export function ProcessoDetalheModal({
                     {derivsExcluidas.map((d) => (
                       <div key={d.matriculaDerivada} className="text-[11px] text-slate-200 flex flex-wrap justify-between gap-2 border-t border-white/5 pt-1">
                         <span>
-                          <strong>Matrícula {d.matriculaDerivada}</strong> ({d.categoriaArea}) — {d.motivoExclusao || 'Não incluída'}
+                          <strong>
+                            <MatriculaLink numeroMatricula={d.matriculaDerivada} prefixo="Matrícula " variante="dark" />
+                          </strong> ({d.categoriaArea}) — {d.motivoExclusao || 'Não incluída'}
                         </span>
                         {showMasterDetails && d.fonteOcr && (
                           <span className="text-cyan-300">{d.fonteOcr}</span>
@@ -480,7 +502,9 @@ export function ProcessoDetalheModal({
                     <tbody className="divide-y divide-white/5">
                       {derivsJson.map((d) => (
                         <tr key={d.matriculaDerivada}>
-                          <td className="px-3 py-1.5 font-bold text-white">{d.matriculaDerivada}</td>
+                          <td className="px-3 py-1.5 font-bold text-white">
+                            <MatriculaLink numeroMatricula={d.matriculaDerivada} variante="dark" />
+                          </td>
                           <td className="px-3 py-1.5 text-slate-300">
                             {d.dataAbertura ? formatarDataBr(d.dataAbertura) : 'Não informada'}
                           </td>

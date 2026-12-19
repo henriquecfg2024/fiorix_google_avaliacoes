@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { supabaseAdmin } from "@/lib/supabase";
 import { ComunicadosClient } from "@/components/comunicados/ComunicadosClient";
 import { PessoasRepository } from "@/lib/pessoas/repository";
+import { parseValidTab } from "@/lib/navigation/url-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,13 @@ export const metadata = {
   title: "Comunicados Internos | FIORIX Gestão de Qualidade",
 };
 
-export default async function ComunicadosPage() {
+interface PageProps {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+}
+
+export default async function ComunicadosPage({ searchParams }: PageProps) {
   let userRole = "USER";
   let userName = "Colaborador";
   let userId = "";
@@ -89,11 +96,18 @@ export default async function ComunicadosPage() {
     console.error("Auth or data error in ComunicadosPage:", err);
   }
 
+  const sp = searchParams ? await Promise.resolve(searchParams) : {};
+  const initialTab = parseValidTab(sp.tab, ["pendentes", "todos"] as const, "pendentes");
+  const rawId = Array.isArray(sp.id) ? sp.id[0] : sp.id;
+  const initialComunicadoId = rawId?.trim() || undefined;
+
   return (
     <ComunicadosClient
       userRole={userRole}
       userName={userName}
       initialComunicados={initialComunicados}
+      initialTab={initialTab}
+      initialComunicadoId={initialComunicadoId}
     />
   );
 }

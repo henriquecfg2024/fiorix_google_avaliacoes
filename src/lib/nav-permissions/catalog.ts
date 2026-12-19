@@ -23,12 +23,12 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
     id: 'cartorioVirtual',
     label: 'Cartório Virtual',
     items: [
-      { id: 'cv_visao_geral', label: 'Visão Geral', href: '/cartorio-virtual', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Resumo da operação, prazos, filas e resultados do modo de comparação' },
+      { id: 'cv_visao_geral', label: 'Pedidos', href: '/cartorio-virtual', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Resumo operacional dinâmico, filtro CONFERIDO/NÃO CONFERIDO e listagem de pedidos' },
 
-      { id: 'cv_impressao', label: 'Central de Impressão', href: '/cartorio-virtual/impressao', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Preparação, pré-visualização, lotes duplex e reimpressões auditadas' },
+      { id: 'cv_impressao', label: 'Verificação do Escrevente', href: '/cartorio-virtual/impressao', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Leitura em tela cheia 595x842 pt, grifos, textos, conferência e impressão' },
 
 
-      { id: 'cv_historico', label: 'Histórico de Operações', href: '/cartorio-virtual/historico', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Trilha imutável de ações humanas, agentes virtuais e integrações' },
+      { id: 'cv_historico', label: 'Andamentos', href: '/cartorio-virtual/historico', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Trilha auditável de andamentos, ações humanas, lotes e anotações' },
       { id: 'cv_relatorios', label: 'Relatório do Seu Jeito', href: '/cartorio-virtual/relatorios', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Construtor de relatórios personalizados integrados ao Webri' },
     ],
   },
@@ -397,6 +397,14 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
     id: 'pessoas',
     label: 'MEU ESPAÇO',
     items: [
+      {
+        id: 'minha_central',
+        label: 'Minha Central',
+        href: '/pessoas',
+        groupId: 'pessoas',
+        groupLabel: 'MEU ESPAÇO',
+        description: 'Resumo pessoal de comunicados, férias e holerites',
+      },
       {
         id: 'comunicados',
         label: 'Comunicados',

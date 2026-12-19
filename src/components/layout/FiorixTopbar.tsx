@@ -100,6 +100,14 @@ export function FiorixTopbar() {
 
   const isActive = (href: string) => {
     if (href === "/dashboard" && pathname === "/dashboard") return true;
+    if (
+      href === "/cartorio-virtual" ||
+      href === "/gestao-documental" ||
+      href === "/agenda" ||
+      href === "/pessoas"
+    ) {
+      return pathname === href;
+    }
     if (href !== "/dashboard" && pathname?.startsWith(href)) return true;
     return false;
   };

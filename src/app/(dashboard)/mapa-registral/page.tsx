@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { CentralMapaRegistralClient } from '@/components/mapa-registral/CentralMapaRegistralClient';
 import { BotaoVoltarTelaAnterior } from '@/components/ui/BotaoVoltarTelaAnterior';
 import { getCompetenciaSaoPaulo } from '@/lib/mapa-registral/onr-validator';
+import { parseValidAno, parseValidMes, parseValidTab } from '@/lib/navigation/url-sync';
 import {
   MapaRegistralAccessError,
   requireMapaRegistralAccess,
@@ -14,7 +15,13 @@ export const metadata: Metadata = {
   title: 'Central Mapa Registral — Prov. CNJ 195/2025 & ITN 003 v1.3.0 | FIORIX',
 };
 
-export default async function CentralMapaRegistralPage() {
+interface PageProps {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+}
+
+export default async function CentralMapaRegistralPage({ searchParams }: PageProps) {
   let ctx;
   try {
     ctx = await requireMapaRegistralAccess();
@@ -38,7 +45,15 @@ export default async function CentralMapaRegistralPage() {
     throw err;
   }
 
-  const { ano, mes } = getCompetenciaSaoPaulo();
+  const { ano: defaultAno, mes: defaultMes } = getCompetenciaSaoPaulo();
+  const sp = searchParams ? await Promise.resolve(searchParams) : {};
+  const ano = parseValidAno(sp.ano, defaultAno);
+  const mes = parseValidMes(sp.mes, defaultMes);
+  const initialAba = parseValidTab(
+    sp.aba,
+    ['painel', 'exportacoes', 'relatorios'] as const,
+    'painel'
+  );
 
   return (
     <div className="min-h-screen bg-[#070A12] text-white relative overflow-hidden pb-16 font-sans">
@@ -71,6 +86,7 @@ export default async function CentralMapaRegistralPage() {
         <CentralMapaRegistralClient
           initialAno={ano}
           initialMes={mes}
+          initialAba={initialAba}
           permissoes={{
             canEdit: ctx.canEdit,
             canExportJson: ctx.canExportJson,

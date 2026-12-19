@@ -102,6 +102,9 @@ export async function getRoleRulesFromDb(
     if (!map.has('cv_relatorios') && map.has('cv_visao_geral')) {
       map.set('cv_relatorios', map.get('cv_visao_geral')!);
     }
+    if (!map.has('minha_central') && map.has('comunicados')) {
+      map.set('minha_central', map.get('comunicados')!);
+    }
     if (!map.has('briefing_matinal')) {
       if (map.has('performance_srvsql')) {
         map.set('briefing_matinal', map.get('performance_srvsql')!);
@@ -153,6 +156,9 @@ export async function getDepartmentRulesFromDb(
     if (!map.has('cv_relatorios') && map.has('cv_visao_geral')) {
       map.set('cv_relatorios', map.get('cv_visao_geral')!);
     }
+    if (!map.has('minha_central') && map.has('comunicados')) {
+      map.set('minha_central', map.get('comunicados')!);
+    }
     if (!map.has('briefing_matinal') && map.has('performance_srvsql')) {
       map.set('briefing_matinal', map.get('performance_srvsql')!);
     }
@@ -194,6 +200,9 @@ export async function getUserRulesFromDb(
     }
     if (!map.has('cv_relatorios') && map.has('cv_visao_geral')) {
       map.set('cv_relatorios', map.get('cv_visao_geral')!);
+    }
+    if (!map.has('minha_central') && map.has('comunicados')) {
+      map.set('minha_central', map.get('comunicados')!);
     }
     if (!map.has('briefing_matinal') && map.has('performance_srvsql')) {
       map.set('briefing_matinal', map.get('performance_srvsql')!);
@@ -873,7 +882,7 @@ export async function isRouteAllowedForUser(
     );
   }
   if (cleanPath === '/pessoas') {
-    return isAnyCatalogItemIdAllowed(['comunicados', 'minha_it', 'ferias', 'holerites'], user);
+    return isAnyCatalogItemIdAllowed(['minha_central', 'comunicados', 'minha_it', 'ferias', 'holerites'], user);
   }
   if (
     cleanPath === '/relatorios/imprimir-colaboradores' ||

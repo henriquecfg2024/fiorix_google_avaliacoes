@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { MatriculaLink, ProtocoloLink } from '@/components/ui/EntityLinks';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -1053,8 +1054,12 @@ export function PainelReurbTab({
                         />
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-bold text-white">{reg.matricula}</div>
-                        <div className="text-[11px] text-slate-400">Prot. {reg.protocolo}</div>
+                        <div className="font-bold text-white">
+                          <MatriculaLink numeroMatricula={reg.matricula} variante="dark" />
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          <ProtocoloLink protocolo={reg.protocolo} prefixo="Prot. " variante="subtle" />
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-200">

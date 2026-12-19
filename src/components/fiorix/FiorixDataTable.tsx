@@ -14,6 +14,7 @@ import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/ca
 import { Button } from "@/components/ui/button";
 import { Search, Filter, Info, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, Layers } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { ProtocoloLink } from "@/components/ui/EntityLinks";
 
 interface FiorixDataTableProps {
   initialData?: {
@@ -159,78 +160,6 @@ export function FiorixDataTable({ initialData, initialFilters, totalAtrasadosCou
 
   // Functions are defined below
 
-  useEffect(() => {
-    if (!isMounted.current) {
-      isMounted.current = true;
-      return;
-    }
-
-    let isSubscribed = true;
-    async function fetchData() {
-      setIsLoading(true);
-      setMessagePrompt(null);
-      try {
-        const params = new URLSearchParams();
-        if (initialFilters?.importId) params.set("importId", initialFilters.importId);
-        if (initialFilters?.startDate) params.set("startDate", initialFilters.startDate);
-        if (initialFilters?.endDate) params.set("endDate", initialFilters.endDate);
-        
-        // Se estiver no modo Consulta Geral, prioriza o filtro TIPO da própria tabela. Caso contrário, usa o do painel principal
-        const finalTipo = queryMode === 'full' ? tipoFilter : (initialFilters?.tipoPrenotacao || "ALL");
-        if (finalTipo && finalTipo !== "ALL") params.set("tipoPrenotacao", finalTipo);
-
-        params.set("page", String(page));
-        params.set("pageSize", String(pageSize));
-        params.set("queryMode", queryMode);
-        
-        if (queryMode === 'atrasado' && activeRange > 0) {
-          params.set("rangeIndex", String(activeRange));
-        }
-        if (queryMode === 'full') {
-          if (statusFilter !== "ALL") params.set("statusFilter", statusFilter);
-          if (servicoFilter !== "ALL") params.set("servicoFilter", servicoFilter);
-        }
-
-        if (debouncedSearch) params.set("search", debouncedSearch);
-
-        const res = await fetch(`/api/bi/atrasados?${params.toString()}`);
-        if (!res.ok) throw new Error("Erro ao carregar dados");
-        const json = await res.json();
-
-        if (isSubscribed && json.success) {
-          setItems(json.items || []);
-          setPagination(json.pagination || { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 });
-          if (json.rangeCounts) setRangeCounts(json.rangeCounts);
-
-          // Se for uma busca por protocolo numérico exato
-          if (debouncedSearch && /^\d+$/.test(debouncedSearch)) {
-            const foundItem = (json.items || []).find((i: any) => i.protocolo === debouncedSearch);
-            if (foundItem) {
-              if (foundItem.status === 'Em dia') {
-                setMessagePrompt(`Protocolo ${debouncedSearch} está Em dia (0 dias) - não está em atraso`);
-              }
-            } else {
-              // Se não achou na busca com o queryMode atual, tentar avisar
-              if (queryMode === 'atrasado') {
-                setMessagePrompt(`Protocolo ${debouncedSearch} não encontrado em atraso. Use a Consulta Geral.`);
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.error("Erro ao buscar títulos atrasados:", err);
-      } finally {
-        if (isSubscribed) setIsLoading(false);
-      }
-    }
-
-    fetchData();
-
-    return () => {
-      isSubscribed = false;
-    };
-  }, [page, pageSize, activeRange, debouncedSearch, queryMode, statusFilter, servicoFilter, tipoFilter, initialFilters]);
-
   const handleRangeChange = (index: number) => {
     setActiveRange(index);
     setPage(1);
@@ -337,9 +266,18 @@ export function FiorixDataTable({ initialData, initialFilters, totalAtrasadosCou
         </div>
 
         {messagePrompt && (
-          <div className="flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 p-3 text-xs text-cyan-200">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 p-3 text-xs text-cyan-200">
             <Info size={14} />
             <span>{messagePrompt}</span>
+            {debouncedSearch && /^\d+$/.test(debouncedSearch) ? (
+              <ProtocoloLink
+                protocolo={debouncedSearch}
+                prefixo="Abrir no Rastreio: "
+                variante="amber"
+                className="ml-1 font-bold"
+                showIcon
+              />
+            ) : null}
           </div>
         )}
 
@@ -447,7 +385,9 @@ export function FiorixDataTable({ initialData, initialFilters, totalAtrasadosCou
           <TableBody>
             {items.map((row) => (
               <TableRow key={row.id} className="border-b border-white/5 text-white/80 transition-colors hover:bg-white/[0.04]">
-                <TableCell className="font-semibold text-amber-300">{row.protocolo}</TableCell>
+                <TableCell className="font-semibold text-amber-300">
+                  <ProtocoloLink protocolo={row.protocolo} variante="amber" />
+                </TableCell>
                 <TableCell className="font-medium text-white/70">{row.tipo}</TableCell>
                 <TableCell>{getStatusBadge(row.status)}</TableCell>
                 <TableCell>{getAtrasoBadge(row.atraso)}</TableCell>

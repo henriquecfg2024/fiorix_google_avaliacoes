@@ -4,6 +4,7 @@ import { GestaoDocumentalAbas } from '@/components/documental/GestaoDocumentalAb
 import { PesquisaRegistralClient } from '@/components/documental/PesquisaRegistralClient';
 import { BotaoVoltarTelaAnterior } from '@/components/ui/BotaoVoltarTelaAnterior';
 import { requireDocumentAccess, DocumentAccessError } from '@/lib/documental/access';
+import { extrairDigitosEntidade } from '@/lib/navigation/entity-links';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,13 @@ export const metadata: Metadata = {
   title: 'Pesquisa Registral Integrada — Gestão Documental | FIORIX',
 };
 
-export default async function PesquisaRegistralPage() {
+interface PageProps {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+}
+
+export default async function PesquisaRegistralPage({ searchParams }: PageProps) {
   try {
     await requireDocumentAccess('/gestao-documental/pesquisa');
   } catch (err) {
@@ -33,6 +40,10 @@ export default async function PesquisaRegistralPage() {
     }
     throw err;
   }
+
+  const sp = searchParams ? await Promise.resolve(searchParams) : {};
+  const rawMatricula = Array.isArray(sp.matricula) ? sp.matricula[0] : sp.matricula;
+  const initialMatricula = extrairDigitosEntidade(rawMatricula) || undefined;
 
   return (
     <div className="min-h-screen bg-[#070A12] text-white relative overflow-hidden pb-16 font-sans">
@@ -59,7 +70,7 @@ export default async function PesquisaRegistralPage() {
           <BotaoVoltarTelaAnterior />
         </div>
 
-        <PesquisaRegistralClient />
+        <PesquisaRegistralClient initialMatricula={initialMatricula} />
       </div>
     </div>
   );

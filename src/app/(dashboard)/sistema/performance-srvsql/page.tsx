@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { requireRole } from '@/lib/auth-helpers';
 import { loadSrvsqlPerformanceSnapshot } from '@/lib/srvsql-performance/store';
 import { PerformanceSrvsqlClient } from '@/components/operacoes/PerformanceSrvsqlClient';
+import { parseValidTab } from '@/lib/navigation/url-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,13 @@ export const metadata: Metadata = {
     'Monitoramento, diagnóstico com evidências, cadeias de bloqueio SQL Server, métricas do Windows e dossiê para a SIPLAN.',
 };
 
-export default async function PerformanceSrvsqlPage() {
+interface PageProps {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+}
+
+export default async function PerformanceSrvsqlPage({ searchParams }: PageProps) {
   let user;
   try {
     user = await requireRole('MASTER', 'ADMIN', 'SUBSTITUTO', 'VISITANTE');
@@ -32,9 +39,17 @@ export default async function PerformanceSrvsqlPage() {
     '30m',
   );
 
+  const sp = searchParams ? await Promise.resolve(searchParams) : {};
+  const initialTab = parseValidTab(
+    sp.tab,
+    ['visao_geral', 'sql_bloqueios', 'servicos', 'incidentes', 'coleta_acesso'] as const,
+    'visao_geral'
+  );
+
   return (
     <PerformanceSrvsqlClient
       initialSnapshot={initialSnapshot}
+      initialTab={initialTab}
       userName={user.name || 'Administrador'}
       userRole={user.role || 'ADMIN'}
     />

@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { SecurePDFViewer } from "@/components/comunicados/SecurePDFViewer";
+import { invalidateNavigationStats } from "@/lib/navigation/client-data";
 
 /** Tipagem do holerite retornado pela API */
 interface Holerite {
@@ -130,6 +131,7 @@ export default function HoleritesPage() {
         "Recebimento e ciência confirmados com protocolo criptográfico SHA-256."
       );
       await fetchHolerites();
+      invalidateNavigationStats();
     } catch {
       toast.error("Erro de comunicação ao registrar ciência.");
     } finally {

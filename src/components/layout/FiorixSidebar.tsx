@@ -149,7 +149,12 @@ export function FiorixSidebar() {
       return true;
     }
 
-    if (href === "/cartorio-virtual" || href === "/gestao-documental" || href === "/agenda") {
+    if (
+      href === "/cartorio-virtual" ||
+      href === "/gestao-documental" ||
+      href === "/agenda" ||
+      href === "/pessoas"
+    ) {
       return pathname === href;
     }
 

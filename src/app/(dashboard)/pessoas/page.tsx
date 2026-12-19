@@ -36,6 +36,7 @@ export default async function PessoasDashboard() {
   const isAdmin =
     ["ADMIN", "MASTER", "RH"].includes(userRole) ||
     session.user.email === "admin@fiorix.com.br";
+  const canFiscalizarIts = ["ADMIN", "MASTER", "SUBSTITUTO"].includes(String(userRole).toUpperCase());
 
   // Saudação dinâmica conforme horário de Brasília (UTC-3)
   const now = new Date();
@@ -49,57 +50,47 @@ export default async function PessoasDashboard() {
     saudacao = "Boa noite";
   }
 
-  // 1. Comunicados & Ciências (Single Source of Truth)
-  const summary = await getCommunicationSummaryForUser(tenantId, userId, userRole);
-
-  // 2. Férias Previstas
-  let feriasPrevistas: {
-    dataInicioPrevista: string | Date;
-    dataFimPrevista?: string | Date;
-    dias?: number;
-  } | null = null;
-
-  try {
-    if (tenantId && userId) {
-      const feriasDb = await PessoasRepository.getFeriasPrevistas(tenantId, userId);
-      if (feriasDb) {
-        feriasPrevistas = {
-          dataInicioPrevista: feriasDb.dataInicioPrevista.toISOString(),
-          dataFimPrevista: feriasDb.dataFimPrevista?.toISOString(),
-          dias: feriasDb.dias,
-        };
-      }
-    }
-  } catch (error) {
-    console.error("Erro ao carregar dados de férias:", error);
-  }
-
-  // 3. Holerites do usuário
-  let ultimoHolerite: {
-    competencia: string;
-    disponivel: boolean;
-  } | null = null;
-
-  try {
-    if (tenantId && userId) {
-      const holeritesDb = await PessoasRepository.getHolerites(tenantId, userId);
-      if (holeritesDb && holeritesDb.length > 0) {
-        const ult = holeritesDb[0];
-        const mesNomes = [
-          "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-          "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
-          "13º Salário (1ª Parc.)", "13º Salário (2ª Parc.)"
-        ];
-        const nomeMes = mesNomes[ult.mes - 1] || `${ult.mes}`;
-        ultimoHolerite = {
-          competencia: `${nomeMes}/${ult.ano}`,
-          disponivel: true,
-        };
-      }
-    }
-  } catch (error) {
-    console.error("Erro ao carregar holerites:", error);
-  }
+  // Carregamento paralelo de comunicados, férias previstas e holerites do titular
+  const [summary, feriasPrevistas, ultimoHolerite] = await Promise.all([
+    getCommunicationSummaryForUser(tenantId, userId, userRole),
+    tenantId && userId
+      ? PessoasRepository.getFeriasPrevistas(tenantId, userId)
+          .then((feriasDb) =>
+            feriasDb
+              ? {
+                  dataInicioPrevista: feriasDb.dataInicioPrevista.toISOString(),
+                  dataFimPrevista: feriasDb.dataFimPrevista?.toISOString(),
+                  dias: feriasDb.dias,
+                }
+              : null
+          )
+          .catch((error) => {
+            console.error("Erro ao carregar dados de férias:", error);
+            return null;
+          })
+      : Promise.resolve(null),
+    tenantId && userId
+      ? PessoasRepository.getHolerites(tenantId, userId)
+          .then((holeritesDb) => {
+            if (!holeritesDb || holeritesDb.length === 0) return null;
+            const ult = holeritesDb[0];
+            const mesNomes = [
+              "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+              "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+              "13º Salário (1ª Parc.)", "13º Salário (2ª Parc.)",
+            ];
+            const nomeMes = mesNomes[ult.mes - 1] || `${ult.mes}`;
+            return {
+              competencia: `${nomeMes}/${ult.ano}`,
+              disponivel: true,
+            };
+          })
+          .catch((error) => {
+            console.error("Erro ao carregar holerites:", error);
+            return null;
+          })
+      : Promise.resolve(null),
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#070A12] text-slate-800 dark:text-white selection:bg-amber-500/30 transition-colors duration-300 relative overflow-hidden pb-12">
@@ -158,33 +149,43 @@ export default async function PessoasDashboard() {
 
             <div className="flex flex-wrap items-center gap-2">
               <Link
-                href="/pessoas/ferias"
+                href="/sistema/pessoas/ferias"
                 className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200 hover:border-slate-300 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 dark:border-white/10 dark:hover:border-white/20 transition-all flex items-center gap-1.5 shadow-xs"
               >
                 <Briefcase className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>Lançar Férias</span>
               </Link>
               <Link
-                href="/pessoas/holerites"
+                href="/sistema/pessoas/holerites"
                 className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200 hover:border-slate-300 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 dark:border-white/10 dark:hover:border-white/20 transition-all flex items-center gap-1.5 shadow-xs"
               >
                 <Upload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>Lançar Holerite</span>
               </Link>
               <Link
-                href="/pessoas/comunicados"
+                href="/sistema/pessoas/comunicados"
                 className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200 hover:border-slate-300 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 dark:border-white/10 dark:hover:border-white/20 transition-all flex items-center gap-1.5 shadow-xs"
               >
                 <Send className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span>Gestão Comunicados</span>
               </Link>
-              <Link
-                href="/gestao/rh/instrucoes-trabalho-monitoramento"
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-xs font-bold text-white shadow-md shadow-indigo-600/20 border border-indigo-400/30 transition-all flex items-center gap-1.5"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-white" />
-                <span>Fiscalizar ITs</span>
-              </Link>
+              {canFiscalizarIts ? (
+                <Link
+                  href="/administracao/its?tab=fiscalizacao"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-xs font-bold text-white shadow-md shadow-indigo-600/20 border border-indigo-400/30 transition-all flex items-center gap-1.5"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-white" />
+                  <span>Fiscalizar ITs</span>
+                </Link>
+              ) : (
+                <Link
+                  href="/sistema/pessoas"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-xs font-bold text-white shadow-md shadow-indigo-600/20 border border-indigo-400/30 transition-all flex items-center gap-1.5"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-white" />
+                  <span>Painel de RH</span>
+                </Link>
+              )}
             </div>
           </div>
         )}

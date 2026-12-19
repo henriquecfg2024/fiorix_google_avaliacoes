@@ -14,6 +14,7 @@ import {
   X, AlertTriangle, Calendar, Activity, ArrowUpDown, ArrowUp, ArrowDown,
   ShieldAlert, CheckCircle2, XCircle
 } from "lucide-react";
+import { ProtocoloLink } from "@/components/ui/EntityLinks";
 
 type SortField = 
   | "protocolo" 
@@ -1523,7 +1524,9 @@ export function MetasDashboardClient() {
                       hasAuditPending ? "bg-amber-500/[0.08] dark:bg-amber-500/[0.045] hover:bg-amber-500/[0.12] dark:hover:bg-amber-500/[0.08]" : "hover:bg-slate-50/80 dark:hover:bg-white/[0.045]"
                     }`}
                   >
-                    <td className="px-4 py-3 font-medium text-amber-700 dark:text-amber-300 underline decoration-amber-500/30 underline-offset-4">{prot}</td>
+                    <td className="px-4 py-3 font-medium text-amber-700 dark:text-amber-300">
+                      <ProtocoloLink protocolo={prot} variante="amber" />
+                    </td>
                     <td className="px-4 py-3 text-xs text-slate-700 dark:text-white/80 max-w-[160px] truncate" title={natVal || "-"}>
                       {natVal || "-"}
                     </td>

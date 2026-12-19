@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { ProtocoloLink } from "@/components/ui/EntityLinks";
 import {
   Search,
   Printer,
@@ -1733,6 +1734,12 @@ export function RetornosDashboardClient() {
                           >
                             <Copy className="w-3 h-3" />
                           </button>
+                          <ProtocoloLink
+                            protocolo={item.numeroPrenotacao}
+                            variante="subtle"
+                            className="text-[10px] px-1.5 py-0.5 rounded border border-white/10 bg-white/[0.03] opacity-0 group-hover:opacity-100 transition-opacity print:hidden"
+                            showIcon
+                          />
                         </div>
                         <span className="text-xs text-slate-500 dark:text-slate-400 block truncate max-w-[200px] mt-0.5" title={item.formaTitulo}>
                           {item.formaTitulo || "Instrumento Geral"}
@@ -1950,7 +1957,12 @@ export function RetornosDashboardClient() {
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-700 dark:text-cyan-300">
-                    Protocolo {selectedObsModal.numeroPrenotacao}
+                    <ProtocoloLink
+                      protocolo={selectedObsModal.numeroPrenotacao}
+                      prefixo="Protocolo "
+                      variante="amber"
+                      showIcon
+                    />
                   </span>
                   <span className="text-xs text-slate-500 dark:text-white/50">
                     {selectedObsModal.tipoRetorno} [{selectedObsModal.siglaRetorno}]

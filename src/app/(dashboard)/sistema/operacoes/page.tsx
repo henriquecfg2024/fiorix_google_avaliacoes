@@ -4,6 +4,7 @@ import { requireRole } from '@/lib/auth-helpers';
 import { getOperationsHealth } from '@/lib/health/operations-service';
 import type { OperationsHealthSnapshot } from '@/lib/health/types';
 import { CentralOperacoesClient } from '@/components/operacoes/CentralOperacoesClient';
+import { parseValidTab } from '@/lib/navigation/url-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,7 +79,13 @@ const FALLBACK_SNAPSHOT: OperationsHealthSnapshot = {
   },
 };
 
-export default async function OperacoesPage() {
+interface PageProps {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+}
+
+export default async function OperacoesPage({ searchParams }: PageProps) {
   let user;
   try {
     user = await requireRole('MASTER', 'ADMIN');
@@ -99,9 +106,17 @@ export default async function OperacoesPage() {
     initialHealth = { ...FALLBACK_SNAPSHOT, timestamp: new Date().toLocaleTimeString('pt-BR') };
   }
 
+  const sp = searchParams ? await Promise.resolve(searchParams) : {};
+  const initialTab = parseValidTab(
+    sp.tab,
+    ['overview', 'audit', 'alerts'] as const,
+    'overview'
+  );
+
   return (
     <CentralOperacoesClient
       initialHealth={initialHealth}
+      initialTab={initialTab}
       userName={user.name || 'Administrador'}
     />
   );

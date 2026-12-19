@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { CentralReurbClient } from '@/components/reurb/CentralReurbClient';
 import { BotaoVoltarTelaAnterior } from '@/components/ui/BotaoVoltarTelaAnterior';
 import { getDefaultSpAnoMes } from '@/lib/reurb/api-helpers';
+import { parseValidAno, parseValidMes, parseValidTab } from '@/lib/navigation/url-sync';
 import {
   isReurbDemoModeActive,
   requireReurbAccess,
@@ -15,7 +16,13 @@ export const metadata: Metadata = {
   title: 'Central REURB — Regularização Fundiária Urbana | FIORIX',
 };
 
-export default async function CentralReurbPage() {
+interface PageProps {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+}
+
+export default async function CentralReurbPage({ searchParams }: PageProps) {
   let ctx;
   try {
     ctx = await requireReurbAccess();
@@ -39,7 +46,15 @@ export default async function CentralReurbPage() {
     throw err;
   }
 
-  const { ano, mes } = getDefaultSpAnoMes();
+  const { ano: defaultAno, mes: defaultMes } = getDefaultSpAnoMes();
+  const sp = searchParams ? await Promise.resolve(searchParams) : {};
+  const ano = parseValidAno(sp.ano, defaultAno);
+  const mes = parseValidMes(sp.mes, defaultMes);
+  const initialAba = parseValidTab(
+    sp.aba,
+    ['painel', 'exportacoes', 'relatorios'] as const,
+    'painel'
+  );
   const demoMode = isReurbDemoModeActive();
 
   return (
@@ -66,6 +81,7 @@ export default async function CentralReurbPage() {
         <CentralReurbClient
           initialAno={ano}
           initialMes={mes}
+          initialAba={initialAba}
           demoMode={demoMode}
           permissoes={{
             canExportJson: ctx.canExportJson,

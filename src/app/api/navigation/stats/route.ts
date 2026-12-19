@@ -1,4 +1,3 @@
-import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 
 import { requireAuth } from "@/lib/auth-helpers";
@@ -8,69 +7,174 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-const getNavigationStatsForTenant = unstable_cache(
-  async (tenantId: string) => {
-    const [biTotal, metasTotal, prodTotal, auditoriaTotal, importTotal] =
-      await Promise.all([
-        prisma.fiorixBiData.count({ where: { tenantId } }).catch(() => 0),
-        prisma.fiorixMetasDados.count({ where: { tenantId, status: "Atrasado" } }).catch(() => 0),
-        prisma.fiorixBiData.count({ where: { tenantId, isRegistrado: true } }).catch(() => 0),
-        prisma.fiorixMetasDados
-          .count({ where: { tenantId, dBalcaoRegistrado: null, dBalcaoDevolvido: null } })
-          .catch(() => 0),
-        prisma.fiorixBiImport
-          .aggregate({ where: { tenantId }, _sum: { rowsCount: true } })
-          .then((result) => result._sum.rowsCount || 0)
-          .catch(() => 0),
-      ]);
+async function countPendingItsForUser(tenantId: string, userId: string): Promise<number> {
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+      `WITH minhas_its AS (
+         SELECT DISTINCT i.id AS it_id, i.versao
+         FROM public.fiorix_its_participants p
+         JOIN public.fiorix_its i ON i.id = p.it_id
+         WHERE p.tenant_id = $1
+           AND p.usuario_id::text = $2
+           AND p.status = 'ativo'
+           AND i.tenant_id = $1
+           AND i.deleted_at IS NULL
+           AND i.status IN ('vigente', 'ativa', 'publicada')
+         UNION
+         SELECT i.id AS it_id, i.versao
+         FROM public.fiorix_its i
+         WHERE i.tenant_id = $1
+           AND i.deleted_at IS NULL
+           AND i.status IN ('vigente', 'ativa', 'publicada')
+           AND i.responsavel_tecnico_id::text = $2
+       )
+       SELECT count(*)::int AS total
+       FROM minhas_its mi
+       WHERE NOT EXISTS (
+         SELECT 1
+         FROM public.fiorix_its_ciencias c
+         WHERE c.tenant_id = $1
+           AND c.it_id = mi.it_id
+           AND c.usuario_id::text = $2
+           AND c.versao = mi.versao
+           AND c.status = 'ciente'
+       )`,
+      tenantId,
+      userId
+    );
+    return Number(rows?.[0]?.total || 0);
+  } catch {
+    return 0;
+  }
+}
 
-    return { biTotal, metasTotal, prodTotal, auditoriaTotal, importTotal };
-  },
-  ["navigation-stats-v2"],
-  { revalidate: 60, tags: ["navigation-stats-v2"] }
-);
+async function countPendingHoleritesForUser(tenantId: string, userId: string): Promise<number> {
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+      `SELECT count(*)::int AS total
+       FROM public.fiorix_holerites h
+       WHERE h.tenant_id = $1
+         AND h.usuario_id = $2
+         AND h.ciencia_confirmada_em IS NULL
+         AND NOT EXISTS (
+           SELECT 1
+           FROM public.fiorix_acesso_log l
+           WHERE l.tenant_id = $1
+             AND l.usuario_id = $2
+             AND l.tipo = 'holerite_ciencia_confirmada'
+             AND l.recurso_id = h.id
+         )`,
+      tenantId,
+      userId
+    );
+    return Number(rows?.[0]?.total || 0);
+  } catch {
+    try {
+      const fallbackRows = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+        `SELECT count(*)::int AS total
+         FROM public.fiorix_holerites h
+         WHERE h.tenant_id = $1
+           AND h.usuario_id = $2
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.fiorix_acesso_log l
+             WHERE l.tenant_id = $1
+               AND l.usuario_id = $2
+               AND l.tipo = 'holerite_ciencia_confirmada'
+               AND l.recurso_id = h.id
+           )`,
+        tenantId,
+        userId
+      );
+      return Number(fallbackRows?.[0]?.total || 0);
+    } catch {
+      return 0;
+    }
+  }
+}
 
-function formatNumber(num: number) {
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1).replace(/\.0$/, "")}k`;
-  return String(num);
+async function countUnreadMessagesForUser(tenantId: string, userId: string): Promise<number> {
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+      `SELECT count(*)::int AS total
+       FROM public.fiorix_mensagens msg
+       JOIN public.fiorix_conversa_membros m
+         ON m.conversa_id = msg.conversa_id
+       WHERE m.tenant_id = $1
+         AND m.usuario_id = $2
+         AND m.archived_at IS NULL
+         AND msg.tenant_id = $1
+         AND msg.is_deleted = false
+         AND msg.remetente_id <> $2
+         AND msg.created_at > m.last_read_at`,
+      tenantId,
+      userId
+    );
+    return Number(rows?.[0]?.total || 0);
+  } catch {
+    return 0;
+  }
 }
 
 export async function GET() {
   try {
     const authUser = await requireAuth();
     const { tenantId, id: userId, role, departamento } = authUser;
+    const roleStr = String(role);
+
     const [
-      { biTotal, metasTotal, prodTotal, auditoriaTotal, importTotal },
       pendingReviewsCount,
-      aprendaMaisAllowed,
+      aprendaMaisPendentes,
+      comunicadosPendentes,
+      itsPendentes,
+      holeritesPendentes,
+      mensagensNaoLidas,
     ] = await Promise.all([
-      getNavigationStatsForTenant(tenantId),
       prisma.review
         .count({ where: { tenantId, status: "PENDING", deletedFromGoogle: false } })
         .catch(() => 0),
-      canUserAccessAprendaMais(authUser).catch(() => false),
+      canUserAccessAprendaMais(authUser)
+        .then((allowed) =>
+          allowed
+            ? countPendingCienciasForUser({
+                tenantId,
+                userId,
+                role: roleStr,
+                userDepartamentoName: departamento,
+                accessGranted: true,
+              }).catch(() => 0)
+            : 0
+        )
+        .catch(() => 0),
+      prisma.fiorixComunicado
+        .count({
+          where: {
+            tenantId,
+            status: "PUBLICADO",
+            exigeCiencia: true,
+            OR: [
+              { destinatarios: { has: "TODOS" } },
+              { destinatarios: { has: roleStr } },
+              { destinatarios: { has: userId } },
+            ],
+            ciencias: { none: { usuarioId: userId } },
+          },
+        })
+        .catch(() => 0),
+      countPendingItsForUser(tenantId, userId),
+      countPendingHoleritesForUser(tenantId, userId),
+      countUnreadMessagesForUser(tenantId, userId),
     ]);
-    const aprendaMaisPendentes = aprendaMaisAllowed
-      ? await countPendingCienciasForUser({
-          tenantId,
-          userId,
-          role: String(role),
-          userDepartamentoName: departamento,
-          accessGranted: true,
-        }).catch(() => 0)
-      : 0;
 
     return NextResponse.json({
       success: true,
       stats: {
-        biCount: formatNumber(biTotal),
-        metasCount: formatNumber(metasTotal),
-        prodCount: formatNumber(prodTotal),
-        auditoriaCount: formatNumber(auditoriaTotal),
-        importCount: formatNumber(importTotal),
         pendingReviewsCount,
         ...(aprendaMaisPendentes > 0 ? { aprendaMaisPendentes } : {}),
+        ...(comunicadosPendentes > 0 ? { comunicadosPendentes } : {}),
+        ...(itsPendentes > 0 ? { itsPendentes } : {}),
+        ...(holeritesPendentes > 0 ? { holeritesPendentes } : {}),
+        ...(mensagensNaoLidas > 0 ? { mensagensNaoLidas } : {}),
       },
     });
   } catch (error: unknown) {

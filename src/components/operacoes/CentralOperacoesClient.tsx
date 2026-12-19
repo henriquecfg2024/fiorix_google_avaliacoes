@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useTransition, useCallback, useRef } from 'react';
+import { syncUrlParams } from '@/lib/navigation/url-sync';
 import { 
   BarChart3, 
   Database, 
@@ -31,6 +32,7 @@ import { MorningBriefingSummaryCard } from './MorningBriefingSummaryCard';
 
 interface Props {
   initialHealth: OperationsHealthSnapshot;
+  initialTab?: 'overview' | 'audit' | 'alerts';
   userName: string;
 }
 
@@ -87,9 +89,13 @@ function InfoTooltip({ id, text }: { id: string; text: string }) {
   );
 }
 
-export function CentralOperacoesClient({ initialHealth, userName }: Props) {
+export function CentralOperacoesClient({ initialHealth, initialTab = 'overview', userName }: Props) {
   const [health, setHealth] = useState<OperationsHealthSnapshot>(initialHealth);
-  const [activeTab, setActiveTab] = useState<'overview' | 'audit' | 'alerts'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'audit' | 'alerts'>(initialTab);
+
+  useEffect(() => {
+    syncUrlParams({ tab: activeTab });
+  }, [activeTab]);
   const [isPending, startTransition] = useTransition();
   const [secondsAgo, setSecondsAgo] = useState<number>(0);
   const lastRefreshAtRef = useRef<number>(Date.now());

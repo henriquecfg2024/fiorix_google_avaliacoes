@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { escapeCsvCell } from "@/lib/security/csv-escape";
+import { ProtocoloLink } from "@/components/ui/EntityLinks";
 import {
   AlertTriangle,
   ArrowDown,
@@ -1385,7 +1386,9 @@ export function TarefasDashboardClient() {
 
                   return (
                     <tr key={`${row.idTarefa}-${row.protocolo}-${idx}`} className="transition-colors hover:bg-white/[0.04]">
-                      <td className="py-3 px-4 font-bold text-white">{row.protocolo}</td>
+                      <td className="py-3 px-4 font-bold text-white">
+                        <ProtocoloLink protocolo={row.protocolo} variante="dark" />
+                      </td>
                       <td className="py-3 px-4 font-medium text-white/70">
                         {formatDisplayDate(row.dtPrevisao)}
                       </td>

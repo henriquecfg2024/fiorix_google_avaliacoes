@@ -80,6 +80,7 @@ export function filterNavigationByRole(
       const financeiroItems = group.items.filter((item) => {
         if (key === "pessoas") {
           return (
+            item.href === "/pessoas" ||
             item.href.startsWith("/pessoas/comunicados") ||
             item.href === "/minha-it" ||
             item.href.startsWith("/pessoas/ferias") ||
@@ -155,6 +156,7 @@ export function filterNavigationByRole(
         }
         if (key === "pessoas") {
           return (
+            item.href === "/pessoas" ||
             item.href.startsWith("/pessoas/comunicados") ||
             item.href === "/minha-it" ||
             item.href.startsWith("/pessoas/ferias") ||

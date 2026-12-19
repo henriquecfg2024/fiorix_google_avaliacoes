@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { syncUrlParams } from '@/lib/navigation/url-sync';
 import {
   AlertTriangle,
   BarChart3,
@@ -34,6 +35,7 @@ type MapaTabKey = 'painel' | 'exportacoes' | 'relatorios';
 interface CentralMapaRegistralClientProps {
   initialAno: number;
   initialMes: number;
+  initialAba?: MapaTabKey;
   permissoes: {
     canEdit: boolean;
     canExportJson: boolean;
@@ -46,11 +48,16 @@ interface CentralMapaRegistralClientProps {
 export function CentralMapaRegistralClient({
   initialAno,
   initialMes,
+  initialAba = 'painel',
   permissoes,
 }: CentralMapaRegistralClientProps) {
-  const [abaAtiva, setAbaAtiva] = useState<MapaTabKey>('painel');
+  const [abaAtiva, setAbaAtiva] = useState<MapaTabKey>(initialAba);
   const [ano, setAno] = useState(initialAno);
   const [mes, setMes] = useState(initialMes);
+
+  useEffect(() => {
+    syncUrlParams({ ano, mes, aba: abaAtiva });
+  }, [ano, mes, abaAtiva]);
   const [relatorioMes, setRelatorioMes] = useState<number | 'todos'>(initialMes);
   const [busca, setBusca] = useState('');
   const [natureza, setNatureza] = useState<'TODOS' | MapaRegistralNatureza>('TODOS');

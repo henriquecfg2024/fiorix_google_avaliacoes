@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { MatriculaLink } from '@/components/ui/EntityLinks';
 import {
   isSicarSpEstadual,
   validarImovelIndividualOnrV130,
@@ -338,7 +339,14 @@ export function MapaRegistralDetalheModal({
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-bold text-white">
-                {item ? `Matrícula ${item.matricula} · ${item.atoTipo || 'Ato'}` : 'Carregando ato...'}
+                {item ? (
+                  <>
+                    <MatriculaLink numeroMatricula={item.matricula} prefixo="Matrícula " variante="dark" />
+                    {` · ${item.atoTipo || 'Ato'}`}
+                  </>
+                ) : (
+                  'Carregando ato...'
+                )}
               </h2>
               {item && (
                 <>

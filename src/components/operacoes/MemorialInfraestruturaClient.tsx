@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { syncUrlParams } from '@/lib/navigation/url-sync';
 import {
   Activity,
   ArrowRight,
@@ -42,6 +43,8 @@ import type {
 interface MemorialInfraestruturaClientProps {
   initialSnapshot: MemorialInfraSnapshot;
   masterName: string;
+  initialTab?: ActiveTab;
+  initialServerFilter?: 'TODOS' | MemorialServerKey;
 }
 
 type ActiveTab = 'timeline' | 'comparativo' | 'governanca' | 'automacao';
@@ -178,10 +181,19 @@ const LABEL_CLASS = 'block text-[10px] font-semibold uppercase tracking-wider te
 export function MemorialInfraestruturaClient({
   initialSnapshot,
   masterName,
+  initialTab = 'timeline',
+  initialServerFilter = 'TODOS',
 }: MemorialInfraestruturaClientProps) {
   const [snapshot, setSnapshot] = useState<MemorialInfraSnapshot>(initialSnapshot);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('timeline');
-  const [serverFilter, setServerFilter] = useState<'TODOS' | MemorialServerKey>('TODOS');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
+  const [serverFilter, setServerFilter] = useState<'TODOS' | MemorialServerKey>(initialServerFilter);
+
+  useEffect(() => {
+    syncUrlParams({
+      tab: activeTab,
+      servidor: serverFilter === 'TODOS' ? null : serverFilter,
+    });
+  }, [activeTab, serverFilter]);
   const [categoryFilter, setCategoryFilter] = useState<'TODAS' | MemorialCategory>('TODAS');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});

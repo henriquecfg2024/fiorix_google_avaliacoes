@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { syncUrlParams } from '@/lib/navigation/url-sync';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -46,6 +47,7 @@ import type {
 
 interface PerformanceSrvsqlClientProps {
   initialSnapshot: SrvsqlPerformanceDashboardSnapshot;
+  initialTab?: ActiveTabId;
   userName: string;
   userRole: string;
 }
@@ -197,10 +199,15 @@ const FILE_IO_COLUMNS: ReadonlyArray<{
 
 export function PerformanceSrvsqlClient({
   initialSnapshot,
+  initialTab = 'visao_geral',
   userRole,
 }: PerformanceSrvsqlClientProps) {
   const [snapshot, setSnapshot] = useState<SrvsqlPerformanceDashboardSnapshot>(initialSnapshot);
-  const [activeTab, setActiveTab] = useState<ActiveTabId>('visao_geral');
+  const [activeTab, setActiveTab] = useState<ActiveTabId>(initialTab);
+
+  useEffect(() => {
+    syncUrlParams({ tab: activeTab });
+  }, [activeTab]);
   const [diagnosticFocus, setDiagnosticFocus] = useState<RealDiagnosticFocusId>('LIVE_GERAL');
   const [windowPreset, setWindowPreset] = useState<TimeWindowPreset>(initialSnapshot.activeWindow);
   const [loadingScenario, setLoadingScenario] = useState(false);

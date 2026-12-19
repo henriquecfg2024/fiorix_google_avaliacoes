@@ -10,6 +10,8 @@ import {
 import { toast } from 'sonner';
 import { escapeCsvCell } from '@/lib/security/csv-escape';
 import { CONTROLE_IMPRESSOES_VAZIO, toYmdLocal } from '@/lib/controle-impressoes/estado-inicial';
+import { MatriculaLink, ProtocoloLink } from '@/components/ui/EntityLinks';
+import { extrairMatriculaLv2DeNumeroLivro } from '@/lib/navigation/entity-links';
 import { StatusImpressaoItem, ImpressaoItemRow, ControleImpressoesData } from '@/types/controle-impressoes';
 
 export type SortColumnKey =
@@ -1944,12 +1946,19 @@ export function ControleImpressoesClient() {
                   <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors print:even:bg-slate-50">
                     {/* Protocolo */}
                     <td className="py-3.5 px-4 font-mono font-bold text-amber-500 dark:text-amber-300 whitespace-nowrap text-sm print:text-slate-950 print:py-1.5 print:px-2 print:text-[11px] print:border-b print:border-slate-200">
-                      {row.protocolo}
+                      <ProtocoloLink protocolo={row.protocolo} variante="amber" />
                     </td>
 
                     {/* Nº Livro */}
                     <td className="py-3.5 px-4 font-mono font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap text-xs sm:text-sm print:text-slate-850 print:py-1.5 print:px-2 print:text-[10px] print:border-b print:border-slate-200">
-                      {row.numeroLivro}
+                      {(() => {
+                        const matLv2 = extrairMatriculaLv2DeNumeroLivro(row.numeroLivro);
+                        return matLv2 ? (
+                          <MatriculaLink numeroMatricula={matLv2} variante="dark" className="print:text-slate-850 print:no-underline" />
+                        ) : (
+                          row.numeroLivro
+                        );
+                      })()}
                     </td>
 
                     {/* Tipo / Natureza Badge */}

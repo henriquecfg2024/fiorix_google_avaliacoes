@@ -28,6 +28,7 @@ import {
   construirUrlVisualizadorMatriculaLv2,
 } from '@/lib/documental/janelasDocumento';
 import { getFichaRotulo } from './DocumentPreviewModal';
+import { syncUrlParams } from '@/lib/navigation/url-sync';
 
 type AbaPesquisa = 'imovel' | 'propriedade';
 
@@ -418,8 +419,13 @@ const INPUT_CLASS =
 
 const LABEL_CLASS = 'block text-[11px] font-medium text-slate-300 mb-1';
 
-export function PesquisaRegistralClient() {
-  const [abaAtiva, setAbaAtiva] = useState<AbaPesquisa>('imovel');
+export function PesquisaRegistralClient({
+  initialMatricula,
+}: {
+  initialMatricula?: string;
+} = {}) {
+  const matInicial = (initialMatricula || '').replace(/\D+/g, '');
+  const [abaAtiva, setAbaAtiva] = useState<AbaPesquisa>(matInicial ? 'propriedade' : 'imovel');
   const [avancadoAberto, setAvancadoAberto] = useState(false);
 
   const [connector, setConnector] = useState<ConnectorApiItem | null>(null);
@@ -430,7 +436,12 @@ export function PesquisaRegistralClient() {
 
   const [filtrosImovel, setFiltrosImovel] = useState<FiltrosImovelState>(FILTROS_IMOVEL_VAZIO);
   const [filtrosPropriedade, setFiltrosPropriedade] =
-    useState<FiltrosPropriedadeState>(FILTROS_PROPRIEDADE_VAZIO);
+    useState<FiltrosPropriedadeState>(() =>
+      matInicial
+        ? { ...FILTROS_PROPRIEDADE_VAZIO, numeroLivro: matInicial }
+        : FILTROS_PROPRIEDADE_VAZIO
+    );
+  const didAutoSearchRef = useRef(false);
 
   const [pesquisando, setPesquisando] = useState(false);
   const [erroPesquisa, setErroPesquisa] = useState('');
@@ -778,6 +789,12 @@ export function PesquisaRegistralClient() {
       const controller = new AbortController();
       abortSearchRef.current = controller;
 
+      if (abaAtiva === 'propriedade') {
+        syncUrlParams({ matricula: filtrosPropriedade.numeroLivro.trim() || null });
+      } else {
+        syncUrlParams({ matricula: null });
+      }
+
       setPesquisando(true);
       setErroPesquisa('');
 
@@ -806,8 +823,16 @@ export function PesquisaRegistralClient() {
         }
       }
     },
-    [abaAtiva, construirPayloadPesquisa, executarJobDocumental],
+    [abaAtiva, construirPayloadPesquisa, executarJobDocumental, filtrosPropriedade.numeroLivro],
   );
+
+  useEffect(() => {
+    if (!matInicial || didAutoSearchRef.current || connectorStatus === 'carregando') {
+      return;
+    }
+    didAutoSearchRef.current = true;
+    void executarPesquisa(false);
+  }, [connectorStatus, executarPesquisa, matInicial]);
 
   const limparFiltros = () => {
     setErroPesquisa('');

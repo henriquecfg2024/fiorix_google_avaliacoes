@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getCompetenciaAtualSp } from "@/lib/bi/competencia";
+import { ProtocoloLink } from "@/components/ui/EntityLinks";
 import {
   ShieldCheck,
   Printer,
@@ -1775,7 +1776,7 @@ export function QualidadeDashboardClient() {
                         {/* Nº Prenotação */}
                         <td className="py-2.5 px-3 font-bold text-white">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-cyan-300">{item.numeroPrenotacao}</span>
+                            <ProtocoloLink protocolo={item.numeroPrenotacao} variante="dark" className="text-cyan-300" />
                             <button
                               type="button"
                               onClick={() => handleCopiarProtocolo(item.numeroPrenotacao)}
@@ -1854,7 +1855,7 @@ export function QualidadeDashboardClient() {
                         {/* Nº Prenotação */}
                         <td className="py-2.5 px-3 font-bold text-white">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-rose-300">{item.numeroPrenotacao}</span>
+                            <ProtocoloLink protocolo={item.numeroPrenotacao} variante="dark" className="text-rose-300" />
                             <button
                               type="button"
                               onClick={() => handleCopiarProtocolo(item.numeroPrenotacao)}

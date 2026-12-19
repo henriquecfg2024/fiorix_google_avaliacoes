@@ -130,7 +130,7 @@ export function evaluateRouteAccessFromAllowedIds(params: {
   ) {
     allowed = anyAllowed(['configuracoes', 'gestao_comunicados', 'rh_ferias', 'rh_holerites']);
   } else if (cleanPath === '/pessoas') {
-    allowed = anyAllowed(['comunicados', 'minha_it', 'ferias', 'holerites']);
+    allowed = anyAllowed(['minha_central', 'comunicados', 'minha_it', 'ferias', 'holerites']);
   } else if (
     cleanPath === '/relatorios/imprimir-colaboradores' ||
     cleanPath.startsWith('/relatorios/imprimir-colaboradores/')

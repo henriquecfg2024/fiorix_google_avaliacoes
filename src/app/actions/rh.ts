@@ -40,46 +40,50 @@ export async function getIndicadoresRH(): Promise<IndicadoresRH> {
   const tenantId = user.tenantId;
 
   try {
-    // 1. Total real de colaboradores ativos na Serventia (GESTOR + FIORIX, descontados desligados/excluídos)
-    const colaboradoresUnificados = await obterColaboradoresAtivosUnificadosServentia(tenantId).catch(() => []);
+    // Executa consultas independentes em paralelo para reduzir latência do Painel de RH
+    const [
+      colaboradoresUnificados,
+      totalProcessados,
+      distinctUsuariosHolerite,
+      hashesValidos,
+      totalProgramadas,
+      avisosDB,
+    ] = await Promise.all([
+      obterColaboradoresAtivosUnificadosServentia(tenantId).catch(() => []),
+      prisma.fiorixHolerite.count({
+        where: { tenantId },
+      }),
+      prisma.fiorixHolerite.findMany({
+        where: { tenantId },
+        select: { usuarioId: true },
+        distinct: ['usuarioId'],
+      }),
+      prisma.fiorixHolerite.count({
+        where: {
+          tenantId,
+          arquivoHash: { not: '' },
+        },
+      }),
+      prisma.fiorixFeriasPrevista.count({
+        where: { tenantId },
+      }),
+      prisma.fiorixFeriasAviso.findMany({
+        where: { tenantId },
+        include: {
+          usuario: {
+            select: { name: true, email: true },
+          },
+        },
+        orderBy: { dataInicio: 'desc' },
+      }),
+    ]);
+
     const totalColaboradores =
       colaboradoresUnificados.length > 0
         ? colaboradoresUnificados.length
         : await prisma.user.count({ where: { tenantId } });
 
-    // 2. Holerites reais
-    const totalProcessados = await prisma.fiorixHolerite.count({
-      where: { tenantId },
-    });
-
-    const distinctUsuariosHolerite = await prisma.fiorixHolerite.findMany({
-      where: { tenantId },
-      select: { usuarioId: true },
-      distinct: ['usuarioId'],
-    });
     const colaboradoresAtendidos = distinctUsuariosHolerite.length;
-
-    const hashesValidos = await prisma.fiorixHolerite.count({
-      where: {
-        tenantId,
-        arquivoHash: { not: '' },
-      },
-    });
-
-    // 3. Férias reais
-    const totalProgramadas = await prisma.fiorixFeriasPrevista.count({
-      where: { tenantId },
-    });
-
-    const avisosDB = await prisma.fiorixFeriasAviso.findMany({
-      where: { tenantId },
-      include: {
-        usuario: {
-          select: { name: true, email: true },
-        },
-      },
-      orderBy: { dataInicio: 'desc' },
-    });
 
     const avisos: AvisoEmitidoItem[] = avisosDB.map((a) => ({
       id: a.id,

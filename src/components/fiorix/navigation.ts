@@ -109,28 +109,28 @@ export const navigationGroups = {
         label: "Recepção",
         href: "/bi/produtividade",
         icon: Users,
-        description: "5.192 Digital, 1.866 Presencial",
+        description: "Produtividade de entrada digital e presencial",
       },
       {
         id: "prazos",
         label: "Prazos",
         href: "/bi",
         icon: BarChart3,
-        description: "15.591 títulos, 30,7% atraso",
+        description: "Visão geral de títulos e prazos legais",
       },
       {
         id: "tarefas",
         label: "Tarefas",
         href: "/bi/tarefas",
         icon: FileText,
-        description: "Previsão de Carga Operacional",
+        description: "Previsão de carga operacional",
       },
       {
         id: "metas",
         label: "Metas",
         href: "/bi/metas",
         icon: Target,
-        description: "733 protocolos, gargalo 27,1d",
+        description: "Metas de produtividade e análise de gargalos",
       },
       {
         id: "retornos",
@@ -185,6 +185,8 @@ export const navigationGroups = {
         href: "/mensagens",
         icon: MessageSquare,
         description: "Comunicação corporativa em tempo real",
+        badgeKey: "mensagensNaoLidas",
+        badgeVariant: "amber",
       },
     ],
   },
@@ -287,17 +289,26 @@ export const navigationGroups = {
       },
     ],
   },
-  // MEU ESPAÇO: Comunicados, Minha IT, Férias e Holerites pessoais
+  // MEU ESPAÇO: Minha Central, Comunicados, Minha IT, Férias e Holerites pessoais
   pessoas: {
     label: "MEU ESPAÇO",
     icon: Target,
     items: [
+      {
+        id: "minha_central",
+        label: "Minha Central",
+        href: "/pessoas",
+        icon: LayoutDashboard,
+        description: "Resumo pessoal de comunicados, férias e holerites",
+      },
       {
         id: "comunicados",
         label: "Comunicados",
         href: "/pessoas/comunicados",
         icon: FileText,
         description: "Mural interno e minhas ciências",
+        badgeKey: "comunicadosPendentes",
+        badgeVariant: "amber",
       },
       {
         id: "minha_it",
@@ -305,6 +316,8 @@ export const navigationGroups = {
         href: "/minha-it",
         icon: BookOpen,
         description: "Instrução oficial • Responsável Técnico",
+        badgeKey: "itsPendentes",
+        badgeVariant: "amber",
       },
       {
         id: "ferias",
@@ -319,6 +332,8 @@ export const navigationGroups = {
         href: "/pessoas/holerites",
         icon: FileText,
         description: "Meus contracheques e comprovantes",
+        badgeKey: "holeritesPendentes",
+        badgeVariant: "amber",
       },
     ],
   },

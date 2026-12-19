@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { MatriculaLink } from '@/components/ui/EntityLinks';
 import type {
   MapaRegistralCompetenciaDTO,
   MapaRegistralItemDTO,
@@ -708,7 +709,9 @@ export function PainelMapaRegistralTab({
                     }
                   >
                     <td className="px-4 py-3">
-                      <div className="font-bold text-white">Mat. {it.matricula}</div>
+                      <div className="font-bold text-white">
+                        <MatriculaLink numeroMatricula={it.matricula} prefixo="Mat. " variante="dark" />
+                      </div>
                       <div className="font-mono text-[10px] text-slate-400">{it.cnm || '—'}</div>
                     </td>
                     <td className="px-4 py-3">

@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma';
 import { getMemorialInfraSnapshot } from '@/lib/memorial-infraestrutura/store';
 import { MemorialInfraestruturaClient } from '@/components/operacoes/MemorialInfraestruturaClient';
 import { BotaoVoltarTelaAnterior } from '@/components/ui/BotaoVoltarTelaAnterior';
+import { parseValidTab } from '@/lib/navigation/url-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,13 @@ export const metadata: Metadata = {
     'Documentação contínua, governança e métricas Antes vs. Depois dos servidores SRVSQL, SRVFILES e SRVSIPLANIA.',
 };
 
-export default async function MemorialInfraestruturaPage() {
+interface PageProps {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+}
+
+export default async function MemorialInfraestruturaPage({ searchParams }: PageProps) {
   let sessionUser;
   try {
     sessionUser = await requireAuth();
@@ -36,6 +43,18 @@ export default async function MemorialInfraestruturaPage() {
   const effectiveTenantId = sessionUser.tenantId || dbUser.tenantId;
   const snapshot = await getMemorialInfraSnapshot(effectiveTenantId);
   const masterName = dbUser.name || dbUser.email || 'MASTER';
+  const sp = searchParams ? await Promise.resolve(searchParams) : {};
+  const initialTab = parseValidTab(
+    sp.tab,
+    ['timeline', 'comparativo', 'governanca', 'automacao'] as const,
+    'timeline'
+  );
+  const rawServidor = Array.isArray(sp.servidor) ? sp.servidor[0] : sp.servidor;
+  const initialServerFilter = parseValidTab(
+    rawServidor?.toUpperCase(),
+    ['TODOS', 'SRVSQL', 'SRVFILES', 'SRVSIPLANIA', 'GERAL'] as const,
+    'TODOS'
+  );
 
   return (
     <div className="min-h-screen bg-[#060911] text-[#F1F5F9] pb-16 font-sans">
@@ -61,7 +80,12 @@ export default async function MemorialInfraestruturaPage() {
           <BotaoVoltarTelaAnterior fallbackHref="/sistema/briefing-matinal" />
         </div>
 
-        <MemorialInfraestruturaClient initialSnapshot={snapshot} masterName={masterName} />
+        <MemorialInfraestruturaClient
+          initialSnapshot={snapshot}
+          masterName={masterName}
+          initialTab={initialTab}
+          initialServerFilter={initialServerFilter}
+        />
       </div>
     </div>
   );
