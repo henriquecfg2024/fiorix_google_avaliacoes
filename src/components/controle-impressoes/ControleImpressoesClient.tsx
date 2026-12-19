@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { escapeCsvCell } from '@/lib/security/csv-escape';
-import { MOCK_CONTROLE_IMPRESSOES } from '@/lib/controle-impressoes/mock-data';
+import { CONTROLE_IMPRESSOES_VAZIO, toYmdLocal } from '@/lib/controle-impressoes/estado-inicial';
 import { StatusImpressaoItem, ImpressaoItemRow, ControleImpressoesData } from '@/types/controle-impressoes';
 
 export type SortColumnKey =
@@ -25,8 +25,9 @@ export type SortColumnKey =
   | 'diasPendente';
 
 export function ControleImpressoesClient() {
-  const [data, setData] = useState<ControleImpressoesData>(MOCK_CONTROLE_IMPRESSOES);
+  const [data, setData] = useState<ControleImpressoesData>(CONTROLE_IMPRESSOES_VAZIO);
   const [loading, setLoading] = useState(false);
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [filtrosAbertos, setFiltrosAbertos] = useState(true);
   const [menuAberto, setMenuAberto] = useState(false);
   const [exportando, setExportando] = useState(false);
@@ -45,10 +46,16 @@ export function ControleImpressoesClient() {
   const [dataPreset, setDataPreset] = useState<'hoje' | 'ontem' | '7dias' | 'mesAtual' | 'mesAnterior' | 'personalizado'>('mesAtual');
   const [dataInicio, setDataInicio] = useState(() => {
     const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+    return toYmdLocal(new Date(now.getFullYear(), now.getMonth(), 1));
   });
-  const [dataFim, setDataFim] = useState(() => new Date().toISOString().split('T')[0]);
+  const [dataFim, setDataFim] = useState(() => toYmdLocal(new Date()));
   const [buscaNatureza, setBuscaNatureza] = useState('');
+  // Busca com atraso (400 ms) para não consultar a API a cada tecla
+  const [buscaDebounced, setBuscaDebounced] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setBuscaDebounced(buscaNatureza), 400);
+    return () => clearTimeout(t);
+  }, [buscaNatureza]);
   const [tipoImpressaoFiltro, setTipoImpressaoFiltro] = useState<'todos' | 'certidao' | 'livro'>('todos');
   const [statusFiltro, setStatusFiltro] = useState<'todos' | 'pendente' | 'realizado'>('todos');
   const [operadorFiltro, setOperadorFiltro] = useState<string | null>(null);
@@ -111,7 +118,7 @@ export function ControleImpressoesClient() {
         dataInicio,
         dataFim,
         visao,
-        busca: buscaNatureza,
+        busca: buscaDebounced,
         tipoImpressao: tipoImpressaoFiltro,
         status: statusFiltro,
         operador: operadorFiltro || '',
@@ -122,18 +129,24 @@ export function ControleImpressoesClient() {
       });
 
       const res = await fetch(`/api/controle-impressoes?${params.toString()}`);
-      if (res.ok) {
-        const liveData = await res.json();
-        if (liveData && liveData.itens) {
-          setData(liveData);
-        }
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       }
+      const liveData = await res.json();
+      if (!liveData || !Array.isArray(liveData.itens)) {
+        throw new Error('Resposta inválida da API');
+      }
+      setData(liveData);
+      setErroCarga(null);
     } catch (err) {
-      console.warn('Fallback para mock devido a erro na API:', err);
+      // Nunca exibir números fictícios: mantém estado vazio e informa o erro real
+      console.warn('Falha ao carregar Controle de Impressões:', err);
+      setData(CONTROLE_IMPRESSOES_VAZIO);
+      setErroCarga('Não foi possível carregar os dados de impressões agora. Tente atualizar em instantes.');
     } finally {
       setLoading(false);
     }
-  }, [dataInicio, dataFim, visao, buscaNatureza, tipoImpressaoFiltro, statusFiltro, operadorFiltro, sortBy, sortOrder, currentPage, pageSize]);
+  }, [dataInicio, dataFim, visao, buscaDebounced, tipoImpressaoFiltro, statusFiltro, operadorFiltro, sortBy, sortOrder, currentPage, pageSize]);
 
   useEffect(() => {
     fetchDados();
@@ -143,7 +156,7 @@ export function ControleImpressoesClient() {
   const handlePresetChange = (preset: typeof dataPreset) => {
     setDataPreset(preset);
     const now = new Date();
-    const toYmd = (d: Date) => d.toISOString().split('T')[0];
+    const toYmd = toYmdLocal;
 
     if (preset === 'hoje') {
       setDataInicio(toYmd(now));
@@ -406,33 +419,32 @@ export function ControleImpressoesClient() {
         icon: <Download className="w-4 h-4 text-cyan-400" />
       });
 
-      let linhasParaExportar = data.itens;
-      try {
-        const params = new URLSearchParams({
-          dataInicio,
-          dataFim,
-          visao,
-          busca: buscaNatureza,
-          tipoImpressao: tipoImpressaoFiltro,
-          status: statusFiltro,
-          operador: operadorFiltro || '',
-          sortBy,
-          sortOrder,
-          export: 'true',
-          pageSize: '50000',
-        });
-        const res = await fetch(`/api/controle-impressoes?${params.toString()}`);
-        if (res.ok) {
-          const resData = await res.json();
-          if (resData?.itens && resData.itens.length > 0) {
-            linhasParaExportar = resData.itens;
-          }
-        }
-      } catch (err) {
-        console.warn('Fallback para dados locais ao exportar:', err);
+      const params = new URLSearchParams({
+        dataInicio,
+        dataFim,
+        visao,
+        busca: buscaNatureza,
+        tipoImpressao: tipoImpressaoFiltro,
+        status: statusFiltro,
+        operador: operadorFiltro || '',
+        sortBy,
+        sortOrder,
+        export: 'true',
+        pageSize: '50000',
+      });
+      const res = await fetch(`/api/controle-impressoes?${params.toString()}`);
+      if (!res.ok) {
+        toast.error('Não foi possível exportar os registros completos agora. Tente novamente.');
+        return;
       }
+      const resData = await res.json();
+      if (!resData || !Array.isArray(resData.itens)) {
+        toast.error('Não foi possível exportar os registros completos agora. Tente novamente.');
+        return;
+      }
+      const linhasParaExportar: ImpressaoItemRow[] = resData.itens;
 
-      if (!linhasParaExportar || linhasParaExportar.length === 0) {
+      if (linhasParaExportar.length === 0) {
         toast.warning('Nenhum registro encontrado para exportar com os filtros atuais.');
         return;
       }
@@ -481,7 +493,7 @@ export function ControleImpressoesClient() {
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      const hoje = new Date().toISOString().split('T')[0];
+      const hoje = toYmdLocal(new Date());
       link.setAttribute('href', url);
       link.setAttribute('download', `controle_impressoes_${visao}_${hoje}.csv`);
       document.body.appendChild(link);
@@ -778,6 +790,16 @@ export function ControleImpressoesClient() {
         </div>
       </div>
 
+      {erroCarga && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200 text-xs print:hidden"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{erroCarga}</span>
+        </div>
+      )}
+
       {/* Info Banner dinâmico com base na Visão */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 rounded-lg bg-blue-50/80 dark:bg-[#0E1526]/80 border border-blue-200 dark:border-blue-500/20 text-xs print:hidden">
         <div className="flex items-center gap-2 text-blue-700 dark:text-blue-300">
@@ -792,7 +814,7 @@ export function ControleImpressoesClient() {
           </span>
         </div>
         <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 font-mono text-[11px]">
-          <span>Atualizado em: {data.ultimaSincronizacao}</span>
+          <span>Atualizado em: {data.ultimaSincronizacao || '—'}</span>
           <button
             onClick={() => {
               fetchDados();

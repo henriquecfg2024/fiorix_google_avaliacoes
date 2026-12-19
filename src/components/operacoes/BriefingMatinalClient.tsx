@@ -431,7 +431,9 @@ export function BriefingMatinalClient({
   const [checkFilter, setCheckFilter] = useState<'ALL' | 'ALERTS' | 'SRVSQL' | 'SRVFILES' | 'SRVSIPLANIA'>('ALL');
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const canRefresh = ['MASTER', 'ADMIN', 'SUBSTITUTO'].includes(String(userRole).toUpperCase());
+  const roleUpper = String(userRole).toUpperCase();
+  const canRefresh = ['MASTER', 'ADMIN', 'SUBSTITUTO'].includes(roleUpper);
+  const canAccessOperacoes = ['MASTER', 'ADMIN'].includes(roleUpper);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -564,9 +566,13 @@ export function BriefingMatinalClient({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-mono">
-              <Link href="/sistema/operacoes" className="text-slate-400 hover:text-white transition-colors">
-                SISTEMA &amp; TECNOLOGIA
-              </Link>
+              {canAccessOperacoes ? (
+                <Link href="/sistema/operacoes" className="text-slate-400 hover:text-white transition-colors">
+                  SISTEMA &amp; TECNOLOGIA
+                </Link>
+              ) : (
+                <span className="text-slate-400">SISTEMA &amp; TECNOLOGIA</span>
+              )}
               <span className="text-slate-600">/</span>
               <span className="text-sky-400 font-bold tracking-wider">BRIEFING MATINAL</span>
             </div>
@@ -1109,13 +1115,15 @@ export function BriefingMatinalClient({
               <span className="text-slate-400 font-mono tabular-nums">
                 Uptime Windows: {formatDurationCompact(b.srvfiles.osUptimeSeconds)}
               </span>
-              <Link
-                href="/sistema/operacoes"
-                className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
-              >
-                <span>Ver Central de Operações</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              {canAccessOperacoes && (
+                <Link
+                  href="/sistema/operacoes"
+                  className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
+                >
+                  <span>Ver Central de Operações</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
             </div>
           </article>
 

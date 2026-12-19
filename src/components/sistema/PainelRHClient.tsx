@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Users,
@@ -42,6 +42,7 @@ import {
   getPublicacaoStatusAction,
 } from "@/app/actions/ferias";
 import { PublicacaoStatus } from "@/lib/ferias/ferias-repository";
+import { getAnoPadraoEscalaFerias } from "@/lib/ferias/ano-padrao";
 import { DeleteConfirmModal } from "@/components/rh/DeleteConfirmModal";
 import {
   deleteComunicadoRH,
@@ -125,9 +126,10 @@ export function PainelRHClient({
     setCurrentTab(tab);
   };
 
-  // Controle de Publicação da Escala Anual (Item 2 do Prompt)
-  const [pubAno, setPubAno] = useState(2027);
-  const [pubStatus, setPubStatus] = useState<PublicacaoStatus>({ ano: 2027, status: "RASCUNHO" });
+  // Controle de Publicação da Escala Anual (ano padrão dinâmico)
+  const anoPadraoFerias = useMemo(() => getAnoPadraoEscalaFerias(), []);
+  const [pubAno, setPubAno] = useState(anoPadraoFerias);
+  const [pubStatus, setPubStatus] = useState<PublicacaoStatus>({ ano: anoPadraoFerias, status: "RASCUNHO" });
   const [pubLoading, setPubLoading] = useState(false);
   const [pubConfirmModalOpen, setPubConfirmModalOpen] = useState(false);
   const [pubActionTarget, setPubActionTarget] = useState<"PUBLICAR" | "RETIRAR">("PUBLICAR");
@@ -749,14 +751,14 @@ export function PainelRHClient({
                         <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
                           Lançamento de Férias
                         </h3>
-                        <p className="text-xs text-slate-400/90">Planejamento 2027 & Validador CLT</p>
+                        <p className="text-xs text-slate-400/90">Planejamento {pubAno} & Validador CLT</p>
                       </div>
                     </div>
                   </div>
 
                   <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-white/[0.03] p-4 space-y-2.5 backdrop-blur-sm">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-400 font-medium">Escala 2027:</span>
+                      <span className="text-slate-400 font-medium">Escala {pubAno}:</span>
                       <span className="font-bold text-slate-900 dark:text-white font-mono">
                         {totalFeriasProgramadas > 0
                           ? `${totalFeriasProgramadas} / ${totalColaboradores} programadas`

@@ -205,7 +205,6 @@ export async function salvarSessao(dados: SalvarSessaoInput) {
   revalidatePath('/configuracoes');
   revalidatePath('/gestao-documental');
   revalidatePath('/gestao-documental/visualizador');
-  revalidatePath('/gestao-documental/visualizador-janela');
 
   return { success: true, id: sessaoId };
 }
@@ -230,7 +229,6 @@ export async function excluirSessao(sessaoId: string) {
   revalidatePath('/configuracoes');
   revalidatePath('/gestao-documental');
   revalidatePath('/gestao-documental/visualizador');
-  revalidatePath('/gestao-documental/visualizador-janela');
 
   return { success: true };
 }
@@ -282,7 +280,6 @@ export async function restaurarSessoesPadrao() {
   revalidatePath('/configuracoes');
   revalidatePath('/gestao-documental');
   revalidatePath('/gestao-documental/visualizador');
-  revalidatePath('/gestao-documental/visualizador-janela');
 
   return { success: true, total: CADASTRO_SESSOES_COMPLETO.length };
 }

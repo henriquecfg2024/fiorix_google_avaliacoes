@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenant } from "@/lib/auth-helpers";
 import { Prisma } from "@prisma/client";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getCompetenciaAtualSp } from "@/lib/bi/competencia";
 import {
   CAUSAS_CONFIG,
   CATEGORIAS_OFICIAIS_SET,
@@ -209,8 +210,9 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const rawCompetencia = searchParams.get("competencia")?.trim() || "2026-10";
-    const competencia = COMPETENCIA_REGEX.test(rawCompetencia) ? rawCompetencia : "2026-10";
+    const competenciaAtual = getCompetenciaAtualSp();
+    const rawCompetencia = searchParams.get("competencia")?.trim() || competenciaAtual;
+    const competencia = COMPETENCIA_REGEX.test(rawCompetencia) ? rawCompetencia : competenciaAtual;
 
     const tipoRetorno = (searchParams.get("tipoRetorno") || "TODOS").toUpperCase(); // TODOS | TELA_RECEPCAO | PESSOAL | REAL
     const origem = (searchParams.get("origem") || "TODOS").toUpperCase(); // TODOS | ONR | RECEPCAO
@@ -758,15 +760,7 @@ export async function GET(request: Request) {
       console.error("Erro ao buscar evolucao mensal:", e);
     }
 
-    if (evolucaoMensal.length === 0) {
-      evolucaoMensal = [
-        { mes: "2026-06", label: "Jun/26", percentualErro: 0.8, totalErros: 24, limite: 5.0 },
-        { mes: "2026-07", label: "Jul/26", percentualErro: 1.6, totalErros: 55, limite: 5.0 },
-        { mes: "2026-08", label: "Ago/26", percentualErro: 0.3, totalErros: 12, limite: 5.0 },
-        { mes: "2026-09", label: "Set/26", percentualErro: 1.3, totalErros: 34, limite: 5.0 },
-        { mes: "2026-10", label: "Out/26", percentualErro: 0.4, totalErros: 3, limite: 5.0 },
-      ];
-    }
+    // Sem fallback fictício: quando não houver histórico mensal no banco, retorna lista vazia honesta.
 
     // 10. Paginação dos eventos
     const totalEventos = eventosFiltrados.length;

@@ -116,14 +116,14 @@ export function KpiRow({
 
       <KpiCard
         title="Respondidas Mês"
-        value={respondidasDisplay}
+        value={respondidasEsteMes}
         icon={<CheckCircle className="h-4 w-4" />}
         iconClass="border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
         badgeClass="border-emerald-500/20 bg-emerald-500/12 font-bold text-emerald-300"
         badgeText={
           <>
-            <span>✓ {respondidasEsteMes}</span>
-            <span className="font-normal text-emerald-200/80">este mês</span>
+            <span>✓ {respondidasDisplay}</span>
+            <span className="font-normal text-emerald-200/80">no total</span>
           </>
         }
       />

@@ -379,7 +379,7 @@ export default async function Dashboard({
           <div className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-base">i</span>
             <span>
-              <strong>Modo Demonstração:</strong> Como você ainda não conectou o Google Meu Negócio, estamos exibindo dados de exemplo para demonstração do painel.
+              <strong>Google ainda não conectado:</strong> os indicadores mostram zero e os gráficos abaixo são apenas ilustrativos até a primeira sincronização das avaliações.
             </span>
           </div>
           <a
@@ -397,14 +397,14 @@ export default async function Dashboard({
       {/* KPI ROW */}
       <KpiRow
         isDemo={isDemo}
-        notaMedia={isDemo ? 4.4 : notaMedia}
-        totalAvaliacoes={isDemo ? 536 : totalReviews}
-        pendentes={isDemo ? 7 : pendentes}
-        respondidasHoje={isDemo ? 12 : respondidasHoje}
-        notaVariation={isDemo ? 0.1 : notaVariation}
-        volumeVariation={isDemo ? 23 : volumeVariation}
-        pendentesVariation={isDemo ? -3 : pendentesVariation}
-        respondidasEsteMes={isDemo ? 8 : respondidasEsteMes}
+        notaMedia={notaMedia}
+        totalAvaliacoes={totalReviews}
+        pendentes={pendentes}
+        respondidasHoje={respondidasHoje}
+        notaVariation={isDemo ? 0 : notaVariation}
+        volumeVariation={isDemo ? 0 : volumeVariation}
+        pendentesVariation={isDemo ? 0 : pendentesVariation}
+        respondidasEsteMes={respondidasEsteMes}
       />
 
       {/* MAIN CONTENT ROW 1: CHARTS (7 COLS) + LATEST REVIEWS (5 COLS) */}

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { getCompetenciaAtualSp } from "@/lib/bi/competencia";
 import {
   ShieldCheck,
   Printer,
@@ -131,12 +132,8 @@ interface EvolucaoItem {
   limite: number;
 }
 
-const MESES_GRAFICO_EVOLUCAO = [
+const EVOLUCAO_PALETTE = [
   {
-    key: "2026-06",
-    label: "Jun/26",
-    shortLabel: "Jun",
-    value: 0.8,
     colorFrom: "#8B5CF6",
     colorTo: "#5B21B6",
     borderActive: "border-purple-400",
@@ -144,15 +141,8 @@ const MESES_GRAFICO_EVOLUCAO = [
     shadowColor: "rgba(139, 92, 246, 0.6)",
     glowColor: "rgba(139, 92, 246, 0.4)",
     dotColor: "#8B5CF6",
-    tooltip: "Jun/26: 0.8% de erro (Clique para filtrar todo o dashboard)",
-    badgeHighlight: "Consolidado",
-    badgeRatio: "6.2x abaixo do limite",
   },
   {
-    key: "2026-07",
-    label: "Jul/26",
-    shortLabel: "Jul",
-    value: 1.6,
     colorFrom: "#F59E0B",
     colorTo: "#B45309",
     borderActive: "border-amber-400",
@@ -160,15 +150,8 @@ const MESES_GRAFICO_EVOLUCAO = [
     shadowColor: "rgba(245, 158, 11, 0.6)",
     glowColor: "rgba(245, 158, 11, 0.4)",
     dotColor: "#F59E0B",
-    tooltip: "Jul/26: 1.6% de erro (Clique para filtrar todo o dashboard)",
-    badgeHighlight: "Consolidado",
-    badgeRatio: "3.1x abaixo do limite",
   },
   {
-    key: "2026-08",
-    label: "Ago/26",
-    shortLabel: "Ago",
-    value: 0.3,
     colorFrom: "#10B981",
     colorTo: "#047857",
     borderActive: "border-emerald-400",
@@ -176,15 +159,8 @@ const MESES_GRAFICO_EVOLUCAO = [
     shadowColor: "rgba(16, 185, 129, 0.6)",
     glowColor: "rgba(16, 185, 129, 0.4)",
     dotColor: "#10B981",
-    tooltip: "Ago/26: 0.3% (Melhor do semestre - Menor taxa de erro histórica)",
-    badgeHighlight: "Melhor do semestre (Menor Erro)",
-    badgeRatio: "16.6x abaixo do limite",
   },
   {
-    key: "2026-09",
-    label: "Set/26",
-    shortLabel: "Set",
-    value: 1.3,
     colorFrom: "#3B82F6",
     colorTo: "#1D4ED8",
     borderActive: "border-blue-400",
@@ -192,15 +168,8 @@ const MESES_GRAFICO_EVOLUCAO = [
     shadowColor: "rgba(59, 130, 246, 0.6)",
     glowColor: "rgba(59, 130, 246, 0.4)",
     dotColor: "#3B82F6",
-    tooltip: "Set/26: 1.3% de erro (Clique para filtrar todo o dashboard)",
-    badgeHighlight: "Consolidado",
-    badgeRatio: "3.8x abaixo do limite",
   },
   {
-    key: "2026-10",
-    label: "Out/26",
-    shortLabel: "Out",
-    value: 0.4,
     colorFrom: "#22D3EE",
     colorTo: "#0E7490",
     borderActive: "border-cyan-300",
@@ -208,15 +177,13 @@ const MESES_GRAFICO_EVOLUCAO = [
     shadowColor: "rgba(34, 211, 238, 0.65)",
     glowColor: "rgba(34, 211, 238, 0.55)",
     dotColor: "#22D3EE",
-    tooltip: "Out/26: 0.4% (Mês em andamento - Clique para filtrar)",
-    badgeHighlight: "Mês Vigente em Andamento",
-    badgeRatio: "12.5x abaixo do limite",
   },
-];
+] as const;
 
 export function QualidadeDashboardClient() {
-  // Filtros Globais (Inicia no mês vigente Outubro/2026 com 823 prenotações oficiais)
-  const [competencia, setCompetencia] = useState("2026-10");
+  const competenciaAtual = useMemo(() => getCompetenciaAtualSp(), []);
+  // Filtros Globais (inicia sempre na competência atual de São Paulo)
+  const [competencia, setCompetencia] = useState(competenciaAtual);
   const [tipoRetorno, setTipoRetorno] = useState<"TODOS" | "TELA_RECEPCAO" | "PESSOAL" | "REAL">("TODOS");
   const [origem, setOrigem] = useState<"TODOS" | "ONR" | "RECEPCAO">("TODOS");
   const [filtroCausa, setFiltroCausa] = useState<string | null>(null);
@@ -225,6 +192,7 @@ export function QualidadeDashboardClient() {
 
   // Estado dos Dados
   const [loading, setLoading] = useState(true);
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [kpis, setKpis] = useState<KpiData | null>(null);
   const [colaboradores, setColaboradores] = useState<ColaboradorItem[]>([]);
   const [eventos, setEventos] = useState<EventoItem[]>([]);
@@ -233,29 +201,45 @@ export function QualidadeDashboardClient() {
   const [userRole, setUserRole] = useState("SUBSTITUTO");
   const [colaboradoresVisivel, setColaboradoresVisivel] = useState(true);
 
-  // Cálculo dinâmico do melhor mês do semestre (menor taxa de erro histórica)
+  const mesesGrafico = useMemo(() => {
+    return evolucaoMensal.map((item, idx) => {
+      const palette = EVOLUCAO_PALETTE[idx % EVOLUCAO_PALETTE.length]!;
+      const isAtual = item.mes === competenciaAtual;
+      return {
+        key: item.mes,
+        label: item.label,
+        shortLabel: item.label.split("/")[0] || item.mes.split("-")[1] || item.mes,
+        value: item.percentualErro,
+        limite: item.limite || 5.0,
+        ...palette,
+        tooltip: `${item.label}: ${item.percentualErro}% de erro (${isAtual ? "Mês em andamento — " : ""}Clique para filtrar)`,
+        badgeHighlight: isAtual ? "Mês Vigente em Andamento" : "Consolidado",
+      };
+    });
+  }, [evolucaoMensal, competenciaAtual]);
+
+  // Cálculo dinâmico do melhor mês do período retornado pela API (menor taxa de erro)
   const melhorMesSemestre = useMemo(() => {
-    return [...MESES_GRAFICO_EVOLUCAO].sort((a, b) => a.value - b.value)[0];
-  }, []);
+    if (mesesGrafico.length === 0) return null;
+    return [...mesesGrafico].sort((a, b) => a.value - b.value)[0]!;
+  }, [mesesGrafico]);
 
   const mesSelecionadoInfo = useMemo(() => {
-    const item = MESES_GRAFICO_EVOLUCAO.find((m) => m.key === competencia);
-    const taxa = item ? item.value : (kpis ? kpis.percentualErroGeral : 0.4);
+    const item = mesesGrafico.find((m) => m.key === competencia);
+    const taxa = item ? item.value : (kpis ? kpis.percentualErroGeral : 0);
     const label = item ? item.label : competencia;
     const dotColor = item ? item.dotColor : "#22D3EE";
-    const isMelhor = taxa === melhorMesSemestre.value;
-    const isAtual = competencia === "2026-10";
+    const isMelhor = Boolean(melhorMesSemestre && taxa === melhorMesSemestre.value && mesesGrafico.length > 0);
+    const isAtual = competencia === competenciaAtual;
 
-    let highlight = item ? item.badgeHighlight : "Consolidado";
-    if (isMelhor) {
-      highlight = "Melhor do semestre (Menor Erro)";
-    } else if (isAtual) {
-      highlight = `Mês Vigente em Andamento • Recorde: ${melhorMesSemestre.label} (${melhorMesSemestre.value}%)`;
-    } else {
-      highlight = `Consolidado • Recorde: ${melhorMesSemestre.label} (${melhorMesSemestre.value}%)`;
+    let highlight = isAtual ? "Mês Vigente em Andamento" : "Consolidado";
+    if (isMelhor && melhorMesSemestre) {
+      highlight = "Melhor do período (Menor Erro)";
+    } else if (melhorMesSemestre) {
+      highlight = `${isAtual ? "Mês Vigente em Andamento" : "Consolidado"} • Recorde: ${melhorMesSemestre.label} (${melhorMesSemestre.value}%)`;
     }
 
-    const multLimite = (5.0 / Math.max(0.1, taxa)).toFixed(1);
+    const multLimite = taxa > 0 ? (5.0 / taxa).toFixed(1) : "—";
 
     return {
       key: competencia,
@@ -272,9 +256,9 @@ export function QualidadeDashboardClient() {
       isMelhor,
       isAtual,
       badgeHighlight: highlight,
-      badgeRatio: `${multLimite}x abaixo do limite contratual`,
+      badgeRatio: taxa > 0 ? `${multLimite}x abaixo do limite contratual` : "Sem erros registrados",
     };
-  }, [competencia, kpis, melhorMesSemestre]);
+  }, [competencia, competenciaAtual, kpis, melhorMesSemestre, mesesGrafico]);
 
   // Estado para Cards clicáveis (NÃO REALIZADOS e QUANTIDADE DE ERROS) e listagem
   const [filtroSaldoFaltante, setFiltroSaldoFaltante] = useState(false);
@@ -343,7 +327,7 @@ export function QualidadeDashboardClient() {
     departamento: "Qualificação Registral",
     tipoRetorno: "TODOS",
     limitePercentual: 5.0,
-    competenciaInicio: "2026-09",
+    competenciaInicio: competenciaAtual,
   });
   const [revisaoForm, setRevisaoForm] = useState({
     idAndamento: "",
@@ -360,6 +344,7 @@ export function QualidadeDashboardClient() {
   // Carregar Dados da API
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setErroCarga(null);
     try {
       const params = new URLSearchParams({
         competencia,
@@ -371,34 +356,36 @@ export function QualidadeDashboardClient() {
       if (buscaGeral) params.set("search", buscaGeral);
 
       const res = await fetch(`/api/bi/qualidade/data?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setKpis(data.kpis);
-        const listaColabs = (data.colaboradores || []).map((c: ColaboradorItem) => ({
-          ...c,
-          nome: c.nome.toUpperCase(),
-        }));
-        setColaboradores(listaColabs);
-        const listaErros = (data.eventosErros || data.eventos || []).map((ev: EventoItem) => ({
-          ...ev,
-          usuarioDestino: ev.usuarioDestino ? ev.usuarioDestino.toUpperCase() : "NÃO ATRIBUÍDO",
-          usuarioOrigem: ev.usuarioOrigem ? ev.usuarioOrigem.toUpperCase() : "SISTEMA",
-        }));
-        setEventos(listaErros);
-        setEventosErros(listaErros);
-        setTopCausas(data.topCausas || []);
-        setEvolucaoMensal(data.evolucaoMensal || []);
-        setProtocolosFaltantes(data.protocolosFaltantes || []);
-        if (data.userRole) setUserRole(data.userRole);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      setKpis(data.kpis);
+      const listaColabs = (data.colaboradores || []).map((c: ColaboradorItem) => ({
+        ...c,
+        nome: c.nome.toUpperCase(),
+      }));
+      setColaboradores(listaColabs);
+      const listaErros = (data.eventosErros || data.eventos || []).map((ev: EventoItem) => ({
+        ...ev,
+        usuarioDestino: ev.usuarioDestino ? ev.usuarioDestino.toUpperCase() : "NÃO ATRIBUÍDO",
+        usuarioOrigem: ev.usuarioOrigem ? ev.usuarioOrigem.toUpperCase() : "SISTEMA",
+      }));
+      setEventos(listaErros);
+      setEventosErros(listaErros);
+      setTopCausas(data.topCausas || []);
+      setEvolucaoMensal(data.evolucaoMensal || []);
+      setProtocolosFaltantes(data.protocolosFaltantes || []);
+      if (data.userRole) setUserRole(data.userRole);
 
-        // Preenche o nome padrão no formulário de limite caso ainda vazio
-        if (listaColabs.length > 0) {
-          const primeiroColab = listaColabs[0].nome;
-          setLimiteForm((prev) => (!prev.colaboradorNome ? { ...prev, colaboradorNome: primeiroColab } : prev));
-        }
+      // Preenche o nome padrão no formulário de limite caso ainda vazio
+      if (listaColabs.length > 0) {
+        const primeiroColab = listaColabs[0].nome;
+        setLimiteForm((prev) => (!prev.colaboradorNome ? { ...prev, colaboradorNome: primeiroColab } : prev));
       }
     } catch (err) {
       console.error("Falha ao buscar dados de qualidade:", err);
+      setErroCarga("Não foi possível carregar os indicadores de qualidade agora. Tente novamente em instantes.");
     } finally {
       setLoading(false);
     }
@@ -859,7 +846,7 @@ export function QualidadeDashboardClient() {
     setFiltroCausa(null);
     setBuscaColaborador("");
     setBuscaGeral("");
-    setCompetencia("2026-10");
+    setCompetencia(competenciaAtual);
     setFiltroSaldoFaltante(false);
     setSubFiltroStatus("TODOS");
     setBuscaFaltante("");
@@ -890,6 +877,16 @@ export function QualidadeDashboardClient() {
           <span>Cálculo por data de entrada da prenotação</span>
         </div>
       </div>
+
+      {erroCarga && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-center gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{erroCarga}</span>
+        </div>
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════
            2. [HERO] CARD PRINCIPAL: QUALIDADE MÊS A MÊS (EVOLUÇÃO)
@@ -967,70 +964,78 @@ export function QualidadeDashboardClient() {
 
               {/* Barras Verticais Interativas */}
               <div className="absolute inset-0 flex items-end justify-around px-4 sm:px-12">
-                {MESES_GRAFICO_EVOLUCAO.map((m) => {
-                  const isSelected = competencia === m.key;
-                  const isMelhor = m.key === melhorMesSemestre.key;
-                  const isOut = m.key === "2026-10";
+                {mesesGrafico.length === 0 ? (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-slate-400 text-center px-4">
+                    {loading
+                      ? "Carregando histórico mensal…"
+                      : "Sem histórico mensal sincronizado para exibir a evolução."}
+                  </div>
+                ) : (
+                  mesesGrafico.map((m) => {
+                    const isSelected = competencia === m.key;
+                    const isMelhor = melhorMesSemestre?.key === m.key;
+                    const isAtual = m.key === competenciaAtual;
 
-                  return (
-                    <div
-                      key={m.key}
-                      onClick={() => setCompetencia(m.key)}
-                      className="group relative flex flex-col items-center cursor-pointer select-none"
-                    >
-                      {/* Indicador no topo da barra */}
-                      {isSelected ? (
-                        <div
-                          className="mb-2 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold shadow-xl whitespace-nowrap flex items-center gap-1.5 transition-all scale-105"
-                          style={{
-                            backgroundColor: "#0B1322",
-                            border: `2px solid ${m.dotColor}`,
-                            color: m.dotColor,
-                            boxShadow: `0 0 20px ${m.glowColor}`,
-                          }}
-                        >
-                          <span>{m.value}%</span>
-                          <span className="text-[9px] opacity-90 font-sans uppercase tracking-wider font-extrabold">
-                            • {isMelhor ? "RECORDE" : isOut ? "VIGENTE" : "ATIVO"}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-xs font-bold font-mono text-slate-300 mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all">
-                          {m.value}%
-                        </span>
-                      )}
-
-                      {/* A Barra */}
+                    return (
                       <div
-                        className={`w-12 sm:w-16 rounded-t-xl transition-all duration-300 ${
-                          isSelected
-                            ? `scale-105 sm:scale-110 z-10 brightness-110 border-t-2 border-x-2 ${m.borderActive} ring-4 ${m.ringColor}`
-                            : "opacity-75 hover:opacity-100 hover:scale-105"
-                        }`}
-                        style={{
-                          background: `linear-gradient(to bottom, ${m.colorFrom}, ${m.colorTo})`,
-                          height: `${(m.value / 2.5) * 180}px`,
-                          boxShadow: isSelected
-                            ? `0 0 30px ${m.shadowColor}, 0 0 50px ${m.glowColor}`
-                            : `0 0 15px ${m.glowColor}`,
-                        }}
-                      />
+                        key={m.key}
+                        onClick={() => setCompetencia(m.key)}
+                        className="group relative flex flex-col items-center cursor-pointer select-none"
+                      >
+                        {/* Indicador no topo da barra */}
+                        {isSelected ? (
+                          <div
+                            className="mb-2 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold shadow-xl whitespace-nowrap flex items-center gap-1.5 transition-all scale-105"
+                            style={{
+                              backgroundColor: "#0B1322",
+                              border: `2px solid ${m.dotColor}`,
+                              color: m.dotColor,
+                              boxShadow: `0 0 20px ${m.glowColor}`,
+                            }}
+                          >
+                            <span>{m.value}%</span>
+                            <span className="text-[9px] opacity-90 font-sans uppercase tracking-wider font-extrabold">
+                              • {isMelhor ? "RECORDE" : isAtual ? "VIGENTE" : "ATIVO"}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs font-bold font-mono text-slate-300 mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all">
+                            {m.value}%
+                          </span>
+                        )}
 
-                      {/* Tooltip ao passar o mouse */}
-                      <div className="absolute -top-12 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 border border-slate-700 text-slate-200 text-xs font-mono px-3 py-1 rounded-lg shadow-2xl pointer-events-none z-30 whitespace-nowrap flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: m.dotColor }} />
-                        <span>{m.tooltip}</span>
+                        {/* A Barra */}
+                        <div
+                          className={`w-12 sm:w-16 rounded-t-xl transition-all duration-300 ${
+                            isSelected
+                              ? `scale-105 sm:scale-110 z-10 brightness-110 border-t-2 border-x-2 ${m.borderActive} ring-4 ${m.ringColor}`
+                              : "opacity-75 hover:opacity-100 hover:scale-105"
+                          }`}
+                          style={{
+                            background: `linear-gradient(to bottom, ${m.colorFrom}, ${m.colorTo})`,
+                            height: `${Math.min(180, Math.max(6, (m.value / 2.5) * 180))}px`,
+                            boxShadow: isSelected
+                              ? `0 0 30px ${m.shadowColor}, 0 0 50px ${m.glowColor}`
+                              : `0 0 15px ${m.glowColor}`,
+                          }}
+                        />
+
+                        {/* Tooltip ao passar o mouse */}
+                        <div className="absolute -top-12 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 border border-slate-700 text-slate-200 text-xs font-mono px-3 py-1 rounded-lg shadow-2xl pointer-events-none z-30 whitespace-nowrap flex items-center gap-2">
+                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: m.dotColor }} />
+                          <span>{m.tooltip}</span>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
 
           {/* Labels do Eixo X - Clicáveis */}
           <div className="flex items-center justify-around pl-12 pr-4 sm:pr-12 pt-3 text-xs sm:text-sm font-mono text-[#94A3B8]">
-            {MESES_GRAFICO_EVOLUCAO.map((m) => {
+            {mesesGrafico.map((m) => {
               const isSelected = competencia === m.key;
               return (
                 <button

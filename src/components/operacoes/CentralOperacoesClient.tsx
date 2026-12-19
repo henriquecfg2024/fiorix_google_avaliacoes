@@ -92,6 +92,7 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
   const [activeTab, setActiveTab] = useState<'overview' | 'audit' | 'alerts'>('overview');
   const [isPending, startTransition] = useTransition();
   const [secondsAgo, setSecondsAgo] = useState<number>(0);
+  const lastRefreshAtRef = useRef<number>(Date.now());
   const [showFailures, setShowFailures] = useState(false);
   const [selectedConnectorId, setSelectedConnectorId] = useState<string | null>(() => {
     const nodes = initialHealth.connectorCluster?.nodes ?? [];
@@ -132,6 +133,7 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
       if (res.ok) {
         const data: OperationsHealthSnapshot = await res.json();
         setHealth(data);
+        lastRefreshAtRef.current = Date.now();
         setSecondsAgo(0);
         if (showToast) {
           toast.success('Central de Operações atualizada', {
@@ -153,7 +155,7 @@ export function CentralOperacoesClient({ initialHealth, userName }: Props) {
     }, 60000);
 
     const handleVisibilityChange = () => {
-      if (!document.hidden && secondsAgo >= 30) {
+      if (!document.hidden && Date.now() - lastRefreshAtRef.current >= 30_000) {
         refreshHealth(false, false);
       }
     };

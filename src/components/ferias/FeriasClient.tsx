@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { getAnoPadraoEscalaFerias, getAnosSelectEscalaFerias } from "@/lib/ferias/ano-padrao";
 import {
   Calendar,
   CalendarCheck,
@@ -16,6 +17,7 @@ interface FeriasClientProps {
   userRole?: string;
   userName?: string;
   userId?: string;
+  initialAno?: number;
   initialPublicacao?: PublicacaoStatus;
   initialFerias?: EscalaItem | null;
 }
@@ -103,12 +105,18 @@ function formatShortDateBr(iso?: string | null): string {
 
 export function FeriasClient({
   userRole = "USER",
+  initialAno,
   initialPublicacao,
   initialFerias,
 }: FeriasClientProps) {
   const isPrivilegedViewer = ["ADMIN", "RH", "MASTER", "GESTOR", "SUBSTITUTO"].includes(userRole);
+  const anoPadrao = useMemo(() => initialAno ?? getAnoPadraoEscalaFerias(), [initialAno]);
+  const anosDisponiveis = useMemo(() => {
+    const base = getAnosSelectEscalaFerias();
+    return base.includes(anoPadrao) ? base : [anoPadrao - 1, anoPadrao, anoPadrao + 1];
+  }, [anoPadrao]);
 
-  const [ano, setAno] = useState(2027);
+  const [ano, setAno] = useState(anoPadrao);
   const [loading, setLoading] = useState(!initialPublicacao);
   const [publicacao, setPublicacao] = useState<PublicacaoStatus>(
     initialPublicacao || { ano, status: "PUBLICADA" }
@@ -116,7 +124,7 @@ export function FeriasClient({
   const [minhasFerias, setMinhasFerias] = useState<EscalaItem | null>(initialFerias ?? null);
 
   useEffect(() => {
-    if (ano === 2027 && initialPublicacao) {
+    if (ano === anoPadrao && initialPublicacao) {
       setPublicacao(initialPublicacao);
       setMinhasFerias(initialFerias ?? null);
       setLoading(false);
@@ -144,7 +152,7 @@ export function FeriasClient({
     return () => {
       cancelled = true;
     };
-  }, [ano, initialPublicacao, initialFerias]);
+  }, [ano, anoPadrao, initialPublicacao, initialFerias]);
 
   const mesesCalendario = getMesesCalendario(ano, minhasFerias);
   const historicoEvents = minhasFerias?.historico || [];
@@ -318,9 +326,11 @@ export function FeriasClient({
                 onChange={(e) => setAno(Number(e.target.value))}
                 className="appearance-none bg-[#080D1A] border border-white/15 text-white text-sm font-semibold rounded-xl px-4 py-2.5 pr-10 focus:outline-none focus:border-cyan-500/50 cursor-pointer transition-colors hover:bg-white/[0.04]"
               >
-                <option value={2026} className="bg-[#0B1020] text-white">Ano 2026</option>
-                <option value={2027} className="bg-[#0B1020] text-white">Ano 2027</option>
-                <option value={2028} className="bg-[#0B1020] text-white">Ano 2028</option>
+                {anosDisponiveis.map((opcaoAno) => (
+                  <option key={opcaoAno} value={opcaoAno} className="bg-[#0B1020] text-white">
+                    Ano {opcaoAno}
+                  </option>
+                ))}
               </select>
               <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400 pointer-events-none" />
             </div>

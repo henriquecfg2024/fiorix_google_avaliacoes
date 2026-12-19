@@ -702,15 +702,13 @@ export function TrajetoriaClient({ initialProtocolo }: TrajetoriaClientProps) {
   const inputRef                      = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // Recentes = somente protocolos realmente consultados neste navegador (sem sugestões inventadas)
     try {
       const saved = localStorage.getItem('fiorix_recent_protocolos');
-      if (saved) {
-        setRecentes(JSON.parse(saved));
-      } else {
-        setRecentes(['642967', '642910', '641882', '640551', '639204']);
-      }
+      const parsed: unknown = saved ? JSON.parse(saved) : [];
+      setRecentes(Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string').slice(0, 5) : []);
     } catch {
-      setRecentes(['642967', '642910', '641882', '640551', '639204']);
+      setRecentes([]);
     }
   }, []);
 

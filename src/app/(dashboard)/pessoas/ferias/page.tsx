@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { FeriasClient } from "@/components/ferias/FeriasClient";
 import { getMinhasFeriasAction } from "@/app/actions/ferias";
 import { EscalaItem, PublicacaoStatus } from "@/lib/ferias/ferias-repository";
+import { getAnoPadraoEscalaFerias } from "@/lib/ferias/ano-padrao";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,7 @@ export const metadata = {
 };
 
 export default async function FeriasPage() {
+  const anoPadrao = getAnoPadraoEscalaFerias();
   let userRole = "USER";
   let userName = "Colaborador";
   let userId = "";
@@ -23,8 +25,8 @@ export default async function FeriasPage() {
       userName = session.user.name || "Colaborador";
       userId = session.user.id || "";
 
-      // Pré-carrega no servidor para ano padrão 2027 (Zero Layout Shift)
-      const res = await getMinhasFeriasAction({ ano: 2027 });
+      // Pré-carrega no servidor para o ano padrão dinâmico (Zero Layout Shift)
+      const res = await getMinhasFeriasAction({ ano: anoPadrao });
       initialPublicacao = res.publicacao;
       initialFerias = res.ferias;
     }
@@ -37,6 +39,7 @@ export default async function FeriasPage() {
       userRole={userRole}
       userName={userName}
       userId={userId}
+      initialAno={anoPadrao}
       initialPublicacao={initialPublicacao}
       initialFerias={initialFerias}
     />

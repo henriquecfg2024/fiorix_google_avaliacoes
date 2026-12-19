@@ -1,4 +1,5 @@
 import React from 'react';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import Link from 'next/link';
@@ -40,27 +41,6 @@ export default async function AvaliacoesPage({
   if (statusFilter === 'RESPONDED') whereClause.status = 'RESPONDED';
   if (ratingFilter) whereClause.rating = ratingFilter;
 
-  if (searchQuery && colabFilter) {
-    whereClause.AND = [
-      {
-        OR: [
-          { reviewerName: { contains: searchQuery, mode: 'insensitive' } },
-          { comment: { contains: searchQuery, mode: 'insensitive' } },
-          { response: { is: { content: { contains: searchQuery, mode: 'insensitive' } } } },
-        ],
-      },
-      { comment: { contains: colabFilter, mode: 'insensitive' } },
-    ];
-  } else if (searchQuery) {
-    whereClause.OR = [
-      { reviewerName: { contains: searchQuery, mode: 'insensitive' } },
-      { comment: { contains: searchQuery, mode: 'insensitive' } },
-      { response: { is: { content: { contains: searchQuery, mode: 'insensitive' } } } },
-    ];
-  } else if (colabFilter) {
-    whereClause.comment = { contains: colabFilter, mode: 'insensitive' };
-  }
-
   const rawPage = Array.isArray(searchParams?.page) ? searchParams.page[0] : searchParams?.page;
   const currentPage = Math.max(1, parseInt(typeof rawPage === 'string' ? rawPage : '1', 10) || 1);
   const rawLimit = Array.isArray(searchParams?.limit) ? searchParams.limit[0] : searchParams?.limit;
@@ -69,22 +49,23 @@ export default async function AvaliacoesPage({
 
   let dbReviews: any[] = [];
   let hasDbData = false;
-  let totalCount = 549;
-  let totalFilteredCount = 549;
+  let totalCount = 0;
+  let totalFilteredCount = 0;
   let pendingCount = 0;
-  let respondedCount = 549;
-  let staffList: string[] = ['Lucas', 'Ana', 'Edvan', 'Juliana', 'Sarah', 'Ricardo', 'Anne', 'Theodoro', 'Guilherme'];
+  let respondedCount = 0;
+  let staffList: string[] = [];
+  let erroCarga = false;
   let ratingStats = {
-    count5: 467,
-    pct5: 85.0,
-    count4: 44,
-    pct4: 8.0,
-    count3: 16,
-    pct3: 3.0,
-    count12: 22,
-    pct12: 4.0,
-    pctPositive: 93.0,
-    avg: "4.4",
+    count5: 0,
+    pct5: 0,
+    count4: 0,
+    pct4: 0,
+    count3: 0,
+    pct3: 0,
+    count12: 0,
+    pct12: 0,
+    pctPositive: 0,
+    avg: "0.0",
   };
 
   try {
@@ -96,10 +77,56 @@ export default async function AvaliacoesPage({
       }),
       prisma.colaborador.findMany({
         where: { tenantId, active: true },
-        select: { name: true },
+        select: { id: true, name: true, aliases: true },
         orderBy: { name: 'asc' },
       }),
     ]);
+
+    // Constrói cláusula de colaborador com paridade ao ranking de /relatorios (relação mentions + aliases + comentário)
+    let colabClause: Prisma.ReviewWhereInput | null = null;
+    if (colabFilter) {
+      const normalizedFilter = colabFilter.trim().toLowerCase();
+      const matchedColab = activeColabs.find(
+        (c) =>
+          c.name.trim().toLowerCase() === normalizedFilter ||
+          (c.aliases || []).some((a) => a.trim().toLowerCase() === normalizedFilter),
+      );
+      if (matchedColab) {
+        const terms = Array.from(
+          new Set(
+            [matchedColab.name, ...(matchedColab.aliases || [])]
+              .map((t) => t.trim())
+              .filter(Boolean),
+          ),
+        );
+        colabClause = {
+          OR: [
+            { mentions: { some: { colaboradorId: matchedColab.id } } },
+            ...terms.map((term) => ({ comment: { contains: term, mode: 'insensitive' as const } })),
+          ],
+        };
+      } else {
+        colabClause = { comment: { contains: colabFilter, mode: 'insensitive' as const } };
+      }
+    }
+
+    const searchClause = searchQuery
+      ? {
+          OR: [
+            { reviewerName: { contains: searchQuery, mode: 'insensitive' } },
+            { comment: { contains: searchQuery, mode: 'insensitive' } },
+            { response: { is: { content: { contains: searchQuery, mode: 'insensitive' } } } },
+          ],
+        }
+      : null;
+
+    if (searchClause && colabClause) {
+      whereClause.AND = [searchClause, colabClause];
+    } else if (searchClause) {
+      whereClause.OR = searchClause.OR;
+    } else if (colabClause) {
+      whereClause.AND = [colabClause];
+    }
 
     let dbTotal = 0;
     let dbPending = 0;
@@ -165,103 +192,18 @@ export default async function AvaliacoesPage({
         avg: (weightedSum / dbTotal).toFixed(1),
       };
 
-      if (activeColabs.length > 0) {
-        staffList = Array.from(new Set([...activeColabs.map((c) => c.name), ...staffList])).sort();
-      }
     }
+    // Nomes para destacar menções vêm somente do cadastro real de colaboradores
+    staffList = Array.from(new Set(activeColabs.map((c) => c.name))).sort();
   } catch (err) {
     console.error('Error fetching reviews:', err);
+    erroCarga = true;
   }
 
-  const mockReviewsSample = [
-    {
-      id: 'mock-1',
-      googleId: 'AbFv0qmQDBmHWPhr_sample1',
-      reviewerName: 'Daniel Costa',
-      rating: 5,
-      comment: null,
-      status: 'RESPONDED',
-      publishedAt: new Date('2026-08-07T15:23:00'),
-      response: {
-        content:
-          'Prezado Daniel Costa, agradecemos imensamente por sua avaliação 5 estrelas! Ficamos honrados em oferecer um atendimento de excelência no 7º Cartório de Imóveis de SP.',
-      },
-    },
-    {
-      id: 'mock-2',
-      googleId: 'AbFv0qmQDBmHWPhr_sample2',
-      reviewerName: 'Cleber A. Coutinho',
-      rating: 5,
-      comment: 'Muito bem atendido pelo Sr Edvan!! Parabéns a toda equipe pela recepção!!!',
-      status: 'RESPONDED',
-      publishedAt: new Date('2026-08-07T11:45:00'),
-      response: {
-        content:
-          'Prezado Cleber A. Coutinho, muito obrigado por registrar sua avaliação positiva! Repassaremos seus elogios diretamente ao escrevente Edvan e a toda nossa recepção.',
-      },
-    },
-    {
-      id: 'mock-3',
-      googleId: 'AbFv0qmQDBmHWPhr_sample3',
-      reviewerName: 'Reinaldo Kosmo',
-      rating: 1,
-      comment:
-        'Solicitei o cancelamento de alienação fiduciária em 21/07. O prazo informado foi de 10 dias úteis conforme prevê as normas da Corregedoria Geral da Justiça do TJ/SP. Hoje é dia 05/08, ultrapassou o prazo legal e o título continua em preparação sem nenhuma justificativa. Absurdo a falta de concorrência e o descaso no atendimento ao cliente.',
-      status: 'RESPONDED',
-      publishedAt: new Date('2026-08-05T09:12:00'),
-      response: {
-        content:
-          'Prezado Reinaldo Kosmo, lamentamos formalmente o transtorno e a demora no cancelamento de alienação fiduciária. Solicitamos que envie o número do seu protocolo para sac@7risp.com.br ou ligue para (11) 3218-0527 para priorizarmos a finalização do seu título imediatamente.',
-      },
-    },
-    {
-      id: 'mock-4',
-      googleId: 'AbFv0qmQDBmHWPhr_sample4',
-      reviewerName: 'Maria Santos',
-      rating: 3,
-      comment: 'Atendimento ok mas a fila estava absurda. Esperei 1h20min para ser chamada.',
-      status: 'RESPONDED',
-      publishedAt: new Date('2026-07-21T14:30:00'),
-      response: {
-        content:
-          'Prezada Maria Santos, agradecemos seu relato. Pedimos sinceras desculpas pelo tempo de espera excessivo em nossa recepção e informamos que já estamos implementando melhorias de triagem.',
-      },
-    },
-    {
-      id: 'mock-5',
-      googleId: 'AbFv0qmQDBmHWPhr_sample5',
-      reviewerName: 'Glória Gomes',
-      rating: 5,
-      comment: 'Gostaria de registrar meu agradecimento pelo excelente atendimento prestado pela Ana.',
-      status: 'RESPONDED',
-      publishedAt: new Date('2026-07-23T16:10:00'),
-      response: {
-        content:
-          'Olá Glória Gomes! Ficamos extremamente felizes com seu reconhecimento ao atendimento prestado pela escrevente Ana. Já repassamos seu elogio a ela. Conte sempre conosco!',
-      },
-    },
-  ];
-
-  let displayReviews = hasDbData ? dbReviews : mockReviewsSample;
-
+  // Sem dados de exemplo: a lista mostra somente avaliações reais (estado vazio honesto quando não houver)
+  const displayReviews = dbReviews;
   if (!hasDbData) {
-    if (statusFilter === 'PENDING') displayReviews = displayReviews.filter((r) => r.status === 'PENDING');
-    else if (statusFilter === 'RESPONDED') displayReviews = displayReviews.filter((r) => r.status === 'RESPONDED');
-
-    if (ratingFilter) {
-      displayReviews = ratingFilter === 3 ? displayReviews.filter((r) => r.rating <= 3) : displayReviews.filter((r) => r.rating === ratingFilter);
-    }
-    if (searchQuery) {
-      displayReviews = displayReviews.filter(
-        (r) =>
-          (r.comment || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-          r.reviewerName.toLowerCase().includes(searchQuery.toLowerCase()),
-      );
-    }
-    if (colabFilter) {
-      displayReviews = displayReviews.filter((r) => (r.comment || '').toLowerCase().includes(colabFilter.toLowerCase()));
-    }
-    totalFilteredCount = displayReviews.length;
+    totalFilteredCount = 0;
   }
 
   const effectiveTotalCount = hasDbData ? totalFilteredCount : displayReviews.length;
@@ -561,9 +503,15 @@ export default async function AvaliacoesPage({
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/[0.05] text-white/60">
               <MessageSquare className="h-6 w-6" />
             </div>
-            <h3 className="text-base font-bold text-white">Nenhuma avaliação encontrada</h3>
+            <h3 className="text-base font-bold text-white">
+              {erroCarga ? 'Não foi possível carregar as avaliações agora' : 'Nenhuma avaliação encontrada'}
+            </h3>
             <p className="mx-auto max-w-sm text-xs text-white/60">
-              Tente remover alguns filtros ou buscar por outro termo para encontrar o registro desejado.
+              {erroCarga
+                ? 'Houve uma falha ao consultar o banco. Atualize a página em instantes.'
+                : hasDbData
+                  ? 'Tente remover alguns filtros ou buscar por outro termo para encontrar o registro desejado.'
+                  : 'Ainda não há avaliações do Google sincronizadas para este cartório.'}
             </p>
             <Link prefetch={false} href="/avaliacoes" className="inline-block rounded-xl border border-white/20 bg-[#080D1A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/[0.08]">
               Ver todas as avaliações

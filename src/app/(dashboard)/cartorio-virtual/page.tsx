@@ -2,8 +2,9 @@ import React from "react";
 import { exigirAcessoRotaCartorioVirtual } from "@/lib/cartorio-virtual/permissions";
 import {
   listarAnotacoesCartorioVirtual,
+  listarLotesImpressaoCartorioVirtual,
   listarPedidosCartorioVirtual,
-  obterResumoVisaoGeralCartorioVirtual,
+  montarResumoVisaoGeralCartorioVirtual,
 } from "@/lib/cartorio-virtual/repository";
 import type { FiltroConferenciaEscrevente } from "@/lib/cartorio-virtual/types";
 import {
@@ -36,11 +37,19 @@ export default async function CartorioVirtualVisaoGeralPage({
 
   const buscaInicial = typeof sp.busca === "string" ? sp.busca : "";
 
-  const [resumo, { pedidos }, anotacoes] = await Promise.all([
-    obterResumoVisaoGeralCartorioVirtual(ctx.tenantId),
+  const [{ pedidos, migracaoPendente, ambienteSintetico }, anotacoes, lotes] = await Promise.all([
     listarPedidosCartorioVirtual(ctx.tenantId),
     listarAnotacoesCartorioVirtual(ctx.tenantId),
+    listarLotesImpressaoCartorioVirtual(ctx.tenantId),
   ]);
+
+  const resumo = montarResumoVisaoGeralCartorioVirtual({
+    pedidos,
+    anotacoes,
+    lotes,
+    migracaoPendente,
+    ambienteSintetico,
+  });
 
   const contagemObj: Record<string, number> = {};
   for (const a of anotacoes) {

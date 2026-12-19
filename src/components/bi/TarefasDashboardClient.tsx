@@ -172,6 +172,8 @@ function formatDisplayDate(dateStr: string | null | undefined): string {
 }
 
 export function TarefasDashboardClient() {
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const cutoffOldYear = currentYear - 2;
   const [tarefas, setTarefas] = useState<TarefaRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedAno, setSelectedAno] = useState<string>("ALL");
@@ -276,12 +278,10 @@ export function TarefasDashboardClient() {
     return tarefas.filter((t) => {
       if (selectedAno !== "ALL") {
         const year = getTarefaYear(t);
-        if (selectedAno === "2026" && year !== 2026) return false;
-        if (selectedAno === "2025" && year !== 2025) return false;
-        if (selectedAno === "2024" && year !== 2024) return false;
-        if (selectedAno === "ANTERIORES" && (year === null || year >= 2025)) return false;
-        if (!["2026", "2025", "2024", "ANTERIORES"].includes(selectedAno)) {
-          if (String(year) !== selectedAno) return false;
+        if (selectedAno === "ANTERIORES") {
+          if (year === null || year >= cutoffOldYear) return false;
+        } else if (String(year) !== selectedAno) {
+          return false;
         }
       }
 
@@ -296,7 +296,7 @@ export function TarefasDashboardClient() {
 
       return true;
     });
-  }, [tarefas, selectedAno, selectedTipoAto]);
+  }, [tarefas, selectedAno, selectedTipoAto, cutoffOldYear]);
 
   // Lista de Tipos de Atos Únicos para filtro
   const listaTiposUnicos = useMemo(() => {
@@ -840,8 +840,8 @@ export function TarefasDashboardClient() {
               )}
             </div>
             <p className="text-xs text-white/60">
-              {selectedAno === "2026" && selectedTipoAto === "PRENOTACAO"
-                ? "🎯 Amostragem alinhada com o universo do BI METAS (2026 • Prenotações)"
+              {selectedAno === String(currentYear) && selectedTipoAto === "PRENOTACAO"
+                ? `🎯 Amostragem alinhada com o universo do BI METAS (${currentYear} • Prenotações)`
                 : "Alinhe a amostragem com o METAS ou visualize todo o estoque ativo do cartório."}
             </p>
           </div>
@@ -857,10 +857,10 @@ export function TarefasDashboardClient() {
               className="h-9 rounded-xl border border-white/20 bg-[#080D1A] px-3 text-xs font-medium text-white shadow-sm transition-colors hover:border-white/30 focus:border-purple-500 focus:outline-none"
             >
               <option value="ALL" className="bg-[#0B1020] text-white">Todos os Anos (Estoque Total)</option>
-              <option value="2026" className="bg-[#0B1020] text-white">2026 (Ano Atual • Padrão Metas)</option>
-              <option value="2025" className="bg-[#0B1020] text-white">2025</option>
-              <option value="2024" className="bg-[#0B1020] text-white">2024</option>
-              <option value="ANTERIORES" className="bg-[#0B1020] text-white">2024 e Anteriores (Histórico)</option>
+              <option value={String(currentYear)} className="bg-[#0B1020] text-white">{currentYear} (Ano Atual • Padrão Metas)</option>
+              <option value={String(currentYear - 1)} className="bg-[#0B1020] text-white">{currentYear - 1}</option>
+              <option value={String(currentYear - 2)} className="bg-[#0B1020] text-white">{currentYear - 2}</option>
+              <option value="ANTERIORES" className="bg-[#0B1020] text-white">{currentYear - 3} e Anteriores (Histórico)</option>
             </select>
           </div>
 

@@ -884,14 +884,14 @@ export async function obterDetalhePedidoCartorioVirtual(
   return { pedido, pendencias, anotacoes, revisoes, historico, ambienteSintetico };
 }
 
-export async function obterResumoVisaoGeralCartorioVirtual(
-  tenantId: string
-): Promise<ResumoVisaoGeralCartorioVirtual> {
-  const { pedidos, migracaoPendente, ambienteSintetico } = await listarPedidosCartorioVirtual(
-    tenantId
-  );
-  const anotacoes = await listarAnotacoesCartorioVirtual(tenantId);
-  const lotes = await listarLotesImpressaoCartorioVirtual(tenantId);
+export function montarResumoVisaoGeralCartorioVirtual(params: {
+  pedidos: PedidoCertidaoDetalheDTO[];
+  anotacoes: AnotacaoTarefaDTO[];
+  lotes: LoteImpressaoResumoDTO[];
+  migracaoPendente: boolean;
+  ambienteSintetico: boolean;
+}): ResumoVisaoGeralCartorioVirtual {
+  const { pedidos, anotacoes, lotes, migracaoPendente, ambienteSintetico } = params;
 
   const avaliados = pedidos.filter((p) => p.statusComparacao !== "AGUARDANDO_EQUIPE");
   const convergentes = avaliados.filter((p) => p.statusComparacao === "CONVERGENTE").length;
@@ -935,6 +935,24 @@ export async function obterResumoVisaoGeralCartorioVirtual(
         avaliados.length > 0 ? Math.round((convergentes / avaliados.length) * 100) : 0,
     },
   };
+}
+
+export async function obterResumoVisaoGeralCartorioVirtual(
+  tenantId: string
+): Promise<ResumoVisaoGeralCartorioVirtual> {
+  const [{ pedidos, migracaoPendente, ambienteSintetico }, anotacoes, lotes] = await Promise.all([
+    listarPedidosCartorioVirtual(tenantId),
+    listarAnotacoesCartorioVirtual(tenantId),
+    listarLotesImpressaoCartorioVirtual(tenantId),
+  ]);
+
+  return montarResumoVisaoGeralCartorioVirtual({
+    pedidos,
+    anotacoes,
+    lotes,
+    migracaoPendente,
+    ambienteSintetico,
+  });
 }
 
 export async function listarPendenciasCartorioVirtual(

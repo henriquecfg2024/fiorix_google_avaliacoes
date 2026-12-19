@@ -76,19 +76,8 @@ export default async function RelatoriosPage() {
     });
   }
 
-  const mockColaboradoresSample = [
-    { id: 'm-1', nome: 'Ricardo Marçal', elogios: 77, mencoes: 77, notaMedia: '5.0' },
-    { id: 'm-2', nome: 'Ana', elogios: 19, mencoes: 27, notaMedia: '3.9' },
-    { id: 'm-3', nome: 'Jonatan', elogios: 5, mencoes: 5, notaMedia: '5.0' },
-    { id: 'm-4', nome: 'Lucas', elogios: 10, mencoes: 10, notaMedia: '5.0' },
-    { id: 'm-5', nome: 'Anne', elogios: 4, mencoes: 4, notaMedia: '5.0' },
-    { id: 'm-6', nome: 'Jozilene', elogios: 2, mencoes: 3, notaMedia: '3.7' },
-    { id: 'm-7', nome: 'Bruno', elogios: 2, mencoes: 2, notaMedia: '5.0' },
-    { id: 'm-8', nome: 'David Bruno', elogios: 1, mencoes: 1, notaMedia: '5.0' },
-  ];
-
-  let colaboradoresList = Array.from(rawColabMap.values()).map((col) => {
-    const notaMedia = col.ratings.length > 0 ? (col.ratings.reduce((a, b) => a + b, 0) / col.ratings.length).toFixed(1) : '5.0';
+  const colaboradoresList = Array.from(rawColabMap.values()).map((col) => {
+    const notaMedia = col.ratings.length > 0 ? (col.ratings.reduce((a, b) => a + b, 0) / col.ratings.length).toFixed(1) : '—';
     return {
       id: col.id,
       nome: col.nome,
@@ -98,7 +87,6 @@ export default async function RelatoriosPage() {
     };
   });
 
-  if (colaboradoresList.length === 0 || dbColaboradores.length === 0) colaboradoresList = mockColaboradoresSample;
   colaboradoresList.sort((a, b) => b.mencoes - a.mencoes);
 
   const top1 = colaboradoresList[0];
@@ -244,6 +232,13 @@ export default async function RelatoriosPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/8 font-medium text-white/80">
+                {colaboradoresList.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-xs text-white/60">
+                      Nenhum colaborador com menções registradas ainda. Cadastre nomes e apelidos em Configurações › Colaboradores.
+                    </td>
+                  </tr>
+                )}
                 {colaboradoresList.map((col, idx) => {
                   const rankMedal = idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`;
                   const rowBg =
@@ -255,8 +250,8 @@ export default async function RelatoriosPage() {
                           ? 'bg-orange-500/[0.06] hover:bg-orange-500/[0.10]'
                           : 'hover:bg-white/[0.03]';
 
-                  const searchUrl = `/avaliacoes?search=${encodeURIComponent(col.nome)}`;
-                  const pctPositiva = col.mencoes > 0 ? ((col.elogios / col.mencoes) * 100).toFixed(0) : '100';
+                  const searchUrl = `/avaliacoes?colaborador=${encodeURIComponent(col.nome)}`;
+                  const pctPositiva = col.mencoes > 0 ? ((col.elogios / col.mencoes) * 100).toFixed(0) : '—';
 
                   return (
                     <tr key={col.id || idx} className={`${rowBg} transition-colors`}>
@@ -285,7 +280,7 @@ export default async function RelatoriosPage() {
 
                       <td className="p-3 text-center font-bold text-white/80 sm:p-4">{col.mencoes}</td>
 
-                      <td className="p-3 text-center font-bold text-white/80 sm:p-4">{pctPositiva}%</td>
+                      <td className="p-3 text-center font-bold text-white/80 sm:p-4">{pctPositiva === '—' ? '—' : `${pctPositiva}%`}</td>
 
                       <td className="p-3 text-center sm:p-4">
                         <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-500/25 bg-amber-500/12 px-2 py-1 text-[10px] font-extrabold text-amber-300 sm:px-2.5 sm:text-xs">

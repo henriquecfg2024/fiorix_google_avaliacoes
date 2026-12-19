@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import {
   AlertTriangle,
   Archive,
@@ -1070,15 +1071,23 @@ export function ArquivoManifestacoes() {
                               <span className="truncate" title={aberta.arquivoOrigem.relativePath}>
                                 {aberta.arquivoOrigem.name} ({aberta.arquivoOrigem.relativePath})
                               </span>
-                              <Link
-                                href={`/gestao-documental/visualizador?busca=${encodeURIComponent(
-                                  aberta.numeroProcesso || aberta.arquivoOrigem.name,
-                                )}`}
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const caminho = aberta.arquivoOrigem?.relativePath || aberta.arquivoOrigem?.name || '';
+                                  try {
+                                    await navigator.clipboard.writeText(caminho);
+                                    toast.success('Caminho do procedimento original copiado. Cole na busca do Visualizador para abri-lo.');
+                                  } catch {
+                                    toast.error('Não foi possível copiar o caminho. Selecione o texto ao lado e copie manualmente.');
+                                  }
+                                }}
                                 className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-sans text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20"
+                                title="Copia o caminho do arquivo de origem no acervo"
                               >
                                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                                <span>Consultar procedimento original</span>
-                              </Link>
+                                <span>Copiar caminho do original</span>
+                              </button>
                             </dd>
                           </div>
                         )}

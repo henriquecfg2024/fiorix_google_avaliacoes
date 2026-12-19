@@ -37,6 +37,7 @@ export default async function ConfiguracoesPage({
   }
 
   const isUserOnly = userRole === 'USER';
+  const canAccessOperacoes = ['MASTER', 'ADMIN'].includes(userRole.toUpperCase());
 
   let connection = null;
   if (tenantId && !isUserOnly) {
@@ -64,9 +65,13 @@ export default async function ConfiguracoesPage({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-mono">
-              <Link href="/sistema/operacoes" className="text-slate-400 hover:text-white transition-colors tracking-wider">
-                SISTEMA &amp; TECNOLOGIA
-              </Link>
+              {canAccessOperacoes ? (
+                <Link href="/sistema/operacoes" className="text-slate-400 hover:text-white transition-colors tracking-wider">
+                  SISTEMA &amp; TECNOLOGIA
+                </Link>
+              ) : (
+                <span className="text-slate-400 tracking-wider">SISTEMA &amp; TECNOLOGIA</span>
+              )}
               <span className="text-slate-600">/</span>
               <span className="text-sky-400 font-bold tracking-wider">CONFIGURAÇÕES</span>
             </div>
@@ -379,7 +384,7 @@ export default async function ConfiguracoesPage({
                       </div>
 
                       <Link
-                        href="/configuracoes/cartorios"
+                        href="/master/tenants"
                         className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-[#090D17] hover:bg-[#111827] hover:border-sky-500/40 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:text-white transition-colors w-fit"
                       >
                         <span>Cadastrar Novos Cartórios</span>

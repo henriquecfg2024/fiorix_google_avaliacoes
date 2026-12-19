@@ -257,6 +257,36 @@ export function FiorixTopbar() {
               <Accordion type="single" collapsible className="space-y-1 mt-1">
                 {Object.entries(visibleGroups).map(([key, group]) => {
                   const GroupIcon = group.icon;
+                  const directHref = (group as { href?: string }).href;
+                  if (directHref) {
+                    const active = isActive(directHref);
+                    return (
+                      <Link
+                        key={key}
+                        href={directHref}
+                        onClick={() => {
+                          handleNavClick(directHref);
+                          setIsMobileMenuOpen(false);
+                        }}
+                        className={`flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-bold transition-all duration-200 ${
+                          navigatingTo === directHref
+                            ? "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+                            : active
+                            ? "bg-white/[0.08] text-white border border-white/10"
+                            : isNavigating
+                            ? "text-white/40 pointer-events-none border border-transparent"
+                            : "text-white/70 hover:bg-white/5 hover:text-white border border-transparent"
+                        }`}
+                      >
+                        {navigatingTo === directHref ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+                        ) : (
+                          <GroupIcon className="w-4 h-4 opacity-75" />
+                        )}
+                        <span>{group.label}</span>
+                      </Link>
+                    );
+                  }
                   return (
                     <AccordionItem key={key} value={key} className="border-none">
                       <AccordionTrigger className="flex items-center justify-between px-4 py-3 rounded-xl text-xs font-bold text-white/70 hover:bg-white/5 hover:text-white hover:no-underline [&[data-state=open]>svg]:rotate-90">
@@ -269,6 +299,8 @@ export function FiorixTopbar() {
                         {group.items.map((item: any) => {
                           const active = isActive(item.href);
                           const ItemIcon = item.icon;
+                          const resolvedBadge =
+                            (item.badgeKey ? navigationStats[item.badgeKey] : undefined) || item.badge;
                           return (
                             <Link
                               key={item.href}
@@ -296,13 +328,13 @@ export function FiorixTopbar() {
                                     NOVO
                                   </span>
                                 )}
-                                {!item.isNew && (item.badgeKey || item.badge) && (
+                                {!item.isNew && Boolean(resolvedBadge) && (
                                   <span
                                     className={`px-1.5 py-0.2 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0 ${badgeColorClass(
                                       item.badgeVariant
                                     )}`}
                                   >
-                                    {(item.badgeKey && navigationStats[item.badgeKey]) || item.badge}
+                                    {resolvedBadge}
                                   </span>
                                 )}
                               </div>

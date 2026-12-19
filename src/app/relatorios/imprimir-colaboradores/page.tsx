@@ -6,38 +6,6 @@ import { requireAuth } from '@/lib/auth-helpers';
 
 export const dynamic = 'force-dynamic';
 
-const DEMO_METRICS: Record<string, { elogios: number; mencoes: number; notaMedia: string }> = {
-  lucas: { elogios: 142, mencoes: 156, notaMedia: '4.9' },
-  ana: { elogios: 98, mencoes: 104, notaMedia: '4.8' },
-  anne: { elogios: 88, mencoes: 92, notaMedia: '4.9' },
-  ricardo: { elogios: 76, mencoes: 82, notaMedia: '4.7' },
-  marçal: { elogios: 76, mencoes: 82, notaMedia: '4.7' },
-  'ricardo marçal': { elogios: 76, mencoes: 82, notaMedia: '4.7' },
-  jozi: { elogios: 45, mencoes: 49, notaMedia: '4.9' },
-  jozilene: { elogios: 45, mencoes: 49, notaMedia: '4.9' },
-  bruno: { elogios: 32, mencoes: 35, notaMedia: '4.8' },
-  'david bruno': { elogios: 32, mencoes: 35, notaMedia: '4.8' },
-  juliana: { elogios: 28, mencoes: 30, notaMedia: '4.9' },
-  sarah: { elogios: 22, mencoes: 24, notaMedia: '4.8' },
-  theodoro: { elogios: 19, mencoes: 21, notaMedia: '4.7' },
-  guilherme: { elogios: 15, mencoes: 17, notaMedia: '4.9' },
-  vanderlei: { elogios: 12, mencoes: 14, notaMedia: '4.8' },
-  jonatan: { elogios: 10, mencoes: 11, notaMedia: '4.7' },
-};
-
-function getDemoMetric(name: string, aliases: string[]) {
-  const allNames = [name, ...aliases].map(n => n.trim().toLowerCase());
-  for (const n of allNames) {
-    if (DEMO_METRICS[n]) return DEMO_METRICS[n];
-    for (const key of Object.keys(DEMO_METRICS)) {
-      if (n.includes(key) || key.includes(n)) {
-        return DEMO_METRICS[key];
-      }
-    }
-  }
-  return { elogios: 15, mencoes: 18, notaMedia: '4.8' };
-}
-
 export default async function ImprimirColaboradoresPage() {
   let user;
   try {
@@ -106,23 +74,13 @@ export default async function ImprimirColaboradoresPage() {
         mencoes,
         notaMedia
       };
-    } else if (allReviews.length === 0) {
-      // Demo fallback metrics per registered name
-      const fallback = getDemoMetric(colab.name, colab.aliases || []);
-      return {
-        id: colab.id,
-        nome: colab.name,
-        elogios: fallback.elogios,
-        mencoes: fallback.mencoes,
-        notaMedia: fallback.notaMedia
-      };
     } else {
       return {
         id: colab.id,
         nome: colab.name,
         elogios: 0,
         mencoes: 0,
-        notaMedia: '5.0'
+        notaMedia: '—'
       };
     }
   }).sort((a, b) => b.mencoes - a.mencoes);

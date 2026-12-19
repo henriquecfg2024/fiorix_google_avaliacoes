@@ -118,9 +118,11 @@ export function HistoricoManifestacoes() {
     [busca, tipo, de, ate, ordem],
   );
 
+  // Carga inicial única (os filtros disparam `carregar` explicitamente). A dependência anterior
+  // alternava a cada mudança de `carregando` e recarregava os logs em ciclo contínuo.
   useEffect(() => {
     void carregar();
-  }, [carregando ? undefined : null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const limparFiltros = () => {
     setBusca('');

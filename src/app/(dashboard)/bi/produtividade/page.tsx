@@ -740,6 +740,7 @@ export default function ProdutividadePage() {
   const [filtroColaborador, setFiltroColaborador] = useState("TODOS");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [dbRows, setDbRows] = useState<RawProdutividadeRow[]>([]);
   const [sortBy, setSortBy] = useState<ColunaOrdenacao>("dataHora");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -778,6 +779,7 @@ export default function ProdutividadePage() {
   // Carregar dados reais da API
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setErroCarga(null);
     try {
       const dataRes = await fetch("/api/bi/produtividade/data");
       if (!dataRes.ok) throw new Error(`HTTP ${dataRes.status}`);
@@ -799,7 +801,8 @@ export default function ProdutividadePage() {
         setDbRows([]);
       }
     } catch (error) {
-      console.warn("Utilizando dataset padrão ilustrativo da Recepção:", error);
+      console.warn("Falha ao carregar dados reais da Recepção:", error);
+      setErroCarga("Não foi possível carregar os dados da Recepção agora.");
     } finally {
       setLoading(false);
     }
@@ -2068,6 +2071,51 @@ export default function ProdutividadePage() {
           : "bg-[#0E1528]/80 border-white/[0.04] text-slate-600 hover:border-white/20";
     }
   };
+
+  // Nunca exibir números ilustrativos como se fossem reais: sem dados reais, mostra carregamento ou estado vazio honesto
+  if (!hasRealData) {
+    return (
+      <div className="min-h-screen bg-[#070A12] text-white relative overflow-hidden">
+        <div className="relative mx-auto max-w-[1600px] px-4 py-6 lg:px-8 lg:py-8 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 pt-1 pb-2 border-b border-white/8">
+            <div className="flex items-center gap-2 text-xs font-mono">
+              <span className="text-slate-400 tracking-wider">GESTÃO DE PRAZOS</span>
+              <span className="text-slate-600">/</span>
+              <span className="text-cyan-400 font-extrabold tracking-wider">RECEPÇÃO</span>
+              <h1 className="sr-only">Recepção</h1>
+            </div>
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={isRefreshing || loading}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#0B1020] border border-white/15 hover:border-white/30 text-white text-xs font-semibold transition-all hover:bg-white/5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isRefreshing || loading ? "animate-spin" : ""}`} />
+              <span>Atualizar</span>
+            </button>
+          </div>
+
+          <div
+            role={erroCarga ? "alert" : "status"}
+            className={`rounded-2xl border p-8 text-center ${
+              erroCarga ? "border-rose-500/30 bg-rose-500/10" : "border-white/10 bg-[#0B1020]/80"
+            }`}
+          >
+            <p className="text-sm font-semibold text-white">
+              {loading
+                ? "Carregando os dados da Recepção…"
+                : erroCarga ?? "Ainda não há dados de Recepção sincronizados."}
+            </p>
+            {!loading && (
+              <p className="mt-2 text-xs text-slate-400">
+                Os indicadores aparecem assim que a sincronização com o WEBRI trouxer registros. Use “Atualizar” para tentar de novo.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#070A12] text-white selection:bg-cyan-500/30 relative overflow-hidden">
