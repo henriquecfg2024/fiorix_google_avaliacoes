@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useTheme } from 'next-themes';
 import {
   Activity,
   AlertTriangle,
@@ -24,9 +25,10 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ProtocoloLink } from '@/components/ui/EntityLinks';
+import { FIORIX_THEME_STORAGE_KEY, LEGACY_MINHA_MESA_THEME_KEY } from '@/lib/ui/theme';
 import type { MinhaMesaPersona, MinhaMesaSnapshot } from '@/lib/minha-mesa/service';
 
-const THEME_STORAGE_KEY = 'fiorix:minha-mesa-theme';
+const THEME_STORAGE_KEY = LEGACY_MINHA_MESA_THEME_KEY;
 
 const PERSONA_LABEL: Record<MinhaMesaPersona, string> = {
   ADMIN_MASTER: 'Visão Executiva & Infraestrutura',
@@ -75,34 +77,28 @@ export function MinhaMesaClient({
   syncedCount?: string;
 }) {
   const router = useRouter();
+  const { resolvedTheme, setTheme } = useTheme();
   const [protInput, setProtInput] = useState('');
   const [matInput, setMatInput] = useState('');
-  const [themeMode, setThemeMode] = useState<'dark' | 'light'>('dark');
+  const [themeMounted, setThemeMounted] = useState(false);
 
   useEffect(() => {
+    setThemeMounted(true);
+  }, []);
+
+  const isDark = !themeMounted ? true : resolvedTheme !== 'light';
+
+  const toggleTheme = () => {
+    const next = isDark ? 'light' : 'dark';
+    setTheme(next);
     try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'light' || saved === 'dark') {
-        setThemeMode(saved);
-      }
+      window.localStorage.setItem(FIORIX_THEME_STORAGE_KEY, next);
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
       // Ignora bloqueio de localStorage
     }
-  }, []);
-
-  const toggleTheme = () => {
-    setThemeMode((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
-      } catch {
-        // Ignora bloqueio de localStorage
-      }
-      return next;
-    });
   };
 
-  const isDark = themeMode === 'dark';
   const primeiroNome = snapshot.userName.trim().split(/\s+/)[0] || 'Colaborador';
 
   const pageBg = isDark

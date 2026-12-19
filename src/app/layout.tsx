@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
 import { Inter } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "sonner";
+import { BUILD_THEME_INIT_SCRIPT } from "@/lib/ui/theme";
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
 
@@ -39,25 +39,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning className={cn("font-sans dark", inter.variable)} style={{ colorScheme: 'dark' }}>
+    <html lang="pt-BR" suppressHydrationWarning className={cn("font-sans dark", inter.variable)}>
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `
-              try {
-                localStorage.setItem('theme', 'dark');
-                document.documentElement.classList.add('dark');
-                document.documentElement.classList.remove('light');
-              } catch (e) {}
-            `,
+            __html: BUILD_THEME_INIT_SCRIPT,
           }}
         />
       </head>
-      <body className={`${inter.variable} bg-[#050B14] text-[#f8fafc]`}>
+      <body className={`${inter.variable} bg-slate-50 text-slate-900 dark:bg-[#050B14] dark:text-[#f8fafc]`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"
-          forcedTheme="dark"
           enableSystem={false}
         >
           <TooltipProvider>

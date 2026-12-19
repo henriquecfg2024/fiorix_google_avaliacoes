@@ -21,6 +21,7 @@ import {
   Sunrise,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { DataFreshness, StatusBadge } from '@/components/ui/fiorix-kit';
 import {
   formatBriefingPlainTextSummary,
   formatDurationCompact,
@@ -134,11 +135,7 @@ function formatDateShortBr(dateStr: string): string {
 
 function ServerStatusBadge({ status }: { status: InfraServerStatus }) {
   const cfg = SERVER_BADGE[status] ?? SERVER_BADGE.NO_DATA;
-  return (
-    <span className={`px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold shrink-0 ${cfg.className}`}>
-      {cfg.label}
-    </span>
-  );
+  return <StatusBadge status={status} label={cfg.label} className="shrink-0" />;
 }
 
 function MetricTile({
@@ -589,6 +586,11 @@ export function BriefingMatinalClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <DataFreshness
+              value={b.observedAt || b.generatedAt}
+              onRefresh={canRefresh ? () => void handleRefreshNow() : undefined}
+              refreshing={isWaitingConnector}
+            />
             {data.history.length > 0 && (
               <div className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0C111D] px-3 py-1.5 text-xs">
                 <Calendar className="h-3.5 w-3.5 text-slate-400" />

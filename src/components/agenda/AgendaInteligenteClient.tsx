@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTheme } from 'next-themes';
 import {
   AlertTriangle,
   Bell,
@@ -158,8 +159,14 @@ export function AgendaInteligenteClient({
   const consumedUrlEventIdRef = useRef<string | null>(null);
   const todayDate = useMemo(() => getZonedParts(new Date(), 'America/Sao_Paulo').dateStr, []);
 
-  const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
-  const isDark = themeMode === 'dark';
+  const { resolvedTheme, setTheme } = useTheme();
+  const [themeMounted, setThemeMounted] = useState(false);
+
+  useEffect(() => {
+    setThemeMounted(true);
+  }, []);
+
+  const isDark = themeMounted ? resolvedTheme === 'dark' : false;
 
   const [view, setView] = useState<AgendaCalendarView>(
     initialSection === 'proximos' || initialSection === 'compartilhados' || initialSection === 'historico'
@@ -590,17 +597,17 @@ export function AgendaInteligenteClient({
 
           <button
             type="button"
-            onClick={() => setThemeMode((prev) => (prev === 'light' ? 'dark' : 'light'))}
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
             aria-label="Alternar tema claro/escuro da Agenda"
-            title="Alternar tema da Agenda (padrão Claro)"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+            title={isDark ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
               isDark
                 ? 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs'
             }`}
           >
             {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
-            {isDark ? 'Tema Claro' : 'Claro'}
+            {isDark ? 'Tema Claro' : 'Tema Escuro'}
           </button>
 
           <button

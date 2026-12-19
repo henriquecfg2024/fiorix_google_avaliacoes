@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState, KpiCard } from '@/components/ui/fiorix-kit';
 import { FichaMatriculaLink, ProtocoloLink } from '@/components/ui/EntityLinks';
 import { LinkMatriculaLv2 } from '@/components/cartorio-virtual/LinkMatriculaLv2';
 import { abrirMatriculaLv2EmOutroMonitor } from '@/lib/documental/janelasDocumento';
@@ -208,26 +209,41 @@ export function MatriculaFichaClient({
         {/* Hero consolidado com contadores e protocolos vinculados */}
         <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-5 space-y-4 backdrop-blur-xl print:bg-white print:border-slate-300">
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-              <div className="text-[10px] font-mono uppercase text-slate-400">Manifestações</div>
-              <div className="text-xl font-black font-mono text-white mt-0.5 print:text-slate-900">{data.manifestacoes.length}</div>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-              <div className="text-[10px] font-mono uppercase text-slate-400">Mapa Registral</div>
-              <div className="text-xl font-black font-mono text-white mt-0.5 print:text-slate-900">{data.mapaRegistral.length}</div>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-              <div className="text-[10px] font-mono uppercase text-slate-400">REURB</div>
-              <div className="text-xl font-black font-mono text-white mt-0.5 print:text-slate-900">{reurbCount}</div>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-              <div className="text-[10px] font-mono uppercase text-slate-400">Cartório Virtual</div>
-              <div className="text-xl font-black font-mono text-white mt-0.5 print:text-slate-900">{data.cartorioVirtual.length}</div>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-              <div className="text-[10px] font-mono uppercase text-slate-400">Impressões</div>
-              <div className="text-xl font-black font-mono text-white mt-0.5 print:text-slate-900">{data.impressoes.length}</div>
-            </div>
+            <KpiCard
+              title="Manifestações"
+              value={data.manifestacoes.length}
+              active={tab === 'manifestacoes'}
+              onClick={() => handleSelectTab('manifestacoes')}
+              hint="Ver aba Manifestações"
+            />
+            <KpiCard
+              title="Mapa Registral"
+              value={data.mapaRegistral.length}
+              active={tab === 'mapa'}
+              onClick={() => handleSelectTab('mapa')}
+              hint="Ver aba Mapa Registral"
+            />
+            <KpiCard
+              title="REURB"
+              value={reurbCount}
+              active={tab === 'reurb'}
+              onClick={() => handleSelectTab('reurb')}
+              hint="Ver aba REURB"
+            />
+            <KpiCard
+              title="Cartório Virtual"
+              value={data.cartorioVirtual.length}
+              active={tab === 'cv_impressoes'}
+              onClick={() => handleSelectTab('cv_impressoes')}
+              hint="Ver aba Cartório Virtual & Impressões"
+            />
+            <KpiCard
+              title="Impressões"
+              value={data.impressoes.length}
+              active={tab === 'cv_impressoes'}
+              onClick={() => handleSelectTab('cv_impressoes')}
+              hint="Ver aba Cartório Virtual & Impressões"
+            />
           </div>
 
           <div className="border-t border-white/8 pt-3.5 flex flex-wrap items-center gap-2">
@@ -252,14 +268,11 @@ export function MatriculaFichaClient({
         </div>
 
         {!data.found && (
-          <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B1020]/70 p-6 text-center space-y-2">
-            <p className="text-sm font-bold text-slate-200">
-              Sem vínculos locais registrados para a Matrícula {data.matricula}
-            </p>
-            <p className="text-xs text-slate-400">
-              Você ainda pode abrir a imagem digitalizada do Livro 2 ou consultar o indicador real/pessoal diretamente na Pesquisa Registral integrada (WEBRI + SiplanIA).
-            </p>
-          </div>
+          <EmptyState
+            icon={Building2}
+            title={`Sem vínculos locais registrados para a Matrícula ${data.matricula}`}
+            description="Você ainda pode abrir a imagem digitalizada do Livro 2 ou consultar o indicador real/pessoal diretamente na Pesquisa Registral integrada (WEBRI + SiplanIA)."
+          />
         )}
 
         {/* Abas de registros */}

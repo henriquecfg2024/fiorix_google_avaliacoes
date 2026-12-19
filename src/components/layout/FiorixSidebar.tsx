@@ -20,6 +20,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { FiorixLogoIcon } from "@/components/layout/FiorixLogoIcon";
 import { GlobalNotificationBell } from "@/components/layout/GlobalNotificationBell";
+import { ThemeToggleButton } from "@/components/ui/ThemeToggleButton";
 
 export function FiorixSidebar() {
   const pathname = usePathname();
@@ -199,22 +200,22 @@ export function FiorixSidebar() {
       side="right"
       align="start"
       sideOffset={12}
-      className="z-[160] w-60 rounded-xl border border-white/10 bg-[#0B0F1A]/95 p-2.5 text-slate-200 shadow-2xl backdrop-blur-xl"
+      className="z-[160] w-60 rounded-xl border border-slate-200 bg-white/95 p-2.5 text-slate-800 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-[#0B0F1A]/95 dark:text-slate-200"
     >
-      <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 py-1.5 text-[11px] font-medium text-slate-300">
-        <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.75} />
+      <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 dark:border-white/[0.07] dark:bg-white/[0.025] dark:text-slate-300">
+        <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" strokeWidth={1.75} />
         <span className="truncate">7º RI São Paulo</span>
       </div>
 
-      <div className="mb-2 border-b border-white/[0.07] px-2.5 pb-2.5">
-        <p className="truncate text-xs font-semibold text-slate-100">
+      <div className="mb-2 border-b border-slate-200 px-2.5 pb-2.5 dark:border-white/[0.07]">
+        <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
           {currentUser?.name || "Usuário"}
         </p>
-        <p className="mt-0.5 truncate text-[10px] text-slate-400/80">
+        <p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-slate-400/80">
           {currentUser?.email}
         </p>
         <div className="mt-1.5">
-          <span className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-300">
+          <span className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
             {currentUser?.role || effectiveRole || "USER"}
           </span>
         </div>
@@ -226,7 +227,7 @@ export function FiorixSidebar() {
           setUserPopoverOpen(false);
           router.push("/minha-conta");
         }}
-        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
+        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-white"
       >
         <span>👤 Minha Conta</span>
       </button>
@@ -246,13 +247,13 @@ export function FiorixSidebar() {
   return (
     <TooltipProvider delay={0}>
       <aside
-        className={`hidden lg:flex flex-col h-full bg-[#080A12] border-r border-white/8 transition-all duration-300 ease-in-out relative z-40 ${
+        className={`hidden lg:flex flex-col h-full bg-white dark:bg-[#080A12] border-r border-slate-200 dark:border-white/8 transition-all duration-300 ease-in-out relative z-40 ${
           isCollapsed ? "w-20" : "w-64"
         }`}
       >
         {/* Logo & Toggle Section */}
         <div
-          className={`flex items-center h-14 border-b border-white/8 shrink-0 transition-all ${
+          className={`flex items-center h-14 border-b border-slate-200 dark:border-white/8 shrink-0 transition-all ${
             isCollapsed ? "justify-center px-2" : "justify-between px-3.5"
           }`}
         >
@@ -327,20 +328,12 @@ export function FiorixSidebar() {
                 {renderUserMenuPopoverContent()}
               </Popover>
 
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5">
-                <span className="text-[10px] font-medium text-slate-400 truncate">
-                  Notificações & Pendências
-                </span>
-                <GlobalNotificationBell
-                  totalPendencias={Number(navigationStats.totalPendencias || 0)}
-                  compact
-                />
-              </div>
-
               <GlobalNotificationBell
                 totalPendencias={Number(navigationStats.totalPendencias || 0)}
                 compact
               />
+
+              <ThemeToggleButton variant="compact" />
 
               {isVisitor && (
                 <Tooltip>
@@ -426,8 +419,8 @@ export function FiorixSidebar() {
                 {renderUserMenuPopoverContent()}
               </Popover>
 
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5">
-                <span className="text-[10px] font-medium text-slate-400 truncate">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-white/[0.06] dark:bg-white/[0.02]">
+                <span className="text-[10px] font-medium text-slate-600 dark:text-slate-400 truncate">
                   Notificações & Pendências
                 </span>
                 <GlobalNotificationBell
@@ -435,6 +428,8 @@ export function FiorixSidebar() {
                   compact
                 />
               </div>
+
+              <ThemeToggleButton variant="row" />
 
               {isVisitor && (
                 <button
@@ -491,13 +486,13 @@ export function FiorixSidebar() {
             <button
               type="button"
               onClick={() => window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"))}
-              className="flex w-full items-center justify-between gap-2 rounded-lg border border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-blue-500/12 to-indigo-500/15 px-3 py-2 text-xs font-semibold text-slate-100 hover:border-cyan-300/70 hover:from-cyan-500/22 hover:to-indigo-500/22 hover:text-white transition cursor-pointer shadow-sm"
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-cyan-500/40 bg-cyan-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:border-cyan-500/70 hover:bg-cyan-100/70 dark:border-cyan-400/40 dark:bg-gradient-to-r dark:from-cyan-500/15 dark:via-blue-500/12 dark:to-indigo-500/15 dark:text-slate-100 dark:hover:border-cyan-300/70 dark:hover:from-cyan-500/22 dark:hover:to-indigo-500/22 dark:hover:text-white transition cursor-pointer shadow-sm"
             >
               <span className="flex items-center gap-2 min-w-0">
-                <Search className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+                <Search className="h-3.5 w-3.5 text-cyan-700 dark:text-cyan-300 shrink-0" />
                 <span className="truncate">Busca rápida...</span>
               </span>
-              <kbd className="rounded border border-cyan-400/40 bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-cyan-100 shrink-0">
+              <kbd className="rounded border border-cyan-500/40 bg-cyan-100 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-cyan-800 dark:border-cyan-400/40 dark:bg-cyan-500/20 dark:text-cyan-100 shrink-0">
                 Ctrl K
               </kbd>
             </button>

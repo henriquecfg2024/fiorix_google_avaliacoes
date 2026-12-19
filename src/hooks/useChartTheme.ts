@@ -8,8 +8,14 @@ import { useEffect, useState } from 'react';
  * Reage à mudança de tema (light/dark) automaticamente.
  */
 export function useChartTheme() {
-  const isDark = true;
-  const mounted = true;
+  const { resolvedTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isDark = !mounted ? true : resolvedTheme !== 'light';
 
   return {
     isDark,

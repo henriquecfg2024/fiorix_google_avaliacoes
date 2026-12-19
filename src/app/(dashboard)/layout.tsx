@@ -23,7 +23,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (pathname?.includes('visualizador')) {
     return (
-      <div className="h-dvh w-screen overflow-hidden bg-[#070A12] flex flex-col">
+      <div
+        data-theme-surface="dark-locked"
+        className="h-dvh w-screen overflow-hidden bg-[#070A12] flex flex-col"
+      >
         <VisitorAccessBanner variant="compact" />
         <div className="flex-1 min-h-0 overflow-hidden">{children}</div>
       </div>
@@ -31,7 +34,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="flex h-screen bg-[#070A12] text-white overflow-hidden print:h-auto print:overflow-visible print:bg-white print:block">
+    <div
+      data-fiorix-shell="dashboard"
+      className="flex h-screen bg-slate-50 text-slate-900 dark:bg-[#070A12] dark:text-white overflow-hidden print:h-auto print:overflow-visible print:bg-white print:block"
+    >
       {/* Barra de progresso no topo (estilo YouTube) */}
       <div className="print:hidden">
         <NavigationProgress />

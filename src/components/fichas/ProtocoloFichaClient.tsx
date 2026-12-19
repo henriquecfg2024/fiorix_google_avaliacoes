@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState, StatusBadge } from '@/components/ui/fiorix-kit';
 import { FichaMatriculaLink } from '@/components/ui/EntityLinks';
 import { LinkMatriculaLv2 } from '@/components/cartorio-virtual/LinkMatriculaLv2';
 import { construirUrlWebriContraditorio } from '@/lib/documental/janelasDocumento';
@@ -102,23 +103,13 @@ export function ProtocoloFichaClient({
     }
   };
 
-  const desfechoBadge = useMemo(() => {
+  const desfechoStatus = useMemo(() => {
     const desfecho = data.trajetoria?.desfecho;
-    if (desfecho === 'REGISTRADO') {
-      return {
-        label: 'REGISTRADO',
-        cls: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
-      };
-    }
-    if (desfecho === 'DEVOLVIDO') {
-      return {
-        label: 'DEVOLVIDO',
-        cls: 'border-amber-500/30 bg-amber-500/15 text-amber-300',
-      };
-    }
+    if (desfecho === 'REGISTRADO') return { status: 'REGISTRADO', label: 'REGISTRADO' };
+    if (desfecho === 'DEVOLVIDO') return { status: 'DEVOLVIDO', label: 'DEVOLVIDO' };
     return {
+      status: data.trajetoria?.status || 'EM_ANDAMENTO',
       label: data.trajetoria?.status || 'EM ANDAMENTO',
-      cls: 'border-cyan-500/30 bg-cyan-500/15 text-cyan-300',
     };
   }, [data.trajetoria]);
 
@@ -267,34 +258,30 @@ export function ProtocoloFichaClient({
         </div>
 
         {!data.found ? (
-          <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B1020]/70 p-10 text-center space-y-3">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-300">
-              <AlertCircle className="h-6 w-6" />
-            </div>
-            <h2 className="text-base font-bold text-white">
-              Protocolo {data.protocolo} não localizado nas bases sincronizadas
-            </h2>
-            <p className="text-xs text-slate-400 max-w-lg mx-auto">
-              Não encontramos registros para este número em Metas, BI, Tarefas, Retornos, Impressões, Cartório Virtual, REURB ou Mapa Registral deste cartório. Confira o número ou consulte diretamente no WEBRI.
-            </p>
-            <div className="flex items-center justify-center gap-2 pt-2">
-              <Link
-                href="/trajetoria-titulo"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.1]"
-              >
-                Voltar ao Rastreio
-              </Link>
-              <a
-                href={webriHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Consultar no WEBRI
-              </a>
-            </div>
-          </div>
+          <EmptyState
+            icon={AlertCircle}
+            title={`Protocolo ${data.protocolo} não localizado nas bases sincronizadas`}
+            description="Não encontramos registros para este número em Metas, BI, Tarefas, Retornos, Impressões, Cartório Virtual, REURB ou Mapa Registral deste cartório. Confira o número ou consulte diretamente no WEBRI."
+            action={
+              <div className="flex items-center justify-center gap-2 pt-1">
+                <Link
+                  href="/trajetoria-titulo"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                >
+                  Voltar ao Rastreio
+                </Link>
+                <a
+                  href={webriHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Consultar no WEBRI
+                </a>
+              </div>
+            }
+          />
         ) : (
           <>
             {/* Hero consolidado */}
@@ -308,9 +295,10 @@ export function ProtocoloFichaClient({
                     <span className="text-2xl font-black font-mono text-white print:text-slate-950">
                       {data.protocolo}
                     </span>
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${desfechoBadge.cls}`}>
-                      {desfechoBadge.label}
-                    </span>
+                    <StatusBadge
+                      status={desfechoStatus.status}
+                      label={desfechoStatus.label}
+                    />
                   </div>
                   <p className="text-xs text-slate-300 print:text-slate-700">
                     {data.trajetoria?.natureza || 'Natureza não informada'}
@@ -357,15 +345,11 @@ export function ProtocoloFichaClient({
                     Prazo & Retrabalhos
                   </span>
                   <div className="flex flex-wrap gap-2">
-                    <span
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-mono font-bold ${
-                        prazo.emAtrasoAtivo
-                          ? 'border-rose-500/30 bg-rose-500/15 text-rose-300'
-                          : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
-                      }`}
-                    >
-                      {prazo.badgeLabel}
-                    </span>
+                    <StatusBadge
+                      status={prazo.emAtrasoAtivo ? 'ATRASADO' : 'EM_DIA'}
+                      label={prazo.badgeLabel}
+                      showDot={false}
+                    />
                     {data.trajetoria?.temReingresso && (
                       <span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300">
                         <RotateCcw className="h-3 w-3" />

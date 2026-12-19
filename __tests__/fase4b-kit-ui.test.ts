@@ -4,6 +4,13 @@ import path from 'path';
 import { buildCsvContent, sanitizeCsvFilename } from '@/lib/export/csv-download';
 import { resolveStatusVisual, STATUS_TONE_CLASSES } from '@/lib/ui/status-map';
 import { describeFreshness } from '@/lib/ui/freshness';
+import {
+  FIORIX_THEME_STORAGE_KEY,
+  LEGACY_MINHA_MESA_THEME_KEY,
+  getNextThemeMode,
+  normalizeThemeMode,
+  resolveInitialThemeFromStorage,
+} from '@/lib/ui/theme';
 
 describe('Fase 4B — Exportação CSV segura (CWE-1236)', () => {
   it('neutraliza fórmulas, escapa aspas e preserva números negativos', () => {
@@ -86,5 +93,70 @@ describe('Fase 4B — Selo de atualização dos dados (DataFreshness)', () => {
   it('trata valores ausentes ou inválidos de forma honesta', () => {
     expect(describeFreshness(null).level).toBe('unknown');
     expect(describeFreshness('data-invalida').label).toBe('Sem data de atualização');
+  });
+});
+
+describe('Fase 4B (Parte 2) — Tema claro/escuro unificado e adoção do Kit UI', () => {
+  it('normaliza, alterna e migra a chave legada da Minha Mesa com padrão escuro', () => {
+    expect(normalizeThemeMode('light')).toBe('light');
+    expect(normalizeThemeMode(' DARK ')).toBe('dark');
+    expect(normalizeThemeMode('sepia')).toBe('dark');
+    expect(getNextThemeMode('dark')).toBe('light');
+    expect(getNextThemeMode('light')).toBe('dark');
+
+    const makeStorage = (data: Record<string, string>) => ({
+      getItem: (k: string) => (k in data ? data[k] : null),
+    });
+
+    expect(resolveInitialThemeFromStorage(null)).toBe('dark');
+    expect(resolveInitialThemeFromStorage(makeStorage({}))).toBe('dark');
+    expect(
+      resolveInitialThemeFromStorage(makeStorage({ [LEGACY_MINHA_MESA_THEME_KEY]: 'light' })),
+    ).toBe('light');
+    expect(
+      resolveInitialThemeFromStorage(
+        makeStorage({
+          [FIORIX_THEME_STORAGE_KEY]: 'dark',
+          [LEGACY_MINHA_MESA_THEME_KEY]: 'light',
+        }),
+      ),
+    ).toBe('dark');
+  });
+
+  it('remove trava forcedTheme e conecta shell, gráficos, Minha Mesa e Agenda ao tema global', () => {
+    const read = (rel: string) => fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+
+    const provider = read('src/components/providers/ThemeProvider.tsx');
+    expect(provider).not.toContain('forcedTheme');
+    expect(provider).toContain('FIORIX_THEME_STORAGE_KEY');
+
+    const rootLayout = read('src/app/layout.tsx');
+    expect(rootLayout).not.toContain('forcedTheme');
+    expect(rootLayout).toContain('BUILD_THEME_INIT_SCRIPT');
+
+    const chartHook = read('src/hooks/useChartTheme.ts');
+    expect(chartHook).toContain('useTheme()');
+
+    const dashLayout = read('src/app/(dashboard)/layout.tsx');
+    expect(dashLayout).toContain('data-fiorix-shell="dashboard"');
+    expect(dashLayout).toContain('data-theme-surface="dark-locked"');
+
+    expect(read('src/components/layout/FiorixSidebar.tsx')).toContain('ThemeToggleButton');
+    expect(read('src/components/layout/FiorixTopbar.tsx')).toContain('ThemeToggleButton');
+    expect(read('src/components/minha-mesa/MinhaMesaClient.tsx')).toContain('useTheme');
+    expect(read('src/components/agenda/AgendaInteligenteClient.tsx')).toContain('useTheme');
+  });
+
+  it('garante que as 4 telas centrais usam componentes do Kit FIORIX UI', () => {
+    const migratedKit = [
+      'src/components/pendencias/CentralPendenciasPanel.tsx',
+      'src/components/fichas/ProtocoloFichaClient.tsx',
+      'src/components/fichas/MatriculaFichaClient.tsx',
+      'src/components/operacoes/BriefingMatinalClient.tsx',
+    ];
+    for (const rel of migratedKit) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+      expect(src, rel).toContain('@/components/ui/fiorix-kit');
+    }
   });
 });

@@ -16,6 +16,7 @@ import {
   MessageSquare,
   ShieldCheck,
 } from 'lucide-react';
+import { EmptyState, StatusBadge } from '@/components/ui/fiorix-kit';
 import type {
   PendenciaCategoria,
   UnifiedCienciaReceipt,
@@ -101,15 +102,10 @@ export function CentralPendenciasPanel({
               <h2 className="text-sm sm:text-base font-bold text-white">
                 Central de Pendências e Ciências
               </h2>
-              <span
-                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
-                  counts.total > 0
-                    ? 'border-amber-500/30 bg-amber-500/15 text-amber-200'
-                    : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                }`}
-              >
-                {counts.total > 0 ? `${counts.total} pendente(s)` : 'Em dia'}
-              </span>
+              <StatusBadge
+                status={counts.total > 0 ? 'PENDENTE' : 'EM_DIA'}
+                label={counts.total > 0 ? `${counts.total} pendente(s)` : 'Em dia'}
+              />
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
               Visão unificada de Comunicados, ITs, Aprenda Mais, Holerites, Mensagens e Agenda.
@@ -139,13 +135,11 @@ export function CentralPendenciasPanel({
       {/* Lista de pendências */}
       <div className="p-5">
         {filteredItems.length === 0 ? (
-          <div className="py-8 text-center space-y-2">
-            <CheckCircle2 className="h-8 w-8 text-emerald-400 mx-auto opacity-85" />
-            <p className="text-sm font-semibold text-white">Nenhuma pendência neste filtro</p>
-            <p className="text-xs text-slate-400">
-              Você está em dia com todas as leituras e confirmações desta categoria.
-            </p>
-          </div>
+          <EmptyState
+            icon={CheckCircle2}
+            title="Nenhuma pendência neste filtro"
+            description="Você está em dia com todas as leituras e confirmações desta categoria."
+          />
         ) : (
           <div className="space-y-2.5">
             {filteredItems.map((item) => {
@@ -170,14 +164,10 @@ export function CentralPendenciasPanel({
                           {meta.label}
                         </span>
                         {item.prioridade === 'URGENTE' && (
-                          <span className="rounded border border-rose-500/40 bg-rose-500/20 px-1.5 py-0.5 text-[9.5px] font-mono font-bold text-rose-200 uppercase">
-                            Urgente
-                          </span>
+                          <StatusBadge status="CRITICAL" label="Urgente" showDot={false} />
                         )}
                         {item.isOverdue && (
-                          <span className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[9.5px] font-mono text-rose-300">
-                            Atrasado
-                          </span>
+                          <StatusBadge status="ATRASADO" showDot={false} />
                         )}
                       </div>
                       <p className="text-[11px] text-slate-400 mt-0.5 truncate">{item.subtitulo}</p>

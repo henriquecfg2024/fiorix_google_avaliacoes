@@ -17,6 +17,7 @@ import {
   type NavigationStats,
 } from "@/lib/navigation/client-data";
 import { GlobalNotificationBell } from "@/components/layout/GlobalNotificationBell";
+import { ThemeToggleButton } from "@/components/ui/ThemeToggleButton";
 
 export function FiorixTopbar() {
   const router = useRouter();
@@ -143,12 +144,12 @@ export function FiorixTopbar() {
         <SheetTrigger asChild>
           <button
             type="button"
-            className="fixed top-2.5 right-3 z-50 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#080A12]/90 px-2.5 py-1.5 text-slate-200 shadow-lg backdrop-blur-md transition hover:border-white/25 hover:bg-[#121626] cursor-pointer"
+            className="fixed top-2.5 right-3 z-50 inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white/95 px-2.5 py-1.5 text-slate-700 shadow-lg backdrop-blur-md transition hover:border-slate-400 hover:bg-slate-100 dark:border-white/12 dark:bg-[#080A12]/90 dark:text-slate-200 dark:hover:border-white/25 dark:hover:bg-[#121626] cursor-pointer"
             aria-label="Abrir menu do FIORIX"
             title="Abrir menu (7º RI São Paulo • Perfil e Navegação)"
           >
-            <Menu className="h-4 w-4 text-slate-300" strokeWidth={1.75} />
-            <span className="relative flex h-6 w-6 items-center justify-center rounded-full border border-white/12 bg-gradient-to-b from-slate-800/90 to-slate-900/95 text-[10px] font-semibold tracking-wider text-slate-200 shadow-2xs">
+            <Menu className="h-4 w-4 text-slate-600 dark:text-slate-300" strokeWidth={1.75} />
+            <span className="relative flex h-6 w-6 items-center justify-center rounded-full border border-slate-300 bg-slate-100 text-[10px] font-semibold tracking-wider text-slate-800 dark:border-white/12 dark:bg-gradient-to-b dark:from-slate-800/90 dark:to-slate-900/95 dark:text-slate-200 shadow-2xs">
               {getInitials(currentUser?.name)}
               {Number(navigationStats.totalPendencias || 0) > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-[#080A12]" />
@@ -158,7 +159,7 @@ export function FiorixTopbar() {
         </SheetTrigger>
         <SheetContent
           side="left"
-          className="w-80 bg-[#080A12] border-white/10 text-white p-0 flex flex-col justify-between"
+          className="w-80 bg-white border-slate-200 text-slate-900 dark:bg-[#080A12] dark:border-white/10 dark:text-white p-0 flex flex-col justify-between"
         >
           <div className="flex-1 overflow-y-auto">
             <SheetHeader className="p-4 border-b border-white/10 text-left">
@@ -205,10 +206,12 @@ export function FiorixTopbar() {
                       {currentUser?.email}
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-300">
+                  <span className="shrink-0 rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
                     {currentUser?.role || "USER"}
                   </span>
                 </div>
+
+                <ThemeToggleButton variant="row" />
 
                 {isVisitor && (
                   <button
