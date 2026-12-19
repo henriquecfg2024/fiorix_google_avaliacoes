@@ -32,6 +32,7 @@ import {
   Clock,
 } from "lucide-react";
 import { toast } from "sonner";
+import { downloadCsvFile } from "@/lib/export/csv-download";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TIPOS E DADOS ESTRUTURADOS COM FILTROS INTELIGENTES POR CANAL
@@ -870,23 +871,11 @@ export default function PreviewRecepcaoPage() {
       toast.warning("Nenhum serviço para exportar com os filtros atuais.");
       return;
     }
-    const headers = ["Data/Hora", "Serviço", "Colaborador", "Canal", "Tipo/Detalhe"];
-    const rows = servicosFiltrados.map((p) => [
-      `"${p.dataHora}"`,
-      `"${p.numero}"`,
-      `"${p.colaborador}"`,
-      `"${p.canal}"`,
-      `"${p.tipoDetalhado}"`,
-    ]);
-    const csvContent = "\uFEFF" + [headers.join(";"), ...rows.map((r) => r.join(";"))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `servicos_recepcao_${filtroCanal}_${new Date().toISOString().split("T")[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile(
+      `servicos_recepcao_${filtroCanal}_${new Date().toISOString().split("T")[0]}`,
+      ["Data/Hora", "Serviço", "Colaborador", "Canal", "Tipo/Detalhe"],
+      servicosFiltrados.map((p) => [p.dataHora, p.numero, p.colaborador, p.canal, p.tipoDetalhado])
+    );
     toast.success(`Exportados ${servicosFiltrados.length} serviços em formato CSV.`);
   };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   FileText,
@@ -20,6 +21,10 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
 } from "lucide-react";
 import type { ResumoVisaoGeralCartorioVirtual } from "@/lib/cartorio-virtual/repository";
 import {
@@ -36,7 +41,20 @@ import {
   LinkPrenotacaoWebri,
   renderizarTextoComLinksMatriculaLv2,
 } from "./LinkMatriculaLv2";
-import { CardSelecaoLotePedidos } from "@/components/cartorio-virtual/CardSelecaoLotePedidos";
+const CardSelecaoLotePedidos = dynamic(
+  () =>
+    import("@/components/cartorio-virtual/CardSelecaoLotePedidos").then(
+      (m) => m.CardSelecaoLotePedidos
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[24px] border border-cyan-500/20 bg-[#0B1020]/90 p-6 text-center text-xs text-slate-400">
+        Carregando seleção em lote para impressão…
+      </div>
+    ),
+  }
+);
 import {
   SeletorDataPedidoCartorioVirtual,
   correspondeFiltroDataPedido,
@@ -102,6 +120,8 @@ export function VisaoGeralDinamicaClient({
   const [colunaOrdenacao, setColunaOrdenacao] =
     useState<ColunaOrdenacaoPedidos>("PEDIDO");
   const [direcaoOrdenacao, setDirecaoOrdenacao] = useState<"asc" | "desc">("asc");
+  const [paginaAtual, setPaginaAtual] = useState<number>(1);
+  const [itensPorPagina, setItensPorPagina] = useState<number>(100);
   const [mostrarCardLote, setMostrarCardLote] = useState<boolean>(false);
   const { tresLinhasVisiveis, alternarTresLinhas } = useCartorioVirtualTopoVisivel();
 
@@ -439,6 +459,32 @@ export function VisaoGeralDinamicaClient({
     colunaOrdenacao,
     direcaoOrdenacao,
   ]);
+
+  useEffect(() => {
+    setPaginaAtual(1);
+  }, [
+    kpiAtivo,
+    filtroDataPedido,
+    filtroOrigem,
+    filtroTipoCertidao,
+    filtroConferencia,
+    filtrosWebri,
+    busca,
+    colunaOrdenacao,
+    direcaoOrdenacao,
+    itensPorPagina,
+  ]);
+
+  const totalFiltrados = pedidosFiltrados.length;
+  const exibirTodos = itensPorPagina === 0;
+  const totalPaginas = exibirTodos ? 1 : Math.max(1, Math.ceil(totalFiltrados / itensPorPagina));
+  const paginaSegura = Math.min(paginaAtual, totalPaginas);
+  const inicioIndice = exibirTodos ? 0 : (paginaSegura - 1) * itensPorPagina;
+  const fimIndice = exibirTodos ? totalFiltrados : Math.min(totalFiltrados, inicioIndice + itensPorPagina);
+  const pedidosPaginados = useMemo(
+    () => (exibirTodos ? pedidosFiltrados : pedidosFiltrados.slice(inicioIndice, fimIndice)),
+    [exibirTodos, pedidosFiltrados, inicioIndice, fimIndice]
+  );
 
   const linkFilaNaCentral = useMemo(() => {
     const qs = new URLSearchParams();
@@ -822,7 +868,7 @@ export function VisaoGeralDinamicaClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/8">
-                {pedidosFiltrados.map((p) => {
+                {pedidosPaginados.map((p) => {
                   const qtdMarcacoes = (p.marcacoesDocumento || []).length;
                   const prenotacoesContraditorio = obterPrenotacoesContraditorioDoPedido(p);
                   return (
@@ -1038,6 +1084,92 @@ export function VisaoGeralDinamicaClient({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {pedidosFiltrados.length > 0 && (
+          <div className="px-6 py-3.5 border-t border-white/10 bg-[#080D1A]/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3 text-slate-300">
+              <span>
+                Exibindo{" "}
+                <strong className="font-mono text-white">
+                  {inicioIndice + 1}–{fimIndice}
+                </strong>{" "}
+                de <strong className="font-mono text-white">{totalFiltrados}</strong> pedidos
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-slate-400">
+                <span>Por página:</span>
+                <select
+                  aria-label="Quantidade de pedidos por página"
+                  value={itensPorPagina}
+                  onChange={(e) => setItensPorPagina(Number(e.target.value))}
+                  className="h-8 px-2 rounded-lg bg-[#0B1020] border border-white/15 text-xs font-semibold text-white cursor-pointer"
+                >
+                  <option value={50} className="bg-[#0B1020] text-white">50</option>
+                  <option value={100} className="bg-[#0B1020] text-white">100</option>
+                  <option value={200} className="bg-[#0B1020] text-white">200</option>
+                  <option value={0} className="bg-[#0B1020] text-white">Todos</option>
+                </select>
+              </label>
+            </div>
+
+            {!exibirTodos && totalPaginas > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaginaAtual(1);
+                    rolarParaListagem();
+                  }}
+                  disabled={paginaSegura <= 1}
+                  className="h-8 w-8 rounded-lg border border-white/15 bg-[#0B1020] hover:bg-white/[0.08] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center text-slate-200 cursor-pointer"
+                  aria-label="Primeira página"
+                >
+                  <ChevronsLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaginaAtual((prev) => Math.max(1, prev - 1));
+                    rolarParaListagem();
+                  }}
+                  disabled={paginaSegura <= 1}
+                  className="h-8 px-2.5 rounded-lg border border-white/15 bg-[#0B1020] hover:bg-white/[0.08] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 text-slate-200 font-semibold cursor-pointer"
+                  aria-label="Página anterior"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Anterior</span>
+                </button>
+                <span className="px-2 font-mono text-slate-300 whitespace-nowrap">
+                  Página <strong className="text-white">{paginaSegura}</strong> / {totalPaginas}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaginaAtual((prev) => Math.min(totalPaginas, prev + 1));
+                    rolarParaListagem();
+                  }}
+                  disabled={paginaSegura >= totalPaginas}
+                  className="h-8 px-2.5 rounded-lg border border-white/15 bg-[#0B1020] hover:bg-white/[0.08] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 text-slate-200 font-semibold cursor-pointer"
+                  aria-label="Próxima página"
+                >
+                  <span>Próxima</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaginaAtual(totalPaginas);
+                    rolarParaListagem();
+                  }}
+                  disabled={paginaSegura >= totalPaginas}
+                  className="h-8 w-8 rounded-lg border border-white/15 bg-[#0B1020] hover:bg-white/[0.08] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center text-slate-200 cursor-pointer"
+                  aria-label="Última página"
+                >
+                  <ChevronsRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

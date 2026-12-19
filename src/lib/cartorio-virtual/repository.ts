@@ -886,8 +886,10 @@ export async function obterDetalhePedidoCartorioVirtual(
 
 export function montarResumoVisaoGeralCartorioVirtual(params: {
   pedidos: PedidoCertidaoDetalheDTO[];
-  anotacoes: AnotacaoTarefaDTO[];
-  lotes: LoteImpressaoResumoDTO[];
+  anotacoes?: AnotacaoTarefaDTO[];
+  lotes?: LoteImpressaoResumoDTO[];
+  anotacoesAbertas?: number;
+  lotesImpressaoGerados?: number;
   migracaoPendente: boolean;
   ambienteSintetico: boolean;
 }): ResumoVisaoGeralCartorioVirtual {
@@ -899,6 +901,14 @@ export function montarResumoVisaoGeralCartorioVirtual(params: {
   const aguardandoEquipe = pedidos.filter((p) => p.statusComparacao === "AGUARDANDO_EQUIPE").length;
 
   const conferidos = pedidos.filter((p) => Boolean(p.conferidoPeloEscrevente)).length;
+  const anotacoesAbertas =
+    typeof params.anotacoesAbertas === "number"
+      ? params.anotacoesAbertas
+      : (anotacoes || []).filter((a) => !["RESOLVIDA", "ARQUIVADA"].includes(a.status)).length;
+  const lotesImpressaoGerados =
+    typeof params.lotesImpressaoGerados === "number"
+      ? params.lotesImpressaoGerados
+      : (lotes || []).length;
 
   return {
     migracaoPendente,
@@ -923,9 +933,8 @@ export function montarResumoVisaoGeralCartorioVirtual(params: {
     entreguesOuConcluidos: pedidos.filter((p) =>
       ["EMITIDO", "ASSINADO", "ENTREGUE"].includes(p.estadoOperacional)
     ).length,
-    anotacoesAbertas: anotacoes.filter((a) => !["RESOLVIDA", "ARQUIVADA"].includes(a.status))
-      .length,
-    lotesImpressaoGerados: lotes.length,
+    anotacoesAbertas,
+    lotesImpressaoGerados,
     comparacaoPiloto: {
       totalAvaliados: avaliados.length,
       convergentes,
@@ -937,19 +946,73 @@ export function montarResumoVisaoGeralCartorioVirtual(params: {
   };
 }
 
+/**
+ * Fase 4C: carrega apenas contagens leves de anotações e lotes para a Visão Geral,
+ * evitando transferir ~4 MB de `snapshot_pedidos_json` na abertura de `/cartorio-virtual`.
+ */
+export async function obterResumoAuxiliarVisaoGeralCartorioVirtual(tenantId: string): Promise<{
+  anotacoesAbertas: number;
+  lotesImpressaoGerados: number;
+  contagemAnotacoesPorPedido: Record<string, number>;
+}> {
+  if (isAmbienteSinteticoPermitido()) {
+    const store = obterSandboxTenant(tenantId);
+    const anotacoesRaiz = store.anotacoes.filter(
+      (a) => a.tenantId === tenantId && !a.parentId
+    );
+    const contagemAnotacoesPorPedido: Record<string, number> = {};
+    let anotacoesAbertas = 0;
+    for (const a of anotacoesRaiz) {
+      if (!["RESOLVIDA", "ARQUIVADA"].includes(a.status)) anotacoesAbertas += 1;
+      if (a.pedidoId) {
+        contagemAnotacoesPorPedido[a.pedidoId] =
+          (contagemAnotacoesPorPedido[a.pedidoId] || 0) + 1;
+      }
+    }
+    const lotesImpressaoGerados = store.lotes.filter((l) => l.tenantId === tenantId).length;
+    return { anotacoesAbertas, lotesImpressaoGerados, contagemAnotacoesPorPedido };
+  }
+
+  try {
+    const [anotacoesLeves, lotesImpressaoGerados] = await Promise.all([
+      prisma.fiorixCvAnotacao.findMany({
+        where: { tenantId, parentId: null },
+        select: { pedidoId: true, status: true },
+      }),
+      prisma.fiorixCvLoteImpressao.count({ where: { tenantId } }),
+    ]);
+
+    const contagemAnotacoesPorPedido: Record<string, number> = {};
+    let anotacoesAbertas = 0;
+    for (const a of anotacoesLeves) {
+      if (!["RESOLVIDA", "ARQUIVADA"].includes(a.status)) anotacoesAbertas += 1;
+      if (a.pedidoId) {
+        contagemAnotacoesPorPedido[a.pedidoId] =
+          (contagemAnotacoesPorPedido[a.pedidoId] || 0) + 1;
+      }
+    }
+
+    return { anotacoesAbertas, lotesImpressaoGerados, contagemAnotacoesPorPedido };
+  } catch (err) {
+    if (isErroTabelaAusente(err)) {
+      return { anotacoesAbertas: 0, lotesImpressaoGerados: 0, contagemAnotacoesPorPedido: {} };
+    }
+    throw err;
+  }
+}
+
 export async function obterResumoVisaoGeralCartorioVirtual(
   tenantId: string
 ): Promise<ResumoVisaoGeralCartorioVirtual> {
-  const [{ pedidos, migracaoPendente, ambienteSintetico }, anotacoes, lotes] = await Promise.all([
+  const [{ pedidos, migracaoPendente, ambienteSintetico }, auxiliar] = await Promise.all([
     listarPedidosCartorioVirtual(tenantId),
-    listarAnotacoesCartorioVirtual(tenantId),
-    listarLotesImpressaoCartorioVirtual(tenantId),
+    obterResumoAuxiliarVisaoGeralCartorioVirtual(tenantId),
   ]);
 
   return montarResumoVisaoGeralCartorioVirtual({
     pedidos,
-    anotacoes,
-    lotes,
+    anotacoesAbertas: auxiliar.anotacoesAbertas,
+    lotesImpressaoGerados: auxiliar.lotesImpressaoGerados,
     migracaoPendente,
     ambienteSintetico,
   });

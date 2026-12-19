@@ -38,6 +38,7 @@ import {
 import { RetornoItem, ResponsavelContagem, ResponsavelContagemCompleta, ErroMensal, RetornosResponse, RetornosKpis, TopCausa } from "@/lib/retornos/types";
 import { FAMILIAS_RETORNO_OFICIAIS, formatFamiliaRetornoLabel } from "@/lib/qualidade/retornos-taxonomia";
 import { QualidadeRetornosTabs } from "@/components/bi/QualidadeRetornosTabs";
+import { DataFreshness } from "@/components/ui/fiorix-kit";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -717,7 +718,8 @@ export function RetornosDashboardClient({
         canQualidade={canQualidade}
         canRetornos={canRetornos}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <DataFreshness value={lastSyncAt} staleAfterMinutes={24 * 60} oldAfterMinutes={48 * 60} className="hidden md:inline-flex" />
             <button
               onClick={handlePrint}
               className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] text-xs font-medium text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-white/[0.08] transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-400/40 cursor-pointer"
@@ -2227,7 +2229,7 @@ export function RetornosDashboardClient({
       <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-white/40 border-t border-slate-200 dark:border-white/8 print:hidden">
         <div>
           {lastSyncAt ? (
-            <span>Última sincronização bem-sucedida: {new Date(lastSyncAt).toLocaleString("pt-BR")}</span>
+            <DataFreshness value={lastSyncAt} staleAfterMinutes={24 * 60} oldAfterMinutes={48 * 60} />
           ) : (
             <span>Sincronização diária via FIORIXConnector</span>
           )}

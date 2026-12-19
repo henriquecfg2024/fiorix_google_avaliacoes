@@ -1,16 +1,17 @@
 import React from "react";
 import { exigirAcessoRotaCartorioVirtual } from "@/lib/cartorio-virtual/permissions";
 import {
-  listarAnotacoesCartorioVirtual,
-  listarLotesImpressaoCartorioVirtual,
   listarPedidosCartorioVirtual,
   montarResumoVisaoGeralCartorioVirtual,
+  obterResumoAuxiliarVisaoGeralCartorioVirtual,
 } from "@/lib/cartorio-virtual/repository";
 import type { FiltroConferenciaEscrevente } from "@/lib/cartorio-virtual/types";
 import {
   VisaoGeralDinamicaClient,
   type FiltroKpiVisaoGeral,
 } from "@/components/cartorio-virtual/VisaoGeralDinamicaClient";
+
+const KPI_VALIDOS = new Set<string>(["TODOS", "REVISAO", "ATUALIZACAO", "DEVOLVIDO"]);
 
 export default async function CartorioVirtualVisaoGeralPage({
   searchParams,
@@ -23,9 +24,7 @@ export default async function CartorioVirtualVisaoGeralPage({
   const sp = searchParams ? await Promise.resolve(searchParams) : {};
 
   const kpiParam = typeof sp.kpi === "string" ? sp.kpi.toUpperCase() : "TODOS";
-  const kpiInicial: FiltroKpiVisaoGeral = (
-    ["TODOS", "REVISAO", "ATUALIZACAO", "DEVOLVIDO"] as const
-  ).includes(kpiParam as any)
+  const kpiInicial: FiltroKpiVisaoGeral = KPI_VALIDOS.has(kpiParam)
     ? (kpiParam as FiltroKpiVisaoGeral)
     : "TODOS";
 
@@ -37,31 +36,24 @@ export default async function CartorioVirtualVisaoGeralPage({
 
   const buscaInicial = typeof sp.busca === "string" ? sp.busca : "";
 
-  const [{ pedidos, migracaoPendente, ambienteSintetico }, anotacoes, lotes] = await Promise.all([
+  const [{ pedidos, migracaoPendente, ambienteSintetico }, auxiliar] = await Promise.all([
     listarPedidosCartorioVirtual(ctx.tenantId),
-    listarAnotacoesCartorioVirtual(ctx.tenantId),
-    listarLotesImpressaoCartorioVirtual(ctx.tenantId),
+    obterResumoAuxiliarVisaoGeralCartorioVirtual(ctx.tenantId),
   ]);
 
   const resumo = montarResumoVisaoGeralCartorioVirtual({
     pedidos,
-    anotacoes,
-    lotes,
+    anotacoesAbertas: auxiliar.anotacoesAbertas,
+    lotesImpressaoGerados: auxiliar.lotesImpressaoGerados,
     migracaoPendente,
     ambienteSintetico,
   });
-
-  const contagemObj: Record<string, number> = {};
-  for (const a of anotacoes) {
-    if (!a.pedidoId) continue;
-    contagemObj[a.pedidoId] = (contagemObj[a.pedidoId] || 0) + 1;
-  }
 
   return (
     <VisaoGeralDinamicaClient
       resumo={resumo}
       pedidos={pedidos}
-      contagemAnotacoesPorPedido={contagemObj}
+      contagemAnotacoesPorPedido={auxiliar.contagemAnotacoesPorPedido}
       kpiInicial={kpiInicial}
       conferenciaInicial={conferenciaInicial}
       buscaInicial={buscaInicial}

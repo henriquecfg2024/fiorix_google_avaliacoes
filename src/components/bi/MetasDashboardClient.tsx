@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { format } from "date-fns";
+import { downloadCsvFile } from "@/lib/export/csv-download";
+import { ExportMenu } from "@/components/ui/fiorix-kit";
 import { ptBR } from "date-fns/locale";
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList
@@ -9,8 +11,8 @@ import {
 import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import { 
-  Target, AlertCircle, Clock, TrendingUp, Search, Filter, Loader2, Download,
-  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileSpreadsheet,
+  Target, AlertCircle, Clock, TrendingUp, Search, Filter, Loader2,
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
   X, AlertTriangle, Calendar, Activity, ArrowUpDown, ArrowUp, ArrowDown,
   ShieldAlert, CheckCircle2, XCircle
 } from "lucide-react";
@@ -1022,34 +1024,27 @@ export function MetasDashboardClient() {
 
       return [
         prot,
-        `"${String(nat).replace(/"/g, '""')}"`,
-        `"${String(statusMeta || "").replace(/"/g, '""')}"`,
-        `"${status.replace(/"/g, '""')}"`,
+        nat,
+        statusMeta || "",
+        status,
         atrasoDias !== undefined && atrasoDias !== null ? atrasoDias : 0,
         diasCorridosVal !== null && diasCorridosVal !== undefined ? diasCorridosVal : "",
-        `"${getVal(item, "dataApresentado", "DATA_APRESENTADO") || ""}"`,
-        `"${getVal(item, "dtPrevisao", "DT_PREVISAO") || ""}"`,
-        `"${d10Val || ""}"`,
-        `"${getVal(item, "d1Protocolo", "D1_PROTOCOLO", "D1_PROT") || ""}"`,
-        `"${getVal(item, "d3Extrato", "D3_EXTRATO", "D3_EXTR") || ""}"`,
-        `"${getVal(item, "d4Qualificacao", "D4_QUALIFICACAO", "D4_QUALI") || ""}"`,
-        `"${getVal(item, "d5Calculo", "D5_CALCULO", "D5_CALC") || ""}"`,
-        `"${getVal(item, "d8Impressao", "D8_IMPRESSAO", "D8_IMP") || ""}"`,
-        `"${getVal(item, "dBalcaoRegistrado", "D_BALCAO_REGISTRADO") || ""}"`,
-        `"${getVal(item, "dBalcaoDevolvido", "D_BALCAO_DEVOLVIDO") || ""}"`,
-        `"${g.name}"`,
-        g.dias !== null ? g.dias : 0
-      ].join(",");
+        getVal(item, "dataApresentado", "DATA_APRESENTADO") || "",
+        getVal(item, "dtPrevisao", "DT_PREVISAO") || "",
+        d10Val || "",
+        getVal(item, "d1Protocolo", "D1_PROTOCOLO", "D1_PROT") || "",
+        getVal(item, "d3Extrato", "D3_EXTRATO", "D3_EXTR") || "",
+        getVal(item, "d4Qualificacao", "D4_QUALIFICACAO", "D4_QUALI") || "",
+        getVal(item, "d5Calculo", "D5_CALCULO", "D5_CALC") || "",
+        getVal(item, "d8Impressao", "D8_IMPRESSAO", "D8_IMP") || "",
+        getVal(item, "dBalcaoRegistrado", "D_BALCAO_REGISTRADO") || "",
+        getVal(item, "dBalcaoDevolvido", "D_BALCAO_DEVOLVIDO") || "",
+        g.name,
+        g.dias !== null ? g.dias : 0,
+      ];
     });
 
-    const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(","), ...rows].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `${filename}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile(filename, headers, rows, { delimiter: "," });
   };
 
   if (loading) {
@@ -1397,21 +1392,27 @@ export function MetasDashboardClient() {
             </div>
 
             {/* Botões Exportar CSV */}
-            <button
-              onClick={() => handleExportCSV(paginatedData, `metas_pagina_${currentPage}`)}
-              title="Exportar registros visíveis na página atual para CSV"
-              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/8 bg-slate-100 dark:bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-white/90 transition-all hover:bg-slate-200 dark:hover:bg-white/[0.08]"
-            >
-              <Download className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-300" /> Exportar Página (CSV)
-            </button>
-
-            <button
-              onClick={() => handleExportCSV(filteredData, "metas_filtradas")}
-              title="Exportar todos os registros filtrados para CSV"
-              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-700 dark:text-cyan-200 transition-all hover:bg-cyan-500/20"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" /> Exportar Filtrados (CSV)
-            </button>
+            <ExportMenu
+              label="Exportar CSV"
+              options={[
+                {
+                  id: "pagina",
+                  kind: "csv",
+                  label: "Página atual",
+                  description: `${paginatedData.length} registro(s) visíveis`,
+                  disabled: paginatedData.length === 0,
+                  onSelect: () => handleExportCSV(paginatedData, `metas_pagina_${currentPage}`),
+                },
+                {
+                  id: "filtrados",
+                  kind: "csv",
+                  label: "Todos os filtrados",
+                  description: `${filteredData.length} registro(s) com os filtros atuais`,
+                  disabled: filteredData.length === 0,
+                  onSelect: () => handleExportCSV(filteredData, "metas_filtradas"),
+                },
+              ]}
+            />
           </div>
         </div>
 

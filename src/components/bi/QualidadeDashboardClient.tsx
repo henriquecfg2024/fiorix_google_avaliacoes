@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getCompetenciaAtualSp } from "@/lib/bi/competencia";
+import { downloadCsvFile } from "@/lib/export/csv-download";
 import { ProtocoloLink } from "@/components/ui/EntityLinks";
 import {
   ShieldCheck,
@@ -754,26 +755,20 @@ export function QualidadeDashboardClient({
 
   const handleExportColaboradoresCSV = () => {
     if (colaboradoresFiltrados.length === 0) return;
-    const headers = ["Colaborador", "Departamento", "Atividade", "Origem", "Producao", "Erros", "% Erro", "Status Limite"];
-    const rows = colaboradoresFiltrados.map((c) => [
-      `"${c.nome}"`,
-      `"${c.departamento}"`,
-      `"${c.atividade}"`,
-      `"${c.origem}"`,
-      String(c.producao),
-      String(c.erros),
-      `"${c.percentualErro}%"`,
-      `"${c.dentroLimite ? "Conforme" : "Acima do Limite"}"`,
-    ]);
-    const csv = "\uFEFF" + [headers.join(";"), ...rows.map((r) => r.join(";"))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `indicadores_colaboradores_${competencia}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile(
+      `indicadores_colaboradores_${competencia}`,
+      ["Colaborador", "Departamento", "Atividade", "Origem", "Producao", "Erros", "% Erro", "Status Limite"],
+      colaboradoresFiltrados.map((c) => [
+        c.nome,
+        c.departamento,
+        c.atividade,
+        c.origem,
+        c.producao,
+        c.erros,
+        `${c.percentualErro}%`,
+        c.dentroLimite ? "Conforme" : "Acima do Limite",
+      ])
+    );
   };
 
   const handleImprimirColaboradores = (escopo: "todos" | "pagina") => {

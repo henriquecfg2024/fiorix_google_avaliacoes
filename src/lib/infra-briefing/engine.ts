@@ -195,10 +195,21 @@ function elevateServerStatus(
   return rank[next] > rank[current] ? next : current;
 }
 
+interface VolumeThresholdRule {
+  warnFreePct?: number;
+  warnFreeGb?: number;
+  critFreePct?: number;
+  critFreeGb: number;
+}
+
+interface VolumeThresholdConfig extends VolumeThresholdRule {
+  perMountPoint?: Record<string, VolumeThresholdRule>;
+}
+
 function evaluateVolumesList(
   volumes: InfraBriefingVolumeRaw[],
   previousVolumes: InfraBriefingVolumeEvaluated[] | undefined,
-  thresholds: { warnFreePct: number; critFreePct: number; critFreeGb: number },
+  thresholds: VolumeThresholdConfig,
 ): InfraBriefingVolumeEvaluated[] {
   const prevMap = new Map<string, InfraBriefingVolumeEvaluated>();
   for (const pv of previousVolumes || []) {
@@ -210,11 +221,21 @@ function evaluateVolumesList(
     const deltaFreeGbVsPrev =
       v.freeGb !== null && prev && prev.freeGb !== null ? round2(v.freeGb - prev.freeGb) : null;
 
+    const mountKey = v.mountPoint.trim().toUpperCase().replace(/\\+$/, '');
+    const rule = thresholds.perMountPoint?.[mountKey] ?? thresholds;
+
     let status: InfraBriefingVolumeEvaluated['status'] = 'NO_DATA';
     if (v.freeGb !== null && v.freePercent !== null) {
-      if (v.freePercent < thresholds.critFreePct || v.freeGb < thresholds.critFreeGb) {
+      const isCritical =
+        (rule.critFreePct !== undefined && v.freePercent < rule.critFreePct) ||
+        v.freeGb < rule.critFreeGb;
+      const isWarning =
+        (rule.warnFreePct !== undefined && v.freePercent < rule.warnFreePct) ||
+        (rule.warnFreeGb !== undefined && v.freeGb <= rule.warnFreeGb);
+
+      if (isCritical) {
         status = 'CRITICAL';
-      } else if (v.freePercent < thresholds.warnFreePct) {
+      } else if (isWarning) {
         status = 'WARNING';
       } else {
         status = 'HEALTHY';
@@ -1051,6 +1072,13 @@ export function evaluateInfraMorningBriefing(params: {
       warnFreePct: 18,
       critFreePct: 10,
       critFreeGb: 20,
+      perMountPoint: {
+        // Volume D: (2 TB) no SRVFILES: alerta preventivo apenas com <= 50,5 GB livres (crítico < 20 GB livres)
+        'D:': {
+          warnFreeGb: 50.5,
+          critFreeGb: 20,
+        },
+      },
     });
     const filesDiskStatus = addDiskChecks(
       'SRVFILES',

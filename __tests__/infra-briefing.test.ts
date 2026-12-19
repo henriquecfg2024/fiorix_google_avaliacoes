@@ -967,4 +967,88 @@ describe('Módulo Briefing Matinal da Infraestrutura (SRVSQL · SRVFILES · SRVS
     expect(critRes.preventiveActions[0]).toContain('Ação Imediata');
     expect(critRes.preventiveActions[0]).toContain('~1,3 GB');
   });
+
+  it('14. Aplica limiar calibrado em SRVFILES (D: / D:\\): saudável acima de 50,5 GB, WARNING em <= 50,5 GB e CRITICAL em < 20 GB', () => {
+    // 14.1 358,5 GB (17,9%) -> HEALTHY (não dispara atenção preventiva pela regra antiga de 18%)
+    const ok358Sample = buildHealthySample();
+    ok358Sample.srvfiles!.volumes = [
+      { mountPoint: 'C:', label: 'SO', totalGb: 199.66, freeGb: 62.05, freePercent: 31.1 },
+      { mountPoint: 'D:', label: 'DADOS', totalGb: 2000, freeGb: 358.5, freePercent: 17.9 },
+    ];
+    const ok358 = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-19',
+      generatedAt: '2026-12-19T22:45:00.000Z',
+      trigger: 'PERIODIC',
+      sample: ok358Sample,
+    });
+    expect(ok358.srvfiles.volumes.find((v) => v.mountPoint === 'D:')?.status).toBe('HEALTHY');
+    expect(ok358.srvfiles.status).toBe('HEALTHY');
+    expect(ok358.preventiveActions.some((a) => a.includes('SRVFILES (D:)'))).toBe(false);
+
+    // 14.2 150,0 GB (7,5%) -> HEALTHY (override impede falso CRITICAL por < 10%)
+    const ok150Sample = buildHealthySample();
+    ok150Sample.srvfiles!.volumes = [
+      { mountPoint: 'D:', label: 'DADOS', totalGb: 2000, freeGb: 150.0, freePercent: 7.5 },
+    ];
+    const ok150 = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-19',
+      generatedAt: '2026-12-19T22:46:00.000Z',
+      trigger: 'PERIODIC',
+      sample: ok150Sample,
+    });
+    expect(ok150.srvfiles.volumes[0].status).toBe('HEALTHY');
+    expect(ok150.srvfiles.status).toBe('HEALTHY');
+
+    // 14.3 50,5 GB (2,5%) -> WARNING com a mensagem preventiva esperada
+    const warn50Sample = buildHealthySample();
+    warn50Sample.srvfiles!.volumes = [
+      { mountPoint: 'D:', label: 'DADOS', totalGb: 2000, freeGb: 50.5, freePercent: 2.5 },
+    ];
+    const warn50 = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-19',
+      generatedAt: '2026-12-19T22:47:00.000Z',
+      trigger: 'PERIODIC',
+      sample: warn50Sample,
+    });
+    expect(warn50.srvfiles.volumes[0].status).toBe('WARNING');
+    expect(warn50.srvfiles.status).toBe('WARNING');
+    expect(warn50.preventiveActions).toContain(
+      'Atenção preventiva em SRVFILES (D:): 50,5 GB livres (2.5%). Planejar limpeza ou expansão.',
+    );
+
+    // 14.4 Normaliza D:\ (com barra invertida) com 50,5 GB -> WARNING
+    const warnBackslashSample = buildHealthySample();
+    warnBackslashSample.srvfiles!.volumes = [
+      { mountPoint: 'D:\\', label: 'DADOS', totalGb: 2000, freeGb: 50.5, freePercent: 2.5 },
+    ];
+    const warnBackslash = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-19',
+      generatedAt: '2026-12-19T22:48:00.000Z',
+      trigger: 'PERIODIC',
+      sample: warnBackslashSample,
+    });
+    expect(warnBackslash.srvfiles.volumes[0].status).toBe('WARNING');
+
+    // 14.5 19,9 GB (1,0%) -> CRITICAL
+    const critSample = buildHealthySample();
+    critSample.srvfiles!.volumes = [
+      { mountPoint: 'D:', label: 'DADOS', totalGb: 2000, freeGb: 19.9, freePercent: 1.0 },
+    ];
+    const crit = evaluateInfraMorningBriefing({
+      tenantId: 't-7ri',
+      briefingDate: '2026-12-19',
+      generatedAt: '2026-12-19T22:49:00.000Z',
+      trigger: 'PERIODIC',
+      sample: critSample,
+    });
+    expect(crit.srvfiles.volumes[0].status).toBe('CRITICAL');
+    expect(crit.srvfiles.status).toBe('CRITICAL');
+    expect(crit.preventiveActions.some((a) => a.includes('Espaço crítico em SRVFILES (D:)'))).toBe(
+      true,
+    );
+  });
 });

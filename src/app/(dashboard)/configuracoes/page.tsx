@@ -33,6 +33,7 @@ import { GoogleAuthButton } from '@/components/configuracoes/GoogleAuthButton';
 import { PasswordForm } from '@/components/configuracoes/PasswordForm';
 import { SyncButton } from '@/components/configuracoes/SyncButton';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { StatusBadge } from '@/components/ui/fiorix-kit';
 
 export const dynamic = 'force-dynamic';
 
@@ -391,20 +392,11 @@ export default async function ConfiguracoesPage({
                       </p>
                     </div>
 
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-mono font-semibold shrink-0 ${
-                        isConnected
-                          ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300'
-                          : 'border-amber-500/35 bg-amber-500/12 text-amber-300'
-                      }`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          isConnected ? 'bg-emerald-400' : 'bg-amber-400'
-                        }`}
-                      />
-                      {isConnected ? 'Conectado' : 'Não conectado'}
-                    </span>
+                    <StatusBadge
+                      status={isConnected ? 'OK' : 'PENDENTE'}
+                      label={isConnected ? 'Conectado' : 'Não conectado'}
+                      className="shrink-0"
+                    />
                   </div>
 
                   {errorMsg && (

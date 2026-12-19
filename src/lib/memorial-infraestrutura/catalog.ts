@@ -124,6 +124,44 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
   {
+    id: 'imp-2026-12-19-srvfiles-disco-d-limiar-50gb',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVFILES',
+    category: 'OBSERVABILIDADE',
+    status: 'ATIVO',
+    title: 'Calibração do Alerta Preventivo de Espaço Livre em SRVFILES (D:) para <= 50,5 GB',
+    implementedAt: '2026-12-19',
+    connectorVersion: 'v2.6.46',
+    summarySimple:
+      'Ajustamos o gatilho de atenção preventiva do volume D: (2 TB) no SRVFILES para disparar apenas quando restarem 50,5 GB livres ou menos (mantendo o alerta crítico abaixo de 20 GB livres). Antes, a regra percentual geral de 18% acionava atenção preventiva prematura mesmo com 358,5 GB disponíveis.',
+    problemBefore:
+      'Com a regra percentual padrão (warnFreePct: 18% e critFreePct: 10%), o volume D: de 2.000 GB do SRVFILES passou a exibir "Atenção preventiva em SRVFILES (D:): 358,5 GB livres (17.9%). Planejar limpeza ou expansão." — gerando alerta operacional mesmo com mais de 350 GB disponíveis e risco de falso crítico abaixo de 200 GB (10%).',
+    solutionApplied:
+      'Adicionado suporte a regras específicas por volume (perMountPoint) em evaluateVolumesList (src/lib/infra-briefing/engine.ts), normalizando D: e D:\\. Para SRVFILES (D:), o override define warnFreeGb: 50.5 e critFreeGb: 20 (sem percentual), mantendo inalteradas as regras de C:, E:, G: do SRVFILES e dos volumes de SRVSQL e SRVSIPLANIA.',
+    metricBefore: 'SRVFILES (D:) em Atenção Preventiva com 358,5 GB livres (17,9% < 18%)',
+    metricAfter:
+      'SRVFILES (D:) Saudável com 358,5 GB livres · Atenção Preventiva calibrada para <= 50,5 GB livres (Crítico < 20 GB)',
+    impactBadge: 'Limiar D: <= 50,5 GB',
+    technicalDetails:
+      'O motor src/lib/infra-briefing/engine.ts avalia os volumes do SRVFILES em tempo real a partir da telemetria em infra_briefing_live_state. Com o override por mountPoint, SRVFILES (D:) retorna HEALTHY acima de 50,5 GB, WARNING em <= 50,5 GB (até 20 GB) e CRITICAL abaixo de 20 GB — refletindo imediatamente no Briefing Matinal (/sistema/briefing-matinal) e no card de Infraestrutura da Minha Mesa (/dashboard).',
+    commandsSnippet: `// src/lib/infra-briefing/engine.ts (evaluateVolumesList para SRVFILES)
+srvfiles.volumes = evaluateVolumesList(rawFiles.volumes || [], previousBriefing?.srvfiles.volumes, {
+  warnFreePct: 18,
+  critFreePct: 10,
+  critFreeGb: 20,
+  perMountPoint: {
+    'D:': {
+      warnFreeGb: 50.5,
+      critFreeGb: 20,
+    },
+  },
+});`,
+    rollbackPlan:
+      'Remover o bloco perMountPoint[\'D:\'] na chamada de evaluateVolumesList do SRVFILES em src/lib/infra-briefing/engine.ts para retornar à regra percentual geral (18% WARNING / 10% CRITICAL).',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-19T22:50:00.000Z',
+  },
+  {
     id: 'imp-2026-12-18-srvsql-pbi-gateway-desabilitado',
     source: 'OFICIAL_CODIGO',
     server: 'SRVSQL',

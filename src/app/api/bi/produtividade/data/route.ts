@@ -4,12 +4,15 @@ import { requireTenant } from "@/lib/auth-helpers";
 import { Prisma } from "@prisma/client";
 import {
   buildProdutividadeCacheKey,
+  produtividadeLatestDateCache,
   produtividadeTenantCache,
+  resolveDefaultProdutividadePeriod,
 } from "@/lib/bi-produtividade-cache";
 
 export const dynamic = "force-dynamic";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const PRODUTIVIDADE_ROW_LIMIT = 50000;
 const produtividadeInFlight = new Map<string, Promise<Record<string, unknown>[]>>();
 
 export async function GET(request: Request) {
@@ -17,8 +20,9 @@ export async function GET(request: Request) {
     const user = await requireTenant();
     const { searchParams } = new URL(request.url);
     const forceRefresh = searchParams.get("refresh") === "true";
-    const dataInicioParam = searchParams.get("dataInicio")?.trim() || null;
-    const dataFimParam = searchParams.get("dataFim")?.trim() || null;
+    let dataInicioParam = searchParams.get("dataInicio")?.trim() || null;
+    let dataFimParam = searchParams.get("dataFim")?.trim() || null;
+    const periodoAuto = searchParams.get("periodo") === "auto";
     const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
 
     if (
@@ -31,13 +35,86 @@ export async function GET(request: Request) {
       );
     }
 
+    let hasAnyTenantDataHint: boolean | null = null;
+
+    if (periodoAuto && !dataInicioParam && !dataFimParam) {
+      let latestIso: string | null | undefined =
+        !forceRefresh && !isTestEnv
+          ? produtividadeLatestDateCache.get(user.tenantId)
+          : undefined;
+
+      if (latestIso === undefined) {
+        const latest = await prisma.$queryRaw<Array<{ latest: string | null }>>(
+          Prisma.sql`
+            SELECT to_char(MAX("data"), 'YYYY-MM-DD') AS latest
+            FROM public.fiorix_produtividade_dados
+            WHERE tenant_id = ${user.tenantId}
+          `
+        );
+        latestIso = latest[0]?.latest ?? null;
+        if (!isTestEnv) {
+          produtividadeLatestDateCache.set(user.tenantId, latestIso);
+        }
+      }
+
+      if (latestIso === null) {
+        return NextResponse.json(
+          {
+            success: true,
+            data: [],
+            periodo: { dataInicio: null, dataFim: null },
+            truncated: false,
+            hasAnyTenantData: false,
+          },
+          { headers: { "Cache-Control": "private, no-store" } }
+        );
+      }
+
+      hasAnyTenantDataHint = true;
+      const periodo = resolveDefaultProdutividadePeriod(latestIso);
+      dataInicioParam = periodo.dataInicio;
+      dataFimParam = periodo.dataFim;
+    }
+
+    const resolveHasAnyTenantData = async (rowsLength: number): Promise<boolean> => {
+      if (rowsLength > 0 || hasAnyTenantDataHint === true) return true;
+      if (hasAnyTenantDataHint === false) return false;
+
+      if (!forceRefresh && !isTestEnv) {
+        const cachedLatest = produtividadeLatestDateCache.get(user.tenantId);
+        if (cachedLatest !== undefined) {
+          return cachedLatest !== null;
+        }
+      }
+
+      const existsRows = await prisma.$queryRaw<Array<{ exists: number }>>(
+        Prisma.sql`
+          SELECT 1 AS exists
+          FROM public.fiorix_produtividade_dados
+          WHERE tenant_id = ${user.tenantId}
+          LIMIT 1
+        `
+      );
+      return existsRows.length > 0;
+    };
+
+    const periodoAplicado = { dataInicio: dataInicioParam, dataFim: dataFimParam };
+
     const cacheKey = buildProdutividadeCacheKey(user.tenantId, dataInicioParam, dataFimParam);
 
     if (!forceRefresh && !isTestEnv) {
       const cached = produtividadeTenantCache.get(cacheKey);
       if (cached) {
+        const hasAnyTenantData = await resolveHasAnyTenantData(cached.length);
         return NextResponse.json(
-          { success: true, data: cached, cached: true },
+          {
+            success: true,
+            data: cached,
+            cached: true,
+            periodo: periodoAplicado,
+            truncated: cached.length >= PRODUTIVIDADE_ROW_LIMIT,
+            hasAnyTenantData,
+          },
           { headers: { "Cache-Control": "private, no-store" } }
         );
       }
@@ -69,7 +146,7 @@ export async function GET(request: Request) {
             ${startFilter}
             ${endFilter}
           ORDER BY "data" DESC, "hora" DESC NULLS LAST
-          LIMIT 50000;
+          LIMIT ${PRODUTIVIDADE_ROW_LIMIT};
         `
       );
     };
@@ -89,8 +166,16 @@ export async function GET(request: Request) {
       rows = await runQuery();
     }
 
+    const hasAnyTenantData = await resolveHasAnyTenantData(rows.length);
+
     return NextResponse.json(
-      { success: true, data: rows },
+      {
+        success: true,
+        data: rows,
+        periodo: periodoAplicado,
+        truncated: rows.length >= PRODUTIVIDADE_ROW_LIMIT,
+        hasAnyTenantData,
+      },
       { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (error: unknown) {
