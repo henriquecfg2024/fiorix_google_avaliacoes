@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -22,6 +22,7 @@ import type {
   UnifiedCienciaReceipt,
   UnifiedPendenciasSummary,
 } from '@/lib/pendencias/service';
+import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 
 type FilterTab = 'TODAS' | 'CIENCIAS' | PendenciaCategoria;
 
@@ -70,6 +71,13 @@ export function CentralPendenciasPanel({
 }) {
   const [filter, setFilter] = useState<FilterTab>('TODAS');
   const [showReceipts, setShowReceipts] = useState(false);
+  const trackedViewRef = useRef(false);
+
+  useEffect(() => {
+    if (trackedViewRef.current) return;
+    trackedViewRef.current = true;
+    trackAdoptionEvent('pendencias_view');
+  }, []);
 
   const filteredItems = useMemo(() => {
     if (filter === 'TODAS') return initialSummary.items;

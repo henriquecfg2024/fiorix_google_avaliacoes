@@ -8,7 +8,7 @@ describe('FIORIX — Padronização da Nomenclatura do Menu Principal', () => {
     expect(navigationGroups.documental.label).toBe('GESTÃO DOCUMENTAL');
     expect(navigationGroups.gestao.label).toBe('PRESENÇA NO GOOGLE');
     expect(navigationGroups.operacional.label).toBe('GESTÃO DE PRAZOS');
-    expect((navigationGroups as any).rhGestao).toBeUndefined();
+    expect((navigationGroups as Record<string, unknown>).rhGestao).toBeUndefined();
     expect(navigationGroups.governancaIts.label).toBe('INSTRUÇÕES DE TRABALHO');
     expect(navigationGroups.comunicacaoInterna.label).toBe('COMUNICAÇÃO INTERNA');
     expect(navigationGroups.trabalho.label).toBe('RECURSOS HUMANOS');
@@ -38,6 +38,8 @@ describe('FIORIX — Padronização da Nomenclatura do Menu Principal', () => {
       'operacional',
       'governancaIts',
       'comunicacaoInterna',
+      'agendaInteligente',
+      'aprendaMais',
       'trabalho',
       'pessoas',
       'sistema',
@@ -79,6 +81,7 @@ describe('FIORIX — Padronização da Nomenclatura do Menu Principal', () => {
     ]);
 
     expect(navigationGroups.pessoas.items.map((i) => i.href)).toEqual([
+      '/pessoas',
       '/pessoas/comunicados',
       '/minha-it',
       '/pessoas/ferias',
@@ -87,6 +90,9 @@ describe('FIORIX — Padronização da Nomenclatura do Menu Principal', () => {
 
     expect(navigationGroups.sistema.items.map((i) => i.href)).toEqual([
       '/sistema/operacoes',
+      '/sistema/briefing-matinal',
+      '/sistema/performance-srvsql',
+      '/master/memorial-infraestrutura',
       '/bi/importacoes',
       '/configuracoes',
       '/administracao/mensagens',
@@ -104,11 +110,12 @@ describe('FIORIX — Validação de RBAC e Permissões por Perfil', () => {
     const groups = filterNavigationByRole('COLABORADOR');
     const groupKeys = Object.keys(groups);
 
-    expect(groupKeys).toEqual(['operacional', 'comunicacaoInterna', 'pessoas']);
+    expect(groupKeys).toEqual(['cartorioVirtual', 'operacional', 'comunicacaoInterna', 'pessoas']);
     expect(groups.comunicacaoInterna.label).toBe('COMUNICAÇÃO INTERNA');
     expect(groups.pessoas.label).toBe('MEU ESPAÇO');
 
     expect(groups.pessoas.items.map((i) => i.href)).toEqual([
+      '/pessoas',
       '/pessoas/comunicados',
       '/minha-it',
       '/pessoas/ferias',
@@ -160,6 +167,8 @@ describe('FIORIX — Validação de RBAC e Permissões por Perfil', () => {
       'operacional',
       'governancaIts',
       'comunicacaoInterna',
+      'agendaInteligente',
+      'aprendaMais',
       'trabalho',
       'pessoas',
     ]);
@@ -179,6 +188,8 @@ describe('FIORIX — Validação de RBAC e Permissões por Perfil', () => {
       'operacional',
       'governancaIts',
       'comunicacaoInterna',
+      'agendaInteligente',
+      'aprendaMais',
       'trabalho',
       'pessoas',
       'sistema',
@@ -202,6 +213,8 @@ describe('FIORIX — Validação de RBAC e Permissões por Perfil', () => {
       'operacional',
       'governancaIts',
       'comunicacaoInterna',
+      'agendaInteligente',
+      'aprendaMais',
       'trabalho',
       'pessoas',
       'sistema',

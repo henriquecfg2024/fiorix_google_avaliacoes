@@ -9,6 +9,7 @@ import {
   construirUrlFichaProtocolo,
   extrairDigitosEntidade,
 } from '@/lib/navigation/entity-links';
+import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 
 export interface ProtocoloLinkProps {
   protocolo: string | number | null | undefined;
@@ -48,7 +49,10 @@ export function ProtocoloLink({
   return (
     <Link
       href={href}
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        trackAdoptionEvent('link_protocolo_click');
+      }}
       onMouseDown={(e) => e.stopPropagation()}
       title={`Abrir Ficha do Protocolo ${digitos}`}
       className={`inline-flex items-center gap-1 cursor-pointer print:no-underline print:text-slate-950 ${PROTOCOLO_VARIANTS[variante]} ${className}`}
@@ -95,7 +99,10 @@ export function FichaMatriculaLink({
   return (
     <Link
       href={href}
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        trackAdoptionEvent('link_matricula_click');
+      }}
       onMouseDown={(e) => e.stopPropagation()}
       title={`Abrir Ficha da Matrícula nº ${digitos}`}
       className={`cursor-pointer inline-flex items-baseline gap-0.5 ${estiloVariante} ${className}`}

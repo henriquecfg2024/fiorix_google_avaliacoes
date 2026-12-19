@@ -30,6 +30,7 @@ import {
   rankCatalogScreens,
 } from '@/lib/navigation/global-search';
 import { filterNavigationByRole } from '@/lib/navigation/permissions';
+import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 
 const RECENT_STORAGE_KEY = 'fiorix:cmdk-recent';
 const MAX_RECENTS = 5;
@@ -178,6 +179,7 @@ export function GlobalCommandPalette() {
     }
 
     setRecents(readRecents());
+    trackAdoptionEvent('cmdk_open');
     void loadPermissions();
     const timer = setTimeout(() => inputRef.current?.focus(), 20);
     return () => clearTimeout(timer);
@@ -324,6 +326,12 @@ export function GlobalCommandPalette() {
 
   const executeOption = useCallback(
     (opt: PaletteOption) => {
+      if (opt.section === 'Telas' || opt.section === 'Recentes') {
+        trackAdoptionEvent('cmdk_select_screen');
+      } else {
+        trackAdoptionEvent('cmdk_select_entity');
+      }
+
       if (opt.matriculaDigits) {
         setOpen(false);
         abrirMatriculaLv2EmOutroMonitor(opt.matriculaDigits);

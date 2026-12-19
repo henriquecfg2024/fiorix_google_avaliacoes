@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { Moon, Sun } from 'lucide-react';
 import { getNextThemeMode, type FiorixThemeMode } from '@/lib/ui/theme';
+import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 
 export interface ThemeToggleButtonProps {
   variant?: 'compact' | 'row' | 'pill';
@@ -33,6 +34,7 @@ export function ThemeToggleButton({
 
   const handleToggle = () => {
     setTheme(nextMode);
+    trackAdoptionEvent(nextMode === 'light' ? 'theme_switch_light' : 'theme_switch_dark');
   };
 
   if (variant === 'compact') {

@@ -229,6 +229,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/fichas/protocolo/[n]/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'prazos.rastreio', note: 'API da Ficha Unificada do Protocolo (Fase 3).' }),
   'app/api/pendencias/route.ts': api('SHARED_UTILITY', 'MEDIUM', { note: 'Central de Pendências e Sino Global do usuário autenticado (Fase 3).' }),
   'app/api/search/global/route.ts': api('SHARED_UTILITY', 'MEDIUM', { note: 'Busca global Ctrl+K filtrada estritamente por tenantId e permissões do usuário autenticado.' }),
+  'app/api/telemetry/adoption/route.ts': api('SHARED_UTILITY', 'LOW', { note: 'Telemetria anônima agregada de adoção do FIORIX Conecta (POST autenticado sem PII; GET restrito a MASTER/ADMIN).' }),
   'app/api/push/subscribe/route.ts': api('ACCOUNT_SELF', 'LOW'),
   'app/api/push/test/route.ts': api('ACCOUNT_SELF', 'LOW'),
   'app/api/push/vapid-public-key/route.ts': api('SHARED_UTILITY', 'LOW'),

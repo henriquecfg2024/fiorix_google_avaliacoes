@@ -43,7 +43,6 @@ import {
   listarManifestacoes,
   obterManifestacao,
   removerFichaEmConferencia,
-  salvarFichaEmConferencia,
 } from '../src/lib/documental/manifestacoes';
 import {
   POR_PAGINA_ARQUIVO,
@@ -91,6 +90,7 @@ describe('manifestações: posição e navegação da aba ARQUIVO e ANDAMENTOS',
       { label: 'ARQUIVO', href: '/gestao-documental/arquivo' },
       { label: 'ANDAMENTOS', href: '/gestao-documental/historico' },
       { label: 'REURB', href: '/reurb' },
+      { label: 'MAPA REGISTRAL', href: '/mapa-registral' },
     ]);
 
     const catalogoDoc = NAV_CATALOG_GROUPS.find(g => g.id === 'documental');
@@ -106,6 +106,9 @@ describe('manifestações: posição e navegação da aba ARQUIVO e ANDAMENTOS',
       '/reurb',
       '/reurb#exportar-json',
       '/reurb#confirmar-importacao',
+      '/mapa-registral',
+      '/mapa-registral#exportar-json',
+      '/mapa-registral#confirmar-envio',
     ]);
   });
 });
@@ -186,7 +189,8 @@ describe('manifestações: contratos da API e bloqueios de entrada', () => {
     expect(finalizarManifestacaoInput.safeParse(base).success).toBe(true);
     // Bloqueia quando confirmouImpressao está ausente ou false
     expect(finalizarManifestacaoInput.safeParse({ ...base, confirmouImpressao: false }).success).toBe(false);
-    const { confirmouImpressao: _omit, ...semConfirmacao } = base;
+    const semConfirmacao: Record<string, unknown> = { ...base };
+    delete semConfirmacao.confirmouImpressao;
     expect(finalizarManifestacaoInput.safeParse(semConfirmacao).success).toBe(false);
     expect(finalizarManifestacaoInput.safeParse({ ...base, textoFinal: 'curto' }).success).toBe(false);
     expect(finalizarManifestacaoInput.safeParse({ ...base, versaoAnteriorId: '1; DROP TABLE x' }).success).toBe(false);

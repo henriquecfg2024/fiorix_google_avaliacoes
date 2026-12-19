@@ -25,6 +25,7 @@ import {
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 import {
   addDaysToLocalDate,
   formatCountdownLabel,
@@ -597,7 +598,11 @@ export function AgendaInteligenteClient({
 
           <button
             type="button"
-            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            onClick={() => {
+              const nextTheme = isDark ? 'light' : 'dark';
+              setTheme(nextTheme);
+              trackAdoptionEvent(nextTheme === 'light' ? 'theme_switch_light' : 'theme_switch_dark');
+            }}
             aria-label="Alternar tema claro/escuro da Agenda"
             title={isDark ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${

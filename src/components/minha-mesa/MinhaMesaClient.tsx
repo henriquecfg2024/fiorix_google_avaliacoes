@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -27,6 +27,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { ProtocoloLink } from '@/components/ui/EntityLinks';
 import { FIORIX_THEME_STORAGE_KEY, LEGACY_MINHA_MESA_THEME_KEY } from '@/lib/ui/theme';
 import type { MinhaMesaPersona, MinhaMesaSnapshot } from '@/lib/minha-mesa/service';
+import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 
 const THEME_STORAGE_KEY = LEGACY_MINHA_MESA_THEME_KEY;
 
@@ -81,9 +82,14 @@ export function MinhaMesaClient({
   const [protInput, setProtInput] = useState('');
   const [matInput, setMatInput] = useState('');
   const [themeMounted, setThemeMounted] = useState(false);
+  const trackedViewRef = useRef(false);
 
   useEffect(() => {
     setThemeMounted(true);
+    if (!trackedViewRef.current) {
+      trackedViewRef.current = true;
+      trackAdoptionEvent('minha_mesa_view');
+    }
   }, []);
 
   const isDark = !themeMounted ? true : resolvedTheme !== 'light';
@@ -91,6 +97,7 @@ export function MinhaMesaClient({
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark';
     setTheme(next);
+    trackAdoptionEvent(next === 'light' ? 'theme_switch_light' : 'theme_switch_dark');
     try {
       window.localStorage.setItem(FIORIX_THEME_STORAGE_KEY, next);
       window.localStorage.setItem(THEME_STORAGE_KEY, next);

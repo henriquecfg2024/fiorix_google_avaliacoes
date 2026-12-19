@@ -112,7 +112,7 @@ export default async function OperacoesPage({ searchParams }: PageProps) {
   const sp = searchParams ? await Promise.resolve(searchParams) : {};
   const initialTab = parseValidTab(
     sp.tab,
-    ['overview', 'audit', 'alerts'] as const,
+    ['overview', 'audit', 'alerts', 'adocao'] as const,
     'overview'
   );
 

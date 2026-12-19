@@ -58,7 +58,11 @@ vi.mock('@/lib/alerts/alert-storage', () => ({
 }));
 
 import { unpackLiveRecords } from '@/lib/connector/unpack-live';
-import { compareConnectorSemver, processHeartbeatHaAndBuildDirective } from '@/lib/connector/ha-manager';
+import {
+  compareConnectorSemver,
+  getLatestReleaseManifest,
+  processHeartbeatHaAndBuildDirective,
+} from '@/lib/connector/ha-manager';
 import { sanitizeSyncBatchError } from '@/lib/health/operations-service';
 
 describe('Correção 42P10 (source=bi), reconciliação HA APPLYING e higienização SQLite WAL', () => {
@@ -169,7 +173,9 @@ describe('Correção 42P10 (source=bi), reconciliação HA APPLYING e higieniza�
     expect(haUpdateCall?.[8]).toBe('SUCCEEDED'); // update_status reconciliado
     expect(compareConnectorSemver('v2.6.7', 'v2.6.16')).toBeLessThan(0);
     expect(compareConnectorSemver('v2.6.16', 'v2.6.16')).toBe(0);
-    expect(directive.pendingUpdate?.version).toBe('v2.6.16');
+    const expectedManifestVersion = getLatestReleaseManifest()?.version;
+    expect(expectedManifestVersion).toBeTruthy();
+    expect(directive.pendingUpdate?.version).toBe(expectedManifestVersion);
   });
 });
 

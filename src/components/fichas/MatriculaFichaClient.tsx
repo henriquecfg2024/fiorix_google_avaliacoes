@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -20,6 +20,7 @@ import { FichaMatriculaLink, ProtocoloLink } from '@/components/ui/EntityLinks';
 import { LinkMatriculaLv2 } from '@/components/cartorio-virtual/LinkMatriculaLv2';
 import { abrirMatriculaLv2EmOutroMonitor } from '@/lib/documental/janelasDocumento';
 import type { MatriculaFichaData } from '@/lib/fichas/matricula-service';
+import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 
 type MatriculaTab = 'manifestacoes' | 'mapa' | 'reurb' | 'cv_impressoes';
 
@@ -57,6 +58,14 @@ export function MatriculaFichaClient({
           : 'cv_impressoes';
 
   const [tab, setTab] = useState<MatriculaTab>(defaultTab);
+  const trackedMatriculaRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const key = String(data.matricula);
+    if (trackedMatriculaRef.current === key) return;
+    trackedMatriculaRef.current = key;
+    trackAdoptionEvent('ficha_matricula_open');
+  }, [data.matricula]);
 
   const handleSelectTab = (next: MatriculaTab) => {
     setTab(next);

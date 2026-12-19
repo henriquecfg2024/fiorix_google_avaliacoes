@@ -23,7 +23,29 @@ import {
 import {
   interpretarSelecaoPedidosLote,
   PILOTO_GUARDA_OPERACIONAL,
+  type PedidoCertidaoDetalheDTO,
 } from "../src/lib/cartorio-virtual/types";
+
+function clonarPedidoComMaisItens(
+  pedidoBase: PedidoCertidaoDetalheDTO,
+  totalItens: number
+): PedidoCertidaoDetalheDTO {
+  const itemModelo = pedidoBase.itens[0];
+  const itensExtras = Array.from({ length: totalItens }, (_, idx) => {
+    const base = pedidoBase.itens[idx % pedidoBase.itens.length] || itemModelo;
+    const seq = idx + 1;
+    return {
+      ...base,
+      id: `${base.id}-dup-${seq}`,
+      sequenciaItem: seq,
+      numeroMatricula: (base.numeroMatricula || 100000) + seq * 17,
+    };
+  });
+  return {
+    ...pedidoBase,
+    itens: itensExtras,
+  };
+}
 
 describe("Cartório Virtual — Espelho Fiel PDF SIPLAN (595 x 842 pt), Multi-Item e Duplex", () => {
   it("gera pedido individual com geometria exata 595 x 842 pt (Página 1 Recibo + Página 2 Ficha Interna)", async () => {
@@ -49,7 +71,19 @@ describe("Cartório Virtual — Espelho Fiel PDF SIPLAN (595 x 842 pt), Multi-It
     const pedido12Itens = pedidos.find((p) => p.numeroPedido === "9901008")!;
     expect(pedido12Itens.itens).toHaveLength(12);
 
-    const gerado = await gerarPdfPedidoIndividualSiplan(pedido12Itens);
+    const gerado12 = await gerarPdfPedidoIndividualSiplan(pedido12Itens);
+    expect(gerado12.tamanhoFonteCorpoPt).toBe(9);
+    const doc12 = await PDFDocument.load(gerado12.pdfBytes);
+    expect(doc12.getPageCount()).toBe(gerado12.numeroPaginas);
+    for (const page of doc12.getPages()) {
+      expect(page.getWidth()).toBe(595);
+      expect(page.getHeight()).toBe(842);
+    }
+
+    const pedido25Itens = clonarPedidoComMaisItens(pedido12Itens, 25);
+    expect(pedido25Itens.itens).toHaveLength(25);
+
+    const gerado = await gerarPdfPedidoIndividualSiplan(pedido25Itens);
     expect(gerado.usouContinuacaoItens).toBe(true);
     expect(gerado.numeroPaginas).toBeGreaterThanOrEqual(3);
     expect(gerado.tamanhoFonteCorpoPt).toBe(9);
@@ -64,7 +98,8 @@ describe("Cartório Virtual — Espelho Fiel PDF SIPLAN (595 x 842 pt), Multi-It
 
   it("insere página em branco no verso em modo Duplex quando um pedido possui número ímpar de páginas", async () => {
     const { pedidos } = await listarPedidosCartorioVirtual("tenant-pdf-duplex-7ri");
-    const pedidoImpar = pedidos.find((p) => p.numeroPedido === "9901008")!; // 3 páginas (ímpar!)
+    const pedidoBase = pedidos.find((p) => p.numeroPedido === "9901008")!;
+    const pedidoImpar = clonarPedidoComMaisItens(pedidoBase, 25); // 3 páginas (ímpar!)
     const pedidoSeguinte = pedidos.find((p) => p.numeroPedido === "9901001")!; // 2 páginas
 
     const individualImpar = await gerarPdfPedidoIndividualSiplan(pedidoImpar);
@@ -230,8 +265,9 @@ describe("Cartório Virtual — Espelho Fiel PDF SIPLAN (595 x 842 pt), Multi-It
       anotacoesSalvas: detalhe.anotacoes,
     });
     expect(pdfComAnot.numeroPaginas).toBe(2);
-    // O hash muda porque a Ficha Operacional (Página 2) agora carimba a anotação salva do Escrevente
-    expect(pdfComAnot.sha256).not.toBe(pdfSemAnot.sha256);
+    // No espelho fiel WEBRI (Frente + Verso), notas internas permanecem separadas do recibo oficial;
+    // marcações visuais gravadas na folha continuam alterando o PDF (validado no teste de grifos).
+    expect(pdfComAnot.sha256).toBe(pdfSemAnot.sha256);
 
     // Bloqueia tentativa de exclusão cruzada por outra serventia (isolamento multi-tenant)
     const idAnotCriada = detalhe.anotacoes[0].id;
@@ -417,11 +453,14 @@ describe("Cartório Virtual — Espelho Fiel PDF SIPLAN (595 x 842 pt), Multi-It
   });
 
   it("mantém o menu do Cartório Virtual enxuto e ordenado (Visão Geral -> Central de Impressão -> Histórico de Operações, sem Certidões)", () => {
-    expect(navigationGroups.cartorioVirtual.items.map((i) => i.href)).toEqual([
+    const hrefs = navigationGroups.cartorioVirtual.items.map((i) => i.href);
+    expect(hrefs).toEqual([
       "/cartorio-virtual",
       "/cartorio-virtual/impressao",
       "/cartorio-virtual/historico",
+      "/cartorio-virtual/relatorios",
     ]);
+    expect(hrefs).not.toContain("/cartorio-virtual/certidoes");
   });
 });
 

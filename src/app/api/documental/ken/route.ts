@@ -425,20 +425,83 @@ function locateFile(sessao: string, relParam: string, docParam: string): { fullP
   // 5. Se ainda não encontrou e docParam ou rel foi fornecido, varre o diretório root por correspondência de processo ou arquivo
   if (termoBusca && fsSync.existsSync(root)) {
     try {
+      const termLower = termoBusca.toLowerCase();
       const termNorm = termoBusca.replace(/[^\w]/g, '').toLowerCase();
-      const files = fsSync.readdirSync(root, { withFileTypes: true });
-      for (const f of files) {
-        if (f.isFile()) {
-          const fNorm = f.name.replace(/[^\w]/g, '').toLowerCase();
-          if (fNorm.includes(termNorm) || (termNorm.length >= 6 && termNorm.includes(fNorm.replace(/\.[^.]+$/, '')))) {
-            const foundPath = path.join(root, f.name);
-            return {
-              fullPath: foundPath,
-              fileName: f.name,
-              relativePath: path.relative(root, foundPath),
-            };
-          }
+      const isProcessosRoot =
+        root === 'H:\\PROCESSOS - ENVIADOS POR E-MAIL' || sUpper.includes('PROCESSO');
+
+      const scoreCandidate = (fileNameCandidate: string): number => {
+        const fLower = fileNameCandidate.toLowerCase();
+        const fNorm = fLower.replace(/[^\w]/g, '');
+        const fStemNorm = fLower.replace(/\.[^.]+$/, '').replace(/[^\w]/g, '');
+        if (fLower === `${termLower}.pdf` || fLower === termLower) return 100;
+        if (fStemNorm === termNorm && fLower.endsWith('.pdf')) return 90;
+        if (fStemNorm === termNorm) return 80;
+        if (fNorm.includes(termNorm) && fLower.endsWith('.pdf')) return 60;
+        if (fNorm.includes(termNorm)) return 40;
+        if (termNorm.length >= 6 && fStemNorm && termNorm.includes(fStemNorm)) return 20;
+        return 0;
+      };
+
+      let best: { path: string; name: string; score: number } | null = null;
+      const considerFile = (fullPath: string, name: string) => {
+        const score = scoreCandidate(name);
+        if (score > 0 && (!best || score > best.score)) {
+          best = { path: fullPath, name, score };
         }
+      };
+
+      const entries = fsSync.readdirSync(root, { withFileTypes: true });
+      for (const ent of entries) {
+        if (ent.isFile()) {
+          considerFile(path.join(root, ent.name), ent.name);
+        }
+      }
+
+      if (best && (best as { score: number }).score >= 90) {
+        const b = best as { path: string; name: string };
+        return {
+          fullPath: b.path,
+          fileName: b.name,
+          relativePath: path.relative(root, b.path),
+        };
+      }
+
+      // Em PROCESSOS (H:\PROCESSOS - ENVIADOS POR E-MAIL), também busca em subpastas até profundidade 2
+      // (ex.: "Enviados - 1ª Informação", "RESPOSTA 2026", "PROCESSOS DIGITAIS 2024/...").
+      if (isProcessosRoot) {
+        for (const ent of entries) {
+          if (!ent.isDirectory()) continue;
+          const level1Dir = path.join(root, ent.name);
+          try {
+            const subEntries = fsSync.readdirSync(level1Dir, { withFileTypes: true });
+            for (const sub of subEntries) {
+              const subPath = path.join(level1Dir, sub.name);
+              if (sub.isFile()) {
+                considerFile(subPath, sub.name);
+              } else if (sub.isDirectory()) {
+                try {
+                  const deepEntries = fsSync.readdirSync(subPath, { withFileTypes: true });
+                  for (const deep of deepEntries) {
+                    if (deep.isFile()) {
+                      considerFile(path.join(subPath, deep.name), deep.name);
+                    }
+                  }
+                } catch {}
+              }
+            }
+          } catch {}
+          if (best && (best as { score: number }).score >= 100) break;
+        }
+      }
+
+      if (best) {
+        const b = best as { path: string; name: string };
+        return {
+          fullPath: b.path,
+          fileName: b.name,
+          relativePath: path.relative(root, b.path),
+        };
       }
     } catch {}
   }

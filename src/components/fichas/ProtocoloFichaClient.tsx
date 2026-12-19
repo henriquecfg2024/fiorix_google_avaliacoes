@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -28,6 +28,7 @@ import { LinkMatriculaLv2 } from '@/components/cartorio-virtual/LinkMatriculaLv2
 import { construirUrlWebriContraditorio } from '@/lib/documental/janelasDocumento';
 import { evaluateProtocoloPrazo } from '@/lib/fichas/protocolo-prazo';
 import type { ProtocoloFichaData } from '@/lib/fichas/protocolo-service';
+import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 
 type FichaTab = 'tarefas' | 'retornos' | 'impressoes' | 'registral' | 'bi';
 
@@ -75,6 +76,14 @@ export function ProtocoloFichaClient({
             : 'bi';
 
   const [tab, setTab] = useState<FichaTab>(defaultTab);
+  const trackedProtocoloRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const key = String(data.protocolo);
+    if (trackedProtocoloRef.current === key) return;
+    trackedProtocoloRef.current = key;
+    trackAdoptionEvent('ficha_protocolo_open');
+  }, [data.protocolo]);
 
   const handleSelectTab = (next: FichaTab) => {
     setTab(next);

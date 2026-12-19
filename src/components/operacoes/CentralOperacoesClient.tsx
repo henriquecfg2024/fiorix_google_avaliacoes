@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useTransition, useCallback, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { syncUrlParams } from '@/lib/navigation/url-sync';
 import { 
   BarChart3, 
@@ -12,7 +13,8 @@ import {
   Check,
   AlertTriangle,
   AlertOctagon,
-  Info
+  Info,
+  Sparkles
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { OperationsHealthSnapshot } from '@/lib/health/types';
@@ -30,9 +32,21 @@ import { ProceduresOverviewSection } from './ProceduresOverviewSection';
 import { ConnectorClusterSection } from './ConnectorClusterSection';
 import { MorningBriefingSummaryCard } from './MorningBriefingSummaryCard';
 
+const AdocaoConectaSection = dynamic(
+  () => import('./AdocaoConectaSection').then((m) => m.AdocaoConectaSection),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-2xl border border-slate-800 bg-[#0C111D] p-8 text-center text-xs text-slate-400">
+        Carregando métricas anônimas de adoção...
+      </div>
+    ),
+  }
+);
+
 interface Props {
   initialHealth: OperationsHealthSnapshot;
-  initialTab?: 'overview' | 'audit' | 'alerts';
+  initialTab?: 'overview' | 'audit' | 'alerts' | 'adocao';
   userName: string;
 }
 
@@ -91,7 +105,7 @@ function InfoTooltip({ id, text }: { id: string; text: string }) {
 
 export function CentralOperacoesClient({ initialHealth, initialTab = 'overview', userName }: Props) {
   const [health, setHealth] = useState<OperationsHealthSnapshot>(initialHealth);
-  const [activeTab, setActiveTab] = useState<'overview' | 'audit' | 'alerts'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'overview' | 'audit' | 'alerts' | 'adocao'>(initialTab);
 
   useEffect(() => {
     syncUrlParams({ tab: activeTab });
@@ -517,6 +531,19 @@ export function CentralOperacoesClient({ initialHealth, initialTab = 'overview',
             <Bell className="h-4 w-4" />
             <span>Configuração de Alertas</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('adocao')}
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+              activeTab === 'adocao'
+                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-semibold'
+                : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900 border border-transparent'
+            }`}
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>Adoção FIORIX Conecta</span>
+          </button>
         </div>
 
         {/* ══════════════════════════════════════════════════════════════════
@@ -627,6 +654,12 @@ export function CentralOperacoesClient({ initialHealth, initialTab = 'overview',
         {activeTab === 'alerts' && (
           <div className="pt-2">
             <AlertSettingsSection />
+          </div>
+        )}
+
+        {activeTab === 'adocao' && (
+          <div className="pt-2">
+            <AdocaoConectaSection />
           </div>
         )}
 
