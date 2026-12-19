@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase';
 import crypto from 'crypto';
 import { recordAuditLog } from '@/lib/audit';
+import { deveRegistrarCienciaAutomatica } from '@/lib/its/ciencia-automatica';
 
 export interface MinhaItCustodiaItem {
   id: string;
@@ -349,31 +350,40 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
     isSupervisao = itRow.resp_id !== userId;
   }
 
-  // 5. Garante ciência automática imediata para o responsável técnico se ainda não tiver registrado
-  try {
-    await prisma.$executeRawUnsafe(`
-      INSERT INTO public.fiorix_its_ciencias (
-        tenant_id, it_id, usuario_id, versao, status, ciente_em, created_at
-      )
-      VALUES ($1, $2::uuid, $3, $4, 'ciente', NOW(), NOW())
-      ON CONFLICT (tenant_id, it_id, usuario_id, versao) DO NOTHING
-    `, currentUser.tenantId || 'global', itId, userId, versao);
-  } catch (err) {
-    console.warn('Aviso ao registrar ciência automática do responsável:', err);
+  // 5. Ciência automática SOMENTE para o próprio responsável principal (nunca em modo supervisão
+  //    nem para leitores/corresponsáveis, que devem registrar ciência explicitamente no detalhe da IT)
+  const isResponsavelPrincipal = deveRegistrarCienciaAutomatica(selectedItRef.papelNaIt, isSupervisao);
+  if (isResponsavelPrincipal) {
+    try {
+      await prisma.$executeRawUnsafe(`
+        INSERT INTO public.fiorix_its_ciencias (
+          tenant_id, it_id, usuario_id, versao, status, ciente_em, created_at
+        )
+        VALUES ($1, $2::uuid, $3, $4, 'ciente', NOW(), NOW())
+        ON CONFLICT (tenant_id, it_id, usuario_id, versao) DO NOTHING
+      `, currentUser.tenantId || 'global', itId, userId, versao);
+    } catch (err) {
+      console.warn('Aviso ao registrar ciência automática do responsável:', err);
+    }
   }
 
-  // Busca a data/hora da ciência do responsável
-  let responsavelCienteEm = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  // Busca a data/hora da ciência do responsável técnico real (não do usuário em supervisão/leitura)
+  const responsavelIdCiencia: string | null = isResponsavelPrincipal
+    ? userId
+    : (itRow.resp_id ? String(itRow.resp_id) : null);
+  let responsavelCienteEm: string | null = null;
   try {
-    const respCienciaRows: any[] = await prisma.$queryRawUnsafe(`
-      SELECT ciente_em 
-      FROM public.fiorix_its_ciencias 
-      WHERE it_id = $1::uuid AND usuario_id = $2 AND versao = $3 AND (tenant_id = $4 OR $4 IS NULL)
-      LIMIT 1
-    `, itId, userId, versao, tenantId || null);
+    if (responsavelIdCiencia) {
+      const respCienciaRows: Array<{ ciente_em: Date | string | null }> = await prisma.$queryRawUnsafe(`
+        SELECT ciente_em 
+        FROM public.fiorix_its_ciencias 
+        WHERE it_id = $1::uuid AND usuario_id = $2 AND versao = $3 AND (tenant_id = $4 OR $4 IS NULL)
+        LIMIT 1
+      `, itId, responsavelIdCiencia, versao, tenantId || null);
 
-    if (respCienciaRows[0]?.ciente_em) {
-      responsavelCienteEm = new Date(respCienciaRows[0].ciente_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+      if (respCienciaRows[0]?.ciente_em) {
+        responsavelCienteEm = new Date(respCienciaRows[0].ciente_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+      }
     }
   } catch (err) {
     console.warn('Aviso ao buscar data da ciência do responsável:', err);
@@ -432,7 +442,7 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
       nome: isMe ? 'Você (Responsável Técnico)' : (colab.name || 'Colaborador'),
       cargo: colab.cargo || 'Colaborador',
       ciente,
-      cienteEm: cienteDate ? new Date(cienteDate).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : (isMe ? responsavelCienteEm : null),
+      cienteEm: cienteDate ? new Date(cienteDate).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : (isMe && isResponsavelPrincipal ? responsavelCienteEm : null),
       isCurrentUser: isMe,
     };
   });

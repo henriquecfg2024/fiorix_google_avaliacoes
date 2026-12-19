@@ -33,10 +33,8 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { HoleriteUploader } from "@/components/rh/HoleriteUploader";
-import { CLT135Validator } from "@/components/rh/CLT135Validator";
 import { ComunicadoAuditModal, AuditEntry } from "@/components/rh/ComunicadoAuditModal";
 import { ComunicadosPendentesModal } from "@/components/rh/ComunicadosPendentesModal";
-import { Planejamento2027Tab } from "@/components/rh/Planejamento2027Tab";
 import { EscalaAnualClient } from "@/components/ferias/EscalaAnualClient";
 import {
   publicarEscalaAnualAction,
@@ -126,9 +124,6 @@ export function PainelRHClient({
     }
     setCurrentTab(tab);
   };
-
-  // Sub-tabs da aba Férias
-  const [feriasSubTab, setFeriasSubTab] = useState<"planejamento2027" | "validador" | "avisos">("planejamento2027");
 
   // Controle de Publicação da Escala Anual (Item 2 do Prompt)
   const [pubAno, setPubAno] = useState(2027);

@@ -950,12 +950,12 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
                         {papelConfig.label}
                       </span>
                       <a
-                        href={`/minha-it?codigo=${it.codigo}`}
+                        href={`/instrucoes-trabalho/${it.id}`}
                         className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-300 text-xs font-semibold transition-all border border-indigo-500/30"
-                        title="Ler Instrução de Trabalho"
+                        title="Ler a Instrução de Trabalho e registrar ciência"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        <span>Ler IT</span>
+                        <span>Ler e dar ciência</span>
                       </a>
                       {it.papelNaIt === 'CORRESPONSAVEL' && (
                         <button

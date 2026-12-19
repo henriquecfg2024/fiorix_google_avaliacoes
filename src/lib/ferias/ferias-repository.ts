@@ -1,6 +1,5 @@
 import { prisma } from '@/lib/prisma';
 import { allPublicTablesExist } from '@/lib/db/ddl-guard';
-import { MOCK_COLABORADORES_45 } from '@/components/rh/mockColaboradores45';
 import {
   limparCpfReal,
   formatarCpfCompleto,
@@ -463,14 +462,12 @@ export async function getEscalaAnual(
         };
       });
     } else if (canViewFullScale) {
-      // Se não há registros para esse ano no banco, sincroniza a partir dos colaboradores do banco
+      // Se não há registros para esse ano no banco, inclui os colaboradores cadastrados como pendentes
       items = await seedInitialEscalaFromUsers(tenantId, ano);
     }
   } catch (err) {
+    // Falha de leitura não deve gerar nem gravar escala: mantém a lista vazia e registra o erro
     console.warn('Erro ao carregar fiorix_ferias_escala:', err);
-    if (canViewFullScale) {
-      items = await seedInitialEscalaFromUsers(tenantId, ano);
-    }
   }
 
   // Defesa em profundidade: se for colaborador comum, garante estritamente apenas as próprias férias
@@ -631,22 +628,27 @@ export async function getEscalaAnual(
 }
 
 /**
- * Inicializa a escala anual a partir dos usuários cadastrados no banco
+ * Inicializa a escala anual a partir dos usuários cadastrados no banco.
+ *
+ * Nunca inventa períodos de férias: todos os colaboradores entram como "pendente",
+ * sem datas, aguardando a programação real pelo RH. Setor e cargo vêm do cadastro do usuário.
  */
 async function seedInitialEscalaFromUsers(tenantId: string, ano: number): Promise<EscalaItem[]> {
   try {
     const users = await prisma.user.findMany({
       where: { tenantId },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, departamento: true, cargo: true },
       orderBy: { name: 'asc' },
     });
 
     if (users.length === 0) return [];
 
-    let excludedUserIds = new Set<string>();
-    let excludedNormNames = new Set<string>();
+    const excludedUserIds = new Set<string>();
+    const excludedNormNames = new Set<string>();
     try {
-      const excl = await prisma.$queryRawUnsafe<any[]>(
+      const excl = await prisma.$queryRawUnsafe<
+        Array<{ usuario_id: string | null; nome_normalizado: string | null }>
+      >(
         `SELECT usuario_id, nome_normalizado FROM public.fiorix_ferias_colaboradores_excluidos WHERE tenant_id = $1`,
         tenantId
       );
@@ -658,17 +660,7 @@ async function seedInitialEscalaFromUsers(tenantId: string, ano: number): Promis
       }
     } catch {}
 
-    const mockMap = new Map<string, any>();
-    for (const m of MOCK_COLABORADORES_45) {
-      mockMap.set(m.nome.toLowerCase().trim(), m);
-    }
-
     const items: EscalaItem[] = [];
-
-    // Datas padrão para os primeiros colaboradores para refletir o preview
-    // (42 programados, 2 conflitos a revisar, restante pendente)
-    let programadosCount = 0;
-    let conflitosCount = 0;
 
     for (let i = 0; i < users.length; i++) {
       const u = users[i];
@@ -676,41 +668,16 @@ async function seedInitialEscalaFromUsers(tenantId: string, ano: number): Promis
       if (excludedUserIds.has(u.id) || excludedNormNames.has(normalizarNomeColaborador(nome))) {
         continue;
       }
-      const mockData = mockMap.get(nome.toLowerCase().trim());
 
-      let setor = mockData?.setor || 'Atendimento';
-      let cargo = mockData?.cargo || 'Escrevente';
-      let status: 'programado' | 'conflito' | 'pendente' = 'pendente';
-      let p1Inicio = '';
-      let p1Fim = '';
-      let p1Dias = 0;
-      let p2Inicio = '';
-      let p2Fim = '';
-      let p2Dias = 0;
-
-      if (mockData && (mockData.status === 'planejado' || mockData.status === 'publicado')) {
-        status = 'programado';
-        p1Inicio = mockData.p1Inicio || `${ano}-01-10`;
-        p1Fim = mockData.p1Fim || `${ano}-01-29`;
-        p1Dias = mockData.p1Dias || 20;
-        p2Inicio = mockData.p2Inicio || '';
-        p2Fim = mockData.p2Fim || '';
-        p2Dias = mockData.p2Dias || 0;
-        programadosCount++;
-      } else if (mockData?.status === 'conflito' || (conflitosCount < 2 && i < 5)) {
-        status = 'conflito';
-        p1Inicio = `${ano}-11-01`;
-        p1Fim = `${ano}-11-20`;
-        p1Dias = 20;
-        conflitosCount++;
-      } else if (programadosCount < 42) {
-        status = 'programado';
-        const mesPadrao = ((i % 12) + 1).toString().padStart(2, '0');
-        p1Inicio = `${ano}-${mesPadrao}-10`;
-        p1Fim = `${ano}-${mesPadrao}-24`;
-        p1Dias = 15;
-        programadosCount++;
-      }
+      const setor = u.departamento?.trim() || 'Geral';
+      const cargo = u.cargo?.trim() || undefined;
+      const status = 'pendente' as const;
+      const p1Inicio = '';
+      const p1Fim = '';
+      const p1Dias = 0;
+      const p2Inicio = '';
+      const p2Fim = '';
+      const p2Dias = 0;
 
       const totalDias = p1Dias + p2Dias;
       const id = `esc_${tenantId}_${u.id}_${ano}`;
@@ -734,14 +701,14 @@ async function seedInitialEscalaFromUsers(tenantId: string, ano: number): Promis
         p3Dias: 0,
         totalDias,
         status,
-        observacao: mockData?.observacao || undefined,
+        observacao: undefined,
         historico: [
           {
-            data: new Date().toLocaleDateString('pt-BR'),
+            data: new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
             de: 'N/A',
-            para: `${p1Inicio} a ${p1Fim} (${totalDias}d)`,
+            para: 'Pendente de programação',
             por: 'Sistema FIORIX (RH)',
-            motivo: `Programação inicial da escala anual ${ano}`,
+            motivo: `Inclusão do colaborador na escala anual ${ano} (aguardando programação pelo RH)`,
           },
         ],
       };
@@ -767,7 +734,7 @@ async function seedInitialEscalaFromUsers(tenantId: string, ano: number): Promis
           nome,
           u.email,
           setor,
-          cargo,
+          cargo ?? null,
           p1Inicio,
           p1Fim,
           p1Dias,
