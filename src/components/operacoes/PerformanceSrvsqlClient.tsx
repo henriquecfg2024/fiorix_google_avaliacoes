@@ -1101,7 +1101,7 @@ export function PerformanceSrvsqlClient({
           <div className="space-y-5">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Gráfico sincronizado: Atividade no período (7 colunas) */}
-              <div className="lg:col-span-7 rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 flex flex-col justify-between">
+              <div className="lg:col-span-7 min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 flex flex-col justify-between">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-bold text-white">Atividade no período</h2>
@@ -1146,7 +1146,7 @@ export function PerformanceSrvsqlClient({
                     </div>
                   ) : (
                     <div className="mt-5 pt-2">
-                      <div className="relative h-48 border-b border-slate-800/80 px-1">
+                      <div className="relative h-48 w-full overflow-hidden border-b border-slate-800/80 px-1">
                         <div className="pointer-events-none absolute inset-0">
                           {[25, 50, 75].map((pct) => (
                             <div
@@ -1160,7 +1160,7 @@ export function PerformanceSrvsqlClient({
                             </div>
                           ))}
                         </div>
-                        <div className="relative z-10 h-full flex items-end justify-between gap-1.5 pr-7">
+                        <div className="relative z-10 h-full w-full flex items-end justify-between gap-0.5 sm:gap-1 pr-8">
                           {chartBuckets.map((bucket) => {
                             const cpuVal = bucket.cpuPercent ?? 0;
                             const memVal = bucket.memoryUsedPercent ?? 0;
@@ -1182,15 +1182,15 @@ export function PerformanceSrvsqlClient({
                               <div
                                 key={bucket.key}
                                 title={`${bucket.rangeLabel}${bucket.sampleCount > 1 ? ` (${bucket.sampleCount} amostras)` : ''} · CPU média: ${formatMetricOrMissing(bucket.cpuPercent, '%')} (pico: ${formatMetricOrMissing(bucket.maxCpuPercent, '%')}) · Memória: ${formatMetricOrMissing(bucket.memoryUsedPercent, '%')} · Escrita pico: ${formatMetricOrMissing(bucket.maxDiskWriteLatencyMs, ' ms', 1)} · Bloqueios pico: ${formatMetricOrMissing(bucket.blockedSessionsCount)}`}
-                                className="flex-1 flex items-end justify-center gap-[3px] h-full group"
+                                className="flex-1 min-w-0 flex items-end justify-center gap-[2px] h-full group"
                               >
                                 <div
                                   style={{ height: `${cpuH}%` }}
-                                  className={`w-1.5 sm:w-2 rounded-t-sm ${cpuBarClass} transition-all group-hover:brightness-125`}
+                                  className={`flex-1 min-w-[2px] max-w-[8px] rounded-t-sm ${cpuBarClass} transition-all group-hover:brightness-125`}
                                 />
                                 <div
                                   style={{ height: `${memH}%` }}
-                                  className={`w-1.5 sm:w-2 rounded-t-sm ${memBarClass} transition-all group-hover:brightness-125`}
+                                  className={`flex-1 min-w-[2px] max-w-[8px] rounded-t-sm ${memBarClass} transition-all group-hover:brightness-125`}
                                 />
                               </div>
                             );
@@ -1198,7 +1198,7 @@ export function PerformanceSrvsqlClient({
                         </div>
                       </div>
 
-                      <div className="mt-2 flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-400 pr-7">
+                      <div className="mt-2 flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-400 pr-8">
                         <span>{snapshot.timeline[0]?.timeLabel || chartBuckets[0]?.timeLabel || '—'}</span>
                         <span>
                           {chartBuckets[Math.floor(chartBuckets.length / 2)]?.timeLabel || '—'}
@@ -1214,8 +1214,8 @@ export function PerformanceSrvsqlClient({
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-slate-800/80 space-y-2.5">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                    <div className="rounded-lg border border-slate-800/80 bg-[#090D17] px-3 py-2">
+                  <div className="grid grid-cols-2 2xl:grid-cols-4 gap-2.5 text-xs">
+                    <div className="min-w-0 rounded-lg border border-slate-800/80 bg-[#090D17] px-3 py-2">
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         Amostras / PLE
                       </span>
@@ -1224,7 +1224,7 @@ export function PerformanceSrvsqlClient({
                         {formatMetricOrMissing(snapshot.sqlMemory.pageLifeExpectancySec, 's')}
                       </div>
                     </div>
-                    <div className="rounded-lg border border-slate-800/80 bg-[#090D17] px-3 py-2">
+                    <div className="min-w-0 rounded-lg border border-slate-800/80 bg-[#090D17] px-3 py-2">
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         CPU Média / Pico
                       </span>
@@ -1241,7 +1241,7 @@ export function PerformanceSrvsqlClient({
                         {formatMetricOrMissing(timelineSummary.maxCpu, '%')}
                       </div>
                     </div>
-                    <div className="rounded-lg border border-slate-800/80 bg-[#090D17] px-3 py-2">
+                    <div className="min-w-0 rounded-lg border border-slate-800/80 bg-[#090D17] px-3 py-2">
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         Escrita Disco (Pico)
                       </span>
@@ -1257,7 +1257,7 @@ export function PerformanceSrvsqlClient({
                         {formatMetricOrMissing(timelineSummary.maxWriteMs, ' ms', 1)}
                       </div>
                     </div>
-                    <div className="rounded-lg border border-slate-800/80 bg-[#090D17] px-3 py-2">
+                    <div className="min-w-0 rounded-lg border border-slate-800/80 bg-[#090D17] px-3 py-2">
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         Pico de Bloqueios
                       </span>
@@ -1279,7 +1279,7 @@ export function PerformanceSrvsqlClient({
               </div>
 
               {/* Card Direito: Esperas SQL no intervalo (5 colunas) */}
-              <div className="lg:col-span-5 rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 flex flex-col justify-between">
+              <div className="lg:col-span-5 min-w-0 rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 flex flex-col justify-between">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-bold text-white">Esperas SQL no intervalo</h2>
