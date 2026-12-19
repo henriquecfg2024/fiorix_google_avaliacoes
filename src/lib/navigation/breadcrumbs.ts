@@ -54,6 +54,18 @@ export function resolveNavigationBreadcrumb(pathname: string | null | undefined)
     };
   }
 
+  if (clean === '/sistema/infraestrutura') {
+    return {
+      groupLabel: 'SISTEMA & TECNOLOGIA',
+      itemLabel: 'Central de Infraestrutura',
+      itemHref: '/sistema/infraestrutura',
+      trail: [
+        { label: 'SISTEMA & TECNOLOGIA' },
+        { label: 'Central de Infraestrutura', href: '/sistema/infraestrutura' },
+      ],
+    };
+  }
+
   if (
     clean === '/sistema/pessoas' ||
     clean === '/administracao/rh' ||

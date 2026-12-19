@@ -7,6 +7,7 @@ import { CentralResumo } from "@/components/pessoas/CentralResumo";
 import { CentralPendenciasPanel } from "@/components/pendencias/CentralPendenciasPanel";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { requireAuth } from "@/lib/auth-helpers";
+import { getAllowedCatalogItemsForUser } from "@/lib/nav-permissions/service";
 import {
   loadRecentCienciaReceiptsForUser,
   loadUnifiedPendenciasForUser,
@@ -40,9 +41,9 @@ export default async function PessoasDashboard() {
   const userName = session.user.name || "Colaborador";
   const primeiroNome = userName.trim().split(" ")[0];
 
-  const isAdmin =
-    ["ADMIN", "MASTER", "RH"].includes(userRole) ||
-    session.user.email === "admin@fiorix.com.br";
+  const isGestorOrRh = ["ADMIN", "MASTER", "RH", "SUBSTITUTO"].includes(
+    String(userRole).toUpperCase()
+  );
   const canFiscalizarIts = ["ADMIN", "MASTER", "SUBSTITUTO"].includes(String(userRole).toUpperCase());
 
   // Saudação dinâmica conforme horário de Brasília (UTC-3)
@@ -59,7 +60,7 @@ export default async function PessoasDashboard() {
 
   // Carregamento paralelo de comunicados, férias previstas, holerites e central de pendências
   const authUser = await requireAuth().catch(() => null);
-  const [summary, feriasPrevistas, ultimoHolerite, pendenciasSummary, cienciaReceipts] =
+  const [summary, feriasPrevistas, ultimoHolerite, pendenciasSummary, cienciaReceipts, navResult] =
     await Promise.all([
       getCommunicationSummaryForUser(tenantId, userId, userRole),
       tenantId && userId
@@ -131,7 +132,28 @@ export default async function PessoasDashboard() {
       tenantId && userId
         ? loadRecentCienciaReceiptsForUser(tenantId, userId).catch(() => [])
         : Promise.resolve([]),
+      authUser
+        ? getAllowedCatalogItemsForUser(authUser).catch(() => null)
+        : Promise.resolve(null),
     ]);
+
+  const allowedIds =
+    navResult && navResult.enabled && String(userRole).toUpperCase() !== "MASTER"
+      ? new Set(navResult.allowedItemIds)
+      : null;
+  const canRhFerias = !allowedIds || allowedIds.has("rh_ferias");
+  const canRhHolerites = !allowedIds || allowedIds.has("rh_holerites");
+  const canRhComunicados = !allowedIds || allowedIds.has("gestao_comunicados");
+  const canRhIts = canFiscalizarIts && (!allowedIds || allowedIds.has("gestao_its"));
+  const showRhPanel =
+    isGestorOrRh && (canRhFerias || canRhHolerites || canRhComunicados || canRhIts);
+  const rhPanelHref = canRhComunicados
+    ? "/sistema/pessoas/comunicados"
+    : canRhFerias
+      ? "/sistema/pessoas/ferias"
+      : canRhHolerites
+        ? "/sistema/pessoas/holerites"
+        : "/administracao/its?tab=fiscalizacao";
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#070A12] text-slate-800 dark:text-white selection:bg-amber-500/30 transition-colors duration-300 relative overflow-hidden pb-12">
@@ -164,9 +186,9 @@ export default async function PessoasDashboard() {
           </div>
         </div>
 
-        {/* Painel de Gestão & Lançamentos de RH (Condicional: ADMIN / MASTER / RH) */}
-        {isAdmin && (
-          <div className="rounded-[24px] border border-white/20 bg-[#0B1020]/90 p-5 shadow-sm backdrop-blur-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        {/* Painel de Gestão & Lançamentos de RH (Condicional ao perfil e às permissões reais) */}
+        {showRhPanel && (
+          <div className="rounded-[24px] border border-slate-200 dark:border-white/20 bg-white dark:bg-[#0B1020]/90 p-5 shadow-sm backdrop-blur-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 dark:bg-indigo-500/10 dark:border-indigo-500/20 dark:text-indigo-400 shrink-0">
                 <ShieldCheck className="w-5 h-5" />
@@ -174,7 +196,7 @@ export default async function PessoasDashboard() {
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Painel de Gestão & Lançamentos de RH
+                    Painel de Gestão &amp; Lançamentos de RH
                   </h3>
                   <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/25 uppercase tracking-wider">
                     {userRole}
@@ -187,28 +209,34 @@ export default async function PessoasDashboard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/sistema/pessoas/ferias"
-                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200 hover:border-slate-300 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 dark:border-white/10 dark:hover:border-white/20 transition-all flex items-center gap-1.5 shadow-xs"
-              >
-                <Briefcase className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>Lançar Férias</span>
-              </Link>
-              <Link
-                href="/sistema/pessoas/holerites"
-                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200 hover:border-slate-300 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 dark:border-white/10 dark:hover:border-white/20 transition-all flex items-center gap-1.5 shadow-xs"
-              >
-                <Upload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>Lançar Holerite</span>
-              </Link>
-              <Link
-                href="/sistema/pessoas/comunicados"
-                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200 hover:border-slate-300 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 dark:border-white/10 dark:hover:border-white/20 transition-all flex items-center gap-1.5 shadow-xs"
-              >
-                <Send className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>Gestão Comunicados</span>
-              </Link>
-              {canFiscalizarIts ? (
+              {canRhFerias && (
+                <Link
+                  href="/sistema/pessoas/ferias"
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200 hover:border-slate-300 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 dark:border-white/10 dark:hover:border-white/20 transition-all flex items-center gap-1.5 shadow-xs"
+                >
+                  <Briefcase className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>Lançar Férias</span>
+                </Link>
+              )}
+              {canRhHolerites && (
+                <Link
+                  href="/sistema/pessoas/holerites"
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200 hover:border-slate-300 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 dark:border-white/10 dark:hover:border-white/20 transition-all flex items-center gap-1.5 shadow-xs"
+                >
+                  <Upload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>Lançar Holerite</span>
+                </Link>
+              )}
+              {canRhComunicados && (
+                <Link
+                  href="/sistema/pessoas/comunicados"
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-200 hover:border-slate-300 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 dark:border-white/10 dark:hover:border-white/20 transition-all flex items-center gap-1.5 shadow-xs"
+                >
+                  <Send className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>Gestão Comunicados</span>
+                </Link>
+              )}
+              {canRhIts ? (
                 <Link
                   href="/administracao/its?tab=fiscalizacao"
                   className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-xs font-bold text-white shadow-md shadow-indigo-600/20 border border-indigo-400/30 transition-all flex items-center gap-1.5"
@@ -218,7 +246,7 @@ export default async function PessoasDashboard() {
                 </Link>
               ) : (
                 <Link
-                  href="/sistema/pessoas"
+                  href={rhPanelHref}
                   className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-xs font-bold text-white shadow-md shadow-indigo-600/20 border border-indigo-400/30 transition-all flex items-center gap-1.5"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-white" />

@@ -58,6 +58,8 @@ interface PainelRHClientProps {
   userName?: string;
   initialComunicados?: ComunicadoItem[];
   initialStats?: IndicadoresRH;
+  allowedTabs?: Array<"comunicados" | "ferias" | "holerites">;
+  canMeuEspaco?: boolean;
 }
 
 interface ComunicadoItem {
@@ -93,6 +95,8 @@ export function PainelRHClient({
   userName = "Administrador",
   initialComunicados = [],
   initialStats,
+  allowedTabs = ["comunicados", "ferias", "holerites"],
+  canMeuEspaco = true,
 }: PainelRHClientProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -490,23 +494,71 @@ export function PainelRHClient({
 
       <div className="relative mx-auto w-full max-w-[1880px] px-5 py-6 sm:px-8 space-y-6">
         {/* BARRA DE NAVEGAÇÃO COMPACTA EM LINHA ÚNICA (PADRÃO FIORIX) */}
-        <div className="flex items-center justify-between gap-3 px-1 pt-1 pb-2.5 border-b border-white/10">
-          <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="text-slate-400 tracking-wider">RECURSOS HUMANOS</span>
-            <span className="text-slate-600">/</span>
-            <span className="text-cyan-400 font-extrabold tracking-wider">
-              {currentTab === "comunicados" && "COMUNICADOS"}
-              {currentTab === "ferias" && "FÉRIAS"}
-              {currentTab === "holerites" && "HOLERITES"}
-              {currentTab === "geral" && "PAINEL DE RH"}
-            </span>
-            <h1 className="sr-only">
-              {currentTab === "comunicados" && "Recursos Humanos — Comunicados"}
-              {currentTab === "ferias" && "Recursos Humanos — Férias"}
-              {currentTab === "holerites" && "Recursos Humanos — Holerites"}
-              {currentTab === "geral" && "Painel de Recursos Humanos"}
-            </h1>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1 pb-2.5 border-b border-white/10">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 text-xs font-mono">
+              <span className="text-slate-400 tracking-wider">RECURSOS HUMANOS</span>
+              <span className="text-slate-600">/</span>
+              <span className="text-cyan-400 font-extrabold tracking-wider">
+                {currentTab === "comunicados" && "COMUNICADOS"}
+                {currentTab === "ferias" && "FÉRIAS"}
+                {currentTab === "holerites" && "HOLERITES"}
+                {currentTab === "geral" && "PAINEL DE RH"}
+              </span>
+              <span className="hidden sm:inline-flex items-center rounded-md border border-indigo-400/30 bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-indigo-300">
+                Gestão de RH
+              </span>
+              <h1 className="sr-only">
+                {currentTab === "comunicados" && "Recursos Humanos — Comunicados"}
+                {currentTab === "ferias" && "Recursos Humanos — Férias"}
+                {currentTab === "holerites" && "Recursos Humanos — Holerites"}
+                {currentTab === "geral" && "Painel de Recursos Humanos"}
+              </h1>
+            </div>
+
+            {allowedTabs.length > 0 && (
+              <nav
+                aria-label="Abas de Recursos Humanos"
+                className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1"
+              >
+                {(
+                  [
+                    { id: "comunicados", label: "Comunicados", href: "/sistema/pessoas/comunicados" },
+                    { id: "ferias", label: "Férias", href: "/sistema/pessoas/ferias" },
+                    { id: "holerites", label: "Holerites", href: "/sistema/pessoas/holerites" },
+                  ] as const
+                )
+                  .filter((tab) => allowedTabs.includes(tab.id) || currentTab === tab.id)
+                  .map((tab) => {
+                    const isActive = currentTab === tab.id;
+                    return (
+                      <Link
+                        key={tab.id}
+                        href={tab.href}
+                        aria-current={isActive ? "page" : undefined}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                          isActive
+                            ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/40"
+                            : "text-slate-400 hover:text-white border border-transparent"
+                        }`}
+                      >
+                        {tab.label}
+                      </Link>
+                    );
+                  })}
+              </nav>
+            )}
           </div>
+
+          {canMeuEspaco && (
+            <Link
+              href="/pessoas"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors whitespace-nowrap"
+            >
+              <span>Meu Espaço</span>
+              <ArrowRight className="h-3.5 w-3.5 text-cyan-400" />
+            </Link>
+          )}
         </div>
 
         {/* ══════════════════════════════════════════════════════════════

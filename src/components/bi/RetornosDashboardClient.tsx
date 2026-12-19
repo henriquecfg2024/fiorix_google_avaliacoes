@@ -36,6 +36,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { RetornoItem, ResponsavelContagem, ResponsavelContagemCompleta, ErroMensal, RetornosResponse, RetornosKpis, TopCausa } from "@/lib/retornos/types";
+import { FAMILIAS_RETORNO_OFICIAIS, formatFamiliaRetornoLabel } from "@/lib/qualidade/retornos-taxonomia";
+import { QualidadeRetornosTabs } from "@/components/bi/QualidadeRetornosTabs";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -50,7 +52,13 @@ function escapeHtml(value: string | number | null | undefined): string {
     .replace(/'/g, "&#039;");
 }
 
-export function RetornosDashboardClient() {
+export function RetornosDashboardClient({
+  canQualidade = true,
+  canRetornos = true,
+}: {
+  canQualidade?: boolean;
+  canRetornos?: boolean;
+} = {}) {
   // Dados principais
   const [items, setItems] = useState<RetornoItem[]>([]);
   const [responsaveis, setResponsaveis] = useState<ResponsavelContagem[]>([]);
@@ -704,32 +712,29 @@ export function RetornosDashboardClient() {
   return (
     <div className="space-y-6">
       {/* BARRA DE NAVEGAÇÃO COMPACTA EM LINHA ÚNICA (PADRÃO FIORIX) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 pt-1 pb-2 border-b border-white/8 print:hidden">
-        <div className="flex items-center gap-2 text-xs font-mono">
-          <span className="text-slate-400 tracking-wider">GESTÃO DE PRAZOS</span>
-          <span className="text-slate-600">/</span>
-          <span className="text-cyan-400 font-extrabold tracking-wider">RETORNOS</span>
-          <h1 className="sr-only">Retornos e Controle de Devoluções</h1>
-        </div>
-
-        {/* Botões de Ação */}
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={handlePrint}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] text-xs font-medium text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-white/[0.08] transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-400/40 cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5 text-slate-500 dark:text-white/70" />
-            <span>Imprimir</span>
-          </button>
-          <button
-            onClick={() => setIsPdfModalOpen(true)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-xs font-semibold text-white shadow-lg hover:from-purple-500 hover:to-indigo-500 transition-all focus:outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            <span>Gerar PDF</span>
-          </button>
-        </div>
-      </div>
+      <QualidadeRetornosTabs
+        activeTab="retornos"
+        canQualidade={canQualidade}
+        canRetornos={canRetornos}
+        actions={
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handlePrint}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] text-xs font-medium text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-white/[0.08] transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-400/40 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-500 dark:text-white/70" />
+              <span>Imprimir</span>
+            </button>
+            <button
+              onClick={() => setIsPdfModalOpen(true)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-xs font-semibold text-white shadow-lg hover:from-purple-500 hover:to-indigo-500 transition-all focus:outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Gerar PDF</span>
+            </button>
+          </div>
+        }
+      />
 
       {/* 2. CARDS DE INDICADORES (KPIS) — PADRÃO FIORIX */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 print:hidden">
@@ -886,7 +891,7 @@ export function RetornosDashboardClient() {
               },
               {
                 id: "PESSOAL",
-                label: "Pessoal",
+                label: FAMILIAS_RETORNO_OFICIAIS.PESSOAL.label,
                 siglas: "RPE · RPC",
                 icon: UserCheck,
                 activeBg: "from-purple-600 to-indigo-700",
@@ -896,7 +901,7 @@ export function RetornosDashboardClient() {
               },
               {
                 id: "REAL",
-                label: "Real",
+                label: FAMILIAS_RETORNO_OFICIAIS.REAL.label,
                 siglas: "RRE · RRC",
                 icon: Building2,
                 activeBg: "from-blue-600 to-indigo-700",
@@ -906,7 +911,7 @@ export function RetornosDashboardClient() {
               },
               {
                 id: "RECEPCAO",
-                label: "Tela de Recepção",
+                label: FAMILIAS_RETORNO_OFICIAIS.RECEPCAO.label,
                 siglas: "RTR · RTC",
                 icon: Monitor,
                 activeBg: "from-cyan-500 to-teal-600",
@@ -1589,7 +1594,7 @@ export function RetornosDashboardClient() {
           <div className="mt-2.5 pt-2 border-t border-slate-300 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-700">
             <div>
               <span className="font-semibold text-slate-900">Família:</span>{" "}
-              {selectedAba === "ALL" ? "Todas" : selectedAba === "RECEPCAO" ? "Tela de recepção" : selectedAba === "REAL" ? "Real" : "Pessoal"}
+              {selectedAba === "ALL" ? "Todas" : formatFamiliaRetornoLabel(selectedAba)}
             </div>
             {selectedResponsavelId && (
               <div>

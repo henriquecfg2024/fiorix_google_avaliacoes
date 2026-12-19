@@ -388,7 +388,7 @@ export function MinhaMesaClient({
             Briefing Matinal →
           </Link>
           {snapshot.infra.canCentralOperacoes && (
-            <Link href="/sistema/central-operacoes" className={cyanLinkCls}>
+            <Link href="/sistema/operacoes" className={cyanLinkCls}>
               Operações →
             </Link>
           )}

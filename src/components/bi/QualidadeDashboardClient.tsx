@@ -45,6 +45,7 @@ import {
   ChevronsRight,
 } from "lucide-react";
 import { CAUSAS_CONFIG } from "@/lib/qualidade/classificarCausa";
+import { QualidadeRetornosTabs } from "@/components/bi/QualidadeRetornosTabs";
 
 export interface ProtocoloFaltanteItem {
   numeroPrenotacao: number;
@@ -181,7 +182,13 @@ const EVOLUCAO_PALETTE = [
   },
 ] as const;
 
-export function QualidadeDashboardClient() {
+export function QualidadeDashboardClient({
+  canQualidade = true,
+  canRetornos = true,
+}: {
+  canQualidade?: boolean;
+  canRetornos?: boolean;
+} = {}) {
   const competenciaAtual = useMemo(() => getCompetenciaAtualSp(), []);
   // Filtros Globais (inicia sempre na competência atual de São Paulo)
   const [competencia, setCompetencia] = useState(competenciaAtual);
@@ -859,25 +866,23 @@ export function QualidadeDashboardClient() {
       {/* ══════════════════════════════════════════════════════════════════
            BARRA DE NAVEGAÇÃO COMPACTA EM LINHA ÚNICA (OPÇÃO 2 APROVADA)
            ══════════════════════════════════════════════════════════════════ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 pt-1 pb-1 border-b border-slate-800/60">
-        <div className="flex items-center gap-2 text-xs font-mono">
-          <span className="text-slate-400 tracking-wider">GESTÃO DE PRAZOS</span>
-          <span className="text-slate-600">/</span>
-          <span className="text-cyan-400 font-extrabold tracking-wider">QUALIDADE</span>
-          <span
-            className="text-slate-500 hover:text-cyan-400 cursor-help transition-colors ml-1"
-            title="Monitoramento contínuo de erros internos. Cálculo realizado pela data de entrada da prenotação."
-          >
-            <Info className="w-3.5 h-3.5 inline" />
-          </span>
-          <h1 className="sr-only">Controle de Qualidade</h1>
-        </div>
-
-        <div className="text-[11px] font-mono text-slate-400 flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          <span>Cálculo por data de entrada da prenotação</span>
-        </div>
-      </div>
+      <QualidadeRetornosTabs
+        activeTab="qualidade"
+        canQualidade={canQualidade}
+        canRetornos={canRetornos}
+        actions={
+          <div className="hidden md:flex items-center gap-2 text-[11px] font-mono text-slate-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <span>Cálculo por data de entrada da prenotação</span>
+            <span
+              className="text-slate-500 hover:text-cyan-400 cursor-help transition-colors"
+              title="Monitoramento contínuo de erros internos. Cálculo realizado pela data de entrada da prenotação."
+            >
+              <Info className="w-3.5 h-3.5 inline" />
+            </span>
+          </div>
+        }
+      />
 
       {erroCarga && (
         <div

@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   Bell,
@@ -153,7 +153,9 @@ export function AgendaInteligenteClient({
   initialView = 'MENSAL',
 }: AgendaInteligenteClientProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const consumedUrlEventIdRef = useRef<string | null>(null);
   const todayDate = useMemo(() => getZonedParts(new Date(), 'America/Sao_Paulo').dateStr, []);
 
   const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
@@ -292,16 +294,49 @@ export function AgendaInteligenteClient({
     return () => window.removeEventListener('fiorix:agenda-updated', onUpdated);
   }, [carregarDados]);
 
+  const clearEventQueryParam = useCallback(() => {
+    if (!searchParams.get('event')) return;
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.delete('event');
+    const qs = nextParams.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [pathname, router, searchParams]);
+
+  const recarregarNotificacoes = useCallback(async () => {
+    try {
+      const notifRes = await fetch('/api/agenda/notifications', { cache: 'no-store' });
+      if (!notifRes.ok) return;
+      const nb = await notifRes.json();
+      setUnreadCount(Number(nb.unreadCount ?? 0));
+      setUnreadList(Array.isArray(nb.unread) ? nb.unread : []);
+      setReadList(Array.isArray(nb.read) ? nb.read : []);
+      setUpcomingNotifs(Array.isArray(nb.upcoming) ? nb.upcoming : []);
+      setSnoozedNotifs(Array.isArray(nb.snoozed) ? nb.snoozed : []);
+      setHistoryNotifs(Array.isArray(nb.history) ? nb.history : []);
+      setEmailOutbox(Array.isArray(nb.emailOutbox) ? nb.emailOutbox : []);
+    } catch {
+      toast.error('Erro ao atualizar notificações da Agenda.');
+    }
+  }, []);
+
   useEffect(() => {
     const targetEventId = searchParams.get('event');
-    if (!targetEventId || occurrences.length === 0) return;
+    if (!targetEventId) {
+      consumedUrlEventIdRef.current = null;
+      return;
+    }
+    if (consumedUrlEventIdRef.current === targetEventId || occurrences.length === 0) {
+      return;
+    }
     const match = occurrences.find((o) => o.eventId === targetEventId);
     if (match) {
+      consumedUrlEventIdRef.current = targetEventId;
       setEditingOcc(match);
       setModalInitialDate(match.localStartDate);
       setModalOpen(true);
+      clearEventQueryParam();
     }
-  }, [searchParams, occurrences]);
+  }, [clearEventQueryParam, occurrences, searchParams]);
 
   function handleNavigatePeriod(delta: number) {
     const [y, m, d] = anchorDate.split('-').map(Number);
@@ -389,21 +424,39 @@ export function AgendaInteligenteClient({
   }
 
   async function handleMarkRead(jobId: string) {
-    await fetch('/api/agenda/notifications', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'MARK_READ', jobId }),
-    });
-    await carregarDados();
+    try {
+      const res = await fetch('/api/agenda/notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'MARK_READ', jobId }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        toast.error(body?.error || 'Não foi possível marcar a notificação como lida.');
+        return;
+      }
+      await recarregarNotificacoes();
+    } catch {
+      toast.error('Erro ao marcar a notificação como lida.');
+    }
   }
 
   async function handleMarkAllRead() {
-    await fetch('/api/agenda/notifications', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'MARK_ALL_READ' }),
-    });
-    await carregarDados();
+    try {
+      const res = await fetch('/api/agenda/notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'MARK_ALL_READ' }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        toast.error(body?.error || 'Não foi possível marcar todas as notificações como lidas.');
+        return;
+      }
+      await recarregarNotificacoes();
+    } catch {
+      toast.error('Erro ao marcar notificações como lidas.');
+    }
   }
 
   async function handleRunWorkerDev() {
@@ -1229,7 +1282,10 @@ export function AgendaInteligenteClient({
         defaultChannel={preferences.defaultChannel}
         defaultOffsetMinutes={preferences.defaultOffsetMinutes}
         permissions={permissions}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          setModalOpen(false);
+          clearEventQueryParam();
+        }}
         onSaved={() => void carregarDados()}
       />
 

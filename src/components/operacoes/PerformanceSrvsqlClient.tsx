@@ -835,9 +835,13 @@ export function PerformanceSrvsqlClient({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-              <Link href="/sistema/operacoes" className="text-slate-400 hover:text-white transition-colors">
-                SISTEMA &amp; TECNOLOGIA
-              </Link>
+              {['MASTER', 'ADMIN'].includes(userRole.toUpperCase()) ? (
+                <Link href="/sistema/operacoes" className="text-slate-400 hover:text-white transition-colors">
+                  SISTEMA &amp; TECNOLOGIA
+                </Link>
+              ) : (
+                <span className="text-slate-400">SISTEMA &amp; TECNOLOGIA</span>
+              )}
               <span className="text-slate-600">/</span>
               <span className="text-sky-400 font-bold tracking-wider">PERFORMANCE SRVSQL</span>
               {topRightModeLabel && (

@@ -3,6 +3,9 @@ import { isRedirectError } from 'next/dist/client/components/redirect';
 import type { Metadata } from 'next';
 import { requireRole } from '@/lib/auth-helpers';
 import { loadInfraBriefingDashboard } from '@/lib/infra-briefing/store';
+import { getAllowedCatalogItemsForUser } from '@/lib/nav-permissions/service';
+import { getVisibleInfraHubTabs } from '@/lib/infra-hub/navigation';
+import { InfraHubTabs } from '@/components/operacoes/InfraHubTabs';
 import { BriefingMatinalClient } from '@/components/operacoes/BriefingMatinalClient';
 
 export const dynamic = 'force-dynamic';
@@ -26,13 +29,31 @@ export default async function BriefingMatinalPage() {
     redirect('/dashboard');
   }
 
-  const initialData = await loadInfraBriefingDashboard(user.tenantId);
+  const [initialData, nav] = await Promise.all([
+    loadInfraBriefingDashboard(user.tenantId),
+    getAllowedCatalogItemsForUser(user).catch(() => ({
+      allowedItemIds: [] as string[],
+      items: [],
+      enabled: false,
+    })),
+  ]);
+
+  const infraTabs = getVisibleInfraHubTabs({
+    role: user.role,
+    allowedItemIds: nav.allowedItemIds,
+    enabled: nav.enabled,
+  });
 
   return (
-    <BriefingMatinalClient
-      initialData={initialData}
-      userName={user.name || 'Administrador'}
-      userRole={user.role || 'ADMIN'}
-    />
+    <div className="min-h-screen bg-[#060911]">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+        <InfraHubTabs activeTab="briefing" tabs={infraTabs} />
+      </div>
+      <BriefingMatinalClient
+        initialData={initialData}
+        userName={user.name || 'Administrador'}
+        userRole={user.role || 'ADMIN'}
+      />
+    </div>
   );
 }

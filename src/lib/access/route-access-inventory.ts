@@ -134,6 +134,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/(dashboard)/reurb/page.tsx': page('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'reurb.central', note: 'Central REURB (Regularização Fundiária Urbana • ONR v1.4).' }),
   'app/(dashboard)/mapa-registral/page.tsx': page('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Central Mapa Registral (Prov. CNJ 195/2025 • ITN 003 v1.3.0).' }),
   'app/(dashboard)/sistema/briefing-matinal/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes', note: 'Briefing Matinal consolidado da infraestrutura (SRVSQL, SRVFILES e SRVSIPLANIA).' }),
+  'app/(dashboard)/sistema/infraestrutura/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes', note: 'Hub unificado Central de Infraestrutura (Fase 4A) com redirecionamento RBAC para Briefing, Operações, SRVSQL e Memorial (MASTER).' }),
   'app/(dashboard)/sistema/operacoes/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes' }),
   'app/(dashboard)/sistema/performance-srvsql/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes', note: 'Monitoramento e diagnóstico de performance do SRVSQL / WEBRI.' }),
   'app/(dashboard)/sistema/pessoas/comunicados/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'rotina.comunicados_rh' }),

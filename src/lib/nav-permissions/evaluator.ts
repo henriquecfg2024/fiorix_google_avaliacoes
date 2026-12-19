@@ -134,6 +134,16 @@ export function evaluateRouteAccessFromAllowedIds(params: {
     cleanPath.startsWith('/administracao/rh/')
   ) {
     allowed = anyAllowed(['gestao_comunicados', 'rh_ferias', 'rh_holerites']);
+  } else if (
+    cleanPath === '/sistema/infraestrutura' ||
+    cleanPath.startsWith('/sistema/infraestrutura/')
+  ) {
+    allowed = anyAllowed([
+      'briefing_matinal',
+      'central_operacoes',
+      'performance_srvsql',
+      'memorial_infraestrutura_7ri',
+    ]);
   } else if (cleanPath === '/sistema/pessoas/usuarios' || cleanPath.startsWith('/sistema/pessoas/usuarios/')) {
     allowed = anyAllowed(['configuracoes']);
   } else if (

@@ -4,6 +4,9 @@ import { requireRole } from '@/lib/auth-helpers';
 import { getOperationsHealth } from '@/lib/health/operations-service';
 import type { OperationsHealthSnapshot } from '@/lib/health/types';
 import { CentralOperacoesClient } from '@/components/operacoes/CentralOperacoesClient';
+import { InfraHubTabs } from '@/components/operacoes/InfraHubTabs';
+import { getAllowedCatalogItemsForUser } from '@/lib/nav-permissions/service';
+import { getVisibleInfraHubTabs } from '@/lib/infra-hub/navigation';
 import { parseValidTab } from '@/lib/navigation/url-sync';
 
 export const dynamic = 'force-dynamic';
@@ -113,11 +116,27 @@ export default async function OperacoesPage({ searchParams }: PageProps) {
     'overview'
   );
 
+  const nav = await getAllowedCatalogItemsForUser(user).catch(() => ({
+    allowedItemIds: [] as string[],
+    items: [],
+    enabled: false,
+  }));
+  const infraTabs = getVisibleInfraHubTabs({
+    role: user.role,
+    allowedItemIds: nav.allowedItemIds,
+    enabled: nav.enabled,
+  });
+
   return (
-    <CentralOperacoesClient
-      initialHealth={initialHealth}
-      initialTab={initialTab}
-      userName={user.name || 'Administrador'}
-    />
+    <div className="min-h-screen bg-[#060911]">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+        <InfraHubTabs activeTab="operacoes" tabs={infraTabs} />
+      </div>
+      <CentralOperacoesClient
+        initialHealth={initialHealth}
+        initialTab={initialTab}
+        userName={user.name || 'Administrador'}
+      />
+    </div>
   );
 }

@@ -9,7 +9,14 @@ export const metadata = {
 };
 
 export default async function RHComunicadosPage() {
-  const { userRole, userName, initialComunicados, initialStats } = await loadPainelRHData();
+  const {
+    userRole,
+    userName,
+    initialComunicados,
+    initialStats,
+    allowedTabs,
+    canMeuEspaco,
+  } = await loadPainelRHData();
 
   return (
     <Suspense fallback={null}>
@@ -19,6 +26,8 @@ export default async function RHComunicadosPage() {
         userName={userName}
         initialComunicados={initialComunicados}
         initialStats={initialStats}
+        allowedTabs={allowedTabs}
+        canMeuEspaco={canMeuEspaco}
       />
     </Suspense>
   );

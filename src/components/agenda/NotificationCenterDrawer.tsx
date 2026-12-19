@@ -42,8 +42,32 @@ export function NotificationCenterDrawer({
   onOpenEvent,
 }: NotificationCenterDrawerProps) {
   const [tab, setTab] = useState<NotificationTab>('NAO_LIDAS');
+  const [busyJobId, setBusyJobId] = useState<string | null>(null);
+  const [busyAll, setBusyAll] = useState(false);
 
   if (!open) return null;
+
+  const handleMarkOne = async (e: React.MouseEvent, jobId: string) => {
+    e.stopPropagation();
+    if (busyJobId || busyAll) return;
+    setBusyJobId(jobId);
+    try {
+      await onMarkRead(jobId);
+    } finally {
+      setBusyJobId(null);
+    }
+  };
+
+  const handleMarkAll = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (busyAll || busyJobId) return;
+    setBusyAll(true);
+    try {
+      await onMarkAllRead();
+    } finally {
+      setBusyAll(false);
+    }
+  };
 
   const listByTab: Record<Exclude<NotificationTab, 'EMAILS'>, AgendaNotificationJobDTO[]> = {
     NAO_LIDAS: unread,
@@ -118,11 +142,12 @@ export function NotificationCenterDrawer({
           {unread.length > 0 && (
             <button
               type="button"
-              onClick={() => void onMarkAllRead()}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700 hover:text-violet-900"
+              disabled={busyAll || busyJobId !== null}
+              onClick={(e) => void handleMarkAll(e)}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700 hover:text-violet-900 disabled:opacity-50"
             >
               <CheckCheck className="h-3.5 w-3.5" />
-              Marcar todas como lidas
+              {busyAll ? 'Marcando...' : 'Marcar todas como lidas'}
             </button>
           )}
         </div>
@@ -200,10 +225,11 @@ export function NotificationCenterDrawer({
                   {!job.readAt && (
                     <button
                       type="button"
-                      onClick={() => void onMarkRead(job.id)}
-                      className="rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-500"
+                      disabled={busyAll || busyJobId === job.id}
+                      onClick={(e) => void handleMarkOne(e, job.id)}
+                      className="rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
                     >
-                      Marcar lida
+                      {busyJobId === job.id ? 'Marcando...' : 'Marcar lida'}
                     </button>
                   )}
                 </div>

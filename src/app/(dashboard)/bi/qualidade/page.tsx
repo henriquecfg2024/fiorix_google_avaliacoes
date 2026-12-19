@@ -1,13 +1,43 @@
 import React from "react";
 import { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { requireAuth } from "@/lib/auth-helpers";
+import { getAllowedCatalogItemsForUser } from "@/lib/nav-permissions/service";
 import { QualidadeDashboardClient } from "@/components/bi/QualidadeDashboardClient";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
-  title: "Qualidade — Gestão de Prazos | FIORIX Gestão de Qualidade",
+  title: "Qualidade & Retornos — Gestão de Prazos | FIORIX Gestão de Qualidade",
   description: "Controle de qualidade, retornos internos e limites de erro.",
 };
 
-export default function QualidadePage() {
+interface PageProps {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+}
+
+export default async function QualidadePage({ searchParams }: PageProps) {
+  const authUser = await requireAuth().catch(() => null);
+  let canQualidade = true;
+  let canRetornos = true;
+
+  if (authUser && authUser.role !== "MASTER") {
+    const nav = await getAllowedCatalogItemsForUser(authUser).catch(() => null);
+    if (nav && nav.enabled) {
+      const allowedSet = new Set(nav.allowedItemIds);
+      canQualidade = allowedSet.has("qualidade");
+      canRetornos = allowedSet.has("retornos");
+    }
+  }
+
+  const sp = searchParams ? await Promise.resolve(searchParams) : {};
+  const aba = Array.isArray(sp.aba) ? sp.aba[0] : sp.aba;
+  if (aba === "retornos" && canRetornos) {
+    redirect("/bi/retornos");
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#070A12] text-slate-900 dark:text-white transition-colors duration-300 relative overflow-hidden print:bg-white print:text-black print:min-h-0 print:p-0">
       {/* Luzes de fundo atmosféricas do Design System FIORIX (Ocultadas na Impressão) */}
@@ -18,7 +48,10 @@ export default function QualidadePage() {
       </div>
 
       <div className="relative mx-auto max-w-[1750px] w-full px-4 sm:px-6 lg:px-8 py-6 pb-24 print:max-w-none print:w-full print:p-0 print:m-0">
-        <QualidadeDashboardClient />
+        <QualidadeDashboardClient
+          canQualidade={canQualidade}
+          canRetornos={canRetornos}
+        />
       </div>
     </div>
   );

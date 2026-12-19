@@ -4,6 +4,9 @@ import type { Metadata } from 'next';
 import { requireRole } from '@/lib/auth-helpers';
 import { loadSrvsqlPerformanceSnapshot } from '@/lib/srvsql-performance/store';
 import { PerformanceSrvsqlClient } from '@/components/operacoes/PerformanceSrvsqlClient';
+import { InfraHubTabs } from '@/components/operacoes/InfraHubTabs';
+import { getAllowedCatalogItemsForUser } from '@/lib/nav-permissions/service';
+import { getVisibleInfraHubTabs } from '@/lib/infra-hub/navigation';
 import { parseValidTab } from '@/lib/navigation/url-sync';
 
 export const dynamic = 'force-dynamic';
@@ -33,11 +36,20 @@ export default async function PerformanceSrvsqlPage({ searchParams }: PageProps)
     redirect('/dashboard');
   }
 
-  const initialSnapshot = await loadSrvsqlPerformanceSnapshot(
-    user.tenantId,
-    'LIVE_OR_REAL',
-    '30m',
-  );
+  const [initialSnapshot, nav] = await Promise.all([
+    loadSrvsqlPerformanceSnapshot(user.tenantId, 'LIVE_OR_REAL', '30m'),
+    getAllowedCatalogItemsForUser(user).catch(() => ({
+      allowedItemIds: [] as string[],
+      items: [],
+      enabled: false,
+    })),
+  ]);
+
+  const infraTabs = getVisibleInfraHubTabs({
+    role: user.role,
+    allowedItemIds: nav.allowedItemIds,
+    enabled: nav.enabled,
+  });
 
   const sp = searchParams ? await Promise.resolve(searchParams) : {};
   const initialTab = parseValidTab(
@@ -47,12 +59,17 @@ export default async function PerformanceSrvsqlPage({ searchParams }: PageProps)
   );
 
   return (
-    <PerformanceSrvsqlClient
-      initialSnapshot={initialSnapshot}
-      initialTab={initialTab}
-      userName={user.name || 'Administrador'}
-      userRole={user.role || 'ADMIN'}
-    />
+    <div className="min-h-screen bg-[#060911]">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+        <InfraHubTabs activeTab="srvsql" tabs={infraTabs} />
+      </div>
+      <PerformanceSrvsqlClient
+        initialSnapshot={initialSnapshot}
+        initialTab={initialTab}
+        userName={user.name || 'Administrador'}
+        userRole={user.role || 'ADMIN'}
+      />
+    </div>
   );
 }
 

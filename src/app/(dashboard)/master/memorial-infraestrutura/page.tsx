@@ -5,6 +5,8 @@ import { requireAuth } from '@/lib/auth-helpers';
 import { prisma } from '@/lib/prisma';
 import { getMemorialInfraSnapshot } from '@/lib/memorial-infraestrutura/store';
 import { MemorialInfraestruturaClient } from '@/components/operacoes/MemorialInfraestruturaClient';
+import { InfraHubTabs } from '@/components/operacoes/InfraHubTabs';
+import { getVisibleInfraHubTabs } from '@/lib/infra-hub/navigation';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { parseValidTab } from '@/lib/navigation/url-sync';
 
@@ -55,9 +57,17 @@ export default async function MemorialInfraestruturaPage({ searchParams }: PageP
     'TODOS'
   );
 
+  const infraTabs = getVisibleInfraHubTabs({
+    role: dbUser.role,
+    allowedItemIds: [],
+    enabled: false,
+  });
+
   return (
     <div className="min-h-screen bg-[#060911] text-[#F1F5F9] pb-16 font-sans">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 pt-6 space-y-5">
+        <InfraHubTabs activeTab="memorial" tabs={infraTabs} />
+
         {/* Barra compacta em linha única (div para evitar conflito com regra global header de globals.css) */}
         <PageHeader
           sectionHref="/sistema/operacoes"

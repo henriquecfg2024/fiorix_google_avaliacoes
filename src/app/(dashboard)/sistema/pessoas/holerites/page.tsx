@@ -9,7 +9,8 @@ export const metadata = {
 };
 
 export default async function RHHoleritesPage() {
-  const { userRole, userName, initialStats } = await loadPainelRHData({ skipComunicados: true });
+  const { userRole, userName, initialStats, allowedTabs, canMeuEspaco } =
+    await loadPainelRHData({ skipComunicados: true });
 
   return (
     <Suspense fallback={null}>
@@ -19,6 +20,8 @@ export default async function RHHoleritesPage() {
         userName={userName}
         initialComunicados={[]}
         initialStats={initialStats}
+        allowedTabs={allowedTabs}
+        canMeuEspaco={canMeuEspaco}
       />
     </Suspense>
   );

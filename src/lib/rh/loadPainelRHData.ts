@@ -2,8 +2,11 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { getComunicadosRH } from "@/app/actions/comunicados";
 import { getIndicadoresRH, IndicadoresRH } from "@/app/actions/rh";
+import { getAllowedCatalogItemsForUser } from "@/lib/nav-permissions/service";
 
 const ALLOWED_ROLES = ["ADMIN", "RH", "MASTER", "GESTOR", "SUBSTITUTO", "VISITANTE"];
+
+export type RhHubTabId = "comunicados" | "ferias" | "holerites";
 
 export async function loadPainelRHData(options?: { skipComunicados?: boolean }) {
   const session = await auth();
@@ -35,10 +38,19 @@ export async function loadPainelRHData(options?: { skipComunicados?: boolean }) 
     },
   };
 
+  let allowedTabs: RhHubTabId[] = ["comunicados", "ferias", "holerites"];
+  let canMeuEspaco = true;
+
   try {
-    const [comunicadosRes, statsRes] = await Promise.allSettled([
+    const [comunicadosRes, statsRes, navRes] = await Promise.allSettled([
       options?.skipComunicados ? Promise.resolve([]) : getComunicadosRH(),
       getIndicadoresRH(),
+      getAllowedCatalogItemsForUser({
+        id: session.user.id,
+        role: userRole,
+        tenantId: (session.user as { tenantId?: string }).tenantId || "",
+        departamento: (session.user as { departamento?: string | null }).departamento || null,
+      }),
     ]);
     if (comunicadosRes.status === "fulfilled") {
       initialComunicados = comunicadosRes.value || [];
@@ -50,6 +62,21 @@ export async function loadPainelRHData(options?: { skipComunicados?: boolean }) 
     } else if (statsRes.status === "rejected") {
       console.error("Erro ao carregar indicadores RH do banco:", statsRes.reason);
     }
+    if (navRes.status === "fulfilled" && navRes.value.enabled && userRole !== "MASTER") {
+      const allowedSet = new Set(navRes.value.allowedItemIds);
+      const nextTabs: RhHubTabId[] = [];
+      if (allowedSet.has("gestao_comunicados")) nextTabs.push("comunicados");
+      if (allowedSet.has("rh_ferias")) nextTabs.push("ferias");
+      if (allowedSet.has("rh_holerites")) nextTabs.push("holerites");
+      allowedTabs = nextTabs;
+      canMeuEspaco = [
+        "minha_central",
+        "comunicados",
+        "minha_it",
+        "ferias",
+        "holerites",
+      ].some((id) => allowedSet.has(id));
+    }
   } catch (err) {
     console.error("Erro ao carregar dados de RH do banco:", err);
   }
@@ -60,5 +87,7 @@ export async function loadPainelRHData(options?: { skipComunicados?: boolean }) 
     userName: session.user.name || "Administrador",
     initialComunicados,
     initialStats,
+    allowedTabs,
+    canMeuEspaco,
   };
 }
