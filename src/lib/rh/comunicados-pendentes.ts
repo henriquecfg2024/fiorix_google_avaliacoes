@@ -235,3 +235,194 @@ export function buildComunicadosPendentesCsv(colaboradores: ColaboradorPendenteR
 
   return [header, ...rows].join("\n");
 }
+
+export interface ConfirmacaoComunicadoDetalhe {
+  comunicadoId: string;
+  comunicadoTitulo: string;
+  comunicadoData: string;
+  dataCiencia: string;
+  comprovanteHash?: string;
+}
+
+export interface ColaboradorConfirmadoResumo {
+  key: string;
+  colaboradorNome: string;
+  setor: string;
+  email: string;
+  totalConfirmadas: number;
+  comunicados: ConfirmacaoComunicadoDetalhe[];
+}
+
+export interface AdesaoPorComunicado {
+  id: string;
+  titulo: string;
+  data: string;
+  confirmadas: number;
+  total: number;
+  percentual: number;
+}
+
+export interface ResumoComunicadosConfirmados {
+  totalConfirmadas: number;
+  totalEsperado: number;
+  taxaGeralPercent: number;
+  totalColaboradores: number;
+  setores: string[];
+  adesaoPorComunicado: AdesaoPorComunicado[];
+  colaboradores: ColaboradorConfirmadoResumo[];
+}
+
+export interface ComunicadosConfirmadosFilters {
+  comunicadoId?: string;
+  setor?: string;
+  busca?: string;
+}
+
+/**
+ * Consolida adesão por comunicado e ciências confirmadas agrupadas por colaborador
+ * considerando estritamente comunicados vigentes (`PUBLICADO`).
+ */
+export function buildResumoComunicadosConfirmados(
+  comunicados: ComunicadoPendenteSource[],
+  filters?: ComunicadosConfirmadosFilters
+): ResumoComunicadosConfirmados {
+  const publicados = comunicados.filter((c) => c.status === "PUBLICADO");
+  const setoresSet = new Set<string>();
+
+  const adesaoPorComunicado: AdesaoPorComunicado[] = publicados
+    .map((c) => {
+      const auditorias = c.auditorias || [];
+      const confirmadasAudit = auditorias.filter((entry) => !isPendenciaAtiva(entry));
+      const confirmadas = auditorias.length > 0 ? confirmadasAudit.length : c.ciencias || 0;
+      const total = Math.max(c.total || 0, auditorias.length);
+      const percentual = total > 0 ? Math.min(100, Math.round((confirmadas / total) * 100)) : 0;
+
+      for (const entry of confirmadasAudit) {
+        setoresSet.add((entry.setor || "Geral").trim() || "Geral");
+      }
+
+      return {
+        id: c.id,
+        titulo: c.titulo,
+        data: c.data,
+        confirmadas,
+        total,
+        percentual,
+      };
+    })
+    .sort((a, b) => b.percentual - a.percentual || b.confirmadas - a.confirmadas);
+
+  const totalConfirmadas = adesaoPorComunicado.reduce((acc, item) => acc + item.confirmadas, 0);
+  const totalEsperado = adesaoPorComunicado.reduce((acc, item) => acc + item.total, 0);
+  const taxaGeralPercent =
+    totalEsperado > 0 ? Math.min(100, Math.round((totalConfirmadas / totalEsperado) * 100)) : 0;
+
+  const comunicadoFilter = filters?.comunicadoId?.trim();
+  const comunicadosFiltrados =
+    comunicadoFilter && comunicadoFilter !== "TODOS"
+      ? publicados.filter((c) => c.id === comunicadoFilter)
+      : publicados;
+
+  const agrupado = new Map<string, ColaboradorConfirmadoResumo>();
+
+  for (const comunicado of comunicadosFiltrados) {
+    for (const entry of comunicado.auditorias || []) {
+      if (isPendenciaAtiva(entry)) continue;
+
+      const nome = (entry.colaboradorNome || entry.email || "Colaborador sem nome").trim();
+      const email = (entry.email || "").trim();
+      const setor = (entry.setor || "Geral").trim() || "Geral";
+      const key = (email || nome).toLowerCase();
+
+      let atual = agrupado.get(key);
+      if (!atual) {
+        atual = {
+          key,
+          colaboradorNome: nome,
+          setor,
+          email,
+          totalConfirmadas: 0,
+          comunicados: [],
+        };
+        agrupado.set(key, atual);
+      }
+
+      if (atual.comunicados.some((item) => item.comunicadoId === comunicado.id)) {
+        continue;
+      }
+
+      atual.comunicados.push({
+        comunicadoId: comunicado.id,
+        comunicadoTitulo: comunicado.titulo,
+        comunicadoData: comunicado.data,
+        dataCiencia: entry.dataCiencia,
+        comprovanteHash: entry.comprovanteHash,
+      });
+      atual.totalConfirmadas = atual.comunicados.length;
+    }
+  }
+
+  const setorFilter = filters?.setor?.trim();
+  const buscaNorm = filters?.busca ? normalizeText(filters.busca) : "";
+  const colaboradores: ColaboradorConfirmadoResumo[] = [];
+
+  for (const colab of agrupado.values()) {
+    if (setorFilter && setorFilter !== "TODOS" && colab.setor !== setorFilter) {
+      continue;
+    }
+
+    if (buscaNorm) {
+      const matchColab =
+        normalizeText(colab.colaboradorNome).includes(buscaNorm) ||
+        normalizeText(colab.setor).includes(buscaNorm) ||
+        normalizeText(colab.email).includes(buscaNorm) ||
+        colab.comunicados.some((item) =>
+          normalizeText(item.comunicadoTitulo).includes(buscaNorm)
+        );
+      if (!matchColab) continue;
+    }
+
+    colaboradores.push(colab);
+  }
+
+  colaboradores.sort((a, b) => {
+    if (b.totalConfirmadas !== a.totalConfirmadas) {
+      return b.totalConfirmadas - a.totalConfirmadas;
+    }
+    return a.colaboradorNome.localeCompare(b.colaboradorNome, "pt-BR");
+  });
+
+  return {
+    totalConfirmadas,
+    totalEsperado,
+    taxaGeralPercent,
+    totalColaboradores: colaboradores.length,
+    setores: Array.from(setoresSet).sort((a, b) => a.localeCompare(b, "pt-BR")),
+    adesaoPorComunicado,
+    colaboradores,
+  };
+}
+
+/**
+ * Gera CSV nominal de colaboradores com ciências confirmadas protegido contra CSV injection.
+ */
+export function buildComunicadosConfirmadosCsv(
+  colaboradores: ColaboradorConfirmadoResumo[]
+): string {
+  const header = "Nome,Setor,Email,Qtd Confirmadas,Comunicados Confirmados";
+  const rows = colaboradores.map((colab) => {
+    const titulos = colab.comunicados
+      .map((c) => `${c.comunicadoTitulo} (${c.dataCiencia})`)
+      .join(" | ");
+
+    return [
+      escapeCsvCell(colab.colaboradorNome),
+      escapeCsvCell(colab.setor),
+      escapeCsvCell(colab.email),
+      escapeCsvCell(colab.totalConfirmadas),
+      escapeCsvCell(titulos),
+    ].join(",");
+  });
+
+  return [header, ...rows].join("\n");
+}

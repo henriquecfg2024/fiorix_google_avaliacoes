@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { isRedirectError } from "next/dist/client/components/redirect";
 import { CentralResumo } from "@/components/pessoas/CentralResumo";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { PessoasRepository } from "@/lib/pessoas/repository";
 import { getCommunicationSummaryForUser } from "@/lib/pessoas/communicationsSummary";
 import { Briefcase, Upload, Send, ShieldCheck } from "lucide-react";
@@ -101,17 +102,15 @@ export default async function PessoasDashboard() {
       </div>
 
       <main className="relative mx-auto max-w-[1600px] px-4 py-6 lg:px-8 lg:py-8 space-y-6">
-        {/* Breadcrumb + Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200 dark:border-white/6">
+        {/* Breadcrumb automático + Header */}
+        <div className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/6">
+          <PageHeader
+            accentClassName="text-indigo-600 dark:text-indigo-400"
+            showBackButton={false}
+            className="px-0 pt-0 pb-2 border-b-0"
+          />
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-              <span>Dashboard</span>
-              <span className="text-slate-400 dark:text-slate-600">/</span>
-              <span>Pessoas</span>
-              <span className="text-slate-400 dark:text-slate-600">/</span>
-              <span className="text-indigo-600 dark:text-indigo-400 font-semibold">Minha Central</span>
-            </div>
-            <div className="flex items-center gap-3 mt-1.5">
+            <div className="flex items-center gap-3">
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
                 {saudacao}, {primeiroNome}!
               </h1>

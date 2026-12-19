@@ -13,6 +13,12 @@ import {
   removeEmojis,
 } from '@/lib/agent/speech';
 import { ItGeneratorModal } from './ItGeneratorModal';
+import { buildFallbackReplyFromCatalog } from '@/lib/agent/chat-navigation';
+import { ALL_NAV_CATALOG_ITEMS } from '@/lib/nav-permissions/catalog';
+import type { NavCatalogItem } from '@/lib/nav-permissions/types';
+import { resolveNavigationBreadcrumb } from '@/lib/navigation/breadcrumbs';
+import { loadCurrentUserOnce, loadUserNavPermissionsOnce } from '@/lib/navigation/client-data';
+import { filterNavigationByRole } from '@/lib/navigation/permissions';
 
 // ─── Types ────────────────────────────────────────
 interface Message {
@@ -60,17 +66,13 @@ function extractContext(): UserContext {
   };
 }
 
-// ─── Subtítulo do Header por Rota ─────────────────
+// ─── Subtítulo do Header por Rota (via catálogo único) ─
 function getHeaderSubtitle(pathname: string, ctx: UserContext): string {
-  if (pathname.includes('/holerites')) return 'Meus Holerites • Online';
-  if (pathname.includes('/ferias')) return 'Minhas Férias • Online';
-  if (pathname.includes('/comunicados')) return 'Mural de Comunicados • Online';
-  if (pathname.startsWith('/minha-it')) return ctx.itTitulo ? `IT: ${ctx.itTitulo}` : 'Minha IT • Online';
-  if (pathname.startsWith('/administracao/its') || pathname.startsWith('/instrucoes-trabalho')) return 'Instruções de Trabalho • Online';
-  if (pathname.startsWith('/avaliacoes')) return 'Avaliações Google • Online';
-  if (pathname.startsWith('/gestao') || pathname.startsWith('/sistema')) return 'Gestão e RH • Online';
-  if (pathname.startsWith('/minha-conta')) return 'Minha Conta • Online';
-  return 'FIORIX • IA • Online';
+  if (pathname.startsWith('/minha-it') && ctx.itTitulo) {
+    return `IT: ${ctx.itTitulo}`;
+  }
+  const crumb = resolveNavigationBreadcrumb(pathname);
+  return `${crumb.itemLabel} • Online`;
 }
 
 // ─── Ícones temáticos por Rota ────────────────────
@@ -234,7 +236,7 @@ function getContextMessage(pathname: string, ctx: UserContext): string {
   return `Olá, ${nome}! Sou o FIORIX, seu copiloto de IA. Posso tirar dúvidas sobre qualquer tela, gerar atualizações de procedimentos ou orientar seu dia a dia!`;
 }
 
-function getSuggestions(pathname: string, ctx: UserContext): string[] {
+function getSuggestions(pathname: string, ctx: UserContext, allowedIds: Set<string>): string[] {
   const isGestao = ['SUBSTITUTO', 'ADMIN', 'MASTER'].includes(String(ctx.role || '').toUpperCase());
 
   if (pathname.startsWith('/minha-it')) {
@@ -243,68 +245,39 @@ function getSuggestions(pathname: string, ctx: UserContext): string[] {
     return list;
   }
   if (pathname.includes('/holerites')) {
-    return ['Como baixar meu holerite?', 'Filtrar por ano', 'Segurança e LGPD', 'Minha IT'];
+    return ['Como baixar meu holerite?', 'Filtrar por ano', 'Abrir busca rápida (Ctrl+K)'];
   }
   if (pathname.includes('/ferias')) {
-    return ['Como consultar saldo de férias?', 'Período aquisitivo', 'Minha IT', 'Holerites'];
+    return ['Como consultar saldo de férias?', 'Período aquisitivo', 'Abrir busca rápida (Ctrl+K)'];
   }
   if (pathname.includes('/comunicados')) {
-    return ['Ver últimos comunicados', 'Minha IT', 'Holerites', 'Férias'];
+    return ['Ver últimos comunicados', 'Abrir busca rápida (Ctrl+K)'];
   }
   if (pathname.startsWith('/avaliacoes')) {
-    return ['Como responder avaliações?', 'Filtrar por nota', 'Métricas de satisfação'];
+    return ['Como responder avaliações?', 'Filtrar por nota', 'Abrir busca rápida (Ctrl+K)'];
   }
-  return ['Minha IT', 'Como ver holerite?', 'Minhas férias', 'Navegar pelo sistema'];
+
+  const list: string[] = [];
+  if (allowedIds.has('rastreio')) list.push('Rastrear protocolo');
+  if (allowedIds.has('minha_it')) list.push('Minha IT');
+  if (allowedIds.has('holerites')) list.push('Como ver holerite?');
+  list.push('Abrir busca rápida (Ctrl+K)');
+  return list.slice(0, 4);
 }
 
-// ─── Respostas pré-definidas (fallback instantâneo) ───
-function getQuickReply(question: string, ctx?: UserContext): string {
-  const q = question.toLowerCase();
-
-  // Holerites
-  if (q.includes('holerite') || q.includes('comprovante') || q.includes('rendimento') || q.includes('pagamento') || q.includes('salario') || q.includes('salário')) {
-    return 'Na tela de **Holerites** você pode consultar e emitir seus demonstrativos com proteção LGPD. Basta selecionar o ano desejado na tabela e clicar para visualizar ou baixar o PDF!\n\n[Ir para Meus Holerites](/pessoas/holerites)';
-  }
-
-  // Férias
-  if (q.includes('férias') || q.includes('ferias') || q.includes('saldo')) {
-    return 'Na tela de **Férias** você pode acompanhar seu saldo de dias disponíveis, verificar seu período aquisitivo vigente e conferir o histórico das suas solicitações.\n\n[Ir para Minhas Férias](/pessoas/ferias)';
-  }
-
-  // Comunicados
-  if (q.includes('comunicado') || q.includes('comunicados') || q.includes('aviso')) {
-    return 'Na tela de **Comunicados** você confere todos os comunicados oficiais, novidades e diretrizes emitidas pela gestão do 7º RISP.\n\n[Ver Comunicados](/pessoas/comunicados)';
-  }
-
-  // Avaliações
-  if (q.includes('avaliaç') || q.includes('avaliac') || q.includes('google') || q.includes('reviews')) {
-    return 'No módulo de **Avaliações**, você acompanha as notas do Google Reviews do cartório, filtra comentários de clientes e pode enviar respostas oficiais com apoio de IA.\n\n[Ir para Avaliações](/avaliacoes)';
-  }
-
-  // Minha IT
-  if (q.includes('nome') && (q.includes('it') || q.includes('minha'))) {
-    const tit = ctx?.itTitulo || 'NOÇÕES BÁSICAS DO ATENDIMENTO';
-    const v = ctx?.itVersao ? ` (versão ${ctx.itVersao})` : ' (versão 1.1)';
-    const d = ctx?.itDepartamento ? ` do setor ${ctx.itDepartamento}` : '';
-    return `A sua IT atual é **${tit}**${v}${d}.\n\n[Ir para Minha IT](/minha-it)`;
-  }
-
-  if (q.includes('responsável') || q.includes('responsavel')) {
-    if (ctx?.isResponsavel) {
-      return `Sim! Você é o **Responsável Técnico** desta IT (**${ctx?.itTitulo || 'NOÇÕES BÁSICAS DO ATENDIMENTO'}**). Você é o encarregado de mantê-la atualizada e gerenciar os participantes!\n\n[Gerenciar Minha IT](/minha-it)`;
-    }
-    return `Nesta IT, seu papel é **${ctx?.itPapel || 'Colaborador'}**. O responsável técnico é encarregado da gestão e atualização periódica do documento.\n\n[Acessar Minha IT](/minha-it)`;
-  }
-
-  if (q.includes('atualizar it') || q.includes('escrever it') || q.includes('nova versão') || q.includes('gerar it') || q.includes('atualizar minha it')) {
-    return 'Para atualizar a sua IT e publicar uma nova versão oficial com novo Hash SHA-256, basta clicar na ação **"Atualizar Minha IT"** aqui no chat ou no botão **"+ Criar nova versão"** no topo da página.\n\n[Ir para Minha IT](/minha-it)';
-  }
-
-  if (q.includes('ciência') || q.includes('ciencias')) {
-    return 'A **ciência** confirma que um colaborador leu e entendeu o procedimento. Cada nova versão publicada requer nova ciência de todos os participantes para conformidade com o Provimento 213/2026.\n\n[Ir para Minha IT](/minha-it)';
-  }
-
-  return 'Como copiloto do FIORIX, posso tirar dúvidas, gerar minutas e te direcionar para qualquer tela:\n\n• [Minha IT](/minha-it)\n• [Holerites](/pessoas/holerites)\n• [Férias](/pessoas/ferias)\n• [Comunicados](/pessoas/comunicados)\n• [Avaliações](/avaliacoes)\n\nComo posso te ajudar agora?';
+// ─── Fallback local derivado do catálogo permitido ───
+function getQuickReply(
+  question: string,
+  allowedItems: NavCatalogItem[],
+  ctx?: UserContext
+): string {
+  return buildFallbackReplyFromCatalog(question, allowedItems, {
+    itTitulo: ctx?.itTitulo,
+    itVersao: ctx?.itVersao,
+    itDepartamento: ctx?.itDepartamento,
+    itPapel: ctx?.itPapel,
+    isResponsavel: ctx?.isResponsavel,
+  });
 }
 
 // ─── Componente Principal ─────────────────────────
@@ -322,6 +295,10 @@ export function FiorixAgent() {
   const [sensitiveWarning, setSensitiveWarning] = useState<string | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [userContext, setUserContext] = useState<UserContext>({ name: '', role: '' });
+  const [sessionUserId, setSessionUserId] = useState<string>('anon');
+  const [allowedItems, setAllowedItems] = useState<NavCatalogItem[]>([]);
+  const [allowedIds, setAllowedIds] = useState<Set<string>>(() => new Set());
+  const storageKey = `fiorix:agent-msgs:${sessionUserId || 'anon'}`;
 
   // ─── Posicionamento e Drag-and-Drop Livre do Agente ───
   const [customPos, setCustomPos] = useState<{ x: number; y: number } | null>(null);
@@ -356,10 +333,43 @@ export function FiorixAgent() {
     } catch {}
   }, []);
 
-  // Limpeza de sessão LGPD: carregar mensagens da sessão corrente
+  // Carrega identidade e permissões do catálogo único (cache compartilhado)
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([loadCurrentUserOnce(), loadUserNavPermissionsOnce()])
+      .then(([user, perms]) => {
+        if (!mounted) return;
+        if (user?.id) setSessionUserId(user.id);
+        const role = user?.role || 'USER';
+        const navigable = ALL_NAV_CATALOG_ITEMS.filter(
+          (item) => !item.isCapabilityOnly && !item.href.includes('#')
+        );
+        let resolved: NavCatalogItem[] = [];
+        if (perms?.enabled) {
+          const allowedSet = new Set(perms.allowedItemIds);
+          resolved = navigable.filter((item) => allowedSet.has(item.id));
+        } else {
+          const groups = filterNavigationByRole(role);
+          const hrefs = new Set<string>();
+          for (const g of Object.values(groups)) {
+            if (g.href) hrefs.add(g.href);
+            for (const item of g.items || []) hrefs.add(item.href);
+          }
+          resolved = navigable.filter((item) => hrefs.has(item.href));
+        }
+        setAllowedItems(resolved);
+        setAllowedIds(new Set(resolved.map((i) => i.id)));
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Limpeza de sessão LGPD: carregar mensagens da sessão corrente do usuário
   useEffect(() => {
     try {
-      const saved = sessionStorage.getItem('fiorix-session-msgs');
+      const saved = sessionStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -371,25 +381,25 @@ export function FiorixAgent() {
         }
       }
     } catch {}
-  }, []);
+  }, [storageKey]);
 
   // Salva no sessionStorage para manter histórico durante a sessão da aba
   useEffect(() => {
     if (messages.length > 0) {
       try {
-        sessionStorage.setItem('fiorix-session-msgs', JSON.stringify(messages));
+        sessionStorage.setItem(storageKey, JSON.stringify(messages));
       } catch {}
     }
-  }, [messages]);
+  }, [messages, storageKey]);
 
   // Se trocar para tela de login ou raiz pública, limpa por privacidade
   useEffect(() => {
     if (pathname === '/login' || pathname === '/') {
-      sessionStorage.removeItem('fiorix-session-msgs');
+      sessionStorage.removeItem(storageKey);
       setMessages([]);
       stopSpeaking();
     }
-  }, [pathname]);
+  }, [pathname, storageKey]);
 
   // Carrega posição salva (lado ou coordenadas livres arrastadas pelo usuário)
   useEffect(() => {
@@ -724,7 +734,7 @@ export function FiorixAgent() {
   const handleClearChat = useCallback(() => {
     stopSpeaking();
     setIsSpeaking(false);
-    sessionStorage.removeItem('fiorix-session-msgs');
+    sessionStorage.removeItem(storageKey);
     const freshCtx = extractContext();
     setUserContext(freshCtx);
     const welcomeMsg: Message = {
@@ -734,7 +744,7 @@ export function FiorixAgent() {
       timestamp: new Date(),
     };
     setMessages([welcomeMsg]);
-  }, [pathname]);
+  }, [pathname, storageKey]);
 
   // Validador DLP no input
   const handleInputChange = (val: string) => {
@@ -756,8 +766,16 @@ export function FiorixAgent() {
         unlockAudioForIOS();
       }
 
-      // Se for ação de Atualizar IT / Criar Nova Versão Oficial
+      // Atalho para abrir a Busca Global Ctrl+K
       const lower = text.toLowerCase();
+      if (lower.includes('busca rápida') || lower.includes('ctrl+k')) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('fiorix:open-command-palette'));
+        }
+        return;
+      }
+
+      // Se for ação de Atualizar IT / Criar Nova Versão Oficial
       if (
         lower.includes('atualizar minha it') ||
         lower.includes('atualizar it com ia') ||
@@ -806,12 +824,18 @@ export function FiorixAgent() {
       const freshCtx = extractContext();
       setUserContext(freshCtx);
 
+      const historyPayload = messages
+        .filter((m) => !m.id.startsWith('welcome'))
+        .slice(-8)
+        .map((m) => ({ role: m.role, content: m.content }));
+
       try {
         const res = await fetch('/api/fiorix-chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             message: text.trim(),
+            history: historyPayload,
             context: {
               departamento: freshCtx.itDepartamento || freshCtx.role,
               itTitulo: freshCtx.itTitulo,
@@ -826,7 +850,7 @@ export function FiorixAgent() {
         });
 
         const data = await res.json();
-        const reply = removeEmojis(data.reply || data.error || getQuickReply(text, freshCtx));
+        const reply = removeEmojis(data.reply || data.error || getQuickReply(text, allowedItems, freshCtx));
 
         const agentMsg: Message = {
           id: `agent-${Date.now()}`,
@@ -845,7 +869,7 @@ export function FiorixAgent() {
           });
         }
       } catch {
-        const fallbackReply = removeEmojis(getQuickReply(text, freshCtx));
+        const fallbackReply = removeEmojis(getQuickReply(text, allowedItems, freshCtx));
         const agentMsg: Message = {
           id: `agent-${Date.now()}`,
           role: 'agent',
@@ -865,7 +889,7 @@ export function FiorixAgent() {
         setIsTyping(false);
       }
     },
-    [pathname, isVoiceMuted]
+    [pathname, isVoiceMuted, messages, allowedItems]
   );
 
   const handleSuggestionClick = useCallback(
@@ -888,7 +912,7 @@ export function FiorixAgent() {
 
   if (!isVisible && !isChatOpen) return null;
 
-  const suggestions = getSuggestions(pathname, userContext);
+  const suggestions = getSuggestions(pathname, userContext, allowedIds);
 
   const isLeftSide = customPos
     ? customPos.x < (typeof window !== 'undefined' ? window.innerWidth / 2 : 500)

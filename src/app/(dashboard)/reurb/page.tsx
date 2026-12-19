@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { CentralReurbClient } from '@/components/reurb/CentralReurbClient';
 import { BotaoVoltarTelaAnterior } from '@/components/ui/BotaoVoltarTelaAnterior';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { getDefaultSpAnoMes } from '@/lib/reurb/api-helpers';
 import { parseValidAno, parseValidMes, parseValidTab } from '@/lib/navigation/url-sync';
 import {
@@ -65,18 +66,16 @@ export default async function CentralReurbPage({ searchParams }: PageProps) {
       </div>
 
       <div className="relative mx-auto max-w-[1600px] p-4 md:p-6 lg:p-8 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1 pb-3 border-b border-white/10">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-            <span className="text-slate-400 tracking-wider">GESTÃO DOCUMENTAL</span>
-            <span className="text-slate-600">/</span>
-            <span className="text-emerald-400 font-extrabold tracking-wider">CENTRAL REURB</span>
+        <PageHeader
+          accentClassName="text-emerald-400"
+          currentLabel="CENTRAL REURB"
+          badges={
             <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
               Ofício Eletrônico v1.4
             </span>
-          </div>
-
-          <BotaoVoltarTelaAnterior />
-        </div>
+          }
+          showBackButton
+        />
 
         <CentralReurbClient
           initialAno={ano}

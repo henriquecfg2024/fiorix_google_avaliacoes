@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Users,
@@ -35,6 +35,7 @@ import { supabase } from "@/lib/supabase";
 import { HoleriteUploader } from "@/components/rh/HoleriteUploader";
 import { ComunicadoAuditModal, AuditEntry } from "@/components/rh/ComunicadoAuditModal";
 import { ComunicadosPendentesModal } from "@/components/rh/ComunicadosPendentesModal";
+import { ComunicadosConfirmadosModal } from "@/components/rh/ComunicadosConfirmadosModal";
 import { EscalaAnualClient } from "@/components/ferias/EscalaAnualClient";
 import {
   publicarEscalaAnualAction,
@@ -171,6 +172,8 @@ export function PainelRHClient({
   // Modais de Comunicados
   const [auditComunicado, setAuditComunicado] = useState<ComunicadoItem | null>(null);
   const [pendentesModalOpen, setPendentesModalOpen] = useState(false);
+  const [confirmadosModalOpen, setConfirmadosModalOpen] = useState(false);
+  const comunicadosTableRef = useRef<HTMLDivElement>(null);
   const [novoModalOpen, setNovoModalOpen] = useState(false);
   const [viewComunicadoModal, setViewComunicadoModal] = useState<ComunicadoItem | null>(null);
   const [editComunicadoModal, setEditComunicadoModal] = useState<ComunicadoItem | null>(null);
@@ -435,6 +438,11 @@ export function PainelRHClient({
   // Cálculos dinâmicos dos KPIs de Comunicados (estritamente sobre comunicados vigentes PUBLICADOS)
   const comunicadosAtivos = comunicadosList.filter((c) => c.status !== "EXCLUIDO");
   const comunicadosPublicados = comunicadosAtivos.filter((c) => c.status === "PUBLICADO");
+  const comunicadosArquivadosCount = comunicadosAtivos.length - comunicadosPublicados.length;
+  const percentPublicadosAtivos =
+    comunicadosAtivos.length > 0
+      ? Math.round((comunicadosPublicados.length / comunicadosAtivos.length) * 100)
+      : 0;
   const totalCiencias = comunicadosPublicados.reduce((acc, c) => acc + (c.ciencias || 0), 0);
   const totalEsperado = comunicadosPublicados.reduce((acc, c) => acc + (c.total || 0), 0);
   const totalVisualizacoes = comunicadosPublicados.reduce((acc, c) => acc + (c.views || 0), 0);
@@ -445,6 +453,15 @@ export function PainelRHClient({
     (acc, c) => acc + Math.max(0, (c.total || 0) - (c.ciencias || 0)),
     0
   );
+  const percentPendentes = totalEsperado > 0 ? Math.max(0, 100 - taxaGeral) : 0;
+  const filtroComunicadosAtivo =
+    filterStatusComunicados !== "TODOS" || searchComunicados.trim().length > 0;
+  const filtroVigentesAtivo = filterStatusComunicados === "PUBLICADO";
+
+  const handleToggleFiltroVigentes = () => {
+    setFilterStatusComunicados((prev) => (prev === "PUBLICADO" ? "TODOS" : "PUBLICADO"));
+    comunicadosTableRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
 
   // Estatísticas Reais de Holerites e Férias (Persistidas no Banco de Dados)
   const totalColaboradores = initialStats?.totalColaboradores || 0;
@@ -503,15 +520,31 @@ export function PainelRHClient({
         {/* 3. CARDS: COMUNICADOS (PADRÃO EXECUTIVO FIORIX) */}
         {currentTab === "comunicados" && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* KPI 1: Comunicados Vigentes */}
-            <div className="rounded-[24px] border border-white/15 bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4">
-              <div className="space-y-1 min-w-0">
+            {/* KPI 1: Comunicados Vigentes (dinâmico e clicável) */}
+            <button
+              type="button"
+              onClick={handleToggleFiltroVigentes}
+              aria-pressed={filtroVigentesAtivo}
+              aria-label="Filtrar tabela por comunicados publicados no mural"
+              className={`w-full text-left rounded-[24px] border bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4 cursor-pointer group transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
+                filtroVigentesAtivo
+                  ? "border-cyan-400/60 ring-1 ring-cyan-400/30 bg-[#0F1A30]/95"
+                  : "border-white/15 hover:border-cyan-400/50 hover:bg-[#10182E]/95"
+              }`}
+            >
+              <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Comunicados Vigentes
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">
-                    MURAL OFICIAL
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase border ${
+                      filtroVigentesAtivo
+                        ? "bg-cyan-500/25 text-cyan-200 border-cyan-400/45"
+                        : "bg-cyan-500/15 text-cyan-300 border-cyan-500/25"
+                    }`}
+                  >
+                    {filtroVigentesAtivo ? "FILTRO ATIVO" : "MURAL OFICIAL"}
                   </span>
                 </div>
                 <div className="text-2xl font-black text-white leading-tight">
@@ -523,18 +556,41 @@ export function PainelRHClient({
                   {comunicadosPublicados.length > 0
                     ? `Publicados no mural • ${totalVisualizacoes} ${
                         totalVisualizacoes === 1 ? "visualização" : "visualizações"
+                      }${
+                        comunicadosArquivadosCount > 0
+                          ? ` • ${comunicadosArquivadosCount} arquiv.`
+                          : ""
                       }`
                     : "Nenhum comunicado publicado no momento"}
                 </p>
+                <div className="pt-1 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-sky-400 transition-all duration-300"
+                    style={{ width: `${percentPublicadosAtivos}%` }}
+                  />
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold mt-1 text-cyan-300/90 group-hover:text-cyan-200 transition-colors">
+                  <span>
+                    {filtroVigentesAtivo
+                      ? "Mostrando apenas publicados • Clique para ver todos"
+                      : "Filtrar comunicados publicados"}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </span>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0 shadow-inner">
+              <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0 shadow-inner transition-transform group-hover:scale-105">
                 <FileText className="w-6 h-6" />
               </div>
-            </div>
+            </button>
 
-            {/* KPI 2: Taxa Geral de Ciência */}
-            <div className="rounded-[24px] border border-white/15 bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4">
-              <div className="space-y-1 min-w-0">
+            {/* KPI 2: Taxa Geral de Ciência (dinâmico e clicável) */}
+            <button
+              type="button"
+              onClick={() => setConfirmadosModalOpen(true)}
+              aria-label="Visualizar adesão e colaboradores que confirmaram ciência"
+              className="w-full text-left rounded-[24px] border border-white/15 bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4 cursor-pointer group transition-all duration-200 hover:border-emerald-400/50 hover:bg-[#10182E]/95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+            >
+              <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Taxa Geral de Ciência
@@ -551,13 +607,27 @@ export function PainelRHClient({
                     totalEsperado === 1 ? "ciência confirmada" : "ciências confirmadas"
                   }`}
                 </p>
+                <div className="pt-1 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-300"
+                    style={{ width: `${taxaGeral}%` }}
+                  />
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold mt-1 text-emerald-300/90 group-hover:text-emerald-200 transition-colors">
+                  <span>
+                    {totalCiencias > 0
+                      ? "Ver colaboradores que confirmaram"
+                      : "Ver painel de adesão"}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </span>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0 shadow-inner">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0 shadow-inner transition-transform group-hover:scale-105">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
-            </div>
+            </button>
 
-            {/* KPI 3: Ciências Pendentes */}
+            {/* KPI 3: Ciências Pendentes (dinâmico e clicável) */}
             <button
               type="button"
               onClick={() => setPendentesModalOpen(true)}
@@ -568,7 +638,7 @@ export function PainelRHClient({
                   : "hover:border-indigo-400/40 hover:bg-[#10182E]/95"
               }`}
             >
-              <div className="space-y-1 min-w-0">
+              <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Ciências Pendentes
@@ -597,6 +667,16 @@ export function PainelRHClient({
                     ? "Aguardando leitura e confirmação no mural"
                     : "Todos os destinatários confirmaram ciência"}
                 </p>
+                <div className="pt-1 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      pendentesCriticos > 0
+                        ? "bg-gradient-to-r from-amber-500 to-orange-400"
+                        : "bg-indigo-400"
+                    }`}
+                    style={{ width: `${pendentesCriticos > 0 ? percentPendentes : 100}%` }}
+                  />
+                </div>
                 <span
                   className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-1 transition-colors ${
                     pendentesCriticos > 0
@@ -802,7 +882,10 @@ export function PainelRHClient({
             1. COMUNICADOS TAB (PADRÃO EXECUTIVO FIORIX)
         ══════════════════════════════════════════════════════════════ */}
         {currentTab === "comunicados" && (
-          <div className="rounded-[24px] border border-white/15 bg-[#0B1020]/90 backdrop-blur-xl shadow-sm overflow-hidden">
+          <div
+            ref={comunicadosTableRef}
+            className="scroll-mt-6 rounded-[24px] border border-white/15 bg-[#0B1020]/90 backdrop-blur-xl shadow-sm overflow-hidden"
+          >
             {/* Cabeçalho Padronizado FIORIX */}
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between px-6 py-5 gap-4 border-b border-white/10 bg-[#0B1020]/80">
               <div className="flex items-center gap-3">
@@ -842,6 +925,19 @@ export function PainelRHClient({
                   <option value="ARQUIVADO" className="bg-[#0B1020] text-white">Arquivado</option>
                   <option value="EXCLUIDO" className="bg-[#0B1020] text-white">Excluído</option>
                 </select>
+
+                {filtroComunicadosAtivo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterStatusComunicados("TODOS");
+                      setSearchComunicados("");
+                    }}
+                    className="h-9 px-3 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                  >
+                    Limpar filtro
+                  </button>
+                )}
 
                 <Button
                   onClick={() => setNovoModalOpen(true)}
@@ -1362,6 +1458,19 @@ export function PainelRHClient({
           onOpenComunicadoAudit={(comunicadoId) => {
             const found = comunicadosPublicados.find((c) => c.id === comunicadoId);
             setPendentesModalOpen(false);
+            if (found) setAuditComunicado(found);
+          }}
+        />
+      )}
+
+      {/* Modal Adesão e Ciências Confirmadas */}
+      {confirmadosModalOpen && (
+        <ComunicadosConfirmadosModal
+          comunicados={comunicadosPublicados}
+          onClose={() => setConfirmadosModalOpen(false)}
+          onOpenComunicadoAudit={(comunicadoId) => {
+            const found = comunicadosPublicados.find((c) => c.id === comunicadoId);
+            setConfirmadosModalOpen(false);
             if (found) setAuditComunicado(found);
           }}
         />

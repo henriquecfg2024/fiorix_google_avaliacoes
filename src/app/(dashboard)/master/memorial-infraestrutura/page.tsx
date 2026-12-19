@@ -1,12 +1,11 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import { requireAuth } from '@/lib/auth-helpers';
 import { prisma } from '@/lib/prisma';
 import { getMemorialInfraSnapshot } from '@/lib/memorial-infraestrutura/store';
 import { MemorialInfraestruturaClient } from '@/components/operacoes/MemorialInfraestruturaClient';
-import { BotaoVoltarTelaAnterior } from '@/components/ui/BotaoVoltarTelaAnterior';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { parseValidTab } from '@/lib/navigation/url-sync';
 
 export const dynamic = 'force-dynamic';
@@ -60,25 +59,20 @@ export default async function MemorialInfraestruturaPage({ searchParams }: PageP
     <div className="min-h-screen bg-[#060911] text-[#F1F5F9] pb-16 font-sans">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 pt-6 space-y-5">
         {/* Barra compacta em linha única (div para evitar conflito com regra global header de globals.css) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 text-xs font-mono">
-              <Link href="/sistema/operacoes" className="text-slate-400 hover:text-white transition-colors tracking-wider">
-                SISTEMA &amp; TECNOLOGIA
-              </Link>
-              <span className="text-slate-600">/</span>
-              <span className="text-sky-400 font-bold tracking-wider">MEMORIAL DOS SERVIDORES</span>
-              <h1 className="sr-only">Memorial Técnico e Executivo dos Servidores do 7º RI</h1>
-            </div>
-
+        <PageHeader
+          sectionHref="/sistema/operacoes"
+          accentClassName="text-sky-400"
+          currentLabel="MEMORIAL DOS SERVIDORES"
+          srTitle="Memorial Técnico e Executivo dos Servidores do 7º RI"
+          badges={
             <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-800 bg-[#0C111D] px-2.5 py-0.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300">
               <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
               Exclusivo MASTER
             </span>
-          </div>
-
-          <BotaoVoltarTelaAnterior fallbackHref="/sistema/briefing-matinal" />
-        </div>
+          }
+          backFallbackHref="/sistema/briefing-matinal"
+          className="px-0 pt-0 border-slate-800/80"
+        />
 
         <MemorialInfraestruturaClient
           initialSnapshot={snapshot}

@@ -221,6 +221,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/mensagens/anexo/[id]/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'rotina.mensagens' }),
   'app/api/mensagens/upload/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'rotina.mensagens' }),
   'app/api/navigation/stats/route.ts': api('SHARED_UTILITY', 'LOW'),
+  'app/api/search/global/route.ts': api('SHARED_UTILITY', 'MEDIUM', { note: 'Busca global Ctrl+K filtrada estritamente por tenantId e permissões do usuário autenticado.' }),
   'app/api/push/subscribe/route.ts': api('ACCOUNT_SELF', 'LOW'),
   'app/api/push/test/route.ts': api('ACCOUNT_SELF', 'LOW'),
   'app/api/push/vapid-public-key/route.ts': api('SHARED_UTILITY', 'LOW'),

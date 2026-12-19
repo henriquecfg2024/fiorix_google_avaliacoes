@@ -707,13 +707,7 @@ export async function getEffectiveUserNavigation(user: {
     if (group.isMasterOnly) continue;
 
     const visibleItems = group.items.filter((item) => {
-      if (
-        item.id === 'validacao_autenticidade_documental' ||
-        item.id === 'reurb_exportar_json' ||
-        item.id === 'reurb_confirmar_importacao' ||
-        item.id === 'mapa_registral_exportar_json' ||
-        item.id === 'mapa_registral_confirmar_envio'
-      ) {
+      if (item.isCapabilityOnly || item.href.includes('#')) {
         return false;
       }
       // 1. Guarda estrutural
@@ -1028,4 +1022,29 @@ export async function getFirstAllowedRouteForUser(user: {
 
   const { enabled, allowedItemIds } = await getAllowedNavItemsForUser(user);
   return resolveFirstAllowedRouteFromAllowedIds(user.role, allowedItemIds, enabled);
+}
+
+/**
+ * Retorna os itens reais do catálogo (excluindo capacidades `#`) que o usuário pode acessar.
+ * Fonte única compartilhada por Busca Global (Ctrl+K) e Chat IA.
+ */
+export async function getAllowedCatalogItemsForUser(user: {
+  id: string;
+  role: string;
+  tenantId: string;
+  departamento?: string | null;
+}): Promise<{ enabled: boolean; allowedItemIds: string[]; items: NavCatalogItem[] }> {
+  const { enabled, allowedItemIds } = await getAllowedNavItemsForUser(user);
+  const navigableItems = ALL_NAV_CATALOG_ITEMS.filter(
+    (item) => !item.isCapabilityOnly && !item.href.includes('#')
+  );
+
+  if (!enabled) {
+    const items = navigableItems.filter((item) => isItemVisibleInLegacy(item, user.role));
+    return { enabled: false, allowedItemIds: items.map((i) => i.id), items };
+  }
+
+  const allowedSet = new Set(allowedItemIds);
+  const items = navigableItems.filter((item) => allowedSet.has(item.id));
+  return { enabled: true, allowedItemIds, items };
 }

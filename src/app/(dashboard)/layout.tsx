@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { FiorixSidebar } from '@/components/layout/FiorixSidebar';
 import { FiorixTopbar } from '@/components/layout/FiorixTopbar';
+import { GlobalCommandPalette } from '@/components/layout/GlobalCommandPalette';
 import { NavigationProgress } from '@/components/layout/NavigationProgress';
 
 import { FiorixAgent } from '@/components/agent/FiorixAgent';
@@ -67,6 +68,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="print:hidden">
         <GlobalAgendaReminderHost />
       </div>
+
+      {/* Busca Global Ctrl+K */}
+      <GlobalCommandPalette />
     </div>
   );
 }

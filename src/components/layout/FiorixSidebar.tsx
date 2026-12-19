@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Building2, ChevronLeft, Home, Loader2, LogOut } from "lucide-react";
+import { Building2, ChevronLeft, Home, Loader2, LogOut, Search } from "lucide-react";
 import { filterNavigationByRole, Role } from "@/lib/navigation/permissions";
 import { getHomeRouteForRole } from "@/lib/permissions";
 import { handleSignOut } from "@/app/actions/auth";
@@ -441,6 +441,40 @@ export function FiorixSidebar() {
                 </Link>
               )}
             </div>
+          )}
+        </div>
+
+        {/* Atalho Busca Global Ctrl+K */}
+        <div className={`shrink-0 border-b border-white/[0.06] ${isCollapsed ? "px-2 py-2" : "px-3 py-2"}`}>
+          {isCollapsed ? (
+            <Tooltip>
+              {/* @ts-expect-error Radix UI asChild type mismatch */}
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"))}
+                  aria-label="Busca rápida (Ctrl+K)"
+                  className="flex h-9 w-full items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-slate-300 hover:border-cyan-400/40 hover:bg-white/[0.06] hover:text-white transition cursor-pointer"
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">Busca rápida (Ctrl+K)</TooltipContent>
+            </Tooltip>
+          ) : (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"))}
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-xs text-slate-400 hover:border-cyan-400/40 hover:bg-white/[0.06] hover:text-slate-200 transition cursor-pointer"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Search className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                <span className="truncate">Busca rápida...</span>
+              </span>
+              <kbd className="rounded border border-white/15 bg-white/[0.05] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-slate-300 shrink-0">
+                Ctrl K
+              </kbd>
+            </button>
           )}
         </div>
 

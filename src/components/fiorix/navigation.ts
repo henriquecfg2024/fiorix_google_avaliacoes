@@ -1,410 +1,161 @@
 import {
-  Briefcase,
+  Activity,
   BarChart3,
+  BookOpen,
+  Briefcase,
+  Building2,
+  Calendar,
+  CalendarDays,
+  ClipboardCheck,
+  Clock3,
+  Crown,
+  Eye,
+  FileCheck2,
+  FileText,
+  FolderArchive,
+  GraduationCap,
+  History,
+  Home,
+  Landmark,
+  LayoutDashboard,
+  type LucideIcon,
+  MapPin,
+  MessageCircle,
+  MessageSquare,
+  PieChart,
+  Printer,
+  RotateCcw,
+  Search,
+  Settings,
+  Settings2,
+  ShieldCheck,
+  Star,
+  Sunrise,
   Target,
+  TrendingUp,
+  Upload,
   Users,
+} from "lucide-react";
+import { NAV_CATALOG_GROUPS } from "@/lib/nav-permissions/catalog";
+import type { NavCatalogItem, NavIconName } from "@/lib/nav-permissions/types";
+
+export const NAV_ICON_REGISTRY: Record<NavIconName, LucideIcon> = {
+  Home,
+  Landmark,
+  LayoutDashboard,
+  Printer,
+  History,
+  FileText,
+  Search,
+  Eye,
+  Clock3,
+  FolderArchive,
+  Building2,
+  MapPin,
   PieChart,
   Star,
   TrendingUp,
-  FileText,
-  Settings,
-  Upload,
-  Settings2,
-  Activity,
-  BookOpen,
-  Crown,
-  Building2,
-  MapPin,
-  MessageSquare,
-  MessageCircle,
-  Printer,
-  FileCheck2,
+  Briefcase,
+  Users,
+  BarChart3,
+  Target,
   RotateCcw,
-  Clock3,
   ShieldCheck,
-  Eye,
-  Calendar,
+  BookOpen,
+  MessageSquare,
   CalendarDays,
-  Landmark,
-  LayoutDashboard,
-  History,
-  FolderArchive,
-  Sunrise,
-  Search,
+  Calendar,
+  Settings2,
   GraduationCap,
   ClipboardCheck,
-} from "lucide-react";
+  FileCheck2,
+  Upload,
+  Settings,
+  Activity,
+  Sunrise,
+  MessageCircle,
+  Crown,
+};
 
-export const navigationGroups = {
-  cartorioVirtual: {
-    label: "Cartório Virtual",
-    icon: Landmark,
-    items: [
-      {
-        id: "cv_visao_geral",
-        label: "Pedidos",
-        href: "/cartorio-virtual",
-        icon: LayoutDashboard,
-        description: "Resumo operacional dinâmico, filtro CONFERIDO/NÃO CONFERIDO e listagem de pedidos",
-      },
-      {
-        id: "cv_impressao",
-        label: "Verificação do Escrevente",
-        href: "/cartorio-virtual/impressao",
-        icon: Printer,
-        description: "Leitura em tela cheia 595x842 pt, grifos, textos, conferência e impressão",
-      },
-      {
-        id: "cv_historico",
-        label: "Andamentos",
-        href: "/cartorio-virtual/historico",
-        icon: History,
-        description: "Trilha auditável de andamentos, ações humanas, lotes e anotações",
-      },
-      {
-        id: "cv_relatorios",
-        label: "Relatório do Seu Jeito",
-        href: "/cartorio-virtual/relatorios",
-        icon: FileText,
-        description: "Construtor de relatórios personalizados integrados ao Webri",
-      },
-    ],
-  },
-  documental: {
-    label: "GESTÃO DOCUMENTAL",
-    icon: FileText,
-    items: [
-      { id: "gestao_documental", label: "MANIFESTAÇÕES", href: "/gestao-documental", icon: FileText },
-      { id: "pesquisa_registral_documental", label: "PESQUISA REGISTRAL", href: "/gestao-documental/pesquisa", icon: Search },
-      { id: "visualizador_documental", label: "VISUALIZADOR", href: "/gestao-documental/visualizador", icon: Eye },
-      { id: "conferencia_documental", label: "EM CONFERÊNCIA", href: "/gestao-documental/conferencia", icon: Clock3 },
-      { id: "arquivo_documental", label: "ARQUIVO", href: "/gestao-documental/arquivo", icon: FolderArchive },
-      { id: "historico_documental", label: "ANDAMENTOS", href: "/gestao-documental/historico", icon: History },
-      { id: "reurb_central", label: "REURB", href: "/reurb", icon: Building2 },
-      { id: "mapa_registral_central", label: "MAPA REGISTRAL", href: "/mapa-registral", icon: MapPin },
-    ],
-  },
-  gestao: {
-    label: "PRESENÇA NO GOOGLE",
-    icon: PieChart,
-    items: [
-      { id: "avaliacoes", label: "Avaliações", href: "/avaliacoes", icon: Star },
-      { id: "estatisticas", label: "Estatísticas", href: "/estatisticas", icon: TrendingUp },
-      { id: "relatorios", label: "Relatórios", href: "/relatorios", icon: FileText },
-    ],
-  },
-  operacional: {
-    label: "GESTÃO DE PRAZOS",
-    icon: Briefcase,
-    items: [
-      {
-        id: "espera",
-        label: "Espera",
-        href: "/espera",
-        icon: Clock3,
-        description: "Tempo de espera e atendimento",
-      },
-      {
-        id: "recepcao",
-        label: "Recepção",
-        href: "/bi/produtividade",
-        icon: Users,
-        description: "Produtividade de entrada digital e presencial",
-      },
-      {
-        id: "prazos",
-        label: "Prazos",
-        href: "/bi",
-        icon: BarChart3,
-        description: "Visão geral de títulos e prazos legais",
-      },
-      {
-        id: "tarefas",
-        label: "Tarefas",
-        href: "/bi/tarefas",
-        icon: FileText,
-        description: "Previsão de carga operacional",
-      },
-      {
-        id: "metas",
-        label: "Metas",
-        href: "/bi/metas",
-        icon: Target,
-        description: "Metas de produtividade e análise de gargalos",
-      },
-      {
-        id: "retornos",
-        label: "Retornos",
-        href: "/bi/retornos",
-        icon: RotateCcw,
-        description: "Consulte os retornos, responsáveis e observações de cada título.",
-      },
-      {
-        id: "qualidade",
-        label: "Qualidade",
-        href: "/bi/qualidade",
-        icon: ShieldCheck,
-        description: "Controle de qualidade, retornos internos, metas e limites de erro.",
-      },
-      {
-        id: "impressoes",
-        label: "Impressões",
-        href: "/controle-impressoes",
-        icon: Printer,
-        description: "Certidões e atos nos livros",
-      },
-      {
-        id: "rastreio",
-        label: "Rastreio",
-        href: "/trajetoria-titulo",
-        icon: MapPin,
-        description: "Última localização e situação do protocolo",
-      },
-    ],
-  },
-  governancaIts: {
-    label: "INSTRUÇÕES DE TRABALHO",
-    icon: BookOpen,
-    items: [
-      {
-        id: "gestao_its",
-        label: "Gestão de ITs",
-        href: "/administracao/its",
-        icon: BookOpen,
-        description: "Acompanhe, revise e aprove Instruções de Trabalho",
-      },
-    ],
-  },
-  comunicacaoInterna: {
-    label: "COMUNICAÇÃO INTERNA",
-    icon: MessageSquare,
-    items: [
-      {
-        id: "mensagens",
-        label: "Mensagens",
-        href: "/mensagens",
-        icon: MessageSquare,
-        description: "Comunicação corporativa em tempo real",
-        badgeKey: "mensagensNaoLidas",
-        badgeVariant: "amber",
-      },
-    ],
-  },
-  agendaInteligente: {
-    label: "AGENDA INTELIGENTE",
-    icon: CalendarDays,
-    items: [
-      {
-        id: "agenda_minha",
-        label: "Minha Agenda",
-        href: "/agenda",
-        icon: CalendarDays,
-        description: "Painel principal, indicadores e compromissos",
-      },
-      {
-        id: "agenda_calendario",
-        label: "Calendário",
-        href: "/agenda/calendario",
-        icon: Calendar,
-        description: "Visualização diária, semanal, mensal, semestral e anual",
-      },
-      {
-        id: "agenda_proximos",
-        label: "Próximos Compromissos",
-        href: "/agenda/proximos",
-        icon: Clock3,
-        description: "Lista dinâmica com contagem regressiva e prioridades",
-      },
-      {
-        id: "agenda_compartilhados",
-        label: "Compartilhados",
-        href: "/agenda/compartilhados",
-        icon: Users,
-        description: "Compromissos compartilhados, setoriais e institucionais",
-      },
-      {
-        id: "agenda_historico",
-        label: "Histórico",
-        href: "/agenda/historico",
-        icon: History,
-        description: "Compromissos concluídos, cancelados e auditoria",
-      },
-      {
-        id: "agenda_configuracoes",
-        label: "Configurações de Lembretes",
-        href: "/agenda/configuracoes",
-        icon: Settings2,
-        description: "Preferências pessoais, canais de aviso e caixa sandbox",
-      },
-    ],
-  },
-  // APRENDA MAIS: hub de temas novos que afetam os departamentos (SPEC Aprenda Mais §3)
-  aprendaMais: {
-    label: "APRENDA MAIS",
-    icon: GraduationCap,
-    items: [
-      {
-        id: "aprenda_mais_hub",
-        label: "Aprenda Mais",
-        href: "/aprenda-mais",
-        icon: GraduationCap,
-        description: "Estudos, reciclagem de aprendizado e novidades jurídicas cartorárias",
-        badgeKey: "aprendaMaisPendentes",
-        badgeVariant: "amber",
-      },
-      {
-        id: "aprenda_mais_gestao",
-        label: "Curadoria de Temas",
-        href: "/aprenda-mais/gestao",
-        icon: ClipboardCheck,
-        description: "Criação, revisão por duas pessoas, publicação e painel de ciência",
-      },
-    ],
-  },
-  // RECURSOS HUMANOS: Comunicados, Férias e Holerites (gestão)
-  trabalho: {
-    label: "RECURSOS HUMANOS",
-    icon: Briefcase,
-    items: [
-      {
-        id: "gestao_comunicados",
-        label: "Comunicados",
-        href: "/sistema/pessoas/comunicados",
-        icon: FileCheck2,
-        description: "Mural oficial e controle de ciências",
-      },
-      {
-        id: "rh_ferias",
-        label: "Férias",
-        href: "/sistema/pessoas/ferias",
-        icon: Calendar,
-        description: "Escala anual e planejamento de férias",
-      },
-      {
-        id: "rh_holerites",
-        label: "Holerites",
-        href: "/sistema/pessoas/holerites",
-        icon: Upload,
-        description: "Upload em lote e distribuição de holerites",
-      },
-    ],
-  },
-  // MEU ESPAÇO: Minha Central, Comunicados, Minha IT, Férias e Holerites pessoais
-  pessoas: {
-    label: "MEU ESPAÇO",
-    icon: Target,
-    items: [
-      {
-        id: "minha_central",
-        label: "Minha Central",
-        href: "/pessoas",
-        icon: LayoutDashboard,
-        description: "Resumo pessoal de comunicados, férias e holerites",
-      },
-      {
-        id: "comunicados",
-        label: "Comunicados",
-        href: "/pessoas/comunicados",
-        icon: FileText,
-        description: "Mural interno e minhas ciências",
-        badgeKey: "comunicadosPendentes",
-        badgeVariant: "amber",
-      },
-      {
-        id: "minha_it",
-        label: "Minha IT",
-        href: "/minha-it",
-        icon: BookOpen,
-        description: "Instrução oficial • Responsável Técnico",
-        badgeKey: "itsPendentes",
-        badgeVariant: "amber",
-      },
-      {
-        id: "ferias",
-        label: "Férias",
-        href: "/pessoas/ferias",
-        icon: Briefcase,
-        description: "Meu saldo e solicitações individuais",
-      },
-      {
-        id: "holerites",
-        label: "Holerites",
-        href: "/pessoas/holerites",
-        icon: FileText,
-        description: "Meus contracheques e comprovantes",
-        badgeKey: "holeritesPendentes",
-        badgeVariant: "amber",
-      },
-    ],
-  },
-  sistema: {
-    label: "SISTEMA & TECNOLOGIA",
-    icon: Settings,
-    items: [
-      {
-        id: "central_operacoes",
-        label: "Central de Operações",
-        href: "/sistema/operacoes",
-        icon: Activity,
-        description: "Saúde e monitoramento",
-      },
-      {
-        id: "briefing_matinal",
-        label: "Briefing Matinal",
-        href: "/sistema/briefing-matinal",
-        icon: Sunrise,
-        description: "SRVSQL · SRVFILES · SRVSIPLANIA às 07:15",
-      },
-      {
-        id: "performance_srvsql",
-        label: "Performance do SRVSQL",
-        href: "/sistema/performance-srvsql",
-        icon: Activity,
-        description: "WEBRI · SQL Server · serviços do Windows",
-      },
-      {
-        id: "memorial_infraestrutura_7ri",
-        label: "Memorial dos Servidores",
-        href: "/master/memorial-infraestrutura",
-        icon: ShieldCheck,
-        description: "Documentação viva • SRVSQL, SRVFILES e SRVSIPLANIA",
-        isMasterOnly: true,
-      },
-      {
-        id: "importacao_contingencia",
-        label: "Importação de Contingência",
-        href: "/bi/importacoes",
-        icon: Upload,
-        description: "Carga manual de contingência",
-      },
-      { id: "configuracoes", label: "Configurações", href: "/configuracoes", icon: Settings2 },
-      {
-        id: "gestao_mensagens",
-        label: "Gestão de Mensagens",
-        href: "/administracao/mensagens",
-        icon: MessageCircle,
-        description: "Políticas, métricas e governança",
-      },
-    ],
-  },
-  master: {
-    label: "MASTER SAAS",
-    icon: Crown,
-    items: [
-      {
-        id: "cartorios_tenants",
-        label: "Cartórios (Tenants)",
-        href: "/master/tenants",
-        icon: Building2,
-        description: "Gestão multi-tenant da plataforma",
-      },
-      {
-        id: "mensagens_saas",
-        label: "Mensagens SaaS",
-        href: "/master/mensagens",
-        icon: MessageSquare,
-        description: "Telemetria e volume global de mensageria",
-      },
-    ],
-  },
+export function resolveNavIcon(iconName?: NavIconName): LucideIcon {
+  if (!iconName) return FileText;
+  return NAV_ICON_REGISTRY[iconName] || FileText;
+}
+
+export interface NavMenuItem {
+  id: string;
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  description?: string;
+  badgeKey?: string;
+  badgeVariant?: "amber" | "destructive" | "default";
+  isMasterOnly?: boolean;
+}
+
+export interface NavMenuGroup {
+  label: string;
+  icon: LucideIcon;
+  href?: string;
+  items: NavMenuItem[];
+}
+
+export type NavMenuGroupKey =
+  | "cartorioVirtual"
+  | "documental"
+  | "gestao"
+  | "operacional"
+  | "governancaIts"
+  | "comunicacaoInterna"
+  | "agendaInteligente"
+  | "aprendaMais"
+  | "trabalho"
+  | "pessoas"
+  | "sistema"
+  | "master";
+
+function mapCatalogItemToMenuItem(item: NavCatalogItem): NavMenuItem {
+  return {
+    id: item.id,
+    label: item.label,
+    href: item.href,
+    icon: resolveNavIcon(item.iconName),
+    ...(item.description ? { description: item.description } : {}),
+    ...(item.badgeKey ? { badgeKey: item.badgeKey } : {}),
+    ...(item.badgeVariant ? { badgeVariant: item.badgeVariant } : {}),
+    ...(item.isMasterOnly ? { isMasterOnly: true } : {}),
+  };
+}
+
+function buildMenuGroup(groupId: NavMenuGroupKey): NavMenuGroup {
+  const group = NAV_CATALOG_GROUPS.find((g) => g.id === groupId);
+  if (!group) {
+    throw new Error(`Grupo de navegação não encontrado no catálogo único: ${groupId}`);
+  }
+  return {
+    label: group.label,
+    icon: resolveNavIcon(group.iconName),
+    ...(group.href ? { href: group.href } : {}),
+    items: group.items
+      .filter((item) => !item.isCapabilityOnly && !item.href.includes("#"))
+      .map(mapCatalogItemToMenuItem),
+  };
+}
+
+/**
+ * Grupos de menu gerados automaticamente a partir do catálogo único (`NAV_CATALOG_GROUPS`).
+ */
+export const navigationGroups: Record<NavMenuGroupKey, NavMenuGroup> = {
+  cartorioVirtual: buildMenuGroup("cartorioVirtual"),
+  documental: buildMenuGroup("documental"),
+  gestao: buildMenuGroup("gestao"),
+  operacional: buildMenuGroup("operacional"),
+  governancaIts: buildMenuGroup("governancaIts"),
+  comunicacaoInterna: buildMenuGroup("comunicacaoInterna"),
+  agendaInteligente: buildMenuGroup("agendaInteligente"),
+  aprendaMais: buildMenuGroup("aprendaMais"),
+  trabalho: buildMenuGroup("trabalho"),
+  pessoas: buildMenuGroup("pessoas"),
+  sistema: buildMenuGroup("sistema"),
+  master: buildMenuGroup("master"),
 };

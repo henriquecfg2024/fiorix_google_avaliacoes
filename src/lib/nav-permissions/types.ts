@@ -20,6 +20,43 @@ export type EffectiveAccessStatus =
   | 'BLOCKED_BY_SYSTEM'
   | 'PROTECTED_SYSTEM';
 
+export type NavIconName =
+  | 'Home'
+  | 'Landmark'
+  | 'LayoutDashboard'
+  | 'Printer'
+  | 'History'
+  | 'FileText'
+  | 'Search'
+  | 'Eye'
+  | 'Clock3'
+  | 'FolderArchive'
+  | 'Building2'
+  | 'MapPin'
+  | 'PieChart'
+  | 'Star'
+  | 'TrendingUp'
+  | 'Briefcase'
+  | 'Users'
+  | 'BarChart3'
+  | 'Target'
+  | 'RotateCcw'
+  | 'ShieldCheck'
+  | 'BookOpen'
+  | 'MessageSquare'
+  | 'CalendarDays'
+  | 'Calendar'
+  | 'Settings2'
+  | 'GraduationCap'
+  | 'ClipboardCheck'
+  | 'FileCheck2'
+  | 'Upload'
+  | 'Settings'
+  | 'Activity'
+  | 'Sunrise'
+  | 'MessageCircle'
+  | 'Crown';
+
 export interface NavCatalogItem {
   id: string;
   label: string;
@@ -27,6 +64,13 @@ export interface NavCatalogItem {
   description?: string;
   groupId: string;
   groupLabel: string;
+  iconName?: NavIconName;
+  badgeKey?: string;
+  badgeVariant?: 'amber' | 'destructive' | 'default';
+  /** Itens virtuais de capacidade (ex.: âncora #) exibidos apenas na árvore de permissões */
+  isCapabilityOnly?: boolean;
+  /** Sinônimos e termos extras para busca global (Ctrl+K) e Chat IA */
+  keywords?: string[];
   /** Roles mínimos exigidos no servidor pelo código legado (guardas estruturais) */
   structuralRoles?: string[];
   /** Se o item é exclusivo do MASTER (não editável) */
@@ -42,6 +86,7 @@ export interface NavCatalogGroup {
   id: string;
   label: string;
   href?: string;
+  iconName?: NavIconName;
   items: NavCatalogItem[];
   isMasterOnly?: boolean;
 }

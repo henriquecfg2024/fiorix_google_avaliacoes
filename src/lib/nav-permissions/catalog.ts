@@ -1,13 +1,15 @@
 import { NavCatalogGroup, NavCatalogItem } from './types';
 
 /**
- * Catálogo Canônico com identificadores únicos e estáveis para todos os menus e submenus do FIORIX.
- * Mantém exatamente os mesmos hrefs, labels e hierarquias da Sidebar real.
+ * Catálogo Canônico Único do FIORIX.
+ * Fonte única de verdade para Sidebar, Menu Mobile, Permissões, Breadcrumbs,
+ * Busca Global (Ctrl+K) e contexto do Assistente IA.
  */
 export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
   {
     id: 'inicial',
     label: 'INICIAL',
+    iconName: 'Home',
     items: [
       {
         id: 'inicio',
@@ -15,26 +17,63 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/dashboard',
         groupId: 'inicial',
         groupLabel: 'INICIAL',
+        iconName: 'Home',
         description: 'Painel inicial (Visão Consolidada e Saúde da Reputação)',
+        keywords: ['home', 'dashboard', 'painel', 'início', 'inicio', 'resumo'],
       },
     ],
   },
   {
     id: 'cartorioVirtual',
     label: 'Cartório Virtual',
+    iconName: 'Landmark',
     items: [
-      { id: 'cv_visao_geral', label: 'Pedidos', href: '/cartorio-virtual', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Resumo operacional dinâmico, filtro CONFERIDO/NÃO CONFERIDO e listagem de pedidos' },
-
-      { id: 'cv_impressao', label: 'Verificação do Escrevente', href: '/cartorio-virtual/impressao', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Leitura em tela cheia 595x842 pt, grifos, textos, conferência e impressão' },
-
-
-      { id: 'cv_historico', label: 'Andamentos', href: '/cartorio-virtual/historico', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Trilha auditável de andamentos, ações humanas, lotes e anotações' },
-      { id: 'cv_relatorios', label: 'Relatório do Seu Jeito', href: '/cartorio-virtual/relatorios', groupId: 'cartorioVirtual', groupLabel: 'Cartório Virtual', description: 'Construtor de relatórios personalizados integrados ao Webri' },
+      {
+        id: 'cv_visao_geral',
+        label: 'Pedidos',
+        href: '/cartorio-virtual',
+        groupId: 'cartorioVirtual',
+        groupLabel: 'Cartório Virtual',
+        iconName: 'LayoutDashboard',
+        description: 'Resumo operacional dinâmico, filtro CONFERIDO/NÃO CONFERIDO e listagem de pedidos',
+        keywords: ['cartório virtual', 'certidão', 'certidao', 'pedidos', 'webri', 'prenotação'],
+      },
+      {
+        id: 'cv_impressao',
+        label: 'Verificação do Escrevente',
+        href: '/cartorio-virtual/impressao',
+        groupId: 'cartorioVirtual',
+        groupLabel: 'Cartório Virtual',
+        iconName: 'Printer',
+        description: 'Leitura em tela cheia 595x842 pt, grifos, textos, conferência e impressão',
+        keywords: ['impressão', 'impressao', 'verificação', 'escrevente', 'grifos', 'conferência', 'duplex'],
+      },
+      {
+        id: 'cv_historico',
+        label: 'Andamentos',
+        href: '/cartorio-virtual/historico',
+        groupId: 'cartorioVirtual',
+        groupLabel: 'Cartório Virtual',
+        iconName: 'History',
+        description: 'Trilha auditável de andamentos, ações humanas, lotes e anotações',
+        keywords: ['andamentos', 'histórico', 'auditoria', 'lotes', 'cartório virtual'],
+      },
+      {
+        id: 'cv_relatorios',
+        label: 'Relatório do Seu Jeito',
+        href: '/cartorio-virtual/relatorios',
+        groupId: 'cartorioVirtual',
+        groupLabel: 'Cartório Virtual',
+        iconName: 'FileText',
+        description: 'Construtor de relatórios personalizados integrados ao Webri',
+        keywords: ['relatório', 'construtor', 'webri', 'exportar', 'personalizado'],
+      },
     ],
   },
   {
     id: 'documental',
     label: 'GESTÃO DOCUMENTAL',
+    iconName: 'FileText',
     items: [
       {
         id: 'gestao_documental',
@@ -42,7 +81,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/gestao-documental',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        iconName: 'FileText',
         description: 'Pesquisa de arquivos locais pelo Connector',
+        keywords: ['manifestações', 'manifestacoes', 'connector', 'arquivos', 'pdf', 'ocr'],
       },
       {
         id: 'pesquisa_registral_documental',
@@ -50,7 +91,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/gestao-documental/pesquisa',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        iconName: 'Search',
         description: 'Pesquisa completa por Indicador Real, Indicador Pessoal, Livros e OCR IA',
+        keywords: ['pesquisa', 'indicador real', 'indicador pessoal', 'matrícula', 'livros', 'ocr', 'siplania'],
       },
       {
         id: 'visualizador_documental',
@@ -58,7 +101,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/gestao-documental/visualizador',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        iconName: 'Eye',
         description: 'Visualizador universal de documentos e matrículas digitalizadas',
+        keywords: ['visualizador', 'lv2', 'livro 2', 'imagem', 'matrícula', 'documento'],
       },
       {
         id: 'conferencia_documental',
@@ -66,7 +111,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/gestao-documental/conferencia',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        iconName: 'Clock3',
         description: 'Formulários físicos impressos em conferência com o Oficial',
+        keywords: ['conferência', 'oficial', 'manifestação', 'etapa'],
       },
       {
         id: 'arquivo_documental',
@@ -74,7 +121,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/gestao-documental/arquivo',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        iconName: 'FolderArchive',
         description: 'Procedimentos de manifestação finalizados e arquivados após a Etapa 2',
+        keywords: ['arquivo', 'finalizados', 'arquivados', 'manifestação'],
       },
       {
         id: 'historico_documental',
@@ -82,7 +131,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/gestao-documental/historico',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        iconName: 'History',
         description: 'Andamentos e rascunhos de manifestações no FIORIX',
+        keywords: ['andamentos', 'histórico', 'rascunhos', 'gestão documental'],
       },
       {
         id: 'validacao_autenticidade_documental',
@@ -90,6 +141,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/gestao-documental#validacao-autenticidade',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        isCapabilityOnly: true,
         description: 'Exibe a aba "Validação de autenticidade" dentro da Revisão dos dados na Gestão Documental (desativada por padrão para todos os usuários)',
       },
       {
@@ -98,7 +150,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/reurb',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        iconName: 'Building2',
         description: 'Central REURB: Painel e Processos, Exportações e Relatórios de regularizações fundiárias',
+        keywords: ['reurb', 'regularização fundiária', 'ofício eletrônico', 'derivadas', 'json', 'onr'],
       },
       {
         id: 'reurb_exportar_json',
@@ -106,6 +160,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/reurb#exportar-json',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        isCapabilityOnly: true,
         description: 'Permite gerar e baixar JSON (unitário e em lote) para o Ofício Eletrônico (VISITANTE permanece somente leitura)',
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
       },
@@ -115,6 +170,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/reurb#confirmar-importacao',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        isCapabilityOnly: true,
         description: 'Permite registrar confirmação manual de protocolo/importação no Ofício Eletrônico (VISITANTE permanece somente leitura)',
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
       },
@@ -124,7 +180,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/mapa-registral',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        iconName: 'MapPin',
         description: 'Central Mapa Registral (Prov. CNJ 195/2025 · ITN 003 v1.3.0 ONR): Auditoria SiplanIA, Exportações e Comprovantes',
+        keywords: ['mapa registral', 'itn 003', 'cnj 195', 'provimento 195', 'onr', 'rural', 'car', 'sicar', 'cnm'],
       },
       {
         id: 'mapa_registral_exportar_json',
@@ -132,6 +190,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/mapa-registral#exportar-json',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        isCapabilityOnly: true,
         description: 'Permite gerar lotes JSON ITN 003 v1.3.0 e registrar Declaração de Ausência de Atos (VISITANTE permanece somente leitura)',
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
       },
@@ -141,6 +200,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/mapa-registral#confirmar-envio',
         groupId: 'documental',
         groupLabel: 'GESTÃO DOCUMENTAL',
+        isCapabilityOnly: true,
         description: 'Permite confirmar envio/protocolo e anexar comprovante de importação no Mapa ONR (VISITANTE permanece somente leitura)',
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
       },
@@ -149,6 +209,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
   {
     id: 'gestao',
     label: 'PRESENÇA NO GOOGLE',
+    iconName: 'PieChart',
     items: [
       {
         id: 'avaliacoes',
@@ -156,7 +217,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/avaliacoes',
         groupId: 'gestao',
         groupLabel: 'PRESENÇA NO GOOGLE',
+        iconName: 'Star',
         description: 'Gestão e respostas a avaliações do Google',
+        keywords: ['google', 'reviews', 'avaliações', 'avaliacoes', 'estrelas', 'comentários'],
       },
       {
         id: 'estatisticas',
@@ -164,7 +227,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/estatisticas',
         groupId: 'gestao',
         groupLabel: 'PRESENÇA NO GOOGLE',
+        iconName: 'TrendingUp',
         description: 'Métricas agregadas e evolução de notas',
+        keywords: ['estatísticas', 'métricas', 'notas', 'google', 'reputação'],
       },
       {
         id: 'relatorios',
@@ -172,13 +237,16 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/relatorios',
         groupId: 'gestao',
         groupLabel: 'PRESENÇA NO GOOGLE',
+        iconName: 'FileText',
         description: 'Exportação e relatórios consolidados',
+        keywords: ['relatórios', 'ranking', 'colaboradores', 'exportar', 'google'],
       },
     ],
   },
   {
     id: 'operacional',
     label: 'GESTÃO DE PRAZOS',
+    iconName: 'Briefcase',
     items: [
       {
         id: 'espera',
@@ -186,7 +254,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/espera',
         groupId: 'operacional',
         groupLabel: 'GESTÃO DE PRAZOS',
+        iconName: 'Clock3',
         description: 'Tempo de espera e atendimento presencial',
+        keywords: ['espera', 'senhas', 'fila', 'balcão', 'atendimento'],
       },
       {
         id: 'recepcao',
@@ -194,7 +264,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/bi/produtividade',
         groupId: 'operacional',
         groupLabel: 'GESTÃO DE PRAZOS',
+        iconName: 'Users',
         description: 'Produtividade de entrada digital e presencial',
+        keywords: ['recepção', 'produtividade', 'entrada', 'digital', 'presencial'],
       },
       {
         id: 'prazos',
@@ -202,7 +274,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/bi',
         groupId: 'operacional',
         groupLabel: 'GESTÃO DE PRAZOS',
+        iconName: 'BarChart3',
         description: 'Visão geral de títulos e prazos legais',
+        keywords: ['prazos', 'bi', 'atraso', 'atrasados', 'títulos', 'protocolos'],
       },
       {
         id: 'tarefas',
@@ -210,7 +284,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/bi/tarefas',
         groupId: 'operacional',
         groupLabel: 'GESTÃO DE PRAZOS',
+        iconName: 'FileText',
         description: 'Previsão de carga operacional por colaborador',
+        keywords: ['tarefas', 'carga', 'previsão', 'colaborador'],
       },
       {
         id: 'metas',
@@ -218,7 +294,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/bi/metas',
         groupId: 'operacional',
         groupLabel: 'GESTÃO DE PRAZOS',
+        iconName: 'Target',
         description: 'Metas de produtividade e análise de gargalos',
+        keywords: ['metas', 'gargalo', 'fases', 'd1', 'qualificação'],
       },
       {
         id: 'retornos',
@@ -226,7 +304,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/bi/retornos',
         groupId: 'operacional',
         groupLabel: 'GESTÃO DE PRAZOS',
+        iconName: 'RotateCcw',
         description: 'Títulos em retorno, responsáveis e observações',
+        keywords: ['retornos', 'devoluções', 'observações', 'responsável'],
       },
       {
         id: 'qualidade',
@@ -234,7 +314,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/bi/qualidade',
         groupId: 'operacional',
         groupLabel: 'GESTÃO DE PRAZOS',
+        iconName: 'ShieldCheck',
         description: 'Controle de qualidade, retornos internos, metas e limites de erro',
+        keywords: ['qualidade', 'erros', 'retornos internos', 'limites'],
       },
       {
         id: 'impressoes',
@@ -242,7 +324,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/controle-impressoes',
         groupId: 'operacional',
         groupLabel: 'GESTÃO DE PRAZOS',
+        iconName: 'Printer',
         description: 'Controle de certidões e atos nos livros',
+        keywords: ['impressões', 'certidões', 'livros', 'pendentes'],
       },
       {
         id: 'rastreio',
@@ -250,13 +334,16 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/trajetoria-titulo',
         groupId: 'operacional',
         groupLabel: 'GESTÃO DE PRAZOS',
+        iconName: 'MapPin',
         description: 'Última localização e situação do protocolo',
+        keywords: ['rastreio', 'protocolo', 'prenotação', 'trajetória', 'localização', 'título', 'jornada'],
       },
     ],
   },
   {
     id: 'governancaIts',
     label: 'INSTRUÇÕES DE TRABALHO',
+    iconName: 'BookOpen',
     items: [
       {
         id: 'gestao_its',
@@ -264,7 +351,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/administracao/its',
         groupId: 'governancaIts',
         groupLabel: 'INSTRUÇÕES DE TRABALHO',
+        iconName: 'BookOpen',
         description: 'Acompanhe, revise e aprove Instruções de Trabalho',
+        keywords: ['it', 'its', 'instruções', 'fiscalização', 'aprovação', 'governança'],
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'VISITANTE'],
       },
     ],
@@ -272,6 +361,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
   {
     id: 'comunicacaoInterna',
     label: 'COMUNICAÇÃO INTERNA',
+    iconName: 'MessageSquare',
     items: [
       {
         id: 'mensagens',
@@ -279,13 +369,18 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/mensagens',
         groupId: 'comunicacaoInterna',
         groupLabel: 'COMUNICAÇÃO INTERNA',
+        iconName: 'MessageSquare',
+        badgeKey: 'mensagensNaoLidas',
+        badgeVariant: 'amber',
         description: 'Comunicação corporativa em tempo real',
+        keywords: ['mensagens', 'chat', 'conversas', 'grupos', 'comunicação'],
       },
     ],
   },
   {
     id: 'agendaInteligente',
     label: 'AGENDA INTELIGENTE',
+    iconName: 'CalendarDays',
     items: [
       {
         id: 'agenda_minha',
@@ -293,7 +388,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/agenda',
         groupId: 'agendaInteligente',
         groupLabel: 'AGENDA INTELIGENTE',
-        description: 'Painel principal, indicadores e compromissos da Agenda Inteligente',
+        iconName: 'CalendarDays',
+        description: 'Painel principal, indicadores e compromissos',
+        keywords: ['agenda', 'compromissos', 'lembretes', 'reuniões'],
       },
       {
         id: 'agenda_calendario',
@@ -301,7 +398,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/agenda/calendario',
         groupId: 'agendaInteligente',
         groupLabel: 'AGENDA INTELIGENTE',
-        description: 'Modos diário, semanal, mensal, semestral e anual',
+        iconName: 'Calendar',
+        description: 'Visualização diária, semanal, mensal, semestral e anual',
+        keywords: ['calendário', 'mês', 'semana', 'ano', 'agenda'],
       },
       {
         id: 'agenda_proximos',
@@ -309,7 +408,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/agenda/proximos',
         groupId: 'agendaInteligente',
         groupLabel: 'AGENDA INTELIGENTE',
-        description: 'Lista de próximos compromissos com contagem regressiva',
+        iconName: 'Clock3',
+        description: 'Lista dinâmica com contagem regressiva e prioridades',
+        keywords: ['próximos', 'compromissos', 'prazos', 'agenda'],
       },
       {
         id: 'agenda_compartilhados',
@@ -317,7 +418,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/agenda/compartilhados',
         groupId: 'agendaInteligente',
         groupLabel: 'AGENDA INTELIGENTE',
+        iconName: 'Users',
         description: 'Compromissos compartilhados, setoriais e institucionais',
+        keywords: ['compartilhados', 'setoriais', 'institucionais', 'rsvp'],
       },
       {
         id: 'agenda_historico',
@@ -325,7 +428,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/agenda/historico',
         groupId: 'agendaInteligente',
         groupLabel: 'AGENDA INTELIGENTE',
-        description: 'Histórico de compromissos concluídos e cancelados',
+        iconName: 'History',
+        description: 'Compromissos concluídos, cancelados e auditoria',
+        keywords: ['histórico', 'concluídos', 'cancelados', 'agenda'],
       },
       {
         id: 'agenda_configuracoes',
@@ -333,13 +438,16 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/agenda/configuracoes',
         groupId: 'agendaInteligente',
         groupLabel: 'AGENDA INTELIGENTE',
-        description: 'Preferências pessoais, lembretes e canais de notificação',
+        iconName: 'Settings2',
+        description: 'Preferências pessoais, canais de aviso e caixa sandbox',
+        keywords: ['lembretes', 'notificações', 'agenda', 'preferências'],
       },
     ],
   },
   {
     id: 'aprendaMais',
     label: 'APRENDA MAIS',
+    iconName: 'GraduationCap',
     items: [
       {
         id: 'aprenda_mais_hub',
@@ -347,7 +455,11 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/aprenda-mais',
         groupId: 'aprendaMais',
         groupLabel: 'APRENDA MAIS',
-        description: 'Espaço de estudo contínuo, reciclagem de aprendizado e novidades jurídicas cartorárias do 7º RI (leitura)',
+        iconName: 'GraduationCap',
+        badgeKey: 'aprendaMaisPendentes',
+        badgeVariant: 'amber',
+        description: 'Estudos, reciclagem de aprendizado e novidades jurídicas cartorárias',
+        keywords: ['aprenda mais', 'estudo', 'reciclagem', 'reforma tributária', 'ibs', 'cbs', 'normas', 'radar'],
       },
       {
         id: 'aprenda_mais_gestao',
@@ -355,7 +467,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/aprenda-mais/gestao',
         groupId: 'aprendaMais',
         groupLabel: 'APRENDA MAIS',
-        description: 'Criação e edição de temas, revisão por duas pessoas, publicação e painel de ciência',
+        iconName: 'ClipboardCheck',
+        description: 'Criação, revisão por duas pessoas, publicação e painel de ciência',
+        keywords: ['curadoria', 'temas', 'aprenda mais', 'publicação', 'ciência'],
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO'],
       },
     ],
@@ -363,6 +477,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
   {
     id: 'trabalho',
     label: 'RECURSOS HUMANOS',
+    iconName: 'Briefcase',
     items: [
       {
         id: 'gestao_comunicados',
@@ -370,7 +485,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/sistema/pessoas/comunicados',
         groupId: 'trabalho',
         groupLabel: 'RECURSOS HUMANOS',
+        iconName: 'FileCheck2',
         description: 'Mural oficial e controle de ciências',
+        keywords: ['rh', 'gestão comunicados', 'ciências', 'mural'],
         structuralRoles: ['MASTER', 'ADMIN', 'RH', 'SUBSTITUTO', 'VISITANTE'],
       },
       {
@@ -379,7 +496,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/sistema/pessoas/ferias',
         groupId: 'trabalho',
         groupLabel: 'RECURSOS HUMANOS',
+        iconName: 'Calendar',
         description: 'Escala anual e planejamento de férias',
+        keywords: ['rh', 'escala', 'férias', 'planejamento'],
         structuralRoles: ['MASTER', 'ADMIN', 'RH', 'SUBSTITUTO', 'VISITANTE'],
       },
       {
@@ -388,7 +507,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/sistema/pessoas/holerites',
         groupId: 'trabalho',
         groupLabel: 'RECURSOS HUMANOS',
+        iconName: 'Upload',
         description: 'Upload em lote e distribuição de holerites',
+        keywords: ['rh', 'upload', 'holerites', 'contracheque', 'lote'],
         structuralRoles: ['MASTER', 'ADMIN', 'RH', 'SUBSTITUTO', 'VISITANTE'],
       },
     ],
@@ -396,6 +517,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
   {
     id: 'pessoas',
     label: 'MEU ESPAÇO',
+    iconName: 'Target',
     items: [
       {
         id: 'minha_central',
@@ -403,7 +525,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/pessoas',
         groupId: 'pessoas',
         groupLabel: 'MEU ESPAÇO',
+        iconName: 'LayoutDashboard',
         description: 'Resumo pessoal de comunicados, férias e holerites',
+        keywords: ['minha central', 'meu espaço', 'resumo', 'pendências'],
       },
       {
         id: 'comunicados',
@@ -411,7 +535,11 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/pessoas/comunicados',
         groupId: 'pessoas',
         groupLabel: 'MEU ESPAÇO',
+        iconName: 'FileText',
+        badgeKey: 'comunicadosPendentes',
+        badgeVariant: 'amber',
         description: 'Mural interno e minhas ciências',
+        keywords: ['comunicados', 'avisos', 'mural', 'ciência'],
       },
       {
         id: 'minha_it',
@@ -419,7 +547,11 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/minha-it',
         groupId: 'pessoas',
         groupLabel: 'MEU ESPAÇO',
-        description: 'Instrução oficial do Responsável Técnico',
+        iconName: 'BookOpen',
+        badgeKey: 'itsPendentes',
+        badgeVariant: 'amber',
+        description: 'Instrução oficial • Responsável Técnico',
+        keywords: ['minha it', 'instrução de trabalho', 'procedimento', 'ciência'],
       },
       {
         id: 'ferias',
@@ -427,7 +559,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/pessoas/ferias',
         groupId: 'pessoas',
         groupLabel: 'MEU ESPAÇO',
+        iconName: 'Briefcase',
         description: 'Meu saldo e solicitações individuais',
+        keywords: ['férias', 'saldo', 'período aquisitivo', 'gozo'],
       },
       {
         id: 'holerites',
@@ -435,13 +569,18 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/pessoas/holerites',
         groupId: 'pessoas',
         groupLabel: 'MEU ESPAÇO',
+        iconName: 'FileText',
+        badgeKey: 'holeritesPendentes',
+        badgeVariant: 'amber',
         description: 'Meus contracheques e comprovantes',
+        keywords: ['holerites', 'contracheque', 'salário', 'pagamento', 'pdf'],
       },
     ],
   },
   {
     id: 'sistema',
     label: 'SISTEMA & TECNOLOGIA',
+    iconName: 'Settings',
     items: [
       {
         id: 'central_operacoes',
@@ -449,7 +588,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/sistema/operacoes',
         groupId: 'sistema',
         groupLabel: 'SISTEMA & TECNOLOGIA',
-        description: 'Saúde, conectividade e observabilidade',
+        iconName: 'Activity',
+        description: 'Saúde e monitoramento',
+        keywords: ['operações', 'connector', 'saúde', 'alertas', 'sincronização'],
         structuralRoles: ['MASTER', 'ADMIN'],
       },
       {
@@ -458,7 +599,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/sistema/briefing-matinal',
         groupId: 'sistema',
         groupLabel: 'SISTEMA & TECNOLOGIA',
-        description: 'Diagnóstico matinal consolidado de SRVSQL, SRVFILES e SRVSIPLANIA',
+        iconName: 'Sunrise',
+        description: 'SRVSQL · SRVFILES · SRVSIPLANIA às 07:15',
+        keywords: ['briefing', 'servidores', 'srvsql', 'srvfiles', 'srvsiplania', 'saúde'],
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'VISITANTE'],
       },
       {
@@ -467,7 +610,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/sistema/performance-srvsql',
         groupId: 'sistema',
         groupLabel: 'SISTEMA & TECNOLOGIA',
+        iconName: 'Activity',
         description: 'WEBRI · SQL Server · serviços do Windows',
+        keywords: ['sql server', 'webri', 'bloqueios', 'lentidão', 'cpu', 'srvsql'],
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'VISITANTE'],
       },
       {
@@ -476,7 +621,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/master/memorial-infraestrutura',
         groupId: 'sistema',
         groupLabel: 'SISTEMA & TECNOLOGIA',
-        description: 'Documentação viva de SRVSQL, SRVFILES e SRVSIPLANIA (Exclusivo MASTER)',
+        iconName: 'ShieldCheck',
+        description: 'Documentação viva • SRVSQL, SRVFILES e SRVSIPLANIA',
+        keywords: ['memorial', 'servidores', 'documentação', 'infra', 'antes depois'],
         isMasterOnly: true,
       },
       {
@@ -485,7 +632,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/bi/importacoes',
         groupId: 'sistema',
         groupLabel: 'SISTEMA & TECNOLOGIA',
+        iconName: 'Upload',
         description: 'Carga manual de contingência',
+        keywords: ['importação', 'csv', 'contingência', 'carga manual'],
       },
       {
         id: 'configuracoes',
@@ -493,7 +642,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/configuracoes',
         groupId: 'sistema',
         groupLabel: 'SISTEMA & TECNOLOGIA',
+        iconName: 'Settings2',
         description: 'Preferências do cartório e integrações',
+        keywords: ['configurações', 'usuários', 'departamentos', 'integrações', 'lgpd'],
       },
       {
         id: 'gestao_mensagens',
@@ -501,7 +652,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/administracao/mensagens',
         groupId: 'sistema',
         groupLabel: 'SISTEMA & TECNOLOGIA',
+        iconName: 'MessageCircle',
         description: 'Políticas, métricas e governança',
+        keywords: ['mensagens', 'políticas', 'métricas', 'governança'],
         structuralRoles: ['MASTER', 'ADMIN'],
       },
     ],
@@ -509,6 +662,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
   {
     id: 'master',
     label: 'MASTER SAAS',
+    iconName: 'Crown',
     isMasterOnly: true,
     items: [
       {
@@ -517,7 +671,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/master/tenants',
         groupId: 'master',
         groupLabel: 'MASTER SAAS',
+        iconName: 'Building2',
         description: 'Gestão multi-tenant da plataforma',
+        keywords: ['tenants', 'cartórios', 'saas', 'master'],
         isMasterOnly: true,
       },
       {
@@ -526,7 +682,9 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         href: '/master/mensagens',
         groupId: 'master',
         groupLabel: 'MASTER SAAS',
+        iconName: 'MessageSquare',
         description: 'Telemetria e volume global de mensageria',
+        keywords: ['mensagens saas', 'telemetria', 'master'],
         isMasterOnly: true,
       },
     ],

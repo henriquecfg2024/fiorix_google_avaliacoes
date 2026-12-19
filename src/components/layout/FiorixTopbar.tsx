@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { Menu, LogOut, Building2, Home, Loader2 } from "lucide-react";
+import { Menu, LogOut, Building2, Home, Loader2, Search } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { handleSignOut } from "@/app/actions/auth";
@@ -238,6 +238,23 @@ export function FiorixTopbar() {
             </div>
 
             <div className="p-4 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"));
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs font-medium text-slate-300 hover:border-cyan-400/40 hover:bg-white/[0.08] hover:text-white transition cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Search className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>Busca rápida...</span>
+                </span>
+                <kbd className="rounded border border-white/15 bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                  Ctrl K
+                </kbd>
+              </button>
+
               {showInicioLink && (
                 <Link
                   href={homeRoute}
