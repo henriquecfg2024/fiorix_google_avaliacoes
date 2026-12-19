@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth-helpers";
 import { countPendingCienciasForUser } from "@/lib/aprenda-mais/ciencia";
 import { canUserAccessAprendaMais } from "@/lib/aprenda-mais/http";
+import { getAllowedCatalogItemsForUser } from "@/lib/nav-permissions/service";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -166,10 +167,30 @@ export async function GET() {
       countUnreadMessagesForUser(tenantId, userId),
     ]);
 
+    const perms = await getAllowedCatalogItemsForUser(authUser).catch(() => null);
+    const allowedSet =
+      perms && Array.isArray(perms.allowedItemIds) ? new Set(perms.allowedItemIds) : null;
+    const canComunicadosBell = allowedSet
+      ? allowedSet.has("comunicados") || allowedSet.has("gestao_comunicados")
+      : true;
+    const canItsBell = allowedSet
+      ? allowedSet.has("minha_it") || allowedSet.has("gestao_its")
+      : true;
+    const canHoleritesBell = allowedSet ? allowedSet.has("holerites") : true;
+    const canMensagensBell = allowedSet ? allowedSet.has("mensagens") : true;
+
+    const totalPendencias =
+      (canComunicadosBell ? comunicadosPendentes : 0) +
+      (canItsBell ? itsPendentes : 0) +
+      aprendaMaisPendentes +
+      (canHoleritesBell ? holeritesPendentes : 0) +
+      (canMensagensBell ? mensagensNaoLidas : 0);
+
     return NextResponse.json({
       success: true,
       stats: {
         pendingReviewsCount,
+        totalPendencias,
         ...(aprendaMaisPendentes > 0 ? { aprendaMaisPendentes } : {}),
         ...(comunicadosPendentes > 0 ? { comunicadosPendentes } : {}),
         ...(itsPendentes > 0 ? { itsPendentes } : {}),

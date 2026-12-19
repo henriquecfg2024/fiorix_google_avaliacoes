@@ -116,6 +116,7 @@ describe('Fase 2 — Busca Global (Ctrl+K)', () => {
     );
     expect(fullActions.map((a) => a.kind)).toEqual([
       'protocolo',
+      'matricula_ficha',
       'matricula_lv2',
       'matricula_pesquisa',
     ]);
@@ -131,22 +132,25 @@ describe('Fase 2 — Busca Global (Ctrl+K)', () => {
 describe('Fase 2 — Chat IA com Catálogo Único e RBAC', () => {
   it('detecta intenção direta de protocolo/matrícula e bloqueia quando sem permissão', () => {
     const allowedProt = detectDirectEntityIntent('abrir protocolo 644354', new Set(['rastreio']));
-    expect(allowedProt?.actionHref).toBe('/trajetoria-titulo?p=644354');
-    expect(allowedProt?.reply).toContain('/trajetoria-titulo?p=644354');
+    expect(allowedProt?.actionHref).toBe('/protocolo/644354');
+    expect(allowedProt?.reply).toContain('/protocolo/644354');
 
     const deniedProt = detectDirectEntityIntent('abrir protocolo 644354', new Set(['comunicados']));
     expect(deniedProt?.actionHref).toBeUndefined();
-    expect(deniedProt?.reply).not.toContain('/trajetoria-titulo');
+    expect(deniedProt?.reply).not.toContain('/protocolo/');
 
     const allowedMat = detectDirectEntityIntent(
       'abrir matrícula 247360',
       new Set(['pesquisa_registral_documental', 'visualizador_documental'])
     );
+    expect(allowedMat?.actionHref).toBe('/matricula/247360');
+    expect(allowedMat?.reply).toContain('/matricula/247360');
     expect(allowedMat?.reply).toContain('/gestao-documental/pesquisa?matricula=247360');
     expect(allowedMat?.reply).toContain('/visualizador-documental?matricula=247360');
 
     const deniedMat = detectDirectEntityIntent('abrir matrícula 247360', new Set(['minha_it']));
     expect(deniedMat?.actionHref).toBeUndefined();
+    expect(deniedMat?.reply).not.toContain('/matricula/');
     expect(deniedMat?.reply).not.toContain('/gestao-documental/pesquisa');
     expect(deniedMat?.reply).not.toContain('/visualizador-documental');
   });

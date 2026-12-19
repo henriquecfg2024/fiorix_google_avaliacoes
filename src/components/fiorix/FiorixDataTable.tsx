@@ -179,8 +179,11 @@ export function FiorixDataTable({ initialData, initialFilters, totalAtrasadosCou
     setTipoFilter("ALL");
   };
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (status: string, servico?: string) => {
     if (status === "Atrasado") {
+      if (servico === "REGISTRADO") {
+        return <Badge className="bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 backdrop-blur-md font-semibold text-[11px]">Registrado (fora do prazo)</Badge>;
+      }
       return <Badge className="bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-300 backdrop-blur-md font-semibold text-[11px]">Atrasado</Badge>;
     }
     return <Badge className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-300 backdrop-blur-md font-semibold text-[11px]">Em dia</Badge>;
@@ -247,7 +250,7 @@ export function FiorixDataTable({ initialData, initialFilters, totalAtrasadosCou
             <CardDescription className="text-xs text-white/60">
               {queryMode === 'full' 
                 ? 'Exibição completa de títulos e prazos registrados no sistema' 
-                : 'Detalhamento dos protocolos críticos com estouro de prazo legal'}
+                : 'Histórico de títulos registrados ou devolvidos após o prazo legal'}
             </CardDescription>
           </div>
           <div className="relative w-full sm:w-72">
@@ -389,7 +392,7 @@ export function FiorixDataTable({ initialData, initialFilters, totalAtrasadosCou
                   <ProtocoloLink protocolo={row.protocolo} variante="amber" />
                 </TableCell>
                 <TableCell className="font-medium text-white/70">{row.tipo}</TableCell>
-                <TableCell>{getStatusBadge(row.status)}</TableCell>
+                <TableCell>{getStatusBadge(row.status, row.servico)}</TableCell>
                 <TableCell>{getAtrasoBadge(row.atraso)}</TableCell>
                 <TableCell className="text-right">{getServicoBadge(row.servico)}</TableCell>
               </TableRow>

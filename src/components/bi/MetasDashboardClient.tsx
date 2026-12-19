@@ -67,6 +67,8 @@ type MetasData = {
   dBalcaoDevolvido?: string;
   hasRegistro?: boolean;
   hasDevolucao?: boolean;
+  hasSaidaSetor11?: boolean;
+  dtRetirada?: string | null;
   qtdRetrabalho?: number;
   diasD1D2?: number | null;
   diasD2D3?: number | null;
@@ -372,16 +374,41 @@ export function MetasDashboardClient() {
     const diasAtrasoVal = getVal(record, "diasAtraso", "DIAS_ATRASO", "atrasoDias", "ATRASO_DIAS");
     const parsedAtraso = diasAtrasoVal !== null && diasAtrasoVal !== undefined ? Number(diasAtrasoVal) : null;
 
+    const rawStatus = String(getVal(record, "status", "STATUS") || "").trim().toUpperCase();
+    const d8 = getVal(record, "d8Impressao", "D8_IMPRESSAO", "D8_IMP");
     const d9 = getVal(record, "d9Preparacao", "D9_PREPARACAO", "D9_PREP");
     const d9C = getVal(record, "d9Conferencia", "D9_CONFERENCIA", "D9_CONF");
     const d10 = getVal(record, "d10Entrega", "D10_ENTREGA", "D10_ENT", "dtEntregaReal", "DT_ENTREGA_REAL");
+    const dBalcaoRegistrado = getVal(record, "dBalcaoRegistrado", "D_BALCAO_REGISTRADO");
+    const dBalcaoDevolvido = getVal(record, "dBalcaoDevolvido", "D_BALCAO_DEVOLVIDO");
+    const hasRegistro = Boolean(getVal(record, "hasRegistro", "has_registro"));
+    const hasDevolucao = Boolean(getVal(record, "hasDevolucao", "has_devolucao"));
+    const hasSaidaSetor11 = Boolean(getVal(record, "hasSaidaSetor11", "has_saida_setor11"));
+    const isStatusConcluidoLocal = [
+      "FINALIZADO",
+      "REGISTRADO",
+      "DEVOLVIDO",
+      "ENTREGUE",
+      "CONCLUIDO",
+      "CONCLUÍDO",
+      "CANCELADO",
+    ].includes(rawStatus);
 
-    // Regra 8: se D9_PREPARACAO possuir data OU se D9_CONFERENCIA / D10_ENTREGA possuir data -> Medição FINALIZADA
-    const isMedicaoFinalizada = Boolean(d9 || d9C || d10) || 
-      statusMedicao.includes("FINALIZAD") || statusMedicao.includes("CONCLUID");
+    // Regra 8 + proteção cross-base: concluído/registrado/devolvido ou Setor 11 (Saída) não é atraso em aberto
+    const isMedicaoFinalizada =
+      Boolean(d9 || d9C || d10) ||
+      statusMedicao.includes("FINALIZAD") ||
+      statusMedicao.includes("CONCLUID");
+    const isConcluido =
+      isMedicaoFinalizada ||
+      hasRegistro ||
+      hasDevolucao ||
+      hasSaidaSetor11 ||
+      Boolean(d8 || dBalcaoRegistrado || dBalcaoDevolvido) ||
+      isStatusConcluidoLocal;
 
     if (rawStatusMeta === "NO PRAZO - PENDENTE") {
-      if (isMedicaoFinalizada) {
+      if (isConcluido) {
         return {
           status: "Em dia",
           statusMeta: "META BATIDA",
@@ -398,12 +425,12 @@ export function MetasDashboardClient() {
     }
 
     if (rawStatusMeta === "ATRASADO - PENDENTE") {
-      if (isMedicaoFinalizada) {
+      if (isConcluido) {
         return {
-          status: "Entregue com Atraso",
-          statusMeta: "META ESTOURADA",
-          atrasoDias: parsedAtraso !== null && parsedAtraso > 0 ? parsedAtraso : 1,
-          badge: { text: "Entregue com atraso", bgClass: "bg-amber-500/10 text-amber-300 border border-amber-500/20 backdrop-blur-md" }
+          status: "Em dia",
+          statusMeta: "META BATIDA",
+          atrasoDias: 0,
+          badge: { text: "Concluído", bgClass: "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 backdrop-blur-md" }
         };
       }
       return {
@@ -433,26 +460,17 @@ export function MetasDashboardClient() {
     }
 
     // Fallback gracioso para cargas sem STATUS_META
-    const atrasoDiasRaw = Number(getVal(record, "atrasoDias", "ATRASO_DIAS", "atraso_dias") || 0);
     const dtPrev = getVal(record, "dtPrevisao", "DT_PREVISAO", "dt_previsao", "DtPrevisaoEntrega");
     const prevDate = parseDateSafe(dtPrev);
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
 
-    if (isMedicaoFinalizada) {
-      if (atrasoDiasRaw > 0) {
-        return {
-          status: "Entregue com Atraso",
-          statusMeta: "META ESTOURADA",
-          atrasoDias: atrasoDiasRaw,
-          badge: { text: "Entregue com atraso", bgClass: "bg-amber-500/10 text-amber-300 border border-amber-500/20 backdrop-blur-md" }
-        };
-      }
+    if (isConcluido) {
       return {
         status: "Em dia",
         statusMeta: "META BATIDA",
         atrasoDias: 0,
-        badge: { text: "No prazo", bgClass: "bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 backdrop-blur-md" }
+        badge: { text: "Concluído", bgClass: "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 backdrop-blur-md" }
       };
     }
 

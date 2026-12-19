@@ -827,6 +827,7 @@ export async function isRouteAllowedForUser(
     cleanPath === '/' ||
     cleanPath === '/minha-conta' ||
     cleanPath === '/meu-perfil' ||
+    cleanPath === '/pendencias' ||
     cleanPath === '/sem-acesso'
   ) {
     return true;
@@ -854,6 +855,23 @@ export async function isRouteAllowedForUser(
   }
   if (cleanPath === '/jornada' || cleanPath.startsWith('/jornada/')) {
     return isAnyCatalogItemIdAllowed(['rastreio'], user);
+  }
+  if (cleanPath === '/protocolo' || cleanPath.startsWith('/protocolo/')) {
+    return isAnyCatalogItemIdAllowed(['rastreio'], user);
+  }
+  if (cleanPath === '/matricula' || cleanPath.startsWith('/matricula/')) {
+    return isAnyCatalogItemIdAllowed(
+      [
+        'pesquisa_registral_documental',
+        'visualizador_documental',
+        'gestao_documental',
+        'mapa_registral_central',
+        'reurb_central',
+        'cv_visao_geral',
+        'rastreio',
+      ],
+      user
+    );
   }
   if (
     cleanPath === '/sistema/pessoas' ||

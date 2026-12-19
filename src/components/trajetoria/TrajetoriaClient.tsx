@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import {
   MapPin, Search, X, RotateCcw, Check, AlertCircle,
   FileText, Clock, Loader2, Info, AlertTriangle, Copy,
@@ -898,6 +899,17 @@ export function TrajetoriaClient({ initialProtocolo }: TrajetoriaClientProps) {
       {/* ── Results ── */}
       {!loading && data && (
         <div className="space-y-5">
+          {/* Atalho direto para a Ficha Unificada do Protocolo */}
+          <div className="flex items-center justify-end">
+            <Link
+              href={`/protocolo/${encodeURIComponent(String(data.protocolo))}`}
+              className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/15 px-3.5 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 transition"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>Abrir Ficha Completa do Protocolo →</span>
+            </Link>
+          </div>
+
           {/* Protocol summary strip */}
           <ProtocoloStrip data={data} />
 

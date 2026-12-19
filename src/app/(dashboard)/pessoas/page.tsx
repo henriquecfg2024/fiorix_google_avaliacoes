@@ -4,7 +4,13 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { isRedirectError } from "next/dist/client/components/redirect";
 import { CentralResumo } from "@/components/pessoas/CentralResumo";
+import { CentralPendenciasPanel } from "@/components/pendencias/CentralPendenciasPanel";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { requireAuth } from "@/lib/auth-helpers";
+import {
+  loadRecentCienciaReceiptsForUser,
+  loadUnifiedPendenciasForUser,
+} from "@/lib/pendencias/service";
 import { PessoasRepository } from "@/lib/pessoas/repository";
 import { getCommunicationSummaryForUser } from "@/lib/pessoas/communicationsSummary";
 import { Briefcase, Upload, Send, ShieldCheck } from "lucide-react";
@@ -51,47 +57,81 @@ export default async function PessoasDashboard() {
     saudacao = "Boa noite";
   }
 
-  // Carregamento paralelo de comunicados, férias previstas e holerites do titular
-  const [summary, feriasPrevistas, ultimoHolerite] = await Promise.all([
-    getCommunicationSummaryForUser(tenantId, userId, userRole),
-    tenantId && userId
-      ? PessoasRepository.getFeriasPrevistas(tenantId, userId)
-          .then((feriasDb) =>
-            feriasDb
-              ? {
-                  dataInicioPrevista: feriasDb.dataInicioPrevista.toISOString(),
-                  dataFimPrevista: feriasDb.dataFimPrevista?.toISOString(),
-                  dias: feriasDb.dias,
-                }
-              : null
-          )
-          .catch((error) => {
-            console.error("Erro ao carregar dados de férias:", error);
-            return null;
-          })
-      : Promise.resolve(null),
-    tenantId && userId
-      ? PessoasRepository.getHolerites(tenantId, userId)
-          .then((holeritesDb) => {
-            if (!holeritesDb || holeritesDb.length === 0) return null;
-            const ult = holeritesDb[0];
-            const mesNomes = [
-              "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-              "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
-              "13º Salário (1ª Parc.)", "13º Salário (2ª Parc.)",
-            ];
-            const nomeMes = mesNomes[ult.mes - 1] || `${ult.mes}`;
-            return {
-              competencia: `${nomeMes}/${ult.ano}`,
-              disponivel: true,
-            };
-          })
-          .catch((error) => {
-            console.error("Erro ao carregar holerites:", error);
-            return null;
-          })
-      : Promise.resolve(null),
-  ]);
+  // Carregamento paralelo de comunicados, férias previstas, holerites e central de pendências
+  const authUser = await requireAuth().catch(() => null);
+  const [summary, feriasPrevistas, ultimoHolerite, pendenciasSummary, cienciaReceipts] =
+    await Promise.all([
+      getCommunicationSummaryForUser(tenantId, userId, userRole),
+      tenantId && userId
+        ? PessoasRepository.getFeriasPrevistas(tenantId, userId)
+            .then((feriasDb) =>
+              feriasDb
+                ? {
+                    dataInicioPrevista: feriasDb.dataInicioPrevista.toISOString(),
+                    dataFimPrevista: feriasDb.dataFimPrevista?.toISOString(),
+                    dias: feriasDb.dias,
+                  }
+                : null
+            )
+            .catch((error) => {
+              console.error("Erro ao carregar dados de férias:", error);
+              return null;
+            })
+        : Promise.resolve(null),
+      tenantId && userId
+        ? PessoasRepository.getHolerites(tenantId, userId)
+            .then((holeritesDb) => {
+              if (!holeritesDb || holeritesDb.length === 0) return null;
+              const ult = holeritesDb[0];
+              const mesNomes = [
+                "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+                "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+                "13º Salário (1ª Parc.)", "13º Salário (2ª Parc.)",
+              ];
+              const nomeMes = mesNomes[ult.mes - 1] || `${ult.mes}`;
+              return {
+                competencia: `${nomeMes}/${ult.ano}`,
+                disponivel: true,
+              };
+            })
+            .catch((error) => {
+              console.error("Erro ao carregar holerites:", error);
+              return null;
+            })
+        : Promise.resolve(null),
+      authUser
+        ? loadUnifiedPendenciasForUser(authUser).catch(() => ({
+            items: [],
+            counts: {
+              total: 0,
+              cienciasTotal: 0,
+              comunicados: 0,
+              its: 0,
+              aprendaMais: 0,
+              holerites: 0,
+              mensagens: 0,
+              agenda: 0,
+              urgentes: 0,
+            },
+          }))
+        : Promise.resolve({
+            items: [],
+            counts: {
+              total: 0,
+              cienciasTotal: 0,
+              comunicados: 0,
+              its: 0,
+              aprendaMais: 0,
+              holerites: 0,
+              mensagens: 0,
+              agenda: 0,
+              urgentes: 0,
+            },
+          }),
+      tenantId && userId
+        ? loadRecentCienciaReceiptsForUser(tenantId, userId).catch(() => [])
+        : Promise.resolve([]),
+    ]);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#070A12] text-slate-800 dark:text-white selection:bg-amber-500/30 transition-colors duration-300 relative overflow-hidden pb-12">
@@ -194,6 +234,12 @@ export default async function PessoasDashboard() {
           summary={summary}
           ferias={feriasPrevistas}
           ultimoHolerite={ultimoHolerite}
+        />
+
+        {/* Central Unificada de Pendências e Ciências */}
+        <CentralPendenciasPanel
+          initialSummary={pendenciasSummary}
+          receipts={cienciaReceipts}
         />
       </main>
     </div>

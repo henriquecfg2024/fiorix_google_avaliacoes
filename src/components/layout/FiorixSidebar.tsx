@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/comp
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { FiorixLogoIcon } from "@/components/layout/FiorixLogoIcon";
+import { GlobalNotificationBell } from "@/components/layout/GlobalNotificationBell";
 
 export function FiorixSidebar() {
   const pathname = usePathname();
@@ -326,6 +327,21 @@ export function FiorixSidebar() {
                 {renderUserMenuPopoverContent()}
               </Popover>
 
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5">
+                <span className="text-[10px] font-medium text-slate-400 truncate">
+                  Notificações & Pendências
+                </span>
+                <GlobalNotificationBell
+                  totalPendencias={Number(navigationStats.totalPendencias || 0)}
+                  compact
+                />
+              </div>
+
+              <GlobalNotificationBell
+                totalPendencias={Number(navigationStats.totalPendencias || 0)}
+                compact
+              />
+
               {isVisitor && (
                 <Tooltip>
                   {/* @ts-expect-error Radix UI asChild type mismatch */}
@@ -410,6 +426,16 @@ export function FiorixSidebar() {
                 {renderUserMenuPopoverContent()}
               </Popover>
 
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5">
+                <span className="text-[10px] font-medium text-slate-400 truncate">
+                  Notificações & Pendências
+                </span>
+                <GlobalNotificationBell
+                  totalPendencias={Number(navigationStats.totalPendencias || 0)}
+                  compact
+                />
+              </div>
+
               {isVisitor && (
                 <button
                   type="button"
@@ -454,7 +480,7 @@ export function FiorixSidebar() {
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"))}
                   aria-label="Busca rápida (Ctrl+K)"
-                  className="flex h-9 w-full items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-slate-300 hover:border-cyan-400/40 hover:bg-white/[0.06] hover:text-white transition cursor-pointer"
+                  className="flex h-9 w-full items-center justify-center rounded-lg border border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-blue-500/12 to-indigo-500/15 text-cyan-300 hover:border-cyan-300/70 hover:text-white transition cursor-pointer shadow-sm"
                 >
                   <Search className="h-4 w-4" />
                 </button>
@@ -465,13 +491,13 @@ export function FiorixSidebar() {
             <button
               type="button"
               onClick={() => window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"))}
-              className="flex w-full items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-xs text-slate-400 hover:border-cyan-400/40 hover:bg-white/[0.06] hover:text-slate-200 transition cursor-pointer"
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-blue-500/12 to-indigo-500/15 px-3 py-2 text-xs font-semibold text-slate-100 hover:border-cyan-300/70 hover:from-cyan-500/22 hover:to-indigo-500/22 hover:text-white transition cursor-pointer shadow-sm"
             >
               <span className="flex items-center gap-2 min-w-0">
-                <Search className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                <Search className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
                 <span className="truncate">Busca rápida...</span>
               </span>
-              <kbd className="rounded border border-white/15 bg-white/[0.05] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-slate-300 shrink-0">
+              <kbd className="rounded border border-cyan-400/40 bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-cyan-100 shrink-0">
                 Ctrl K
               </kbd>
             </button>

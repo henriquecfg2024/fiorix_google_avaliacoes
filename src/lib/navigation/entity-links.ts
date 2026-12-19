@@ -24,6 +24,22 @@ export function construirUrlPesquisaMatricula(
   return `/gestao-documental/pesquisa?matricula=${encodeURIComponent(digitos)}`;
 }
 
+export function construirUrlFichaProtocolo(
+  protocolo: string | number | null | undefined
+): string | null {
+  const digitos = extrairDigitosEntidade(protocolo);
+  if (!digitos) return null;
+  return `/protocolo/${encodeURIComponent(digitos)}`;
+}
+
+export function construirUrlFichaMatricula(
+  matricula: string | number | null | undefined
+): string | null {
+  const digitos = extrairDigitosEntidade(matricula);
+  if (!digitos) return null;
+  return `/matricula/${encodeURIComponent(digitos)}`;
+}
+
 const OUTROS_LIVROS_REGEX = /\b(lv\.?\s*[1345]|livro\s*[1345]|auxiliar|transcri|hipoteca|penhor)/i;
 const NUMERO_PURO_REGEX = /^\d{1,8}$/;
 const PREFIXO_LV2_REGEX = /^(?:mat(?:r[íi]cula)?\.?|lv\.?\s*2|l\.?\s*2|livro\s*2)\s*(?:n[º°o.]*\s*)?(\d{1,8})$/i;

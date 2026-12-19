@@ -10,7 +10,7 @@ export interface ParsedGlobalQuery {
 
 export interface GlobalInstantAction {
   id: string;
-  kind: 'protocolo' | 'matricula_lv2' | 'matricula_pesquisa';
+  kind: 'protocolo' | 'matricula_ficha' | 'matricula_lv2' | 'matricula_pesquisa';
   title: string;
   subtitle: string;
   href: string;
@@ -134,13 +134,32 @@ export function buildInstantEntityActions(
     actions.push({
       id: `instant-prot-${digits}`,
       kind: 'protocolo',
-      title: `Rastrear Protocolo nº ${digits}`,
-      subtitle: 'Abrir localização e histórico no Rastreio do Título',
-      href: `/trajetoria-titulo?p=${encodeURIComponent(digits)}`,
+      title: `Ficha do Protocolo nº ${digits}`,
+      subtitle: 'Trajetória, metas, tarefas, retornos, impressões e matrícula vinculada',
+      href: `/protocolo/${encodeURIComponent(digits)}`,
     });
   }
 
   if (digits.length >= 1 && digits.length <= 8 && explicitIntent !== 'protocolo') {
+    const canViewFichaMatricula = [
+      'pesquisa_registral_documental',
+      'visualizador_documental',
+      'gestao_documental',
+      'mapa_registral_central',
+      'reurb_central',
+      'cv_visao_geral',
+    ].some((id) => allowedIds.has(id));
+
+    if (canViewFichaMatricula) {
+      actions.push({
+        id: `instant-mat-ficha-${digits}`,
+        kind: 'matricula_ficha',
+        title: `Ficha da Matrícula nº ${digits}`,
+        subtitle: 'Manifestações, Mapa Registral, REURB, Cartório Virtual e protocolos',
+        href: `/matricula/${encodeURIComponent(digits)}`,
+        matriculaDigits: digits,
+      });
+    }
     if (allowedIds.has('visualizador_documental')) {
       actions.push({
         id: `instant-mat-lv2-${digits}`,

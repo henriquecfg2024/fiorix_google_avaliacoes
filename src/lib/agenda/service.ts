@@ -5,12 +5,8 @@ import {
   isNavPermissionsFeatureEnabled,
   isRouteAllowedForUser,
 } from '@/lib/nav-permissions/service';
-import {
-  isAgendaAprendaMaisLinkEnabled,
-  isAgendaEnabled,
-  isAgendaSandboxMode,
-  isLoginWelcomeEnabled,
-} from './feature-flags';
+import { isAgendaAprendaMaisLinkEnabled, isAgendaEnabled, isAgendaSandboxMode, isLoginWelcomeEnabled } from './feature-flags';
+import { loadAutoDeadlineEventsForUser } from './auto-deadlines';
 import { countPendingCienciasForUser } from '@/lib/aprenda-mais/ciencia';
 import { isAprendaMaisEnabledForRole } from '@/lib/aprenda-mais/feature-flags';
 import { syncNotificationJobsForEvent } from './notification-worker';
@@ -385,10 +381,22 @@ export async function getAgendaDashboardData(
     });
   }
 
-  const [allCategories, allEvents, preferences, scheduledRemindersCount, auditLogs] =
+  const tz = DEFAULT_AGENDA_TIMEZONE;
+  const todayStr = getZonedParts(now, tz).dateStr;
+  const startWindowDate =
+    filter.windowStartDate && filter.windowStartDate < `${todayStr.slice(0, 4)}-01-01`
+      ? filter.windowStartDate
+      : addDaysToLocalDate(todayStr, -45);
+  const endWindowDate =
+    filter.windowEndDate && filter.windowEndDate > addDaysToLocalDate(todayStr, 90)
+      ? filter.windowEndDate
+      : addDaysToLocalDate(todayStr, 365);
+
+  const [allCategories, allEvents, autoDeadlineEvents, preferences, scheduledRemindersCount, auditLogs] =
     await Promise.all([
       ensurePrismaTenantCategories(ctx.user.tenantId, ctx.user.id),
       listPrismaTenantEvents(ctx.user.tenantId),
+      loadAutoDeadlineEventsForUser(ctx, startWindowDate, endWindowDate, now).catch(() => []),
       getOrCreatePrismaUserPreferences(ctx.user.tenantId, ctx.user.id),
       countPrismaScheduledJobsForUser(ctx.user.tenantId, ctx.user.id),
       listPrismaAuditLogs(ctx.user.tenantId, ctx.user.id, ctx.roleUpper),
@@ -398,7 +406,7 @@ export async function getAgendaDashboardData(
     ctx,
     filter,
     now,
-    allEvents,
+    allEvents: [...allEvents, ...autoDeadlineEvents],
     allCategories,
     preferences,
     scheduledRemindersCount,

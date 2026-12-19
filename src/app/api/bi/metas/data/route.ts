@@ -137,7 +137,9 @@ export async function GET(request: Request) {
                 b.tenant_id,
                 b."Protocolo" AS protocolo,
                 BOOL_OR(COALESCE(b."IsRegistrado", false)) AS has_registro,
-                BOOL_OR(COALESCE(b."IsDevolucao", false)) AS has_devolucao
+                BOOL_OR(COALESCE(b."IsDevolucao", false)) AS has_devolucao,
+                false AS has_saida_setor11,
+                NULL::timestamp AS dt_retirada
               FROM public.fiorix_bi_data b
               WHERE b.tenant_id = ${user.tenantId}
               GROUP BY b.tenant_id, b."Protocolo"
@@ -146,32 +148,131 @@ export async function GET(request: Request) {
               SELECT
                 p.tenant_id,
                 p.pedido::text AS protocolo,
-                BOOL_OR(p.tipo_detalhado ILIKE '%Registrado%') AS has_registro,
                 BOOL_OR(
-                  p.tipo_detalhado ILIKE '%Devolver%'
-                  OR p.tipo_detalhado ILIKE '%Devolu%'
-                ) AS has_devolucao
+                  p.tipo_detalhado ILIKE '%Registrado%'
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM public.fiorix_produtividade_dados p2
+                    WHERE p2.tenant_id = p.tenant_id
+                      AND p2.pedido = p.pedido
+                      AND p2.tipo_detalhado ILIKE '%Reentrada%'
+                      AND (
+                        p2.data > p.data
+                        OR (p2.data = p.data AND COALESCE(p2.hora, '') > COALESCE(p.hora, ''))
+                      )
+                  )
+                ) AS has_registro,
+                BOOL_OR(
+                  (
+                    p.tipo_detalhado ILIKE '%Devolver%'
+                    OR p.tipo_detalhado ILIKE '%Devolu%'
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM public.fiorix_produtividade_dados p2
+                    WHERE p2.tenant_id = p.tenant_id
+                      AND p2.pedido = p.pedido
+                      AND p2.tipo_detalhado ILIKE '%Reentrada%'
+                      AND (
+                        p2.data > p.data
+                        OR (p2.data = p.data AND COALESCE(p2.hora, '') > COALESCE(p.hora, ''))
+                      )
+                  )
+                ) AS has_devolucao,
+                BOOL_OR(
+                  (
+                    p.tipo_detalhado ILIKE 'Saída de Título%'
+                    OR p.tipo_detalhado ILIKE 'Saida de Titulo%'
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM public.fiorix_produtividade_dados p2
+                    WHERE p2.tenant_id = p.tenant_id
+                      AND p2.pedido = p.pedido
+                      AND p2.tipo_detalhado ILIKE '%Reentrada%'
+                      AND (
+                        p2.data > p.data
+                        OR (p2.data = p.data AND COALESCE(p2.hora, '') > COALESCE(p.hora, ''))
+                      )
+                  )
+                ) AS has_saida_setor11,
+                MAX(
+                  CASE
+                    WHEN (
+                      p.tipo_detalhado ILIKE 'Saída de Título%'
+                      OR p.tipo_detalhado ILIKE 'Saida de Titulo%'
+                    )
+                    AND NOT EXISTS (
+                      SELECT 1
+                      FROM public.fiorix_produtividade_dados p2
+                      WHERE p2.tenant_id = p.tenant_id
+                        AND p2.pedido = p.pedido
+                        AND p2.tipo_detalhado ILIKE '%Reentrada%'
+                        AND (
+                          p2.data > p.data
+                          OR (p2.data = p.data AND COALESCE(p2.hora, '') > COALESCE(p.hora, ''))
+                        )
+                    )
+                    THEN p.data::timestamp
+                    ELSE NULL
+                  END
+                ) AS dt_retirada
               FROM public.fiorix_produtividade_dados p
               WHERE p.tenant_id = ${user.tenantId}
               GROUP BY p.tenant_id, p.pedido
+            ),
+            eventos_tarefas AS (
+              SELECT
+                t.tenant_id,
+                t.protocolo::text AS protocolo,
+                BOOL_OR(
+                  UPPER(TRIM(COALESCE(t.tarefa, ''))) = 'REGISTRO'
+                  AND (
+                    UPPER(COALESCE(t.situacao_tarefa, '')) IN ('FINALIZADA', 'CONCLUÍDA', 'CONCLUIDA')
+                    OR t.data_finalizacao IS NOT NULL
+                  )
+                  OR UPPER(COALESCE(t.tarefa, '')) LIKE '%BALCÃO REGISTRADO%'
+                  OR UPPER(COALESCE(t.tarefa, '')) LIKE '%BALCAO REGISTRADO%'
+                ) AS has_registro,
+                BOOL_OR(
+                  t.dt_devolucao IS NOT NULL
+                  OR UPPER(COALESCE(t.tarefa, '')) LIKE '%BALCÃO DEVOLVIDO%'
+                  OR UPPER(COALESCE(t.tarefa, '')) LIKE '%BALCAO DEVOLVIDO%'
+                ) AS has_devolucao,
+                BOOL_OR(
+                  t.dt_retirada IS NOT NULL
+                  OR UPPER(COALESCE(t.tarefa, '')) LIKE '%SAÍDA%'
+                  OR UPPER(COALESCE(t.tarefa, '')) LIKE '%SAIDA%'
+                  OR UPPER(COALESCE(t.tarefa, '')) LIKE '%ENTREGA%'
+                ) AS has_saida_setor11,
+                MAX(t.dt_retirada::timestamp) AS dt_retirada
+              FROM public.fiorix_tarefas_dados t
+              WHERE t.tenant_id = ${user.tenantId}
+              GROUP BY t.tenant_id, t.protocolo
             ),
             eventos AS (
               SELECT
                 tenant_id,
                 protocolo,
                 BOOL_OR(has_registro) AS has_registro,
-                BOOL_OR(has_devolucao) AS has_devolucao
+                BOOL_OR(has_devolucao) AS has_devolucao,
+                BOOL_OR(has_saida_setor11) AS has_saida_setor11,
+                MAX(dt_retirada) AS dt_retirada
               FROM (
                 SELECT * FROM eventos_bi
                 UNION ALL
                 SELECT * FROM eventos_prod
+                UNION ALL
+                SELECT * FROM eventos_tarefas
               ) fontes
               GROUP BY tenant_id, protocolo
             )
             SELECT
               m.*,
               COALESCE(e.has_registro, false) AS "hasRegistro",
-              COALESCE(e.has_devolucao, false) AS "hasDevolucao"
+              COALESCE(e.has_devolucao, false) AS "hasDevolucao",
+              COALESCE(e.has_saida_setor11, false) AS "hasSaidaSetor11",
+              e.dt_retirada AS "dtRetirada"
             FROM public.fiorix_metas_dados m
             LEFT JOIN eventos e
               ON e.tenant_id = m.tenant_id
@@ -280,6 +381,14 @@ export async function GET(request: Request) {
       const diasAtrasoVal = getVal("DIAS_ATRASO", "dias_atraso", "diasAtraso", "ATRASO_DIAS", "atraso_dias");
       const diasCorridosVal = getVal("DIAS_CORRIDOS", "dias_corridos", "diasCorridos");
 
+      const hasRegistro = Boolean(getVal("hasRegistro", "has_registro"));
+      const hasDevolucao = Boolean(getVal("hasDevolucao", "has_devolucao"));
+      const hasSaidaSetor11 = Boolean(getVal("hasSaidaSetor11", "has_saida_setor11"));
+      const dtRetirada = getVal("dtRetirada", "dt_retirada");
+      const rawDtEntrega = getVal("DT_ENTREGA_REAL", "dt_entrega_real", "dtEntregaReal", "D10_ENTREGA", "d10_entrega");
+      const rawD10Entrega = getVal("D10_ENTREGA", "d10_entrega", "d10Entrega", "D10_ENT", "DT_ENTREGA_REAL", "dt_entrega_real");
+      const isConcluidoByCrossTable = hasRegistro || hasDevolucao || hasSaidaSetor11;
+
       return {
         protocolo: Number(getVal("PROTOCOLO", "protocolo", "Protocolo")),
         natureza: getVal("NATUREZA", "natureza", "Natureza", "TIPO_DETALHADO", "tipo_detalhado") || "",
@@ -288,7 +397,7 @@ export async function GET(request: Request) {
         magnetico: getVal("MAGNETICO", "magnetico", "Magnetico"),
         dataApresentado,
         dtPrevisao: getVal("DT_PREVISAO", "dt_previsao", "dtPrevisao", "DtPrevisaoEntrega", "DATA_PREVISTAFINAL"),
-        dtEntregaReal: getVal("DT_ENTREGA_REAL", "dt_entrega_real", "dtEntregaReal", "D10_ENTREGA", "d10_entrega"),
+        dtEntregaReal: rawDtEntrega || (isConcluidoByCrossTable ? dtRetirada : null),
         status: isProtocolOfToday ? "Em dia" : (getVal("STATUS", "status", "Status") || "No Prazo"),
         statusMeta: statusMeta || null,
         atrasoDias: isProtocolOfToday ? 0 : Number(diasAtrasoVal || 0),
@@ -304,11 +413,13 @@ export async function GET(request: Request) {
         d8Impressao: getVal("D8_IMPRESSAO", "d8_impressao", "d8Impressao", "D8_IMP"),
         d9Preparacao: getVal("D9_PREPARACAO", "d9_preparacao", "d9Preparacao", "D9_PREP"),
         d9Conferencia: getVal("D9_CONFERENCIA", "d9_conferencia", "d9Conferencia", "D9_CONF"),
-        d10Entrega: getVal("D10_ENTREGA", "d10_entrega", "d10Entrega", "D10_ENT", "DT_ENTREGA_REAL", "dt_entrega_real"),
+        d10Entrega: rawD10Entrega || (isConcluidoByCrossTable ? dtRetirada : null),
         dBalcaoRegistrado: getVal("D_BALCAO_REGISTRADO", "d_balcao_registrado", "dBalcaoRegistrado"),
         dBalcaoDevolvido: getVal("D_BALCAO_DEVOLVIDO", "d_balcao_devolvido", "dBalcaoDevolvido"),
-        hasRegistro: Boolean(getVal("hasRegistro", "has_registro")),
-        hasDevolucao: Boolean(getVal("hasDevolucao", "has_devolucao")),
+        hasRegistro,
+        hasDevolucao,
+        hasSaidaSetor11,
+        dtRetirada: dtRetirada || null,
         
         qtdRetrabalho: Number(getVal("QTD_RETRABALHO", "qtd_retrabalho", "qtdRetrabalho") || 0),
         

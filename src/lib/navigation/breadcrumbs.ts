@@ -45,6 +45,15 @@ export function resolveNavigationBreadcrumb(pathname: string | null | undefined)
     };
   }
 
+  if (clean === '/pendencias') {
+    return {
+      groupLabel: 'CONTA',
+      itemLabel: 'Central de Pendências',
+      itemHref: '/pendencias',
+      trail: [{ label: 'CONTA' }, { label: 'Central de Pendências', href: '/pendencias' }],
+    };
+  }
+
   if (
     clean === '/sistema/pessoas' ||
     clean === '/administracao/rh' ||
@@ -124,6 +133,38 @@ export function resolveNavigationBreadcrumb(pathname: string | null | undefined)
         { label: 'GESTÃO DE PRAZOS' },
         { label: 'Rastreio', href: '/trajetoria-titulo' },
         { label: 'Jornada' },
+      ],
+    };
+  }
+
+  if (clean === '/protocolo' || clean.startsWith('/protocolo/')) {
+    const seg = clean.slice('/protocolo/'.length).split('/')[0] || '';
+    const digits = decodeURIComponent(seg).replace(/\D+/g, '');
+    const label = digits ? `Protocolo nº ${digits}` : 'Ficha do Protocolo';
+    return {
+      groupLabel: 'GESTÃO DE PRAZOS',
+      itemLabel: label,
+      itemHref: clean,
+      trail: [
+        { label: 'GESTÃO DE PRAZOS' },
+        { label: 'Rastreio', href: '/trajetoria-titulo' },
+        { label },
+      ],
+    };
+  }
+
+  if (clean === '/matricula' || clean.startsWith('/matricula/')) {
+    const seg = clean.slice('/matricula/'.length).split('/')[0] || '';
+    const digits = decodeURIComponent(seg).replace(/\D+/g, '');
+    const label = digits ? `Matrícula nº ${digits}` : 'Ficha da Matrícula';
+    return {
+      groupLabel: 'GESTÃO DOCUMENTAL',
+      itemLabel: label,
+      itemHref: clean,
+      trail: [
+        { label: 'GESTÃO DOCUMENTAL' },
+        { label: 'Pesquisa Registral', href: '/gestao-documental/pesquisa' },
+        { label },
       ],
     };
   }

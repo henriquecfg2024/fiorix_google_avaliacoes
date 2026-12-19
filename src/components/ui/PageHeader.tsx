@@ -69,7 +69,11 @@ export function PageHeader({
         {tabs}
       </div>
 
-      <div className="flex items-center gap-2 print:hidden">
+      <div
+        className={`flex items-center gap-2 print:hidden ${
+          showBackButton || actions ? 'max-lg:pr-24' : ''
+        }`}
+      >
         {actions}
         {showBackButton ? (
           <BotaoVoltarTelaAnterior fallbackHref={backFallbackHref} />

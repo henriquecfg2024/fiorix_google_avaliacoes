@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
 import { LinkMatriculaLv2 } from '@/components/cartorio-virtual/LinkMatriculaLv2';
 import {
-  construirUrlRastreioProtocolo,
+  construirUrlFichaMatricula,
+  construirUrlFichaProtocolo,
   extrairDigitosEntidade,
 } from '@/lib/navigation/entity-links';
 
@@ -33,7 +34,7 @@ export function ProtocoloLink({
   className = '',
   showIcon = false,
 }: ProtocoloLinkProps) {
-  const href = construirUrlRastreioProtocolo(protocolo);
+  const href = construirUrlFichaProtocolo(protocolo);
   const digitos = extrairDigitosEntidade(protocolo);
 
   if (!href || !digitos) {
@@ -49,7 +50,7 @@ export function ProtocoloLink({
       href={href}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      title={`Abrir protocolo ${digitos} no Rastreio do Título`}
+      title={`Abrir Ficha do Protocolo ${digitos}`}
       className={`inline-flex items-center gap-1 cursor-pointer print:no-underline print:text-slate-950 ${PROTOCOLO_VARIANTS[variante]} ${className}`}
     >
       {prefixo ? <span>{prefixo}</span> : null}
@@ -64,6 +65,45 @@ export interface MatriculaLinkProps {
   prefixo?: string;
   variante?: 'dark' | 'papel' | 'badge';
   className?: string;
+  destino?: 'lv2' | 'ficha';
+}
+
+export function FichaMatriculaLink({
+  numeroMatricula,
+  prefixo,
+  variante = 'dark',
+  className = '',
+}: Omit<MatriculaLinkProps, 'destino'>) {
+  const href = construirUrlFichaMatricula(numeroMatricula);
+  const digitos = extrairDigitosEntidade(numeroMatricula);
+
+  if (!href || !digitos) {
+    return (
+      <span className={className}>
+        {prefixo ? `${prefixo}${numeroMatricula ?? ''}` : String(numeroMatricula ?? '—')}
+      </span>
+    );
+  }
+
+  const estiloVariante =
+    variante === 'papel'
+      ? 'text-[#0B4F8A] hover:text-[#0284C7] underline decoration-[#0B4F8A]/65 underline-offset-2 font-bold print:text-[#111827] print:no-underline'
+      : variante === 'badge'
+      ? 'px-1.5 py-0.5 rounded bg-cyan-950/80 hover:bg-cyan-900/90 border border-cyan-400/50 text-[10px] font-mono font-extrabold text-cyan-200 hover:text-white underline decoration-cyan-400/70 underline-offset-2 transition'
+      : 'text-cyan-300 hover:text-cyan-100 underline decoration-cyan-400/70 hover:decoration-cyan-200 decoration-1 underline-offset-2 font-mono font-extrabold transition';
+
+  return (
+    <Link
+      href={href}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      title={`Abrir Ficha da Matrícula nº ${digitos}`}
+      className={`cursor-pointer inline-flex items-baseline gap-0.5 ${estiloVariante} ${className}`}
+    >
+      {prefixo ? <span>{prefixo}</span> : null}
+      <span>{digitos}</span>
+    </Link>
+  );
 }
 
 export function MatriculaLink({
@@ -71,7 +111,18 @@ export function MatriculaLink({
   prefixo,
   variante = 'dark',
   className = '',
+  destino = 'lv2',
 }: MatriculaLinkProps) {
+  if (destino === 'ficha') {
+    return (
+      <FichaMatriculaLink
+        numeroMatricula={numeroMatricula}
+        prefixo={prefixo}
+        variante={variante}
+        className={className}
+      />
+    );
+  }
   return (
     <LinkMatriculaLv2
       numeroMatricula={numeroMatricula}

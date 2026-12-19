@@ -6,6 +6,7 @@ import {
   type GlobalSearchResultItem,
   parseGlobalSearchQuery,
 } from '@/lib/navigation/global-search';
+import { evaluateProtocoloPrazo } from '@/lib/fichas/protocolo-prazo';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -45,14 +46,32 @@ export async function GET(req: NextRequest) {
           ? prisma.fiorixMetasDados
               .findFirst({
                 where: { tenantId, protocolo: numericId },
-                select: { protocolo: true, status: true, natureza: true, atrasoDias: true },
+                select: {
+                  protocolo: true,
+                  status: true,
+                  natureza: true,
+                  atrasoDias: true,
+                  dtEntregaReal: true,
+                  d8Impressao: true,
+                  d9Preparacao: true,
+                  d9Conferencia: true,
+                  d10Entrega: true,
+                  dBalcaoRegistrado: true,
+                  dBalcaoDevolvido: true,
+                },
               })
               .catch(() => null)
           : Promise.resolve(null),
         prisma.fiorixBiData
           .findMany({
             where: { tenantId, protocolo: { startsWith: digits } },
-            select: { protocolo: true, tipoSolicitacao: true, descAndamento: true },
+            select: {
+              protocolo: true,
+              tipoSolicitacao: true,
+              descAndamento: true,
+              isRegistrado: true,
+              isDevolucao: true,
+            },
             distinct: ['protocolo'],
             take: MAX_PER_CATEGORY,
           })
@@ -62,17 +81,31 @@ export async function GET(req: NextRequest) {
       const byProt = new Map<string, GlobalSearchResultItem>();
       if (metaExact) {
         const key = String(metaExact.protocolo);
+        const matchedBi = biRows.find(
+          (row) => String(row.protocolo || '').replace(/\D+/g, '') === key
+        );
+        const prazo = evaluateProtocoloPrazo({
+          metas: metaExact,
+          bi: matchedBi
+            ? {
+                isRegistrado: matchedBi.isRegistrado,
+                isDevolucao: matchedBi.isDevolucao,
+              }
+            : null,
+        });
         const parts = [
-          metaExact.status || null,
+          prazo.isConcluido && matchedBi?.isRegistrado
+            ? 'REGISTRADO'
+            : metaExact.status || null,
           metaExact.natureza || null,
-          metaExact.atrasoDias && metaExact.atrasoDias > 0 ? `${metaExact.atrasoDias}d atraso` : null,
+          prazo.emAtrasoAtivo ? `${prazo.atrasoAtivoDias}d atraso` : null,
         ].filter(Boolean);
         byProt.set(key, {
           id: `prot-${key}`,
           category: 'protocolo',
           title: `Protocolo ${key}`,
-          subtitle: parts.length > 0 ? parts.join(' • ') : 'Abrir no Rastreio do Título',
-          href: `/trajetoria-titulo?p=${encodeURIComponent(key)}`,
+          subtitle: parts.length > 0 ? parts.join(' • ') : 'Abrir Ficha do Protocolo',
+          href: `/protocolo/${encodeURIComponent(key)}`,
         });
       }
 
@@ -84,8 +117,8 @@ export async function GET(req: NextRequest) {
           id: `prot-${key}`,
           category: 'protocolo',
           title: `Protocolo ${key}`,
-          subtitle: parts.length > 0 ? parts.join(' • ') : 'Abrir no Rastreio do Título',
-          href: `/trajetoria-titulo?p=${encodeURIComponent(key)}`,
+          subtitle: parts.length > 0 ? parts.join(' • ') : 'Abrir Ficha do Protocolo',
+          href: `/protocolo/${encodeURIComponent(key)}`,
         });
       }
 

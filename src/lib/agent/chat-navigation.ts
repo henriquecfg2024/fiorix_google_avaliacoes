@@ -53,9 +53,9 @@ export function detectDirectEntityIntent(
         reply: `O seu perfil atual não possui acesso ao módulo de Rastreio para consultar o protocolo ${numero}. Caso precise dessa consulta, solicite liberação ao administrador do cartório.`,
       };
     }
-    const href = `/trajetoria-titulo?p=${encodeURIComponent(numero)}`;
+    const href = `/protocolo/${encodeURIComponent(numero)}`;
     return {
-      reply: `Localizei a ação direta para o protocolo **${numero}**. Clique abaixo para abrir a trajetória completa e a última localização:\n\n[Abrir Protocolo ${numero} no Rastreio](${href})`,
+      reply: `Localizei a ação direta para o protocolo **${numero}**. Clique abaixo para abrir a Ficha do Protocolo completa (trajetória, metas, tarefas, retornos e impressões):\n\n[Abrir Ficha do Protocolo ${numero}](${href})`,
       actionHref: href,
     };
   }
@@ -66,10 +66,24 @@ export function detectDirectEntityIntent(
     const links: string[] = [];
     let actionHref: string | undefined;
 
+    const canViewFicha = [
+      'pesquisa_registral_documental',
+      'visualizador_documental',
+      'gestao_documental',
+      'mapa_registral_central',
+      'reurb_central',
+      'cv_visao_geral',
+    ].some((id) => allowedIds.has(id));
+
+    if (canViewFicha) {
+      const fichaHref = `/matricula/${encodeURIComponent(numero)}`;
+      links.push(`• [Ficha da Matrícula ${numero}](${fichaHref})`);
+      actionHref = fichaHref;
+    }
     if (allowedIds.has('pesquisa_registral_documental')) {
       const pesqHref = `/gestao-documental/pesquisa?matricula=${encodeURIComponent(numero)}`;
       links.push(`• [Pesquisar Matrícula ${numero}](${pesqHref})`);
-      actionHref = pesqHref;
+      if (!actionHref) actionHref = pesqHref;
     }
     if (allowedIds.has('visualizador_documental')) {
       const visHref = `/visualizador-documental?matricula=${encodeURIComponent(numero)}`;

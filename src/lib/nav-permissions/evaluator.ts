@@ -85,6 +85,7 @@ export function evaluateRouteAccessFromAllowedIds(params: {
     cleanPath === '/' ||
     cleanPath === '/minha-conta' ||
     cleanPath === '/meu-perfil' ||
+    cleanPath === '/pendencias' ||
     cleanPath === '/sem-acesso'
   ) {
     return { allowed: true, fallbackHref: pathname };
@@ -115,6 +116,18 @@ export function evaluateRouteAccessFromAllowedIds(params: {
     allowed = anyAllowed(['importacao_contingencia']);
   } else if (cleanPath === '/jornada' || cleanPath.startsWith('/jornada/')) {
     allowed = anyAllowed(['rastreio']);
+  } else if (cleanPath === '/protocolo' || cleanPath.startsWith('/protocolo/')) {
+    allowed = anyAllowed(['rastreio']);
+  } else if (cleanPath === '/matricula' || cleanPath.startsWith('/matricula/')) {
+    allowed = anyAllowed([
+      'pesquisa_registral_documental',
+      'visualizador_documental',
+      'gestao_documental',
+      'mapa_registral_central',
+      'reurb_central',
+      'cv_visao_geral',
+      'rastreio',
+    ]);
   } else if (
     cleanPath === '/sistema/pessoas' ||
     cleanPath === '/administracao/rh' ||
