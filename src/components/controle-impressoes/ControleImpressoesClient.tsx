@@ -11,6 +11,12 @@ import { toast } from 'sonner';
 import { escapeCsvCell } from '@/lib/security/csv-escape';
 import { CONTROLE_IMPRESSOES_VAZIO, toYmdLocal } from '@/lib/controle-impressoes/estado-inicial';
 import { MatriculaLink, ProtocoloLink } from '@/components/ui/EntityLinks';
+import {
+  DataFreshness,
+  EmptyState,
+  ErrorState,
+  ExportMenu,
+} from '@/components/ui/fiorix-kit';
 import { extrairMatriculaLv2DeNumeroLivro } from '@/lib/navigation/entity-links';
 import { StatusImpressaoItem, ImpressaoItemRow, ControleImpressoesData } from '@/types/controle-impressoes';
 
@@ -662,21 +668,27 @@ export function ControleImpressoesClient() {
             )}
           </button>
 
-          {/* Botão Exportar */}
-          <button
-            type="button"
-            onClick={exportarParaCSV}
-            disabled={exportando}
-            title="Exportar todos os registros filtrados para CSV (compatível com Excel)"
-            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white dark:bg-[#141B2D] hover:bg-slate-100 dark:hover:bg-[#1A233A] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {exportando ? (
-              <RotateCw className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 animate-spin" />
-            ) : (
-              <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-            )}
-            <span>{exportando ? 'Exportando...' : 'Exportar'}</span>
-          </button>
+          {/* Menu padronizado de Exportação / Impressão */}
+          <ExportMenu
+            label={exportando ? 'Exportando...' : 'Exportar'}
+            options={[
+              {
+                id: 'csv',
+                label: 'Exportar planilha (CSV)',
+                description: 'Todos os registros filtrados (CWE-1236)',
+                kind: 'csv',
+                disabled: exportando,
+                onSelect: exportarParaCSV,
+              },
+              {
+                id: 'print',
+                label: 'Imprimir / Salvar PDF',
+                description: 'Relatório formatado para papel A4',
+                kind: 'print',
+                onSelect: () => setTimeout(() => window.print(), 150),
+              },
+            ]}
+          />
 
           {/* Botão ⋮ Menu de Opções */}
           <div className="relative" ref={menuRef}>
@@ -793,12 +805,12 @@ export function ControleImpressoesClient() {
       </div>
 
       {erroCarga && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200 text-xs print:hidden"
-        >
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{erroCarga}</span>
+        <div className="print:hidden">
+          <ErrorState
+            title="Não foi possível carregar o controle de impressões"
+            description={erroCarga}
+            onRetry={fetchDados}
+          />
         </div>
       )}
 
@@ -815,19 +827,14 @@ export function ControleImpressoesClient() {
             </strong>
           </span>
         </div>
-        <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 font-mono text-[11px]">
-          <span>Atualizado em: {data.ultimaSincronizacao || '—'}</span>
-          <button
-            onClick={() => {
-              fetchDados();
-              toast.success('Dados atualizados com sucesso');
-            }}
-            className="p-1 hover:text-slate-900 dark:hover:text-white transition-colors"
-            title="Recarregar dados"
-          >
-            <RotateCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-purple-600 dark:text-purple-400' : ''}`} />
-          </button>
-        </div>
+        <DataFreshness
+          value={data.ultimaSincronizacao}
+          onRefresh={() => {
+            fetchDados();
+            toast.success('Dados atualizados com sucesso');
+          }}
+          refreshing={loading}
+        />
       </div>
 
       {/* ────────────────── BARRA DE FILTROS ────────────────── */}
@@ -1398,9 +1405,10 @@ export function ControleImpressoesClient() {
                   })}
                 </div>
               ) : (
-                <div className="text-center py-4 text-xs text-slate-500 dark:text-slate-400">
-                  Nenhum ato impresso no livro no período selecionado.
-                </div>
+                <EmptyState
+                  title="Nenhum ato impresso no livro"
+                  description="Nenhum ato foi registrado no livro para o período selecionado."
+                />
               )}
             </div>
           </div>
@@ -1937,8 +1945,11 @@ export function ControleImpressoesClient() {
             <tbody className="divide-y divide-slate-200 dark:divide-white/5 text-xs sm:text-[13px] print:divide-slate-200">
               {rowsParaExibir.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-500 dark:text-slate-400 text-sm font-medium print:text-slate-600 print:py-6">
-                    Nenhum registro encontrado para os filtros selecionados.
+                  <td colSpan={10} className="p-4">
+                    <EmptyState
+                      title="Nenhum registro encontrado"
+                      description="Ajuste o período, operador, tipo ou situação para visualizar outras impressões."
+                    />
                   </td>
                 </tr>
               ) : (

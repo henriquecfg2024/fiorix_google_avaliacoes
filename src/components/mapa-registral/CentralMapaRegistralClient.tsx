@@ -10,7 +10,6 @@ import {
   Loader2,
   Lock,
   MapPin,
-  Printer,
   Radar,
   Unlock,
   X,
@@ -29,6 +28,7 @@ import { MapaRegistralDetalheModal } from './MapaRegistralDetalheModal';
 import type { MapaSituacaoFiltro } from './mapa-registral-ui-helpers';
 import { PainelMapaRegistralTab } from './PainelMapaRegistralTab';
 import { RelatoriosMapaRegistralTab } from './RelatoriosMapaRegistralTab';
+import { ExportMenu, StatusBadge } from '@/components/ui/fiorix-kit';
 
 type MapaTabKey = 'painel' | 'exportacoes' | 'relatorios';
 
@@ -168,9 +168,18 @@ export function CentralMapaRegistralClient({
             <MapPin className="h-6 w-6" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-2xl font-extrabold tracking-tight text-white">
-              Central Mapa Registral
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-extrabold tracking-tight text-white">
+                Central Mapa Registral
+              </h1>
+              {competenciaFechada ? (
+                <StatusBadge status="ENVIADO" label="Enviada / Encerrada" />
+              ) : emRetificacao ? (
+                <StatusBadge status="ATTENTION" label="Em Retificação" />
+              ) : (
+                <StatusBadge status="EM_ANDAMENTO" label="Em Andamento" />
+              )}
+            </div>
             <p className="text-xs text-slate-400">
               ITN 003 / SIG-RI (WEBRI + OCR SiplanIA) · Leiaute Oficial ONR v1.3.0
             </p>
@@ -218,14 +227,25 @@ export function CentralMapaRegistralClient({
               Reabrir para retificação
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Imprimir
-          </button>
+          <ExportMenu
+            label="Exportar"
+            options={[
+              {
+                id: 'print',
+                label: 'Imprimir / Salvar PDF',
+                description: 'Visualização da competência atual',
+                kind: 'print',
+                onSelect: () => window.print(),
+              },
+              {
+                id: 'relatorios',
+                label: 'Relatórios & Excel (.xlsx)',
+                description: 'Abrir aba de relatórios consolidados',
+                kind: 'csv',
+                onSelect: () => setAbaAtiva('relatorios'),
+              },
+            ]}
+          />
         </div>
       </div>
 

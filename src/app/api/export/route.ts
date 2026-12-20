@@ -1,18 +1,9 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireTenant } from '@/lib/auth-helpers';
+import { formatCsvRow } from '@/lib/security/csv-escape';
 
 export const dynamic = 'force-dynamic';
-
-function sanitizeCsvField(value: string | null | undefined): string {
-  if (!value) return '';
-  const str = String(value);
-  // Se começar com caracteres perigosos de fórmula CSV/Excel/Calc, adiciona apóstrofo
-  if (/^[=+\-@\t\r]/.test(str)) {
-    return `'${str.replace(/"/g, '""').replace(/\n/g, ' ')}`;
-  }
-  return str.replace(/"/g, '""').replace(/\n/g, ' ');
-}
 
 export async function GET(request: Request) {
   try {
@@ -38,21 +29,30 @@ export async function GET(request: Request) {
       });
     }
 
-    // CSV format com sanitização contra CSV Injection
+    // CSV format com sanitização centralizada contra CSV Formula Injection (CWE-1236)
     const csvRows: string[] = [];
-    csvRows.push(['ID', 'Avaliador', 'Nota', 'Comentário', 'Data Publicação', 'Status', 'Resposta'].map(v => `"${v}"`).join(','));
+    csvRows.push(
+      formatCsvRow(
+        ['ID', 'Avaliador', 'Nota', 'Comentário', 'Data Publicação', 'Status', 'Resposta'],
+        ','
+      )
+    );
 
     for (const rev of reviews) {
-      const row = [
-        sanitizeCsvField(rev.googleId || rev.id),
-        sanitizeCsvField(rev.reviewerName),
-        rev.rating.toString(),
-        sanitizeCsvField(rev.comment),
-        new Date(rev.publishedAt).toISOString(),
-        rev.status === 'RESPONDED' ? 'Respondida' : 'Pendente',
-        sanitizeCsvField(rev.response?.content)
-      ];
-      csvRows.push(row.map(v => `"${v}"`).join(','));
+      csvRows.push(
+        formatCsvRow(
+          [
+            rev.googleId || rev.id,
+            rev.reviewerName,
+            rev.rating.toString(),
+            rev.comment,
+            new Date(rev.publishedAt).toISOString(),
+            rev.status === 'RESPONDED' ? 'Respondida' : 'Pendente',
+            rev.response?.content ?? '',
+          ],
+          ','
+        )
+      );
     }
 
     const csvString = csvRows.join('\n');
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
         'Content-Disposition': `attachment; filename="fiorix-avaliacoes-${tenantId}.csv"`,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Export Error:', error);
     return NextResponse.json({ error: 'Erro ao exportar avaliações' }, { status: 500 });
   }

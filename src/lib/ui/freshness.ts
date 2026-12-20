@@ -20,6 +20,33 @@ const BRT_FORMATTER = new Intl.DateTimeFormat('pt-BR', {
   minute: '2-digit',
 });
 
+const BR_DATE_PATTERN =
+  /^(\d{2})\/(\d{2})\/(\d{4})(?:[\s,]+(?:às\s+)?(\d{2}):(\d{2})(?::(\d{2}))?)?$/i;
+
+function parseFreshnessDate(value: string | number | Date): Date | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  if (typeof value === 'number') {
+    const dt = new Date(value);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const brMatch = trimmed.match(BR_DATE_PATTERN);
+  if (brMatch) {
+    const [, dd, mm, yyyy, hh = '00', mi = '00', ss = '00'] = brMatch;
+    const isoBrt = `${yyyy}-${mm}-${dd}T${hh}:${mi}:${ss}-03:00`;
+    const dt = new Date(isoBrt);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+
+  const fallback = new Date(trimmed);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
 export function describeFreshness(
   value: string | number | Date | null | undefined,
   options: { now?: Date; staleAfterMinutes?: number; oldAfterMinutes?: number } = {}
@@ -27,8 +54,8 @@ export function describeFreshness(
   if (value === null || value === undefined || value === '') {
     return { level: 'unknown', label: 'Sem data de atualização', relative: '', minutesAgo: null };
   }
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) {
+  const date = parseFreshnessDate(value);
+  if (!date) {
     return { level: 'unknown', label: 'Sem data de atualização', relative: '', minutesAgo: null };
   }
 

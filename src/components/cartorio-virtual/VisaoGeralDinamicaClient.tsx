@@ -67,6 +67,7 @@ import {
   type EstadoFiltrosAvancadosWebri,
 } from "@/components/cartorio-virtual/BarraFiltrosWebriCartorioVirtual";
 import { useCartorioVirtualTopoVisivel } from "@/components/cartorio-virtual/CartorioVirtualTopBar";
+import { DataFreshness, EmptyState, StatusBadge } from "@/components/ui/fiorix-kit";
 
 export type FiltroKpiVisaoGeral =
   | "TODOS"
@@ -153,6 +154,11 @@ export function VisaoGeralDinamicaClient({
   };
 
   const secaoListagemRef = useRef<HTMLDivElement | null>(null);
+  const [loadedAtIso, setLoadedAtIso] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLoadedAtIso(new Date().toISOString());
+  }, [pedidos]);
 
   const rolarParaListagem = () => {
     requestAnimationFrame(() => {
@@ -693,20 +699,15 @@ export function VisaoGeralDinamicaClient({
                 {LABELS_KPI[kpiAtivo]} ({pedidosFiltrados.length})
               </h2>
               {filtroConferencia === "CONFERIDO" && (
-                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold border border-emerald-400/50 bg-emerald-500/20 text-emerald-200">
-                  ✓ CONFERIDO
-                </span>
+                <StatusBadge status="CONCLUIDO" label="CONFERIDO" />
               )}
               {filtroConferencia === "DEVOLVIDO" && (
-                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold border border-rose-400/50 bg-rose-500/20 text-rose-200">
-                  ↩ DEVOLVIDO
-                </span>
+                <StatusBadge status="DEVOLVIDO" label="DEVOLVIDO" />
               )}
               {filtroConferencia === "NAO_CONFERIDO" && (
-                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold border border-amber-400/50 bg-amber-500/20 text-amber-200">
-                  NÃO CONFERIDO
-                </span>
+                <StatusBadge status="PENDENTE" label="NÃO CONFERIDO" />
               )}
+              <DataFreshness value={loadedAtIso} />
             </div>
             <p className="text-xs text-slate-400">
               Clique em qualquer Pedido para abrir o documento em tela cheia, grifar, adicionar texto, conferir e imprimir em Frente e Verso.
@@ -739,8 +740,36 @@ export function VisaoGeralDinamicaClient({
         </div>
 
         {pedidosFiltrados.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">
-            Nenhum Pedido encontrado para o filtro selecionado.
+          <div className="p-6">
+            <EmptyState
+              title="Nenhum pedido encontrado"
+              description="Ajuste a data, origem, espécie ou filtro de conferência para visualizar outros pedidos."
+              action={
+                kpiAtivo !== "TODOS" ||
+                filtroDataPedido !== "TODAS" ||
+                filtroOrigem !== "TODAS" ||
+                filtroTipoCertidao !== "TODOS" ||
+                filtroConferencia !== "TODOS" ||
+                temFiltroAvancadoWebriAtivo(filtrosWebri) ||
+                busca.trim() !== "" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKpiAtivo("TODOS");
+                      setFiltroDataPedido("TODAS");
+                      setFiltroOrigem("TODAS");
+                      setFiltroTipoCertidao("TODOS");
+                      setFiltroConferencia("TODOS");
+                      setFiltrosWebri(ESTADO_INICIAL_FILTROS_WEBRI);
+                      setBusca("");
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-white/15 bg-[#080D1A] hover:bg-white/[0.08] text-xs font-semibold text-slate-200 cursor-pointer"
+                  >
+                    Limpar filtros
+                  </button>
+                ) : undefined
+              }
+            />
           </div>
         ) : (
           <div className="overflow-x-auto">

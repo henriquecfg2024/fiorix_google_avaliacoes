@@ -771,9 +771,14 @@ html.light body::after {
 
 /* Camada adaptativa segura para telas legadas com hex escuro fixo dentro do Dashboard */
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#070A12]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#070A14]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#070b16]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#060911]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#050B14]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
-html.light [data-fiorix-shell="dashboard"] [class*="bg-[#080A12]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#080811]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#080A12]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#080C17]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0A0F1C]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
   background-color: #f4f6fb;
   color: #0f172a;
 }
@@ -782,26 +787,79 @@ html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0B1020]"]:not([data-the
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0C111D]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0B1224]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0B0F1A]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0D1322]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0D1424]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0D1426]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0E1220]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0E1526]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0F1424]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#10172A]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#111729]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#111827]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#11192E]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#141B2D]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#151A2C]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#151C2E]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#1A233A]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0F172A]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
-html.light [data-fiorix-shell="dashboard"] [class*="bg-[#12141F]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#12141F]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0c1222]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0c1427]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
   background-color: #ffffff;
   border-color: #e2e8f0;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#080D1A]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#080d1a]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#090D17]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#090D1A]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#090d19]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#090E1B]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#090E1D]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0A0F1E]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#070B16]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0E1528]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#140e06]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#171208]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-slate-900"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-slate-950"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
   background-color: #f8fafc;
   border-color: #cbd5e1;
+}
+
+/* Gradientes de painel escuro (ex.: barra de filtros do Cartório Virtual e banners legados) */
+html.light [data-fiorix-shell="dashboard"] [class*="from-[#0"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-image: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+/* Fundos *-950 de badges/cards adaptados para tons claros suaves no Tema Claro */
+html.light [data-fiorix-shell="dashboard"] [class*="bg-emerald-950"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+}
+html.light [data-fiorix-shell="dashboard"] [class*="bg-amber-950"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+}
+html.light [data-fiorix-shell="dashboard"] [class*="bg-cyan-950"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-color: #ecfeff;
+  border-color: #a5f3fc;
+}
+html.light [data-fiorix-shell="dashboard"] :is([class*="bg-sky-950"], [class*="bg-blue-950"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-color: #f0f9ff;
+  border-color: #bae6fd;
+}
+html.light [data-fiorix-shell="dashboard"] :is([class*="bg-rose-950"], [class*="bg-red-950"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-color: #fff1f2;
+  border-color: #fecdd3;
+}
+html.light [data-fiorix-shell="dashboard"] :is([class*="bg-indigo-950"], [class*="bg-purple-950"], [class*="bg-violet-950"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-color: #eef2ff;
+  border-color: #c7d2fe;
 }
 
 html.light [data-fiorix-shell="dashboard"] [class*="bg-white/[0.015]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
@@ -832,7 +890,8 @@ html.light [data-fiorix-shell="dashboard"] .text-slate-200:not([data-theme-surfa
   color: #1e293b;
 }
 
-html.light [data-fiorix-shell="dashboard"] .text-slate-300:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="bg-sky-"]):not([class*="bg-cyan-"]):not([class*="bg-emerald-"]):not([class*="bg-teal-"]):not([class*="bg-green-"]):not([class*="bg-amber-"]):not([class*="bg-orange-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]):not([class*="bg-purple-"]):not([class*="bg-violet-"]):not([class*="bg-[#43239D]"]):not([class*="from-"]) {
+html.light [data-fiorix-shell="dashboard"] .text-slate-300:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="bg-sky-"]):not([class*="bg-cyan-"]):not([class*="bg-emerald-"]):not([class*="bg-teal-"]):not([class*="bg-green-"]):not([class*="bg-amber-"]):not([class*="bg-orange-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]):not([class*="bg-purple-"]):not([class*="bg-violet-"]):not([class*="bg-[#43239D]"]):not([class*="from-"]),
+html.light [data-fiorix-shell="dashboard"] [class*="text-white/"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="bg-sky-"]):not([class*="bg-cyan-"]):not([class*="bg-emerald-"]):not([class*="bg-teal-"]):not([class*="bg-green-"]):not([class*="bg-amber-"]):not([class*="bg-orange-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]):not([class*="bg-purple-"]):not([class*="bg-violet-"]):not([class*="bg-[#43239D]"]):not([class*="from-"]) {
   color: #334155;
 }
 
@@ -841,23 +900,29 @@ html.light [data-fiorix-shell="dashboard"] .text-slate-400:not([data-theme-surfa
 }
 
 /* Contraste acessível para cores pastel em fundo claro */
-html.light [data-fiorix-shell="dashboard"] :is(.text-cyan-200, .text-cyan-300, .text-cyan-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+html.light [data-fiorix-shell="dashboard"] :is(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
   color: #0e7490;
 }
-html.light [data-fiorix-shell="dashboard"] :is(.text-sky-200, .text-sky-300, .text-sky-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+html.light [data-fiorix-shell="dashboard"] :is(.text-sky-100, .text-sky-200, .text-sky-300, .text-sky-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
   color: #0369a1;
 }
-html.light [data-fiorix-shell="dashboard"] :is(.text-emerald-200, .text-emerald-300, .text-emerald-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+html.light [data-fiorix-shell="dashboard"] :is(.text-emerald-100, .text-emerald-200, .text-emerald-300, .text-emerald-400, .text-teal-200, .text-teal-300, .text-teal-400, .text-green-200, .text-green-300, .text-green-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
   color: #047857;
 }
-html.light [data-fiorix-shell="dashboard"] :is(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+html.light [data-fiorix-shell="dashboard"] :is(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400, .text-orange-200, .text-orange-300, .text-orange-400, .text-yellow-200, .text-yellow-300, .text-yellow-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
   color: #b45309;
 }
-html.light [data-fiorix-shell="dashboard"] :is(.text-rose-200, .text-rose-300, .text-rose-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+html.light [data-fiorix-shell="dashboard"] :is(.text-rose-100, .text-rose-200, .text-rose-300, .text-rose-400, .text-red-200, .text-red-300, .text-red-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
   color: #be123c;
 }
-html.light [data-fiorix-shell="dashboard"] :is(.text-indigo-200, .text-indigo-300, .text-indigo-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+html.light [data-fiorix-shell="dashboard"] :is(.text-indigo-100, .text-indigo-200, .text-indigo-300, .text-indigo-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
   color: #4338ca;
+}
+html.light [data-fiorix-shell="dashboard"] :is(.text-purple-100, .text-purple-200, .text-purple-300, .text-purple-400, .text-violet-100, .text-violet-200, .text-violet-300, .text-violet-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+  color: #6d28d9;
+}
+html.light [data-fiorix-shell="dashboard"] :is(.text-blue-100, .text-blue-200, .text-blue-300, .text-blue-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+  color: #1d4ed8;
 }
 
 html.light [data-fiorix-shell="dashboard"] :is(input, select, textarea):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {

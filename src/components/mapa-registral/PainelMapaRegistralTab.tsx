@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { MatriculaLink } from '@/components/ui/EntityLinks';
+import { DataFreshness, EmptyState } from '@/components/ui/fiorix-kit';
 import type {
   MapaRegistralCompetenciaDTO,
   MapaRegistralItemDTO,
@@ -112,6 +113,7 @@ export function PainelMapaRegistralTab({
 }: PainelMapaRegistralTabProps) {
   const [loading, setLoading] = useState(true);
   const [painel, setPainel] = useState<MapaRegistralPainelDTO | null>(null);
+  const [lastLoadedAt, setLastLoadedAt] = useState<string | null>(null);
   const [sicarBase, setSicarBase] = useState<SicarBaseStatusDTO | null>(null);
   const [importingGpkg, setImportingGpkg] = useState(false);
   const [cruzandoSicar, setCruzandoSicar] = useState(false);
@@ -204,6 +206,7 @@ export function PainelMapaRegistralTab({
         if (active && !data.error) {
           const dto = data as MapaRegistralPainelDTO;
           setPainel(dto);
+          setLastLoadedAt(new Date().toISOString());
           onCompetenciaLoaded?.(dto.competencia);
         }
       })
@@ -616,20 +619,23 @@ export function PainelMapaRegistralTab({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onChangeFiltros({ mostrarDescartados: !mostrarDescartados })}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer print:hidden ${
-              mostrarDescartados
-                ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
-                : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <Filter className="h-3.5 w-3.5" />
-            {mostrarDescartados
-              ? `Voltar aos Atos Ativos (${painel?.itens.length ?? 0})`
-              : `Ver Descartados / Falsos Positivos (${painel?.descartados.length ?? 0})`}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <DataFreshness value={lastLoadedAt} />
+            <button
+              type="button"
+              onClick={() => onChangeFiltros({ mostrarDescartados: !mostrarDescartados })}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                mostrarDescartados
+                  ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
+                  : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+              }`}
+            >
+              <Filter className="h-3.5 w-3.5" />
+              {mostrarDescartados
+                ? `Voltar aos Atos Ativos (${painel?.itens.length ?? 0})`
+                : `Ver Descartados / Falsos Positivos (${painel?.descartados.length ?? 0})`}
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -638,35 +644,46 @@ export function PainelMapaRegistralTab({
             Carregando competência...
           </div>
         ) : itemsToRender.length === 0 ? (
-          <div className="py-14 px-6 text-center text-sm text-slate-400 space-y-2">
-            <p>
-              {mostrarDescartados
-                ? 'Nenhum falso positivo ou item excluído registrado nesta competência.'
-                : (painel?.itens.length ?? 0) > 0 && hasFiltroAtivo
-                  ? 'Nenhum ato encontrado com o filtro aplicado.'
-                  : 'Nenhum ato elegível localizado ainda nesta competência.'}
-            </p>
-            {!mostrarDescartados && (painel?.itens.length ?? 0) > 0 && hasFiltroAtivo ? (
-              <button
-                type="button"
-                onClick={() =>
-                  onChangeFiltros({
-                    natureza: 'TODOS',
-                    situacao: 'TODAS',
-                    busca: '',
-                    mostrarDescartados: false,
-                  })
-                }
-                className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-white/10 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-                Limpar filtros
-              </button>
-            ) : !mostrarDescartados ? (
-              <p className="text-xs text-slate-500">
-                Clique em <strong className="text-cyan-300">Auditar Competência (SiplanIA)</strong> no topo para extrair atos de {String(mes).padStart(2, '0')}/{ano} em modo somente leitura.
-              </p>
-            ) : null}
+          <div className="p-6">
+            <EmptyState
+              title={
+                mostrarDescartados
+                  ? 'Nenhum falso positivo ou item excluído'
+                  : (painel?.itens.length ?? 0) > 0 && hasFiltroAtivo
+                    ? 'Nenhum ato encontrado com o filtro aplicado'
+                    : 'Nenhum ato elegível localizado nesta competência'
+              }
+              description={
+                mostrarDescartados
+                  ? 'Não há itens descartados registrados nesta competência.'
+                  : !((painel?.itens.length ?? 0) > 0 && hasFiltroAtivo)
+                    ? (
+                        <>
+                          Clique em <strong className="text-cyan-300">Auditar Competência (SiplanIA)</strong> no topo para extrair atos de {String(mes).padStart(2, '0')}/{ano} em modo somente leitura.
+                        </>
+                      )
+                    : 'Ajuste a natureza, situação ou busca para visualizar outros atos.'
+              }
+              action={
+                !mostrarDescartados && (painel?.itens.length ?? 0) > 0 && hasFiltroAtivo ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeFiltros({
+                        natureza: 'TODOS',
+                        situacao: 'TODAS',
+                        busca: '',
+                        mostrarDescartados: false,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Limpar filtros
+                  </button>
+                ) : undefined
+              }
+            />
           </div>
         ) : (
           <div className="overflow-x-auto">

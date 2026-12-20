@@ -22,6 +22,7 @@ import { ExportacoesReurbTab } from './ExportacoesReurbTab';
 import { PainelReurbTab } from './PainelReurbTab';
 import { ProcessoDetalheModal } from './ProcessoDetalheModal';
 import { RelatoriosReurbTab } from './RelatoriosReurbTab';
+import { StatusBadge } from '@/components/ui/fiorix-kit';
 import {
   isFileSystemAccessSupported,
   pickReurbRootDirectory,
@@ -356,15 +357,13 @@ export function CentralReurbClient({
           <div className="flex flex-wrap items-center gap-2.5">
             <Building2 className="h-6 w-6 text-emerald-400" />
             <h1 className="text-2xl font-extrabold tracking-tight text-white">Central REURB</h1>
-            {demoMode && (
-              <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
-                Modo demonstração controlado
-              </span>
+            {demoMode ? (
+              <StatusBadge status="WARNING" label="Modo demonstração" />
+            ) : (
+              <StatusBadge status="OK" label="ONR v1.4 · Produção" />
             )}
             {permissoes.isReadOnly && (
-              <span className="rounded-full border border-slate-500/40 bg-slate-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-slate-300">
-                Somente leitura
-              </span>
+              <StatusBadge status="UNKNOWN" label="Somente leitura" />
             )}
           </div>
           <p className="text-xs text-slate-400">

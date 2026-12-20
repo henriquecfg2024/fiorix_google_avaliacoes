@@ -15,7 +15,6 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Clock,
-  Download,
   Eye,
   EyeOff,
   Filter,
@@ -48,7 +47,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { FiorixKpiCard } from "@/components/fiorix/FiorixKpiCard";
+import {
+  DataFreshness,
+  EmptyState,
+  ExportMenu,
+  KpiCard,
+} from "@/components/ui/fiorix-kit";
 
 interface TarefaRecord {
   protocolo: number;
@@ -199,6 +203,7 @@ export function TarefasDashboardClient() {
     previsao: true,
     cargaTarefa: true,
   });
+  const [lastLoadedAt, setLastLoadedAt] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -209,6 +214,7 @@ export function TarefasDashboardClient() {
       const data = await res.json();
       if (data.success) {
         setTarefas(data.tarefas || []);
+        setLastLoadedAt(new Date().toISOString());
       } else {
         toast.error("Erro ao carregar dados de tarefas: " + (data.error || ""));
       }
@@ -899,6 +905,11 @@ export function TarefasDashboardClient() {
             </Button>
           )}
 
+          <DataFreshness
+            value={lastLoadedAt}
+            onRefresh={fetchData}
+            refreshing={isLoading}
+          />
           <Button
             onClick={fetchData}
             disabled={isLoading}
@@ -911,61 +922,61 @@ export function TarefasDashboardClient() {
         </div>
       </div>
 
-      {/* 6 KPI Cards no Padrão Oficial FIORIX */}
+      {/* 6 KPI Cards no Padrão Oficial FIORIX UI */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-        <FiorixKpiCard
+        <KpiCard
           title="Vencem Hoje"
           value={kpis.vencemHoje}
           subtitle="Protocolos com previsão de entrega hoje"
-          variant="warning"
+          tone="warning"
           icon={Clock}
           onClick={() => handleKpiFilter("VENCEM_HOJE")}
-          isActive={activeKpiFilter === "VENCEM_HOJE"}
+          active={activeKpiFilter === "VENCEM_HOJE"}
         />
-        <FiorixKpiCard
+        <KpiCard
           title="Vencem Amanhã"
           value={kpis.vencemAmanha}
           subtitle="Protocolos com previsão de entrega amanhã"
-          variant="default"
+          tone="info"
           icon={Calendar}
           onClick={() => handleKpiFilter("VENCEM_AMANHA")}
-          isActive={activeKpiFilter === "VENCEM_AMANHA"}
+          active={activeKpiFilter === "VENCEM_AMANHA"}
         />
-        <FiorixKpiCard
+        <KpiCard
           title="Próximos 3 Dias"
           value={kpis.prox3Dias}
           subtitle="Protocolos com entrega nos próximos 3 dias"
-          variant="default"
+          tone="info"
           icon={Layers}
           onClick={() => handleKpiFilter("PROXIMOS_3_DIAS")}
-          isActive={activeKpiFilter === "PROXIMOS_3_DIAS"}
+          active={activeKpiFilter === "PROXIMOS_3_DIAS"}
         />
-        <FiorixKpiCard
+        <KpiCard
           title="Atrasados"
           value={kpis.atrasados}
           subtitle="Protocolos com previsão de entrega estourada"
-          variant="danger"
+          tone="danger"
           icon={AlertTriangle}
           onClick={() => handleKpiFilter("ATRASADOS")}
-          isActive={activeKpiFilter === "ATRASADOS"}
+          active={activeKpiFilter === "ATRASADOS"}
         />
-        <FiorixKpiCard
+        <KpiCard
           title="Risco Crítico"
           value={kpis.riscoCritico}
           subtitle="Tarefas com nível de risco crítico"
-          variant="danger"
+          tone="danger"
           icon={AlertTriangle}
           onClick={() => handleKpiFilter("RISCO_CRITICO")}
-          isActive={activeKpiFilter === "RISCO_CRITICO"}
+          active={activeKpiFilter === "RISCO_CRITICO"}
         />
-        <FiorixKpiCard
+        <KpiCard
           title="Em Andamento"
           value={kpis.tarefasEmAndamento}
           subtitle="Total de tarefas operacionais ativas"
-          variant="success"
+          tone="success"
           icon={CheckCircle2}
           onClick={() => handleKpiFilter("EM_ANDAMENTO")}
-          isActive={activeKpiFilter === "EM_ANDAMENTO"}
+          active={activeKpiFilter === "EM_ANDAMENTO"}
         />
       </div>
 
@@ -1176,8 +1187,11 @@ export function TarefasDashboardClient() {
               ))}
               {responsaveisExibidos.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-xs text-white/40">
-                    Nenhum responsável afetado pelo filtro selecionado.
+                  <td colSpan={6} className="p-4">
+                    <EmptyState
+                      title="Nenhum responsável afetado"
+                      description="Nenhum colaborador corresponde ao filtro rápido selecionado."
+                    />
                   </td>
                 </tr>
               )}
@@ -1216,22 +1230,25 @@ export function TarefasDashboardClient() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-            <Button
-              onClick={handleOpenPrintPreview}
-              variant="outline"
-              className="h-9 gap-2 rounded-xl border border-white/20 bg-[#080D1A] text-xs font-medium text-white shadow-sm hover:bg-white/[0.08] cursor-pointer"
-            >
-              <Eye className="h-3.5 w-3.5" />
-              Visualizar Impressão
-            </Button>
-            <Button
-              onClick={handleExportCSV}
-              variant="outline"
-              className="h-9 gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs font-medium text-emerald-300 shadow-sm hover:bg-emerald-500/20 cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Exportar Filtrados (CSV)
-            </Button>
+            <ExportMenu
+              label="Exportar"
+              options={[
+                {
+                  id: "csv",
+                  label: "Exportar Filtrados (CSV)",
+                  description: "Planilha protegida (CWE-1236)",
+                  kind: "csv",
+                  onSelect: handleExportCSV,
+                },
+                {
+                  id: "print",
+                  label: "Visualizar Impressão A4",
+                  description: "Pré-visualização para impressão/PDF",
+                  kind: "print",
+                  onSelect: handleOpenPrintPreview,
+                },
+              ]}
+            />
           </div>
         </div>
 
@@ -1375,8 +1392,11 @@ export function TarefasDashboardClient() {
                 </tr>
               ) : tarefasFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-white/50">
-                    Nenhuma tarefa encontrada com os filtros selecionados.
+                  <td colSpan={8} className="p-4">
+                    <EmptyState
+                      title="Nenhuma tarefa encontrada"
+                      description="Ajuste o ano, tipo de ato, busca ou filtros rápidos para visualizar outras previsões."
+                    />
                   </td>
                 </tr>
               ) : (

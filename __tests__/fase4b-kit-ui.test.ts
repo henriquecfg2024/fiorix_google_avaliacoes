@@ -159,4 +159,67 @@ describe('Fase 4B (Parte 2) — Tema claro/escuro unificado e adoção do Kit UI
       expect(src, rel).toContain('@/components/ui/fiorix-kit');
     }
   });
+
+  it('interpreta datas brasileiras (DD/MM/YYYY hh:mm) em describeFreshness no fuso BRT', () => {
+    const now = new Date('2026-12-19T23:00:00.000Z'); // 19/12/2026 20:00 BRT
+    const f1 = describeFreshness('19/12/2026 19:30', { now });
+    expect(f1.level).toBe('fresh');
+    expect(f1.minutesAgo).toBe(30);
+    expect(f1.label).toBe('Dados de 19/12 19:30');
+
+    const f2 = describeFreshness('19/12/2026 às 18:00', { now });
+    expect(f2.level).toBe('stale');
+    expect(f2.minutesAgo).toBe(120);
+    expect(f2.label).toBe('Dados de 19/12 18:00');
+
+    const f3 = describeFreshness('19/12/2026', { now });
+    expect(f3.label).toBe('Dados de 19/12 00:00');
+    expect(f3.level).toBe('stale');
+
+    const fIso = describeFreshness('2026-12-19T22:55:00.000Z', { now });
+    expect(fIso.level).toBe('fresh');
+    expect(fIso.minutesAgo).toBe(5);
+  });
+
+  it('garante adoção do Kit FIORIX UI nas 8 telas operacionais do Bloco 4B Parte 3', () => {
+    const migratedParte3 = [
+      'src/components/bi/QualidadeDashboardClient.tsx',
+      'src/components/bi/TarefasDashboardClient.tsx',
+      'src/components/controle-impressoes/ControleImpressoesClient.tsx',
+      'src/components/cartorio-virtual/VisaoGeralDinamicaClient.tsx',
+      'src/components/mapa-registral/CentralMapaRegistralClient.tsx',
+      'src/components/mapa-registral/PainelMapaRegistralTab.tsx',
+      'src/components/reurb/CentralReurbClient.tsx',
+      'src/components/reurb/PainelReurbTab.tsx',
+    ];
+    for (const rel of migratedParte3) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+      expect(src, rel).toContain('@/components/ui/fiorix-kit');
+    }
+  });
+
+  it('garante polimento do Tema Claro em globals.css preservando proteção dark-locked', () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
+    const tokensEsperados = [
+      '#0D1322',
+      '#080C17',
+      '#0E1220',
+      '#0c1222',
+      'from-[#0',
+      'bg-emerald-950',
+      'text-purple-300',
+      'text-white/',
+      'data-theme-surface="dark-locked"',
+    ];
+    for (const token of tokensEsperados) {
+      expect(css, token).toContain(token);
+    }
+  });
+
+  it('garante uso do escape CSV centralizado (CWE-1236) em /api/export/route.ts', () => {
+    const src = fs.readFileSync(path.resolve(process.cwd(), 'src/app/api/export/route.ts'), 'utf8');
+    expect(src).toContain('@/lib/security/csv-escape');
+    expect(src).toContain('formatCsvRow');
+    expect(src).not.toContain('function sanitizeCsvField');
+  });
 });

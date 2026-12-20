@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MatriculaLink, ProtocoloLink } from '@/components/ui/EntityLinks';
+import { DataFreshness, EmptyState, ErrorState } from '@/components/ui/fiorix-kit';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -90,6 +91,7 @@ export function PainelReurbTab({
   const [consultaData, setConsultaData] = useState<ConsultaResponse | null>(null);
   const [consultaLoading, setConsultaLoading] = useState(false);
   const [consultaError, setConsultaError] = useState<string | null>(null);
+  const [lastLoadedAt, setLastLoadedAt] = useState<string | null>(null);
 
   const [buscaLocal, setBuscaLocal] = useState(filtros.busca || '');
   const [showAvancados, setShowAvancados] = useState(false);
@@ -144,7 +146,10 @@ export function PainelReurbTab({
         return body as ReurbPainelDTO;
       })
       .then((payload) => {
-        if (!cancelled) setPainelData(payload);
+        if (!cancelled) {
+          setPainelData(payload);
+          setLastLoadedAt(new Date().toISOString());
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -197,7 +202,10 @@ export function PainelReurbTab({
         return body as ConsultaResponse;
       })
       .then((payload) => {
-        if (!cancelled) setConsultaData(payload);
+        if (!cancelled) {
+          setConsultaData(payload);
+          setLastLoadedAt(new Date().toISOString());
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -527,9 +535,10 @@ export function PainelReurbTab({
       </div>
 
       {activeError && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
-          {activeError}
-        </div>
+        <ErrorState
+          title="Não foi possível carregar os dados REURB"
+          description={activeError}
+        />
       )}
 
       {/* Faixa Anual REURB (Jan–Dez): clique no mês altera o filtro "Mês" */}
@@ -872,6 +881,7 @@ export function PainelReurbTab({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <DataFreshness value={lastLoadedAt} refreshing={tableLoading} />
             {tableLoading && <RefreshCw className="h-4 w-4 animate-spin text-emerald-400" />}
             {filtrosColunaAtivos && (
               <button
@@ -1018,23 +1028,29 @@ export function PainelReurbTab({
             <tbody className="divide-y divide-white/5">
               {!tableLoading && baseProcessos.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                    Nenhuma regularização encontrada para os critérios selecionados.
+                  <td colSpan={8} className="p-4">
+                    <EmptyState
+                      title="Nenhuma regularização encontrada"
+                      description="Nenhuma regularização REURB foi localizada para os critérios selecionados."
+                    />
                   </td>
                 </tr>
               ) : !tableLoading && processosFiltrados.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                    <div className="space-y-2">
-                      <div>Nenhuma regularização encontrada com os filtros de coluna aplicados.</div>
-                      <button
-                        type="button"
-                        onClick={handleClearColumnFilters}
-                        className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
-                      >
-                        Limpar filtros
-                      </button>
-                    </div>
+                  <td colSpan={8} className="p-4">
+                    <EmptyState
+                      title="Nenhuma regularização com os filtros de coluna"
+                      description="Limpe ou ajuste os filtros de coluna para exibir novamente os processos do período."
+                      action={
+                        <button
+                          type="button"
+                          onClick={handleClearColumnFilters}
+                          className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
+                        >
+                          Limpar filtros
+                        </button>
+                      }
+                    />
                   </td>
                 </tr>
               ) : (

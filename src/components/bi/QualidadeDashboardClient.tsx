@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { getCompetenciaAtualSp } from "@/lib/bi/competencia";
 import { downloadCsvFile } from "@/lib/export/csv-download";
 import { ProtocoloLink } from "@/components/ui/EntityLinks";
@@ -40,13 +40,19 @@ import {
   Filter,
   Info,
   Activity,
-  Download,
   ChevronLeft,
   ChevronsLeft,
   ChevronsRight,
 } from "lucide-react";
 import { CAUSAS_CONFIG } from "@/lib/qualidade/classificarCausa";
 import { QualidadeRetornosTabs } from "@/components/bi/QualidadeRetornosTabs";
+import {
+  DataFreshness,
+  EmptyState,
+  ErrorState,
+  ExportMenu,
+  StatusBadge,
+} from "@/components/ui/fiorix-kit";
 
 export interface ProtocoloFaltanteItem {
   numeroPrenotacao: number;
@@ -202,6 +208,7 @@ export function QualidadeDashboardClient({
   // Estado dos Dados
   const [loading, setLoading] = useState(true);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
+  const [lastLoadedAt, setLastLoadedAt] = useState<string | null>(null);
   const [kpis, setKpis] = useState<KpiData | null>(null);
   const [colaboradores, setColaboradores] = useState<ColaboradorItem[]>([]);
   const [eventos, setEventos] = useState<EventoItem[]>([]);
@@ -299,19 +306,6 @@ export function QualidadeDashboardClient({
   const [colabFiltroAtividade, setColabFiltroAtividade] = useState<string>("ALL");
   const [colabPagina, setColabPagina] = useState<number>(1);
   const [colabItensPorPagina, setColabItensPorPagina] = useState<number>(10);
-  const [colabPrintMenuOpen, setColabPrintMenuOpen] = useState<boolean>(false);
-  const colabPrintMenuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!colabPrintMenuOpen) return;
-    const handleOutside = (ev: MouseEvent) => {
-      if (colabPrintMenuRef.current && !colabPrintMenuRef.current.contains(ev.target as Node)) {
-        setColabPrintMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [colabPrintMenuOpen]);
 
   const handleColabSort = (col: string) => {
     if (colabSortCol === col) {
@@ -386,6 +380,7 @@ export function QualidadeDashboardClient({
       setEvolucaoMensal(data.evolucaoMensal || []);
       setProtocolosFaltantes(data.protocolosFaltantes || []);
       if (data.userRole) setUserRole(data.userRole);
+      setLastLoadedAt(new Date().toISOString());
 
       // Preenche o nome padrão no formulário de limite caso ainda vazio
       if (listaColabs.length > 0) {
@@ -772,7 +767,6 @@ export function QualidadeDashboardClient({
   };
 
   const handleImprimirColaboradores = (escopo: "todos" | "pagina") => {
-    setColabPrintMenuOpen(false);
     const lista = escopo === "pagina" ? colaboradoresPaginados : colaboradoresFiltrados;
     if (lista.length === 0) return;
 
@@ -866,27 +860,32 @@ export function QualidadeDashboardClient({
         canQualidade={canQualidade}
         canRetornos={canRetornos}
         actions={
-          <div className="hidden md:flex items-center gap-2 text-[11px] font-mono text-slate-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>Cálculo por data de entrada da prenotação</span>
-            <span
-              className="text-slate-500 hover:text-cyan-400 cursor-help transition-colors"
-              title="Monitoramento contínuo de erros internos. Cálculo realizado pela data de entrada da prenotação."
-            >
-              <Info className="w-3.5 h-3.5 inline" />
-            </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <DataFreshness
+              value={lastLoadedAt}
+              onRefresh={fetchData}
+              refreshing={loading}
+            />
+            <div className="hidden md:flex items-center gap-2 text-[11px] font-mono text-slate-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              <span>Cálculo por data de entrada da prenotação</span>
+              <span
+                className="text-slate-500 hover:text-cyan-400 cursor-help transition-colors"
+                title="Monitoramento contínuo de erros internos. Cálculo realizado pela data de entrada da prenotação."
+              >
+                <Info className="w-3.5 h-3.5 inline" />
+              </span>
+            </div>
           </div>
         }
       />
 
       {erroCarga && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-center gap-2"
-        >
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{erroCarga}</span>
-        </div>
+        <ErrorState
+          title="Não foi possível carregar os indicadores de qualidade"
+          description={erroCarga}
+          onRetry={fetchData}
+        />
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
@@ -1763,8 +1762,11 @@ export function QualidadeDashboardClient({
                 {abaAtivaListagem === "NAO_REALIZADOS" ? (
                   protocolosPaginados.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-400 font-sans">
-                        Nenhum protocolo não realizado encontrado com os filtros aplicados.
+                      <td colSpan={6} className="p-4 font-sans">
+                        <EmptyState
+                          title="Nenhum protocolo não realizado encontrado"
+                          description="Nenhum registro corresponde aos filtros aplicados nesta competência."
+                        />
                       </td>
                     </tr>
                   ) : (
@@ -1795,15 +1797,9 @@ export function QualidadeDashboardClient({
                         {/* Status */}
                         <td className="py-2.5 px-3 font-sans">
                           {item.status === "CANCELADA" ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                              <XCircle className="w-3 h-3 text-rose-400" />
-                              <span>Cancelada</span>
-                            </span>
+                            <StatusBadge status="CANCELADO" label="Cancelada" />
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                              <Clock className="w-3 h-3 text-amber-400" />
-                              <span>Em Trâmite</span>
-                            </span>
+                            <StatusBadge status="PENDENTE" label="Em Trâmite" />
                           )}
                         </td>
 
@@ -1842,8 +1838,11 @@ export function QualidadeDashboardClient({
                 ) : (
                   eventosErrosPaginados.length === 0 ? (
                     <tr>
-                      <td colSpan={isGestor ? 9 : 8} className="py-8 text-center text-slate-400 font-sans">
-                        Nenhum evento de erro encontrado com os filtros aplicados.
+                      <td colSpan={isGestor ? 9 : 8} className="p-4 font-sans">
+                        <EmptyState
+                          title="Nenhum evento de erro encontrado"
+                          description="Nenhum retorno interno corresponde aos filtros aplicados nesta competência."
+                        />
                       </td>
                     </tr>
                   ) : (
@@ -2011,72 +2010,32 @@ export function QualidadeDashboardClient({
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
             {colaboradoresVisivel && (
-              <>
-                <div className="relative" ref={colabPrintMenuRef}>
-                  <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-white/10 hover:border-indigo-300 dark:hover:border-indigo-500/40 bg-slate-50 dark:bg-white/5 transition-all shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => handleImprimirColaboradores("todos")}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-l-xl hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
-                      title={`Imprimir toda a listagem filtrada (${colaboradoresFiltrados.length} colaboradores)`}
-                    >
-                      <Printer className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-                      <span>Imprimir Listagem</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setColabPrintMenuOpen((prev) => !prev)}
-                      className="px-2 py-1.5 rounded-r-xl border-l border-slate-200 dark:border-white/10 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-slate-500 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
-                      title="Opções de impressão"
-                    >
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {colabPrintMenuOpen && (
-                    <div className="absolute right-0 mt-1.5 w-64 rounded-xl bg-[#10172A] border border-white/15 shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
-                      <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-white/10 mb-1">
-                        Opções de Impressão
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleImprimirColaboradores("todos")}
-                        className="flex items-start gap-2.5 w-full px-3 py-2 text-left rounded-lg text-xs text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
-                      >
-                        <Printer className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-                        <div>
-                          <div className="font-semibold text-white">Toda a listagem filtrada</div>
-                          <div className="text-[11px] text-slate-400">
-                            {colaboradoresFiltrados.length} colaboradores filtrados
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleImprimirColaboradores("pagina")}
-                        className="flex items-start gap-2.5 w-full px-3 py-2 text-left rounded-lg text-xs text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
-                      >
-                        <Printer className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                        <div>
-                          <div className="font-semibold text-white">Somente página atual</div>
-                          <div className="text-[11px] text-slate-400">
-                            {colaboradoresPaginados.length} visíveis na página {colabPaginaSegura}
-                          </div>
-                        </div>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleExportColaboradoresCSV}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 hover:border-indigo-300 dark:hover:border-indigo-500/40 bg-slate-50 dark:bg-white/5 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-300 transition-all cursor-pointer shadow-2xs"
-                >
-                  <Download className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-                  <span>Exportar CSV</span>
-                </button>
-              </>
+              <ExportMenu
+                label="Exportar"
+                options={[
+                  {
+                    id: "csv",
+                    label: "Exportar CSV seguro",
+                    description: "Planilha protegida contra fórmulas (CWE-1236)",
+                    kind: "csv",
+                    onSelect: handleExportColaboradoresCSV,
+                  },
+                  {
+                    id: "print-all",
+                    label: "Imprimir toda a listagem filtrada",
+                    description: `${colaboradoresFiltrados.length} colaboradores filtrados`,
+                    kind: "print",
+                    onSelect: () => handleImprimirColaboradores("todos"),
+                  },
+                  {
+                    id: "print-page",
+                    label: "Imprimir somente página atual",
+                    description: `${colaboradoresPaginados.length} visíveis na página ${colabPaginaSegura}`,
+                    kind: "print",
+                    onSelect: () => handleImprimirColaboradores("pagina"),
+                  },
+                ]}
+              />
             )}
 
             <button
@@ -2258,8 +2217,11 @@ export function QualidadeDashboardClient({
                 <tbody className="divide-y divide-slate-200/70 dark:divide-white/6">
                   {colaboradoresPaginados.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center py-10 text-slate-400">
-                        Nenhum colaborador encontrado para os filtros selecionados.
+                      <td colSpan={7} className="p-4">
+                        <EmptyState
+                          title="Nenhum colaborador encontrado"
+                          description="Ajuste a busca, situação ou atividade para visualizar outros colaboradores."
+                        />
                       </td>
                     </tr>
                   ) : (
