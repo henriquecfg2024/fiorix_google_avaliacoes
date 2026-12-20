@@ -13,9 +13,9 @@ const nextConfig = {
       bodySizeLimit: '10mb',
     },
   },
-  // TODO(seguranca): Resolver warnings de lint e remover ignoreDuringBuilds
+  // Checagem estrita de ESLint reativada no build (ESLint Zero Global)
   eslint: {
-    ignoreDuringBuilds: true,
+    ignoreDuringBuilds: false,
   },
   // Reativação da checagem estrita de tipos no build
   typescript: {
