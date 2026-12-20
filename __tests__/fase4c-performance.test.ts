@@ -13,6 +13,14 @@ import {
   obterResumoAuxiliarVisaoGeralCartorioVirtual,
   resetarSandboxCartorioVirtualParaTestes,
 } from '@/lib/cartorio-virtual/repository';
+import { montarMatrizReal, normalizarRegistro } from '@/lib/bi/produtividade-helpers';
+import {
+  cleanServiceName,
+  sortRecordsList,
+  type SenhaRecord,
+} from '@/lib/espera/espera-client-helpers';
+import { gerarHtmlComprovanteIndividualA4 } from '@/lib/holerites/comprovante-impressao-html';
+import type { HoleriteArmazenadoRHItem } from '@/app/actions/holerites';
 
 const ROOT = path.resolve(__dirname, '..');
 const ALLOWED_ROUTE_EXPORTS = new Set([
@@ -183,8 +191,25 @@ describe('Fase 4C — Performance no Servidor & Modularização de Telas Gigante
     const prodPageSrc = readRepoFile('src/app/(dashboard)/bi/produtividade/page.tsx');
     expect(prodPageSrc).toContain('import dynamic from "next/dynamic"');
     expect(prodPageSrc).toContain('ProdutividadeEquipePanel');
+    expect(prodPageSrc).toContain('ProdutividadeVisaoGeralSection');
+    expect(prodPageSrc).toContain('ProdutividadeServicosSection');
     expect(prodPageSrc).toContain('buildProdutividadeQueryUrl');
     expect(prodPageSrc).toContain('hasTenantData');
+    expect(prodPageSrc.split(/\r?\n/).length).toBeLessThan(2000);
+
+    const esperaClientSrc = readRepoFile('src/components/espera/GestaoEsperaClient.tsx');
+    expect(esperaClientSrc).toContain("import dynamic from 'next/dynamic'");
+    expect(esperaClientSrc).toContain('EsperaAoVivoTab');
+    expect(esperaClientSrc).toContain('EsperaPicoTab');
+    expect(esperaClientSrc).toContain('EsperaAgentesTab');
+    expect(esperaClientSrc.split(/\r?\n/).length).toBeLessThan(2000);
+
+    const holeriteSrc = readRepoFile('src/components/rh/HoleriteUploader.tsx');
+    expect(holeriteSrc).toContain('import dynamic from "next/dynamic"');
+    expect(holeriteSrc).toContain('HoleriteFaltantesTab');
+    expect(holeriteSrc).toContain('HoleriteChecklistCltTab');
+    expect(holeriteSrc).toContain('HoleriteModaisSecundarios');
+    expect(holeriteSrc.split(/\r?\n/).length).toBeLessThan(2000);
 
     const cvClientSrc = readRepoFile(
       'src/components/cartorio-virtual/VisaoGeralDinamicaClient.tsx',
@@ -192,5 +217,104 @@ describe('Fase 4C — Performance no Servidor & Modularização de Telas Gigante
     expect(cvClientSrc).toContain('import dynamic from "next/dynamic"');
     expect(cvClientSrc).toContain('CardSelecaoLotePedidos');
     expect(cvClientSrc).toContain('pedidosPaginados');
+  });
+
+  it('valida helpers puros extraídos na Parte 2 (Produtividade, Espera e Comprovante A4 de Holerite)', () => {
+    const digital = normalizarRegistro(
+      {
+        DATA: '2026-12-14',
+        HORA: '10:30',
+        HORA_NUM: 10,
+        DIA_SEMANA: 'Segunda-feira',
+        PEDIDO: '#640861',
+        NOME: 'eProtocolo',
+        TIPO: 'TÍTULO',
+        QUANTIDADE: 2,
+      },
+      0,
+    );
+    const presencial = normalizarRegistro(
+      {
+        DATA: '2026-12-14',
+        HORA: '10:45',
+        HORA_NUM: 10,
+        DIA_SEMANA: 'Segunda-feira',
+        PEDIDO: '640862',
+        NOME: 'Balcão Maria',
+        TIPO: 'CERTIDÃO',
+        QUANTIDADE: 1,
+      },
+      1,
+    );
+    expect(digital.canal).toBe('Digital ONR');
+    expect(digital.numero).toBe('640861');
+    expect(presencial.canal).toBe('Presencial');
+    expect(presencial.tipo).toBe('CERTIDÃO');
+
+    const { matrizHeatmapAtiva, entradasForaDoMapa } = montarMatrizReal([digital, presencial]);
+    expect(entradasForaDoMapa).toBe(0);
+    expect(matrizHeatmapAtiva.Seg[10].count).toBe(3);
+    expect(matrizHeatmapAtiva.Seg[10].level).toBe(4);
+
+    expect(cleanServiceName('Certidões Prontas')).toBe('RETIRADA DE CERTIDÃO');
+    expect(cleanServiceName('Protocolo')).toBe('PROTOCOLO DE TÍTULOS');
+
+    const baseRecord: Omit<SenhaRecord, 'id' | 'senha' | 'tempoEsperaMin'> = {
+      servico: 'PROTOCOLO DE TÍTULOS',
+      fila: 'PROTOCOLO DE TÍTULOS',
+      emissao: '09:00',
+      chamada: '09:10',
+      guiche: '01',
+      atendente: 'Ana',
+      situacao: 'Finalizado',
+    };
+    const lista: SenhaRecord[] = [
+      { ...baseRecord, id: '1', senha: 'A1', tempoEsperaMin: 25 },
+      { ...baseRecord, id: '2', senha: 'A2', tempoEsperaMin: 5 },
+      { ...baseRecord, id: '3', senha: 'A3', tempoEsperaMin: 12 },
+    ];
+    expect(sortRecordsList(lista, 'tempoEsperaMin', 'asc').map((r) => r.tempoEsperaMin)).toEqual([
+      5, 12, 25,
+    ]);
+    expect(sortRecordsList(lista, 'tempoEsperaMin', 'desc').map((r) => r.tempoEsperaMin)).toEqual([
+      25, 12, 5,
+    ]);
+
+    const itemHolerite: HoleriteArmazenadoRHItem = {
+      id: 'hol-1',
+      usuarioId: 'usr-1',
+      registroGestor: 42,
+      colaborador: 'João <script>alert(1)</script> & Silva',
+      setor: 'Registro',
+      cargo: 'Escrevente',
+      cpfMascarado: '***.123.456-**',
+      temCpfCadastrado: true,
+      mes: 11,
+      ano: 2026,
+      mesAno: '11/2026',
+      competenciaTitulo: 'Novembro/2026',
+      tipoFolha: 'MENSAL',
+      prazoLegalCltIso: '2026-12-07',
+      prazoLegalCltBr: '07/12/2026',
+      entregueNoPrazoClt: true,
+      diasAtrasoClt: 0,
+      dataUpload: '04/12/2026 10:00',
+      uploadedBy: 'RH Master',
+      visualizacoes: 1,
+      acessosTitular: 1,
+      inspecoesRh: 0,
+      primeiraVisualizacaoBr: '05/12/2026 09:00',
+      cienciaConfirmadaEmBr: '05/12/2026 09:05',
+      cienciaIp: '10.0.0.10',
+      cienciaComprovanteHash: 'ciencia-sha256-xyz',
+      status: 'Ciente',
+      arquivoNome: '12345678900_11-2026.pdf',
+      hash: 'pdf-sha256-abc123',
+    };
+    const html = gerarHtmlComprovanteIndividualA4(itemHolerite);
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; Silva');
+    expect(html).toContain('pdf-sha256-abc123');
+    expect(html).toContain('ciencia-sha256-xyz');
   });
 });

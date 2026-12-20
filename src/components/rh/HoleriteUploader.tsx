@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { escapeCsvCell } from "@/lib/security/csv-escape";
 import {
   UploadCloud,
@@ -10,41 +11,26 @@ import {
   AlertTriangle,
   Eye,
   EyeOff,
-  ScrollText,
-  RefreshCw,
-  Trash2,
-  Download,
   X,
   Search,
-  CheckSquare,
-  Square,
   Loader2,
-  Copy,
-  Check,
   Users,
   ShieldCheck,
-  Hash,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
   Calendar,
-  Clock,
   Scale,
   UserX,
   ClipboardCheck,
   FileCheck2,
   Layers,
-  Palmtree,
-  Lock,
-  Unlock,
-  Printer,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { DeleteConfirmModal } from "./DeleteConfirmModal";
 import { DossieCorregedoriaHoleritesModal } from "./DossieCorregedoriaHoleritesModal";
-import { SecurePDFViewer } from "@/components/comunicados/SecurePDFViewer";
 import {
   auditarIntegridadeStorageHoleritesAction,
   deleteHoleritesRH,
@@ -73,16 +59,12 @@ interface HoleriteUploaderProps {
   userRole?: string;
 }
 
-type HoleriteSortField =
-  | "colaborador"
-  | "cpf"
-  | "competencia"
-  | "prazoClt"
-  | "dataUpload"
-  | "uploadedBy"
-  | "visualizacoes"
-  | "status";
+import { abrirComprovanteIndividualA4 } from "@/lib/holerites/comprovante-impressao-html";
+import { HoleriteArquivadosTab, type HoleriteSortField } from "./HoleriteArquivadosTab";
 
+const HoleriteFaltantesTab = dynamic(() => import("./HoleriteFaltantesTab").then((m) => m.HoleriteFaltantesTab), { ssr: false });
+const HoleriteChecklistCltTab = dynamic(() => import("./HoleriteChecklistCltTab").then((m) => m.HoleriteChecklistCltTab), { ssr: false });
+const HoleriteModaisSecundarios = dynamic(() => import("./HoleriteModaisSecundarios").then((m) => m.HoleriteModaisSecundarios), { ssr: false });
 type SortDirection = "asc" | "desc";
 type ActiveMainTab = "arquivados" | "faltantes" | "checklist_clt";
 
@@ -101,13 +83,6 @@ interface UploadResultadoItem {
   motivo?: string;
 }
 
-const OPCOES_MOTIVO_DISPENSA = [
-  { value: "AFASTAMENTO_INSS", label: "Afastamento Previdenciário (INSS)" },
-  { value: "FERIAS_MES_ANTERIOR", label: "Férias Pagas Integralmente no Mês Anterior" },
-  { value: "LICENCA_SEM_VENCIMENTO", label: "Licença sem Vencimentos" },
-  { value: "CONTRATO_SUSPENSO", label: "Suspensão Temporária de Contrato" },
-  { value: "OUTRO_LEGAL", label: "Outra Hipótese Legal / Administrativa" },
-];
 
 export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
   const router = useRouter();
@@ -1061,115 +1036,12 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
   };
 
   const handleEmitirComprovanteIndividualA4 = (item: HoleriteArmazenadoRHItem) => {
-    const win = window.open("", "_blank", "width=920,height=860");
-    if (!win) {
+    const ok = abrirComprovanteIndividualA4(item);
+    if (!ok) {
       toast.error("Permita janelas pop-up no navegador para emitir o comprovante individual A4.");
-      return;
     }
-
-    const esc = (v: string | number | null | undefined) =>
-      String(v ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    const emitidoAgora = new Date().toLocaleString("pt-BR");
-    const html = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8" />
-  <title>Comprovante Individual de Entrega e Ciência de Holerite — ${esc(item.colaborador)} (${esc(item.mesAno)})</title>
-  <style>
-    @page { size: A4 portrait; margin: 14mm; }
-    body { font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; margin: 0; padding: 12px; font-size: 11.5px; line-height: 1.45; }
-    .header { border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-    .title { font-size: 15px; font-weight: 800; text-transform: uppercase; margin: 0; }
-    .subtitle { font-size: 10.5px; color: #334155; margin: 3px 0 0 0; }
-    .badge { display: inline-block; padding: 3px 8px; border: 1px solid #0f172a; border-radius: 4px; font-weight: 700; font-size: 10px; text-transform: uppercase; }
-    .section { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; background: #ffffff; }
-    .section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #0f172a; margin: 0 0 8px 0; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
-    .mono { font-family: Consolas, monospace; font-size: 10px; word-break: break-all; background: #f8fafc; padding: 6px 8px; border: 1px solid #e2e8f0; border-radius: 4px; margin-top: 4px; }
-    .note { border-left: 3px solid #0f172a; background: #f8fafc; padding: 9px 12px; font-size: 10.5px; color: #334155; margin-top: 10px; }
-    .signatures { margin-top: 28px; display: flex; justify-content: space-around; text-align: center; }
-    .sig { width: 240px; border-top: 1px solid #0f172a; padding-top: 5px; font-size: 10px; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      <p class="title">7º Oficial de Registro de Imóveis de São Paulo</p>
-      <p class="subtitle">CERTIDÃO INTERNA DE DISPONIBILIZAÇÃO, ACESSO NOMINAL E CIÊNCIA ELETRÔNICA DE HOLERITE</p>
-      <p class="subtitle">Fundamento Legal: CLT Art. 459, § 1º e Art. 464 • MP nº 2.200-2/2001, Art. 10, § 2º • Provimento CNJ nº 213/2026 • LGPD</p>
-    </div>
-    <div style="text-align:right;font-size:10px">
-      <div><span class="badge">STATUS: ${esc(item.status)}</span></div>
-      <div style="margin-top:4px">Emissão: <strong>${esc(emitidoAgora)}</strong></div>
-      <div>Competência: <strong>${esc(item.mesAno)}</strong></div>
-    </div>
-  </div>
-
-  <div class="section">
-    <h2>1. Identificação do Colaborador Titular e Competência</h2>
-    <div class="grid">
-      <div><strong>Colaborador:</strong> ${esc(item.colaborador)}</div>
-      <div><strong>Registro GESTOR:</strong> ${item.registroGestor != null ? `#${item.registroGestor}` : "—"}</div>
-      <div><strong>CPF (Protegido LGPD):</strong> ${esc(item.cpfMascarado)}</div>
-      <div><strong>Setor / Cargo:</strong> ${esc([item.setor, item.cargo].filter(Boolean).join(" • ") || "—")}</div>
-      <div><strong>Competência Salarial:</strong> ${esc(item.competenciaTitulo)}</div>
-      <div><strong>Natureza da Folha:</strong> ${esc(item.tipoFolha)}</div>
-    </div>
-  </div>
-
-  <div class="section">
-    <h2>2. Tempestividade Legal Trabalhista (CLT) e Custódia do Documento</h2>
-    <div class="grid">
-      <div><strong>Data-Limite Legal (CLT):</strong> ${esc(item.prazoLegalCltBr)}</div>
-      <div><strong>Disponibilizado no Portal em:</strong> ${esc(item.dataUpload)}</div>
-      <div><strong>Conformidade de Prazo:</strong> ${item.entregueNoPrazoClt ? "ENTREGUE NO PRAZO LEGAL CLT" : `ENTREGUE APÓS O PRAZO (+${item.diasAtrasoClt} dia(s))`}</div>
-      <div><strong>Responsável pelo Envio:</strong> ${esc(item.uploadedBy)}</div>
-      <div><strong>Arquivo Custodiado:</strong> ${esc(item.arquivoNome)}</div>
-      <div><strong>Isolamento de Acesso:</strong> Autenticação individual Anti-IDOR</div>
-    </div>
-    ${item.justificativaAtraso ? `<div style="margin-top:6px"><strong>Justificativa Registrada:</strong> ${esc(item.justificativaAtraso)}</div>` : ""}
-    <div style="margin-top:8px"><strong>Hash Criptográfico SHA-256 do PDF Original Armazenado:</strong>
-      <div class="mono">${esc(item.hash)}</div>
-    </div>
-  </div>
-
-  <div class="section">
-    <h2>3. Rastreabilidade de Entrega, Abertura pelo Titular e Ciência Eletrônica</h2>
-    <div class="grid">
-      <div><strong>Acessos / Downloads do Próprio Titular:</strong> ${item.acessosTitular} acesso(s) autenticado(s)</div>
-      <div><strong>Inspeções Técnicas do RH (Separadas):</strong> ${item.inspecoesRh} conferência(s)</div>
-      <div><strong>1ª Visualização / Download pelo Titular:</strong> ${esc(item.primeiraVisualizacaoBr || "Aguardando abertura pelo titular")}</div>
-      <div><strong>Ciência Eletrônica Expressa (Botão Ciente):</strong> ${esc(item.cienciaConfirmadaEmBr || "Pendente de confirmação expressa")}</div>
-      <div><strong>Endereço IP da Ciência:</strong> ${esc(item.cienciaIp || "—")}</div>
-      <div><strong>Situação Probatória:</strong> <strong>${esc(item.status)}</strong></div>
-    </div>
-    <div style="margin-top:8px"><strong>Protocolo Criptográfico SHA-256 da Ciência Eletrônica (MP nº 2.200-2/2001, art. 10, § 2º):</strong>
-      <div class="mono">${esc(item.cienciaComprovanteHash || "Aguardando confirmação expressa pelo colaborador titular no Meu Espaço (disponibilização e logs de abertura já auditados na trilha WORM).")}</div>
-    </div>
-  </div>
-
-  <div class="note">
-    <strong>Nota Jurídica para Fiscalização (MTE / Corregedoria CGJ-SP & CNJ):</strong> Nos termos do <strong>art. 464, parágrafo único, da CLT</strong>, o comprovante de depósito bancário em conta-corrente/salário aberta em nome do empregado possui força legal de recibo de quitação salarial, servindo o presente registro criptográfico WORM como prova plena da tempestiva disponibilização individualizada do demonstrativo de pagamento (holerite) e de sua ciência eletrônica pelo colaborador.
-  </div>
-
-  <div class="signatures">
-    <div class="sig">Departamento Pessoal / Recursos Humanos<br/>7º Oficial de Registro de Imóveis de São Paulo</div>
-    <div class="sig">Administração / Auditoria Interna<br/>Verificação Trilha Imutável WORM</div>
-  </div>
-
-  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };</script>
-</body>
-</html>`;
-
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
   };
+
 
   // Indicadores derivados para a faixa executiva superior
   const totalAtivosServentia = painelGov?.totalColaboradoresAtivos || 65;
@@ -1963,919 +1835,89 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
 
         {/* ── CONTEÚDO DA ABA 1: ARQUIVADOS ─────────────────────────────── */}
         {activeTab === "arquivados" && (
-          <div className="p-4 sm:p-5 space-y-4">
-            {selectedIds.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-indigo-500/10 border border-indigo-500/25 rounded-2xl animate-in fade-in">
-                <span className="text-xs text-indigo-200 font-medium">
-                  <strong className="text-white font-bold">{selectedIds.length}</strong>{" "}
-                  holerite(s) selecionado(s)
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleExportLogsCsv}
-                    className="bg-[#080D1A] border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/20 text-xs font-semibold h-8 rounded-xl gap-1.5 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Exportar CSV</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={handleBulkDelete}
-                    className="bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold h-8 rounded-xl gap-1.5 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Excluir Selecionados</span>
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            <div className="border border-white/10 rounded-2xl overflow-x-auto bg-[#080D1A]">
-              <table className="w-full text-left text-xs min-w-[960px]">
-                <thead className="bg-[#0E1528] text-slate-400 uppercase font-mono text-[11px] tracking-wider border-b border-white/10">
-                  <tr>
-                    <th className="pl-4 pr-2 py-3.5 w-9 text-center">
-                      <button
-                        type="button"
-                        onClick={toggleSelectAll}
-                        className="text-slate-400 hover:text-white cursor-pointer"
-                      >
-                        {selectedIds.length === filteredHolerites.length &&
-                        filteredHolerites.length > 0 ? (
-                          <CheckSquare className="w-4 h-4 text-cyan-400" />
-                        ) : (
-                          <Square className="w-4 h-4" />
-                        )}
-                      </button>
-                    </th>
-                    <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSort("colaborador")}
-                        className={`group/th inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer transition-colors ${
-                          sortField === "colaborador" ? "text-cyan-300" : "hover:text-white"
-                        }`}
-                      >
-                        <span>Colaborador</span>
-                        {renderSortIcon("colaborador")}
-                      </button>
-                    </th>
-                    <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSort("cpf")}
-                        className={`group/th inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer transition-colors ${
-                          sortField === "cpf" ? "text-cyan-300" : "hover:text-white"
-                        }`}
-                      >
-                        <span>CPF (LGPD)</span>
-                        {renderSortIcon("cpf")}
-                      </button>
-                    </th>
-                    <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSort("competencia")}
-                        className={`group/th inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer transition-colors ${
-                          sortField === "competencia" ? "text-cyan-300" : "hover:text-white"
-                        }`}
-                      >
-                        <span>Competência</span>
-                        {renderSortIcon("competencia")}
-                      </button>
-                    </th>
-                    <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSort("prazoClt")}
-                        className={`group/th inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer transition-colors ${
-                          sortField === "prazoClt" ? "text-cyan-300" : "hover:text-white"
-                        }`}
-                      >
-                        <span>Prazo CLT</span>
-                        {renderSortIcon("prazoClt")}
-                      </button>
-                    </th>
-                    <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSort("dataUpload")}
-                        className={`group/th inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer transition-colors ${
-                          sortField === "dataUpload" ? "text-cyan-300" : "hover:text-white"
-                        }`}
-                      >
-                        <span>Data Upload</span>
-                        {renderSortIcon("dataUpload")}
-                      </button>
-                    </th>
-                    <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSort("uploadedBy")}
-                        className={`group/th inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer transition-colors ${
-                          sortField === "uploadedBy" ? "text-cyan-300" : "hover:text-white"
-                        }`}
-                      >
-                        <span>Enviado Por</span>
-                        {renderSortIcon("uploadedBy")}
-                      </button>
-                    </th>
-                    <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSort("visualizacoes")}
-                        className={`group/th inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer transition-colors ${
-                          sortField === "visualizacoes" ? "text-cyan-300" : "hover:text-white"
-                        }`}
-                      >
-                        <span>Visualizações</span>
-                        {renderSortIcon("visualizacoes")}
-                      </button>
-                    </th>
-                    <th className="px-3.5 py-3.5 font-bold whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSort("status")}
-                        className={`group/th inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer transition-colors ${
-                          sortField === "status" ? "text-cyan-300" : "hover:text-white"
-                        }`}
-                      >
-                        <span>Status</span>
-                        {renderSortIcon("status")}
-                      </button>
-                    </th>
-                    <th className="pl-2 pr-4 py-3.5 font-bold text-right whitespace-nowrap">
-                      Ações
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/8 text-slate-200">
-                  {loadingList ? (
-                    <tr>
-                      <td colSpan={10} className="px-5 py-12 text-center text-slate-400">
-                        <Loader2 className="w-6 h-6 text-cyan-400 animate-spin mx-auto mb-2" />
-                        <span>Carregando holerites armazenados...</span>
-                      </td>
-                    </tr>
-                  ) : filteredHolerites.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="px-5 py-12 text-center text-slate-400">
-                        <div className="flex flex-col items-center justify-center gap-2.5">
-                          <FileText className="w-8 h-8 text-slate-600" />
-                          <p className="font-semibold text-sm text-slate-300">
-                            {selectedMes !== null && compAtiva
-                              ? `Nenhum holerite arquivado na competência ${compAtiva.codigo}`
-                              : "Nenhum holerite encontrado"}
-                          </p>
-                          <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
-                            {selectedMes !== null && holeritesList.length > 0 && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setSelectedMes(null)}
-                                className="h-8 rounded-xl bg-white/5 border-white/15 text-xs text-cyan-300 cursor-pointer"
-                              >
-                                Mostrar Todo o Acervo ({holeritesList.length})
-                              </Button>
-                            )}
-                            {compAtiva && compAtiva.faltantesCount > 0 && (
-                              <Button
-                                size="sm"
-                                onClick={() => setActiveTab("faltantes")}
-                                className="h-8 rounded-xl bg-amber-500/20 border border-amber-500/35 text-xs text-amber-200 font-bold cursor-pointer"
-                              >
-                                Ver {compAtiva.faltantesCount} Colaboradores Elegíveis desta Competência
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredHolerites.map((item) => {
-                      const isSelected = selectedIds.includes(item.id);
-                      const isCpfRevealed = Boolean(
-                        visibleCpfIds[item.id] && revealedCpfs[item.id]
-                      );
-                      const cpfExibido = isCpfRevealed ? revealedCpfs[item.id] : item.cpfMascarado;
-
-                      return (
-                        <tr
-                          key={item.id}
-                          className={`hover:bg-white/[0.03] transition-colors ${
-                            isSelected ? "bg-indigo-500/[0.06]" : ""
-                          }`}
-                        >
-                          <td className="pl-4 pr-2 py-3.5 text-center">
-                            <button
-                              type="button"
-                              onClick={() => toggleSelect(item.id)}
-                              className="text-slate-400 hover:text-white cursor-pointer"
-                            >
-                              {isSelected ? (
-                                <CheckSquare className="w-4 h-4 text-cyan-400" />
-                              ) : (
-                                <Square className="w-4 h-4" />
-                              )}
-                            </button>
-                          </td>
-
-                          <td className="px-3.5 py-3.5">
-                            <div className="flex items-center gap-2.5">
-                              <FileText className="w-4 h-4 text-cyan-400 shrink-0" />
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <span className="text-sm font-bold text-white">
-                                    {item.colaborador}
-                                  </span>
-                                  {item.registroGestor != null && (
-                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                                      <Hash className="w-2.5 h-2.5" />
-                                      {item.registroGestor}
-                                    </span>
-                                  )}
-                                </div>
-                                {item.setor && (
-                                  <span className="text-[11px] text-slate-400">{item.setor}</span>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-
-                          <td className="px-3.5 py-3.5 font-mono text-xs whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <span
-                                className={
-                                  isCpfRevealed ? "text-white font-bold" : "text-slate-300"
-                                }
-                              >
-                                {cpfExibido}
-                              </span>
-
-                              {canRevealCpf && item.temCpfCadastrado && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleRowCpf(item)}
-                                  disabled={revealingCpfId === item.id}
-                                  className="p-1 rounded-md text-cyan-400 hover:text-cyan-300 hover:bg-white/8 transition-colors cursor-pointer"
-                                  title={
-                                    isCpfRevealed
-                                      ? "Ocultar CPF"
-                                      : "Ver CPF completo (auditado LGPD)"
-                                  }
-                                >
-                                  {revealingCpfId === item.id ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : isCpfRevealed ? (
-                                    <EyeOff className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <Eye className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              )}
-
-                              {isCpfRevealed && revealedCpfs[item.id] && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleCopyCpf(revealedCpfs[item.id], item.id, true)
-                                  }
-                                  className="p-1 rounded-md text-emerald-400 hover:text-emerald-300 hover:bg-white/8 transition-colors cursor-pointer"
-                                  title="Copiar 11 dígitos do CPF"
-                                >
-                                  {copiedId === item.id ? (
-                                    <Check className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <Copy className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                          </td>
-
-                          <td className="px-3.5 py-3.5 font-mono text-xs text-cyan-300 font-bold whitespace-nowrap">
-                            {item.mesAno}
-                          </td>
-
-                          {/* Nova Coluna: Validação do Prazo Legal CLT */}
-                          <td className="px-3.5 py-3.5 whitespace-nowrap">
-                            {item.entregueNoPrazoClt ? (
-                              <div className="space-y-0.5">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  NO PRAZO CLT
-                                </span>
-                                <div className="text-[10px] font-mono text-slate-400">
-                                  Limite: {item.prazoLegalCltBr}
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="space-y-0.5">
-                                <span
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                                  title={item.justificativaAtraso || undefined}
-                                >
-                                  <Clock className="w-3 h-3" />
-                                  +{item.diasAtrasoClt}d APÓS PRAZO
-                                </span>
-                                <div className="text-[10px] font-mono text-slate-400">
-                                  Limite: {item.prazoLegalCltBr}
-                                </div>
-                              </div>
-                            )}
-                          </td>
-
-                          <td className="px-3.5 py-3.5 font-mono text-xs text-slate-400 whitespace-nowrap">
-                            {item.dataUpload}
-                          </td>
-                          <td className="px-3.5 py-3.5 text-xs font-medium text-slate-300 whitespace-nowrap">
-                            {item.uploadedBy}
-                          </td>
-                          <td className="px-3.5 py-3.5 whitespace-nowrap">
-                            <div>
-                              <span className="font-mono font-bold text-xs text-white">
-                                {item.acessosTitular}
-                              </span>
-                              <span className="text-[11px] text-slate-400 ml-1">
-                                {item.acessosTitular === 1 ? "acesso" : "acessos"}
-                              </span>
-                            </div>
-                            {item.inspecoesRh > 0 && (
-                              <div
-                                className="text-[10px] font-mono text-slate-500"
-                                title="Conferências técnicas do RH contabilizadas separadamente (não alteram o status do colaborador)"
-                              >
-                                +{item.inspecoesRh} conf. RH
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-3.5 py-3.5 whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                                item.status === "Ciente"
-                                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                                  : item.status === "Visualizado"
-                                  ? "bg-indigo-500/15 text-indigo-300 border-indigo-500/30"
-                                  : "bg-slate-500/15 text-slate-300 border-slate-500/30"
-                              }`}
-                              title={
-                                item.cienciaConfirmadaEmBr
-                                  ? `Ciência confirmada em ${item.cienciaConfirmadaEmBr}`
-                                  : item.primeiraVisualizacaoBr
-                                  ? `1ª abertura pelo titular em ${item.primeiraVisualizacaoBr}`
-                                  : "Aguardando acesso do colaborador titular"
-                              }
-                            >
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                  item.status === "Ciente"
-                                    ? "bg-emerald-400"
-                                    : item.status === "Visualizado"
-                                    ? "bg-indigo-400"
-                                    : "bg-slate-400"
-                                }`}
-                              />
-                              {item.status}
-                            </span>
-                          </td>
-                          <td className="pl-2 pr-4 py-3.5 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setViewPdfItem(item)}
-                                title="Visualizar PDF Oficial Armazenado (Conferência RH)"
-                                className="p-1.5 text-slate-400 hover:text-cyan-400 hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleEmitirComprovanteIndividualA4(item)}
-                                title="Emitir Comprovante Individual de Entrega e Ciência (A4 / Auditoria)"
-                                className="p-1.5 text-slate-400 hover:text-emerald-400 hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <FileCheck2 className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => abrirModalLogs(item)}
-                                title="Ver Logs Reais de Acesso e Ciência (LGPD)"
-                                className="p-1.5 text-slate-400 hover:text-indigo-400 hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <ScrollText className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReplacingItem(item);
-                                  replaceInputRef.current?.click();
-                                }}
-                                title={`Substituir PDF (${item.arquivoNome})`}
-                                className="p-1.5 text-slate-400 hover:text-amber-400 hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <RefreshCw
-                                  className={`w-4 h-4 ${
-                                    uploading && replacingItem?.id === item.id
-                                      ? "animate-spin"
-                                      : ""
-                                  }`}
-                                />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setItemToDelete(item);
-                                  setDeleteModalOpen(true);
-                                }}
-                                title="Excluir Holerite (Auditoria WORM)"
-                                className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <HoleriteArquivadosTab
+            loadingList={loadingList}
+            holeritesListLength={holeritesList.length}
+            filteredHolerites={filteredHolerites}
+            selectedIds={selectedIds}
+            selectedMes={selectedMes}
+            compAtiva={compAtiva}
+            sortField={sortField}
+            renderSortIcon={renderSortIcon}
+            visibleCpfIds={visibleCpfIds}
+            revealedCpfs={revealedCpfs}
+            canRevealCpf={canRevealCpf}
+            revealingCpfId={revealingCpfId}
+            copiedId={copiedId}
+            uploading={uploading}
+            replacingItemId={replacingItem?.id || null}
+            onToggleSelectAll={toggleSelectAll}
+            onToggleSelect={toggleSelect}
+            onToggleSort={handleToggleSort}
+            onExportLogsCsv={handleExportLogsCsv}
+            onBulkDelete={handleBulkDelete}
+            onShowAllAcervo={() => setSelectedMes(null)}
+            onOpenFaltantesTab={() => setActiveTab("faltantes")}
+            onToggleRowCpf={handleToggleRowCpf}
+            onCopyCpf={handleCopyCpf}
+            onViewPdf={setViewPdfItem}
+            onEmitirComprovante={handleEmitirComprovanteIndividualA4}
+            onAbrirLogs={abrirModalLogs}
+            onTriggerReplace={(item) => {
+              setReplacingItem(item);
+              replaceInputRef.current?.click();
+            }}
+            onTriggerDelete={(item) => {
+              setItemToDelete(item);
+              setDeleteModalOpen(true);
+            }}
+          />
         )}
 
         {/* ── CONTEÚDO DA ABA 2: ASSISTENTE DE FALTANTES ("QUEM FALTOU?") ── */}
         {activeTab === "faltantes" && compAtiva && (
-          <div className="p-4 sm:p-5 space-y-5">
-            {/* Banner Resumo Inteligente da Competência */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-2xl border border-white/10 bg-[#080D1A]">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-bold text-white">
-                    Conferência Nominal de Cobertura · {compAtiva.titulo}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                    Prazo CLT: {compAtiva.prazoClt.dataLimiteBr}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400">
-                  Cruzamento automático entre a base ativa do GESTOR ({compAtiva.elegiveisCount}{" "}
-                  elegíveis admitidos até o fim da competência, já descontados desligados) e os PDFs
-                  custodiados ({compAtiva.arquivadosCount} enviados
-                  {compAtiva.dispensadosCount > 0
-                    ? ` + ${compAtiva.dispensadosCount} ausência(s) legal(is) justificada(s)`
-                    : ""}
-                  ).
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <span
-                  className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold border ${
-                    compAtiva.faltantesCount === 0
-                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-                      : "bg-amber-500/15 border-amber-500/30 text-amber-200"
-                  }`}
-                >
-                  {compAtiva.faltantesCount === 0
-                    ? "0 Faltantes (100% Coberto)"
-                    : `${compAtiva.faltantesCount} Faltante(s)`}
-                </span>
-              </div>
-            </div>
-
-            {/* Tabela de Colaboradores Faltantes */}
-            {compAtiva.faltantesCount === 0 ? (
-              <div className="p-10 rounded-2xl border border-emerald-500/25 bg-emerald-500/5 text-center space-y-2">
-                <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto" />
-                <h3 className="text-base font-bold text-white">
-                  Todos os colaboradores elegíveis foram atendidos em {compAtiva.codigo}!
-                </h3>
-                <p className="text-xs text-slate-400 max-w-md mx-auto">
-                  Não há nenhum holerite pendente nesta competência. Você já pode acessar a aba{" "}
-                  <strong className="text-emerald-300">Checklist CLT & Homologação</strong> para
-                  encerrar formalmente a folha.
-                </p>
-              </div>
-            ) : (
-              <div className="border border-white/10 rounded-2xl overflow-x-auto bg-[#080D1A]">
-                <table className="w-full text-left text-xs min-w-[900px]">
-                  <thead className="bg-[#0E1528] text-slate-400 uppercase font-mono text-[11px] border-b border-white/10">
-                    <tr>
-                      <th className="px-4 py-3.5 font-bold">Colaborador sem Holerite</th>
-                      <th className="px-3.5 py-3.5 font-bold">Setor / Admissão</th>
-                      <th className="px-3.5 py-3.5 font-bold">CPF (LGPD)</th>
-                      <th className="px-3.5 py-3.5 font-bold">Nomenclatura Esperada do PDF</th>
-                      <th className="px-4 py-3.5 font-bold text-right">Ações Inteligentes RH</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/8 text-slate-200">
-                    {filteredFaltantes.map((f) => {
-                      const isRev = Boolean(
-                        faltantesVisibleCpfs[f.chaveUnica] && faltantesRevealedCpfs[f.chaveUnica]
-                      );
-                      const cpfDisplay = isRev
-                        ? faltantesRevealedCpfs[f.chaveUnica]
-                        : f.cpfMascarado || "Sem CPF";
-                      const digitsRev = (faltantesRevealedCpfs[f.chaveUnica] || "").replace(
-                        /\D/g,
-                        ""
-                      );
-                      const sufixo =
-                        compAtiva.mes === 13
-                          ? `13-1-${compAtiva.ano}`
-                          : compAtiva.mes === 14
-                          ? `13-2-${compAtiva.ano}`
-                          : `${String(compAtiva.mes).padStart(2, "0")}-${compAtiva.ano}`;
-                      const nomePdfExato =
-                        isRev && digitsRev.length === 11
-                          ? `${digitsRev}_${sufixo}.pdf`
-                          : f.padraoArquivoSugerido;
-
-                      return (
-                        <tr key={f.chaveUnica} className="hover:bg-white/[0.03]">
-                          <td className="px-4 py-3.5">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-bold text-white">{f.nome}</span>
-                              {f.registroGestor != null && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                                  <Hash className="w-2.5 h-2.5" />
-                                  {f.registroGestor}
-                                </span>
-                              )}
-                              {f.emFeriasNoMes && (
-                                <span
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
-                                  title="Colaborador possui programação de férias neste mês"
-                                >
-                                  <Palmtree className="w-3 h-3" />
-                                  Em Férias no mês
-                                </span>
-                              )}
-                            </div>
-                            {f.cargo && (
-                              <div className="text-[11px] text-slate-400">{f.cargo}</div>
-                            )}
-                          </td>
-
-                          <td className="px-3.5 py-3.5 whitespace-nowrap">
-                            <div className="font-medium text-slate-200">{f.setor}</div>
-                            {f.dataAdmissaoBr && (
-                              <div className="text-[11px] font-mono text-slate-400">
-                                Adm. {f.dataAdmissaoBr}
-                              </div>
-                            )}
-                          </td>
-
-                          <td className="px-3.5 py-3.5 font-mono whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <span className={isRev ? "text-white font-bold" : "text-slate-400"}>
-                                {cpfDisplay}
-                              </span>
-                              {canRevealCpf && f.temCpfCadastrado && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleFaltanteCpf(f)}
-                                  disabled={faltantesRevealingKey === f.chaveUnica}
-                                  className="p-1 rounded text-cyan-400 hover:text-cyan-300 hover:bg-white/8 cursor-pointer"
-                                  title={isRev ? "Ocultar CPF" : "Ver CPF completo (auditado LGPD)"}
-                                >
-                                  {faltantesRevealingKey === f.chaveUnica ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : isRev ? (
-                                    <EyeOff className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <Eye className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                          </td>
-
-                          <td className="px-3.5 py-3.5 font-mono whitespace-nowrap">
-                            <div className="inline-flex items-center gap-2">
-                              <code className="px-2 py-1 rounded-lg bg-[#0B1020] border border-white/10 text-cyan-300 text-[11px]">
-                                {nomePdfExato}
-                              </code>
-                              {canRevealCpf && f.temCpfCadastrado && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyExpectedPdfFilename(f)}
-                                  disabled={copyingFilenameKey === f.chaveUnica}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[11px] font-sans font-semibold text-slate-200 cursor-pointer"
-                                  title="Copiar o nome exato do PDF com os 11 dígitos do CPF para renomear o arquivo"
-                                >
-                                  {copyingFilenameKey === f.chaveUnica ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : copiedId === `fn_${f.chaveUnica}` ? (
-                                    <Check className="w-3 h-3 text-emerald-400" />
-                                  ) : (
-                                    <Copy className="w-3 h-3 text-cyan-400" />
-                                  )}
-                                  <span>Copiar Nome</span>
-                                </button>
-                              )}
-                            </div>
-                          </td>
-
-                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center justify-end gap-1.5">
-                              {canManageGovernance && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setFaltanteUploadAlvo(f);
-                                      rowUploadInputRef.current?.click();
-                                    }}
-                                    disabled={uploading}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
-                                    title="Selecionar e enviar o PDF deste colaborador agora"
-                                  >
-                                    {uploading &&
-                                    faltanteUploadAlvo?.chaveUnica === f.chaveUnica ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                      <UploadCloud className="w-3.5 h-3.5" />
-                                    )}
-                                    <span>Enviar PDF</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDispensaModalColab(f);
-                                      setDispensaMotivo(
-                                        f.emFeriasNoMes
-                                          ? "FERIAS_MES_ANTERIOR"
-                                          : "AFASTAMENTO_INSS"
-                                      );
-                                      setDispensaDescricao("");
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/12 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
-                                    title="Registrar justificativa legal para ausência de holerite nesta competência"
-                                  >
-                                    <span>Justificar Ausência</span>
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Lista de Dispensas / Ausências Legais Já Justificadas na Competência */}
-            {compAtiva.dispensas.length > 0 && (
-              <div className="rounded-2xl border border-white/10 bg-[#080D1A] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Ausências Legais Justificadas em {compAtiva.codigo} ({compAtiva.dispensas.length})
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-400">Auditado WORM</span>
-                </div>
-                <div className="divide-y divide-white/8">
-                  {compAtiva.dispensas.map((d) => (
-                    <div
-                      key={d.id}
-                      className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                    >
-                      <div>
-                        <span className="font-bold text-white">{d.colaboradorNome}</span>{" "}
-                        <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 text-[10px] font-mono font-bold ml-1">
-                          {d.motivoLabel}
-                        </span>
-                        {d.descricao && (
-                          <span className="text-slate-400 ml-2">• {d.descricao}</span>
-                        )}
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          Registrado por {d.registradoPorNome} em {d.criadoEmBr}
-                        </div>
-                      </div>
-                      {canManageGovernance && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoverDispensa(d.id)}
-                          className="text-rose-400 hover:text-rose-300 text-[11px] font-semibold cursor-pointer self-start sm:self-auto"
-                        >
-                          Remover justificativa
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <HoleriteFaltantesTab
+            compAtiva={compAtiva}
+            filteredFaltantes={filteredFaltantes}
+            faltantesVisibleCpfs={faltantesVisibleCpfs}
+            faltantesRevealedCpfs={faltantesRevealedCpfs}
+            faltantesRevealingKey={faltantesRevealingKey}
+            copyingFilenameKey={copyingFilenameKey}
+            copiedId={copiedId}
+            canRevealCpf={canRevealCpf}
+            canManageGovernance={canManageGovernance}
+            uploading={uploading}
+            faltanteUploadAlvoKey={faltanteUploadAlvo?.chaveUnica || null}
+            onToggleFaltanteCpf={handleToggleFaltanteCpf}
+            onCopyExpectedPdfFilename={handleCopyExpectedPdfFilename}
+            onTriggerUploadFaltante={(f) => {
+              setFaltanteUploadAlvo(f);
+              rowUploadInputRef.current?.click();
+            }}
+            onOpenDispensaModal={(f) => {
+              setDispensaModalColab(f);
+              setDispensaMotivo(f.emFeriasNoMes ? "FERIAS_MES_ANTERIOR" : "AFASTAMENTO_INSS");
+              setDispensaDescricao("");
+            }}
+            onRemoverDispensa={handleRemoverDispensa}
+          />
         )}
 
         {/* ── CONTEÚDO DA ABA 3: CHECKLIST TRABALHISTA CLT & HOMOLOGAÇÃO ── */}
         {activeTab === "checklist_clt" && compAtiva && (
-          <div className="p-5 sm:p-6 space-y-5">
-            {/* Cabeçalho Normativo da Competência */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-[#080D1A] p-4 space-y-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Scale className="w-4 h-4 text-cyan-400" />
-                  <h3 className="text-sm font-bold text-white">
-                    Validação de Tempestividade Trabalhista · {compAtiva.titulo}
-                  </h3>
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  <strong>Fundamento Legal:</strong> {compAtiva.prazoClt.fundamentoLegal}. A data
-                  máxima legal para pagamento e disponibilização dos recibos salariais desta
-                  competência é{" "}
-                  <strong className="text-cyan-300 font-mono">
-                    {compAtiva.prazoClt.dataLimiteBr}
-                  </strong>{" "}
-                  (considerados os feriados oficiais nacionais, do Estado de SP e do Município de
-                  São Paulo).
-                </p>
-                {compAtiva.prazoClt.caiNoSabado &&
-                  compAtiva.prazoClt.sextaBancariaRecomendadaBr && (
-                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>
-                        <strong>Alerta Preventivo Bancário:</strong> O 5º dia útil recai no sábado (
-                        {compAtiva.prazoClt.dataLimiteBr}). Para liquidação bancária sem atraso
-                        (Súmula 381 TST), recomenda-se concluir o envio até sexta-feira,{" "}
-                        <strong>{compAtiva.prazoClt.sextaBancariaRecomendadaBr}</strong>.
-                      </span>
-                    </div>
-                  )}
-              </div>
-
-              {/* Card Status de Homologação */}
-              <div
-                className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
-                  compAtiva.homologada
-                    ? "bg-emerald-500/10 border-emerald-500/30"
-                    : "bg-[#080D1A] border-white/10"
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase font-bold text-slate-400">
-                      Status de Fechamento
-                    </span>
-                    {compAtiva.homologada ? (
-                      <Lock className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <Unlock className="w-4 h-4 text-slate-400" />
-                    )}
-                  </div>
-                  <div className="text-lg font-black text-white">
-                    {compAtiva.homologada ? "Competência Homologada" : "Competência Aberta"}
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    {compAtiva.homologada
-                      ? `Encerrada por ${compAtiva.homologadoPorNome} em ${compAtiva.homologadoEmBr}`
-                      : `${checklistConcluidosCount} de 5 requisitos concluídos`}
-                  </p>
-                </div>
-
-                {compAtiva.homologada && compAtiva.manifestHashSha256 && (
-                  <div className="p-2 rounded-xl bg-black/30 border border-emerald-500/25 font-mono text-[10px] text-emerald-300 break-all">
-                    Manifesto SHA-256: {compAtiva.manifestHashSha256}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Lista dos 5 Itens do Checklist CLT */}
-            <div className="space-y-2.5">
-              {compAtiva.checklist.map((item) => (
-                <div
-                  key={item.id}
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border transition-all ${
-                    item.concluido
-                      ? "bg-emerald-500/[0.06] border-emerald-500/25"
-                      : item.severidade === "alerta"
-                      ? "bg-amber-500/[0.07] border-amber-500/30"
-                      : "bg-[#080D1A] border-white/10"
-                  }`}
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div
-                      className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 border font-mono text-xs font-bold ${
-                        item.concluido
-                          ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                          : item.severidade === "alerta"
-                          ? "bg-amber-500/20 border-amber-500/40 text-amber-300"
-                          : "bg-white/5 border-white/15 text-slate-400"
-                      }`}
-                    >
-                      {item.concluido ? <Check className="w-4 h-4" /> : item.ordem}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-white">{item.titulo}</div>
-                      <p className="text-xs text-slate-400 mt-0.5">{item.descricao}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                    {item.id === "cobertura_envio" && compAtiva.faltantesCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("faltantes")}
-                        className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/35 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30 cursor-pointer"
-                      >
-                        Ver {compAtiva.faltantesCount} faltante(s)
-                      </button>
-                    )}
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
-                        item.concluido
-                          ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-                          : item.severidade === "alerta"
-                          ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
-                          : "bg-white/5 border-white/10 text-slate-300"
-                      }`}
-                    >
-                      {item.statusTexto}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Ação de Homologação Oficial ou Reabertura */}
-            {canManageGovernance && (
-              <div className="p-4 rounded-2xl border border-white/12 bg-[#080D1A] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                {compAtiva.homologada ? (
-                  <>
-                    <div className="text-xs text-slate-300">
-                      Esta competência encontra-se formalmente homologada com ata criptográfica na
-                      trilha WORM. Caso precise incluir holerite complementar, reabra a competência.
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => setDossieOpen(true)}
-                        className="h-9 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold gap-1.5 cursor-pointer"
-                      >
-                        <Scale className="w-3.5 h-3.5" />
-                        <span>Emitir Certidão Corregedoria</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={reabrindo}
-                        onClick={handleReabrirCompetencia}
-                        className="h-9 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs cursor-pointer"
-                      >
-                        {reabrindo ? "Reabrindo..." : "Reabrir Competência"}
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex-1 space-y-1.5">
-                      <label className="text-xs font-bold text-white block">
-                        Observações de Fechamento da Competência {compAtiva.codigo} (opcional)
-                      </label>
-                      <Input
-                        value={homologacaoObs}
-                        onChange={(e) => setHomologacaoObs(e.target.value)}
-                        placeholder="Ex: Folha mensal conferida pelo DP e arquivada integralmente dentro do 5º dia útil CLT..."
-                        className="h-9 bg-[#0B1020] border-white/15 text-xs text-white rounded-xl"
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={handleHomologarCompetencia}
-                      disabled={
-                        homologando ||
-                        (compAtiva.arquivadosCount === 0 && compAtiva.dispensadosCount === 0)
-                      }
-                      className="h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold gap-2 shadow-sm cursor-pointer shrink-0"
-                    >
-                      {homologando ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Gerando Manifesto SHA-256...</span>
-                        </>
-                      ) : (
-                        <>
-                          <ShieldCheck className="w-4 h-4" />
-                          <span>Homologar Competência {compAtiva.codigo} (WORM)</span>
-                        </>
-                      )}
-                    </Button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+          <HoleriteChecklistCltTab
+            compAtiva={compAtiva}
+            checklistConcluidosCount={checklistConcluidosCount}
+            canManageGovernance={canManageGovernance}
+            reabrindo={reabrindo}
+            homologando={homologando}
+            homologacaoObs={homologacaoObs}
+            onChangeHomologacaoObs={setHomologacaoObs}
+            onOpenFaltantesTab={() => setActiveTab("faltantes")}
+            onOpenDossie={() => setDossieOpen(true)}
+            onReabrirCompetencia={handleReabrirCompetencia}
+            onHomologarCompetencia={handleHomologarCompetencia}
+          />
         )}
       </div>
 
@@ -2891,353 +1933,44 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
         onInspectPdf={(item) => setViewPdfItem(item)}
       />
 
-      {/* Modal Justificar Ausência Legal na Competência */}
-      {dispensaModalColab && compAtiva && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
-          onClick={() => setDispensaModalColab(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-[24px] border border-white/15 bg-[#0B1020] shadow-2xl text-white overflow-hidden"
-          >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-[#0E1528]">
-              <div>
-                <h3 className="text-sm font-bold text-white">
-                  Justificar Ausência Legal de Holerite
-                </h3>
-                <p className="text-xs text-slate-400">
-                  {dispensaModalColab.nome} • Competência {compAtiva.codigo}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDispensaModalColab(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 bg-[#080D1A]">
-              <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1.5">
-                  Motivo Legal / Trabalhista *
-                </label>
-                <select
-                  value={dispensaMotivo}
-                  onChange={(e) => setDispensaMotivo(e.target.value)}
-                  className="w-full h-10 bg-[#0B1020] border border-white/15 rounded-xl px-3 text-xs font-semibold text-white"
-                >
-                  {OPCOES_MOTIVO_DISPENSA.map((op) => (
-                    <option key={op.value} value={op.value}>
-                      {op.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1.5">
-                  Complemento / Observação para Auditoria (opcional)
-                </label>
-                <Input
-                  value={dispensaDescricao}
-                  onChange={(e) => setDispensaDescricao(e.target.value)}
-                  placeholder="Ex: Afastamento previdenciário a partir de 05/10/2026..."
-                  className="bg-[#0B1020] border-white/15 text-xs text-white rounded-xl"
-                />
-              </div>
-
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                O colaborador será contabilizado como ausência legal justificada nesta competência,
-                com registro nominal na trilha WORM para eventual conferência da Corregedoria.
-              </p>
-            </div>
-
-            <div className="px-6 py-3.5 bg-[#0E1528] border-t border-white/10 flex justify-end gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setDispensaModalColab(null)}
-                className="text-xs text-slate-400 hover:text-white rounded-xl"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={salvandoDispensa}
-                onClick={handleSalvarDispensaLegal}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl cursor-pointer"
-              >
-                {salvandoDispensa ? "Registrando..." : "Salvar Justificativa (WORM)"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Real de PDF (SecurePDFViewer) */}
-      {viewPdfItem && (
-        <SecurePDFViewer
-          documentTitle={`Holerite ${viewPdfItem.mesAno} — ${viewPdfItem.colaborador}`}
-          documentType="holerite"
-          documentId={viewPdfItem.id}
-          fileUrl={`/api/holerites/${viewPdfItem.id}/download`}
-          userName={viewPdfItem.colaborador}
-          allowDownload={true}
-          onClose={() => setViewPdfItem(null)}
+      {/* Modais Secundários (carregados sob demanda) */}
+      {(Boolean(dispensaModalColab && compAtiva) || Boolean(viewPdfItem) || Boolean(viewLogsItem) || cpfDirectoryOpen) && (
+        <HoleriteModaisSecundarios
+          dispensaModalColab={dispensaModalColab}
+          compAtiva={compAtiva}
+          dispensaMotivo={dispensaMotivo}
+          dispensaDescricao={dispensaDescricao}
+          salvandoDispensa={salvandoDispensa}
+          onChangeDispensaMotivo={setDispensaMotivo}
+          onChangeDispensaDescricao={setDispensaDescricao}
+          onCloseDispensaModal={() => setDispensaModalColab(null)}
+          onSalvarDispensaLegal={handleSalvarDispensaLegal}
+          viewPdfItem={viewPdfItem}
+          onClosePdfViewer={() => setViewPdfItem(null)}
+          viewLogsItem={viewLogsItem}
+          logsLoading={logsLoading}
+          logsEntries={logsEntries}
+          onCloseLogsModal={() => setViewLogsItem(null)}
+          onEmitirComprovante={handleEmitirComprovanteIndividualA4}
+          cpfDirectoryOpen={cpfDirectoryOpen}
+          cpfDirectorySearch={cpfDirectorySearch}
+          cpfDirectoryLoading={cpfDirectoryLoading}
+          cpfDirectoryList={cpfDirectoryList}
+          filteredDirectory={filteredDirectory}
+          dirRevealingAll={dirRevealingAll}
+          dirVisibleCpfKeys={dirVisibleCpfKeys}
+          dirRevealedCpfs={dirRevealedCpfs}
+          dirRevealingKey={dirRevealingKey}
+          copiedId={copiedId}
+          getDirKey={getDirKey}
+          onCloseCpfDirectory={() => setCpfDirectoryOpen(false)}
+          onChangeCpfDirectorySearch={setCpfDirectorySearch}
+          onToggleAllDirCpfs={handleToggleAllDirCpfs}
+          onToggleDirCpf={handleToggleDirCpf}
+          onCopyCpf={handleCopyCpf}
         />
       )}
 
-      {/* Modal de Logs Reais de Acesso do Holerite */}
-      {viewLogsItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
-          onClick={() => setViewLogsItem(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-xl bg-[#0B1020] border border-white/15 rounded-[24px] flex flex-col shadow-2xl overflow-hidden text-white"
-          >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-[#0E1528]">
-              <div className="flex items-center gap-2.5">
-                <ScrollText className="w-5 h-5 text-indigo-400" />
-                <div>
-                  <h3 className="text-sm font-bold text-white">
-                    Logs Reais de Acesso e Custódia (LGPD)
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    {viewLogsItem.colaborador} • Competência {viewLogsItem.mesAno} • Limite CLT:{" "}
-                    {viewLogsItem.prazoLegalCltBr}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewLogsItem(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 bg-[#080D1A] space-y-3 max-h-[360px] overflow-y-auto">
-              {logsLoading ? (
-                <div className="py-8 text-center text-xs text-slate-400">
-                  <Loader2 className="w-5 h-5 text-cyan-400 animate-spin mx-auto mb-2" />
-                  Consultando trilha de auditoria...
-                </div>
-              ) : logsEntries.length === 0 ? (
-                <div className="p-4 rounded-xl border border-white/8 bg-white/[0.02] text-xs text-slate-400 text-center">
-                  Nenhuma visualização ou download registrado até o momento para este documento.
-                </div>
-              ) : (
-                logsEntries.map((lg) => (
-                  <div
-                    key={lg.id}
-                    className="p-3.5 bg-white/[0.03] rounded-xl border border-white/8 space-y-1 text-xs"
-                  >
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-cyan-300">{lg.tipo}</span>
-                      <span className="font-mono text-slate-400">{lg.dataHora}</span>
-                    </div>
-                    <p className="text-slate-300">
-                      Usuário: <strong>{lg.operador}</strong> • IP: {lg.ip}
-                    </p>
-                  </div>
-                ))
-              )}
-
-              <div className="p-3 bg-white/[0.02] rounded-xl border border-white/8 text-[11px] font-mono text-slate-400 break-all space-y-1">
-                <div>Hash PDF SHA-256: {viewLogsItem.hash}</div>
-                {viewLogsItem.cienciaComprovanteHash && (
-                  <div className="text-emerald-400">
-                    Protocolo Ciência SHA-256: {viewLogsItem.cienciaComprovanteHash}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="px-6 py-3 bg-[#0E1528] flex items-center justify-between gap-2">
-              <Button
-                size="sm"
-                onClick={() => handleEmitirComprovanteIndividualA4(viewLogsItem)}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Comprovante Individual (A4)</span>
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => setViewLogsItem(null)}
-                className="bg-white/10 hover:bg-white/20 text-xs rounded-xl cursor-pointer"
-              >
-                Fechar
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Consulta de CPFs do Cadastro Oficial (GESTOR) */}
-      {cpfDirectoryOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200"
-          onClick={() => setCpfDirectoryOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-2xl max-h-[88vh] flex flex-col rounded-[24px] border border-white/15 bg-[#0B1020] shadow-2xl text-white overflow-hidden"
-          >
-            <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-white/10 bg-[#0E1528]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
-                  <Users className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold text-white">
-                    Consulta de CPFs · Cadastro Oficial (GESTOR)
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Visualize e copie os 11 dígitos exatos para nomear os arquivos{" "}
-                    <code className="text-cyan-300 font-mono">CPF_MM-AAAA.pdf</code>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCpfDirectoryOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-4 border-b border-white/10 bg-[#0B1020] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <Input
-                  value={cpfDirectorySearch}
-                  onChange={(e) => setCpfDirectorySearch(e.target.value)}
-                  placeholder="Buscar por nome ou nº de registro..."
-                  className="pl-9 h-9 bg-[#080D1A] border-white/15 text-xs text-white rounded-xl"
-                />
-              </div>
-
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleToggleAllDirCpfs}
-                disabled={dirRevealingAll || filteredDirectory.length === 0}
-                className="h-9 px-3.5 rounded-xl bg-cyan-600/20 border border-cyan-500/35 hover:bg-cyan-600/30 text-cyan-200 text-xs font-bold gap-1.5 cursor-pointer"
-              >
-                {dirRevealingAll ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Eye className="w-3.5 h-3.5" />
-                )}
-                <span>Ver / Ocultar Todos</span>
-              </Button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto divide-y divide-white/8 bg-[#080D1A]">
-              {cpfDirectoryLoading ? (
-                <div className="py-12 text-center text-xs text-slate-400">
-                  <Loader2 className="w-6 h-6 text-cyan-400 animate-spin mx-auto mb-2" />
-                  Consultando cadastro sincronizado do GESTOR...
-                </div>
-              ) : filteredDirectory.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400">
-                  Nenhum colaborador encontrado para esta busca.
-                </div>
-              ) : (
-                filteredDirectory.map((c) => {
-                  const origIdx = cpfDirectoryList.indexOf(c);
-                  const key = getDirKey(c, origIdx);
-                  const isRev = Boolean(dirVisibleCpfKeys[key] && dirRevealedCpfs[key]);
-                  const displayCpf = isRev ? dirRevealedCpfs[key] : c.cpfMascarado || "Sem CPF";
-
-                  return (
-                    <div
-                      key={key}
-                      className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-white/[0.03]"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-white truncate">{c.nome}</span>
-                          {c.registroGestor != null && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                              #{c.registroGestor}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
-                        <span className={isRev ? "text-white font-bold" : "text-slate-400"}>
-                          {displayCpf}
-                        </span>
-
-                        {c.temCpfCadastrado && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleDirCpf(c, key)}
-                            disabled={dirRevealingKey === key}
-                            className="p-1.5 rounded-lg text-cyan-400 hover:text-cyan-300 hover:bg-white/8 transition-colors cursor-pointer"
-                            title={isRev ? "Ocultar CPF" : "Ver CPF completo (auditado LGPD)"}
-                          >
-                            {dirRevealingKey === key ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : isRev ? (
-                              <EyeOff className="w-3.5 h-3.5" />
-                            ) : (
-                              <Eye className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        )}
-
-                        {isRev && dirRevealedCpfs[key] && (
-                          <button
-                            type="button"
-                            onClick={() => handleCopyCpf(dirRevealedCpfs[key], key, true)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-sans font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                            title="Copiar 11 dígitos sem pontuação para nomear o PDF"
-                          >
-                            {copiedId === key ? (
-                              <Check className="w-3 h-3" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                            <span>Copiar</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="px-6 py-3 border-t border-white/10 bg-[#0E1528] flex items-center justify-between text-[11px] text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                Toda revelação de CPF é registrada na trilha LGPD (Prov. 213/2026)
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setCpfDirectoryOpen(false)}
-                className="h-8 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs cursor-pointer"
-              >
-                Fechar
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal de Exclusão LGPD */}
       {itemToDelete && (

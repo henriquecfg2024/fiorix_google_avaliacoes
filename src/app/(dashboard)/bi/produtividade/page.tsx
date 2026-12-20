@@ -3,32 +3,17 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import {
-  Search,
-  Download,
   Check,
+  Clock,
   Laptop,
   Inbox,
   RefreshCw,
-  Sparkles,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-  RotateCcw,
-  SlidersHorizontal,
   FileText,
   BarChart3,
   Layers,
   Users,
   ArrowRight,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
-  Printer,
   X,
-  Clock,
-  Activity,
   Info,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -42,11 +27,33 @@ import {
   MATRIZ_PRESENCIAL,
   MATRIZ_TODOS,
   VOLUMES_BENCHMARK,
-  type MatrizHeatmap,
-  type ServicoItem,
 } from "@/lib/bi-produtividade-benchmark";
+import {
+  DIAS_HEATMAP,
+  DIAS_NOMES,
+  HORAS_HEATMAP,
+  agruparOrdenado,
+  encontrarPico,
+  formatarPct,
+  montarCurva,
+  montarMatrizReal,
+  normalizarRegistro,
+  pertenceAoCanal,
+  somarQuantidade,
+  somarTotais,
+  type AbaNavegacao,
+  type CanalFiltro,
+  type ColunaOrdenacao,
+  type FiltroHorario,
+  type RawProdutividadeRow,
+  type RegistroNormalizado,
+} from "@/lib/bi/produtividade-helpers";
+import { abrirImpressaoListagemProdutividade } from "@/lib/bi/produtividade-print";
+import { ProdutividadeFiltrosDestaques } from "@/components/bi/ProdutividadeFiltrosDestaques";
 import { FiorixSkeleton } from "@/components/fiorix/FiorixSkeleton";
 import type { ProdutividadeRegistro } from "@/components/bi/ProdutividadeEquipePanel";
+
+export type { FiltroHorario };
 
 const ProdutividadeEquipePanel = dynamic(
   () =>
@@ -63,287 +70,35 @@ const ProdutividadeEquipePanel = dynamic(
   }
 );
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CONFIGURAÇÕES DE REGRAS DE NEGÓCIO E CLASSIFICAÇÃO DE CANAL
-// ─────────────────────────────────────────────────────────────────────────────
-
-const CAIXAS_DIGITAIS = ["eProtocolo", "GuilhermeM", "Rafael", "Intimação", "Intimacao"];
-
-const normalizeNome = (valor: string) =>
-  (valor || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
-const isDigital = (nome: string) =>
-  CAIXAS_DIGITAIS.some((item) => normalizeNome(nome).includes(normalizeNome(item)));
-
-type CanalFiltro = "todos" | "digital" | "presencial";
-type AbaNavegacao = "visao_geral" | "produtividade" | "servicos";
-
-export interface FiltroHorario {
-  dia: string | null; // "Seg", "Ter", etc. ou null para todas as faixas do horário
-  hora: number;       // 8, 9, 10, ... 17
-  count?: number;
-}
-
-// Dia da semana indexado por Date#getUTCDay() (0 = domingo)
-const DIA_KEYS_POR_DOW = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-
-// Fallback textual quando a DATA não estiver disponível (aceita português e inglês)
-const DIA_ALIASES: Array<[string, string]> = [
-  ["segunda", "Seg"],
-  ["monday", "Seg"],
-  ["terca", "Ter"],
-  ["tuesday", "Ter"],
-  ["quarta", "Qua"],
-  ["wednesday", "Qua"],
-  ["quinta", "Qui"],
-  ["thursday", "Qui"],
-  ["sexta", "Sex"],
-  ["friday", "Sex"],
-  ["sabado", "Sáb"],
-  ["saturday", "Sáb"],
-  ["domingo", "Dom"],
-  ["sunday", "Dom"],
-];
-
-const DIAS_NOMES: Record<string, string> = {
-  Seg: "Segunda-feira",
-  Ter: "Terça-feira",
-  Qua: "Quarta-feira",
-  Qui: "Quinta-feira",
-  Sex: "Sexta-feira",
-  Sáb: "Sábado",
-  Dom: "Domingo",
-};
-
-interface RawProdutividadeRow {
-  [key: string]: unknown;
-  DATA?: string;
-  HORA_NUM?: number;
-  DIA_SEMANA?: string;
-  HORA?: string;
-  PEDIDO?: string;
-  NOME?: string;
-  TIPO?: string;
-  TIPO_PEDIDO?: string;
-  TIPO_DETALHADO?: string;
-  QUANTIDADE?: number;
-}
-
-// Registro pronto para filtros: dia/hora resolvidos e quantidade numérica
-interface RegistroNormalizado extends ServicoItem {
-  horaNum: number;
-  diaKey: string | null;
-  quantidade: number;
-}
-
-// Opções de paginação e ordenação por coluna — Padrão FIORIX
-type ColunaOrdenacao = "dataHora" | "numero" | "colaborador" | "canal" | "tipoDetalhado";
-
-const ROTULO_COLUNA_ORDEM: Record<ColunaOrdenacao, string> = {
-  dataHora: "Data / Hora",
-  numero: "Serviço",
-  colaborador: "Colaborador",
-  canal: "Canal",
-  tipoDetalhado: "Tipo / Detalhe",
-};
-
-const OPCOES_ITENS_PAGINA = [10, 25, 50] as const;
-
-const escapeHtml = (valor: string) =>
-  String(valor ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-
-const DIAS_HEATMAP = [
-  { key: "Seg", label: "Seg" },
-  { key: "Ter", label: "Ter" },
-  { key: "Qua", label: "Qua" },
-  { key: "Qui", label: "Qui" },
-  { key: "Sex", label: "Sex" },
-  { key: "Sáb", label: "Sáb" },
-  { key: "Dom", label: "Dom" },
-];
-
-const HORAS_HEATMAP = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
-
-// ─────────────────────────────────────────────────────────────────────────────
-// HELPERS DE NORMALIZAÇÃO E AGREGAÇÃO DOS DADOS REAIS
-// ─────────────────────────────────────────────────────────────────────────────
-
-const formatarPct = (parte: number, total: number) =>
-  total > 0 ? `${((parte / total) * 100).toFixed(1).replace(".", ",")}%` : "0%";
-
-const formatarDataCurta = (iso: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
-};
-
-/** Dia da semana pela data civil (YYYY-MM-DD do banco, já no calendário de São Paulo); o texto é só fallback. */
-const resolverDiaKey = (data: string, diaSemana: unknown): string | null => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(data);
-  if (m) {
-    const dow = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
-    return DIA_KEYS_POR_DOW[dow] ?? null;
+const ProdutividadeVisaoGeralSection = dynamic(
+  () =>
+    import("@/components/bi/ProdutividadeVisaoGeralSection").then(
+      (m) => m.ProdutividadeVisaoGeralSection
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-8 text-center text-xs text-slate-400">
+        Carregando mapa de calor e evolução diária…
+      </div>
+    ),
   }
-  const texto = normalizeNome(String(diaSemana ?? ""));
-  if (!texto) return null;
-  for (const [alias, key] of DIA_ALIASES) {
-    if (texto.includes(alias)) return key;
+);
+
+const ProdutividadeServicosSection = dynamic(
+  () =>
+    import("@/components/bi/ProdutividadeServicosSection").then(
+      (m) => m.ProdutividadeServicosSection
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-8 text-center text-xs text-slate-400">
+        Carregando listagem de serviços…
+      </div>
+    ),
   }
-  return null;
-};
-
-const resolverHora = (r: RawProdutividadeRow): number => {
-  if (r.HORA_NUM !== undefined && r.HORA_NUM !== null) {
-    const n = Number(r.HORA_NUM);
-    if (Number.isFinite(n)) return n;
-  }
-  const m = /(\d{1,2}):(\d{2})/.exec(String(r.HORA ?? ""));
-  return m ? Number(m[1]) : -1;
-};
-
-const normalizarRegistro = (r: RawProdutividadeRow, idx: number): RegistroNormalizado => {
-  const nome = String(r.NOME || "").trim() || "Não informado";
-  const canalDigital = isDigital(nome);
-  const data = r.DATA ? String(r.DATA).slice(0, 10) : "";
-  const horaNum = resolverHora(r);
-  const horaMatch = /(\d{1,2}):(\d{2})/.exec(String(r.HORA ?? ""));
-  const hora = horaMatch
-    ? `${horaMatch[1].padStart(2, "0")}:${horaMatch[2]}`
-    : horaNum >= 0
-    ? `${String(horaNum).padStart(2, "0")}:00`
-    : "--:--";
-  const dataFormatada = data ? `${data.slice(8, 10)}/${data.slice(5, 7)}` : "--/--";
-
-  return {
-    id: String(idx + 1),
-    numero: String(r.PEDIDO ?? "").replace(/^#/, "").trim() || "—",
-    dataHora: `${dataFormatada} · ${hora}`,
-    data,
-    hora,
-    horaNum,
-    diaKey: resolverDiaKey(data, r.DIA_SEMANA),
-    diaSemana: undefined,
-    colaborador: nome,
-    canal: canalDigital ? "Digital ONR" : "Presencial",
-    tipo: String(r.TIPO || "").toUpperCase() === "CERTIDÃO" ? "CERTIDÃO" : "TÍTULO",
-    tipoServico: String(r.TIPO_PEDIDO || (canalDigital ? "Digital ONR" : "Presencial")),
-    tipoDetalhado: String(r.TIPO_DETALHADO || r.TIPO_PEDIDO || "Serviço cartorário"),
-    quantidade: Number(r.QUANTIDADE) > 0 ? Number(r.QUANTIDADE) : 1,
-  };
-};
-
-const pertenceAoCanal = (canal: RegistroNormalizado["canal"], filtro: CanalFiltro) =>
-  filtro === "todos" || (filtro === "digital" ? canal === "Digital ONR" : canal === "Presencial");
-
-const somarQuantidade = (lista: RegistroNormalizado[]) =>
-  lista.reduce((acc, r) => acc + r.quantidade, 0);
-
-const somarTotais = (lista: RegistroNormalizado[]) => {
-  let digital = 0;
-  let presencial = 0;
-  lista.forEach((r) => {
-    if (r.canal === "Digital ONR") digital += r.quantidade;
-    else presencial += r.quantidade;
-  });
-  const total = digital + presencial;
-  return {
-    total,
-    digital,
-    presencial,
-    digitalPct: formatarPct(digital, total),
-    presencialPct: formatarPct(presencial, total),
-  };
-};
-
-/** Agrupa somando quantidades e ordena do maior para o menor. */
-const agruparOrdenado = (
-  lista: RegistroNormalizado[],
-  chaveDe: (r: RegistroNormalizado) => string
-) => {
-  const grupos = new Map<string, { chave: string; total: number; amostra: RegistroNormalizado }>();
-  lista.forEach((r) => {
-    const chave = chaveDe(r);
-    const atual = grupos.get(chave);
-    if (atual) atual.total += r.quantidade;
-    else grupos.set(chave, { chave, total: r.quantidade, amostra: r });
-  });
-  return Array.from(grupos.values()).sort((a, b) => b.total - a.total);
-};
-
-/** Dia/hora com maior volume (considera todos os horários registrados). */
-const encontrarPico = (lista: RegistroNormalizado[]) => {
-  const contagem = new Map<string, { diaKey: string; hora: number; count: number }>();
-  lista.forEach((r) => {
-    if (!r.diaKey || r.horaNum < 0) return;
-    const chave = `${r.diaKey}|${r.horaNum}`;
-    const atual = contagem.get(chave);
-    if (atual) atual.count += r.quantidade;
-    else contagem.set(chave, { diaKey: r.diaKey, hora: r.horaNum, count: r.quantidade });
-  });
-  let pico: { diaKey: string; hora: number; count: number } | null = null;
-  contagem.forEach((c) => {
-    if (!pico || c.count > pico.count) pico = c;
-  });
-  return pico as { diaKey: string; hora: number; count: number } | null;
-};
-
-/** Matriz real do heatmap (dias x 8h–17h) com níveis relativos ao maior valor. */
-const montarMatrizReal = (lista: RegistroNormalizado[]) => {
-  const matriz: MatrizHeatmap = {};
-  DIAS_HEATMAP.forEach((d) => {
-    matriz[d.key] = {};
-    HORAS_HEATMAP.forEach((h) => {
-      matriz[d.key][h] = { level: 0, count: 0 };
-    });
-  });
-
-  let fora = 0;
-  lista.forEach((r) => {
-    const cell = r.diaKey ? matriz[r.diaKey]?.[r.horaNum] : undefined;
-    if (cell) cell.count += r.quantidade;
-    else fora += r.quantidade;
-  });
-
-  const celulas = Object.values(matriz).flatMap((linha) => Object.values(linha));
-  const max = Math.max(0, ...celulas.map((c) => c.count));
-  celulas.forEach((c) => {
-    if (c.count === 0) c.level = 0;
-    else if (c.count === max) c.level = 4;
-    else {
-      const razao = c.count / max;
-      c.level = razao >= 0.6 ? 3 : razao >= 0.3 ? 2 : 1;
-    }
-  });
-
-  return { matrizHeatmapAtiva: matriz, entradasForaDoMapa: fora };
-};
-
-// Geometria do gráfico "Volume ao longo do dia" (viewBox 500 x 120)
-const CURVA_X0 = 30;
-const CURVA_X1 = 490;
-const CURVA_Y_BASE = 100;
-const CURVA_ALTURA = 90;
-const xDaHora = (indice: number, total: number) =>
-  CURVA_X0 + (indice * (CURVA_X1 - CURVA_X0)) / Math.max(1, total - 1);
-
-const montarCurva = (valores: number[], max: number) => {
-  const pontos = valores.map((v, i) => [xDaHora(i, valores.length), CURVA_Y_BASE - (v / max) * CURVA_ALTURA]);
-  let linha = `M ${pontos[0][0].toFixed(1)} ${pontos[0][1].toFixed(1)}`;
-  for (let i = 1; i < pontos.length; i++) {
-    const [x0, y0] = pontos[i - 1];
-    const [x1, y1] = pontos[i];
-    const xm = ((x0 + x1) / 2).toFixed(1);
-    linha += ` C ${xm} ${y0.toFixed(1)}, ${xm} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
-  }
-  return { linha, area: `${linha} L ${CURVA_X1} ${CURVA_Y_BASE} L ${CURVA_X0} ${CURVA_Y_BASE} Z` };
-};
+);
 
 export default function ProdutividadePage() {
   // Estados da página
@@ -374,8 +129,6 @@ export default function ProdutividadePage() {
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [paginaAtual, setPaginaAtual] = useState(1);
   const [itensPorPagina, setItensPorPagina] = useState<number>(10);
-  const [menuImprimirAberto, setMenuImprimirAberto] = useState(false);
-  const printMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setPaginaAtual(1);
@@ -392,17 +145,6 @@ export default function ProdutividadePage() {
     sortOrder,
     itensPorPagina,
   ]);
-
-  useEffect(() => {
-    if (!menuImprimirAberto) return;
-    const handleClickFora = (event: MouseEvent) => {
-      if (printMenuRef.current && !printMenuRef.current.contains(event.target as Node)) {
-        setMenuImprimirAberto(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickFora);
-    return () => document.removeEventListener("mousedown", handleClickFora);
-  }, [menuImprimirAberto]);
 
   // Carregar dados reais da API com recorte de período no servidor (Fase 4C)
   const fetchData = useCallback(
@@ -1474,297 +1216,26 @@ export default function ProdutividadePage() {
     toast.success(`Exportados ${servicosOrdenados.length.toLocaleString("pt-BR")} serviços em formato CSV.`);
   };
 
-  // Impressão Oficial da Listagem — Padrão FIORIX (página atual ou todos os registros filtrados)
+  // Impressão Oficial da Listagem — delegada ao helper puro (Bloco 4C Parte 2)
   const handleImprimirListagem = (escopo: "pagina" | "todos") => {
-    setMenuImprimirAberto(false);
-    const registrosImprimir = escopo === "pagina" ? servicosPaginados : servicosOrdenados;
-
-    if (registrosImprimir.length === 0) {
-      toast.warning("Nenhum registro disponível para impressão com os filtros atuais.");
-      return;
-    }
-
-    const printWin = window.open("", "_blank");
-    if (!printWin) {
-      toast.error("Permita pop-ups no navegador para abrir a listagem de impressão.");
-      return;
-    }
-
-    const tituloCanal =
-      filtroCanal === "digital"
-        ? "Serviços Digitais · ONR"
-        : filtroCanal === "presencial"
-        ? "Serviços Presenciais · Balcão"
-        : "Todos os Canais Consolidados";
-
-    const periodoTexto =
-      startDate || endDate
-        ? `${startDate ? formatarDataCurta(startDate) : "Início"} a ${endDate ? formatarDataCurta(endDate) : "Hoje"}`
-        : "Período integral";
-
-    const escopoTexto =
-      escopo === "pagina"
-        ? `Página ${paginaSeguraTabela} de ${totalPaginasTabela} (${registrosImprimir.length.toLocaleString("pt-BR")} registros)`
-        : `Listagem completa filtrada (${registrosImprimir.length.toLocaleString("pt-BR")} registros)`;
-
-    const ordemTexto = `${ROTULO_COLUNA_ORDEM[sortBy]} (${sortOrder === "asc" ? "Crescente" : "Decrescente"})`;
-    const resumoCanal = metricasServicosCanais[filtroCanal];
-    const filtrosExtras: string[] = [];
-    if (filtroHorario) {
-      filtrosExtras.push(
-        `Horário: ${filtroHorario.dia ? `${DIAS_NOMES[filtroHorario.dia] || filtroHorario.dia} ` : ""}às ${filtroHorario.hora}h`
-      );
-    }
-    if (filtroTipo !== "TODOS") filtrosExtras.push(`Tipo: ${filtroTipo}`);
-    if (filtroColaborador !== "TODOS") filtrosExtras.push(`Colaborador: ${filtroColaborador}`);
-    if (buscaTabela.trim()) filtrosExtras.push(`Busca: "${buscaTabela.trim()}"`);
-
-    const emitidoEm = new Date().toLocaleString("pt-BR");
-    const offsetNumeracao = escopo === "pagina" ? (paginaSeguraTabela - 1) * itensPorPagina : 0;
-
-    const linhasHtml = registrosImprimir
-      .map((item, idx) => {
-        const dataCompleta = item.data ? `${formatarDataCurta(item.data)} · ${item.hora}` : item.dataHora;
-        return `
-          <tr>
-            <td class="col-seq">${offsetNumeracao + idx + 1}</td>
-            <td class="col-data">${escapeHtml(dataCompleta)}</td>
-            <td class="col-num">${escapeHtml(String(item.numero).replace(/^#/, ""))}</td>
-            <td>${escapeHtml(item.colaborador)}</td>
-            <td>
-              <span class="badge ${item.canal === "Digital ONR" ? "badge-digital" : "badge-presencial"}">
-                ${escapeHtml(item.canal)}
-              </span>
-            </td>
-            <td>${escapeHtml(item.tipoDetalhado)}</td>
-          </tr>
-        `;
-      })
-      .join("");
-
-    printWin.document.write(`<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8" />
-  <title>Relatório de Recepção e Serviços — 7º RI de São Paulo</title>
-  <style>
-    @page { size: A4 portrait; margin: 12mm; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 16px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      color: #0f172a;
-      background: #ffffff;
-      font-size: 11px;
-      line-height: 1.4;
-    }
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 16px;
-      border-bottom: 2px solid #0f172a;
-      padding-bottom: 10px;
-      margin-bottom: 12px;
-    }
-    .brand {
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #0369a1;
-      margin-bottom: 2px;
-    }
-    .title {
-      font-size: 16px;
-      font-weight: 800;
-      color: #0f172a;
-      margin: 0;
-    }
-    .subtitle {
-      font-size: 11px;
-      color: #475569;
-      margin: 2px 0 0 0;
-    }
-    .meta-right {
-      text-align: right;
-      font-size: 10px;
-      color: #475569;
-      white-space: nowrap;
-    }
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .summary-card {
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      padding: 7px 10px;
-      background: #f8fafc;
-    }
-    .summary-label {
-      font-size: 9px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #64748b;
-    }
-    .summary-val {
-      font-size: 14px;
-      font-weight: 800;
-      color: #0f172a;
-      margin-top: 2px;
-    }
-    .filters-bar {
-      font-size: 10px;
-      color: #334155;
-      background: #f1f5f9;
-      border: 1px solid #e2e8f0;
-      border-radius: 6px;
-      padding: 6px 10px;
-      margin-bottom: 12px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 10.5px;
-    }
-    thead { display: table-header-group; }
-    tr { break-inside: avoid; page-break-inside: avoid; }
-    th {
-      background: #0f172a;
-      color: #ffffff;
-      font-size: 9.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      text-align: left;
-      padding: 7px 8px;
-      border: 1px solid #0f172a;
-    }
-    td {
-      padding: 6px 8px;
-      border-bottom: 1px solid #e2e8f0;
-      vertical-align: top;
-      color: #1e293b;
-    }
-    tbody tr:nth-child(even) td { background: #f8fafc; }
-    .col-seq { width: 34px; color: #64748b; font-family: monospace; text-align: right; }
-    .col-data { width: 118px; white-space: nowrap; font-family: monospace; }
-    .col-num { width: 92px; font-weight: 700; font-family: monospace; color: #1d4ed8; }
-    .badge {
-      display: inline-block;
-      padding: 1px 6px;
-      border-radius: 4px;
-      font-size: 9.5px;
-      font-weight: 700;
-      border: 1px solid transparent;
-      white-space: nowrap;
-    }
-    .badge-digital { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
-    .badge-presencial { background: #f0f9ff; color: #0369a1; border-color: #bae6fd; }
-    .footer {
-      margin-top: 14px;
-      padding-top: 8px;
-      border-top: 1px solid #cbd5e1;
-      display: flex;
-      justify-content: space-between;
-      font-size: 9.5px;
-      color: #64748b;
-    }
-    @media print {
-      body { padding: 0; }
-    }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      <div class="brand">7º Oficial de Registro de Imóveis de São Paulo • Sistema FIORIX</div>
-      <h1 class="title">Relatório de Recepção — ${escapeHtml(tituloCanal)}</h1>
-      <p class="subtitle">Período: ${escapeHtml(periodoTexto)} • ${escapeHtml(escopoTexto)}</p>
-    </div>
-    <div class="meta-right">
-      <div><strong>Emitido em:</strong> ${escapeHtml(emitidoEm)}</div>
-      <div><strong>Ordenação:</strong> ${escapeHtml(ordemTexto)}</div>
-    </div>
-  </div>
-
-  <div class="summary-grid">
-    <div class="summary-card">
-      <div class="summary-label">Movimentações Filtradas</div>
-      <div class="summary-val">${totalServicosTabela.toLocaleString("pt-BR")}</div>
-    </div>
-    <div class="summary-card">
-      <div class="summary-label">Protocolos Únicos</div>
-      <div class="summary-val">${resumoCanal.protocolos.toLocaleString("pt-BR")}</div>
-    </div>
-    <div class="summary-card">
-      <div class="summary-label">Certidões / Títulos</div>
-      <div class="summary-val">${resumoCanal.certidoes.toLocaleString("pt-BR")} / ${resumoCanal.titulos.toLocaleString("pt-BR")}</div>
-    </div>
-    <div class="summary-card">
-      <div class="summary-label">Registros Impressos</div>
-      <div class="summary-val">${registrosImprimir.length.toLocaleString("pt-BR")}</div>
-    </div>
-  </div>
-
-  <div class="filters-bar">
-    <strong>Escopo ativo:</strong> Canal: ${escapeHtml(tituloCanal)} | Ordem: ${escapeHtml(ordemTexto)}${
-      filtrosExtras.length > 0 ? ` | ${escapeHtml(filtrosExtras.join(" | "))}` : ""
-    }
-  </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th class="col-seq">#</th>
-        <th class="col-data">Data / Hora</th>
-        <th class="col-num">Serviço</th>
-        <th>Colaborador</th>
-        <th>Canal</th>
-        <th>Tipo / Detalhe</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${linhasHtml}
-    </tbody>
-  </table>
-
-  <div class="footer">
-    <span>7º Oficial de Registro de Imóveis de São Paulo • Gestão de Qualidade e Prazos</span>
-    <span>Total impresso: ${registrosImprimir.length.toLocaleString("pt-BR")} de ${totalServicosTabela.toLocaleString("pt-BR")} movimentações</span>
-  </div>
-</body>
-</html>`);
-    printWin.document.close();
-    setTimeout(() => {
-      try {
-        printWin.focus();
-        printWin.print();
-      } catch {}
-    }, 220);
-  };
-
-  // Cores de intensidade do Heatmap
-  const getCellColor = (level: number, count = 0) => {
-    switch (level) {
-      case 4:
-        return "bg-amber-400 border-amber-300 text-slate-900 shadow-[0_0_14px_rgba(251,191,36,0.6)] font-bold";
-      case 3:
-        return "bg-emerald-500/90 border-emerald-400/60 text-white font-medium";
-      case 2:
-        return "bg-teal-600/70 border-teal-500/50 text-white";
-      case 1:
-        return "bg-slate-800/90 border-slate-700/70 text-slate-300";
-      default:
-        return count > 0
-          ? "bg-slate-800/70 border-slate-700/60 text-slate-300"
-          : "bg-[#0E1528]/80 border-white/[0.04] text-slate-600 hover:border-white/20";
-    }
+    abrirImpressaoListagemProdutividade({
+      escopo,
+      registrosImprimir: escopo === "pagina" ? servicosPaginados : servicosOrdenados,
+      totalServicosTabela,
+      paginaSeguraTabela,
+      totalPaginasTabela,
+      itensPorPagina,
+      filtroCanal,
+      startDate,
+      endDate,
+      sortBy,
+      sortOrder,
+      resumoCanal: metricasServicosCanais[filtroCanal],
+      filtroHorario,
+      filtroTipo,
+      filtroColaborador,
+      buscaTabela,
+    });
   };
 
   // Nunca exibir números ilustrativos como se fossem reais: sem dados reais, mostra carregamento ou estado vazio honesto
@@ -2276,197 +1747,35 @@ export default function ProdutividadePage() {
           </div>
         </div>
 
-        {/* ───────────────────────────────────────────────────────────── */}
-        {/* BARRA DE FILTROS (SINCRONIZADA INTELIGENTEMENTE COM OS CARDS) */}
-        {/* ───────────────────────────────────────────────────────────── */}
-        <div className="rounded-[22px] border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-4 sm:p-5 shadow-xl space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-            {/* Data Inicial */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                Data inicial
-              </label>
-              <div className="relative">
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => {
-                    setStartDate(e.target.value);
-                    if (filtroHorario) setFiltroHorario(null);
-                  }}
-                  className="w-full rounded-xl bg-[#080D1A] border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/80 transition-colors"
-                />
-              </div>
-            </div>
-
-            {/* Data Final */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                Data final
-              </label>
-              <div className="relative">
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => {
-                    setEndDate(e.target.value);
-                    if (filtroHorario) setFiltroHorario(null);
-                  }}
-                  className="w-full rounded-xl bg-[#080D1A] border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/80 transition-colors"
-                />
-              </div>
-            </div>
-
-            {/* Seletor de Canal */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                Canal (Filtro inteligente)
-              </label>
-              <div className="relative">
-                <select
-                  value={filtroCanal}
-                  onChange={(e) => handleSelecionarCanal(e.target.value as CanalFiltro)}
-                  className="w-full rounded-xl bg-[#080D1A] border border-cyan-500/40 px-3 py-2 text-xs text-white font-medium focus:outline-none focus:border-cyan-400 appearance-none transition-colors cursor-pointer"
-                >
-                  <option value="todos">{heroCardsAba.todos.resumoSelect}</option>
-                  <option value="digital">{heroCardsAba.digital.resumoSelect}</option>
-                  <option value="presencial">{heroCardsAba.presencial.resumoSelect}</option>
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-cyan-400 absolute right-3 top-3 pointer-events-none" />
-              </div>
-            </div>
-
-            {/* Botão Mais Filtros */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsMaisFiltrosOpen(!isMaisFiltrosOpen)}
-                className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                  isMaisFiltrosOpen || filtroTipo !== "TODOS" || filtroColaborador !== "TODOS"
-                    ? "bg-indigo-600/30 border-indigo-400 text-white"
-                    : "bg-[#080D1A] border-white/15 text-slate-300 hover:text-white hover:bg-white/5"
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Mais filtros</span>
-                {(filtroTipo !== "TODOS" || filtroColaborador !== "TODOS") && (
-                  <span className="w-2 h-2 rounded-full bg-cyan-400" />
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Gaveta expansível de Mais Filtros */}
-          {isMaisFiltrosOpen && (
-            <div className="pt-3 border-t border-white/8 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end animate-in fade-in duration-200">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                  Tipo de Registro
-                </label>
-                <select
-                  value={filtroTipo}
-                  onChange={(e) => setFiltroTipo(e.target.value)}
-                  className="w-full rounded-xl bg-[#080D1A] border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/80 cursor-pointer"
-                >
-                  <option value="TODOS">Todos os tipos (Título e Certidão)</option>
-                  <option value="TÍTULO">TÍTULO</option>
-                  <option value="CERTIDÃO">CERTIDÃO</option>
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                  Colaborador / Operador
-                </label>
-                <select
-                  value={filtroColaborador}
-                  onChange={(e) => setFiltroColaborador(e.target.value)}
-                  className="w-full rounded-xl bg-[#080D1A] border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/80 cursor-pointer"
-                >
-                  <option value="TODOS">Todos os colaboradores</option>
-                  {filtroColaborador !== "TODOS" &&
-                    !colaboradoresDisponiveis.some(([nome]) => nome === filtroColaborador) && (
-                      <option value={filtroColaborador}>{filtroColaborador}</option>
-                    )}
-                  {colaboradoresDisponiveis.map(([nome, canal]) => (
-                    <option key={nome} value={nome}>
-                      {nome} ({canal === "Digital ONR" ? "Digital" : "Balcão"})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={handleLimparFiltros}
-                  className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white px-3 py-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Limpar filtros secundários</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* ───────────────────────────────────────────────────────────── */}
-        {/* SUB-FAIXA DE DESTAQUES INTELIGENTES (CONTEXTUAIS POR ABA)     */}
-        {/* ───────────────────────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* DESTAQUE 1 */}
-          <div className="rounded-[20px] border border-white/10 bg-[#0B1020]/90 p-5 shadow-lg space-y-1.5 transition-all duration-300">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
-                {destaquesPorAba.card1.label}
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 font-bold shrink-0">
-                {destaquesPorAba.card1.badge}
-              </span>
-            </div>
-            <div className="text-base font-bold text-white tracking-tight">
-              {destaquesPorAba.card1.titulo}
-            </div>
-            <p className="text-xs text-slate-300">{destaquesPorAba.card1.detalhe}</p>
-          </div>
-
-          {/* DESTAQUE 2 */}
-          <div className="rounded-[20px] border border-white/10 bg-[#0B1020]/90 p-5 shadow-lg space-y-1.5 transition-all duration-300">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
-                {destaquesPorAba.card2.label}
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 font-bold shrink-0">
-                {destaquesPorAba.card2.badge}
-              </span>
-            </div>
-            <div className="text-base font-bold text-white tracking-tight flex items-center gap-2">
-              <span>{destaquesPorAba.card2.titulo}</span>
-              {activeTab === "visao_geral" && filtroCanal === "presencial" && (
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">
-                  Balcão
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-300">{destaquesPorAba.card2.detalhe}</p>
-          </div>
-
-          {/* DESTAQUE 3 */}
-          <div className="rounded-[20px] border border-white/10 bg-[#0B1020]/90 p-5 shadow-lg space-y-1.5 transition-all duration-300">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
-                {destaquesPorAba.card3.label}
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 font-bold shrink-0">
-                {destaquesPorAba.card3.badge}
-              </span>
-            </div>
-            <div className="text-base font-bold text-white tracking-tight">
-              {destaquesPorAba.card3.titulo}
-            </div>
-            <p className="text-xs text-slate-300">{destaquesPorAba.card3.detalhe}</p>
-          </div>
-        </div>
+        <ProdutividadeFiltrosDestaques
+          activeTab={activeTab}
+          startDate={startDate}
+          endDate={endDate}
+          filtroCanal={filtroCanal}
+          filtroTipo={filtroTipo}
+          filtroColaborador={filtroColaborador}
+          isMaisFiltrosOpen={isMaisFiltrosOpen}
+          resumosSelectCanal={{
+            todos: heroCardsAba.todos.resumoSelect,
+            digital: heroCardsAba.digital.resumoSelect,
+            presencial: heroCardsAba.presencial.resumoSelect,
+          }}
+          colaboradoresDisponiveis={colaboradoresDisponiveis}
+          destaquesPorAba={destaquesPorAba}
+          onChangeStartDate={(value) => {
+            setStartDate(value);
+            if (filtroHorario) setFiltroHorario(null);
+          }}
+          onChangeEndDate={(value) => {
+            setEndDate(value);
+            if (filtroHorario) setFiltroHorario(null);
+          }}
+          onSelecionarCanal={handleSelecionarCanal}
+          onToggleMaisFiltros={() => setIsMaisFiltrosOpen(!isMaisFiltrosOpen)}
+          onChangeFiltroTipo={setFiltroTipo}
+          onChangeFiltroColaborador={setFiltroColaborador}
+          onLimparFiltros={handleLimparFiltros}
+        />
 
         {/* LOADING PLACEHOLDER */}
         {loading && <FiorixSkeleton />}
@@ -2475,394 +1784,25 @@ export default function ProdutividadePage() {
         {/* SEÇÕES ANALÍTICAS DA VISÃO GERAL (FLUXO DE ENTRADAS)          */}
         {/* ───────────────────────────────────────────────────────────── */}
         {!loading && activeTab === "visao_geral" && (
-          <div className="space-y-6 animate-in fade-in duration-300">
-            {/* ───────────────────────────────────────────────────────── */}
-            {/* CARD HEATMAP: ENTRADA DE CERTIDÕES e TÍTULOS             */}
-            {/* ───────────────────────────────────────────────────────── */}
-            <div className="rounded-[24px] border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-6 shadow-xl space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
-                    <span>ENTRADA DE CERTIDÕES e TÍTULOS</span>
-                    <span className="text-[11px] font-normal text-cyan-300">
-                      (Filtrado por: {filtroCanal === "todos" ? "Geral" : filtroCanal === "digital" ? "Digital ONR" : "Presencial"}
-                      {filtroHorario
-                        ? ` · ${filtroHorario.dia ? `${DIAS_NOMES[filtroHorario.dia]} às ` : "Faixa das "}${filtroHorario.hora}h`
-                        : ""}
-                      )
-                    </span>
-                  </h2>
-                  <p className="text-xs text-slate-300">
-                    Distribuição por dia da semana e hora · Clique em qualquer card de horário para filtrar todos os cards do painel
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {filtroHorario && (
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/60 text-cyan-300 text-xs font-bold shadow-[0_0_16px_rgba(6,182,212,0.35)] animate-in fade-in">
-                      <Clock className="w-3.5 h-3.5 text-cyan-400" />
-                      <span>
-                        {filtroHorario.dia ? `${DIAS_NOMES[filtroHorario.dia]} às ` : "Faixa das "}
-                        {filtroHorario.hora}h
-                        {` (${volumeCanalExibido.toLocaleString("pt-BR")} entradas)`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFiltroHorario(null);
-                          toast.info("Filtro de horário removido. Exibindo todos os horários.");
-                        }}
-                        className="p-0.5 rounded-full hover:bg-white/20 text-cyan-200 hover:text-white transition-colors cursor-pointer"
-                        title="Limpar filtro de horário"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-bold">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{destaquesExibidos.pico.badge}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Grid do Heatmap Operacional (8h às 17h) */}
-              <div className="overflow-x-auto pt-2">
-                <div className="min-w-[680px] space-y-1.5">
-                  <div className="flex items-center text-[10px] font-mono text-slate-300">
-                    <div className="w-12 text-right pr-3 font-bold">Dia</div>
-                    <div className="grid flex-1 grid-cols-10 gap-1.5">
-                      {HORAS_HEATMAP.map((h) => {
-                        const isColSelected = filtroHorario?.hora === h && filtroHorario?.dia === null;
-                        return (
-                          <button
-                            key={h}
-                            type="button"
-                            onClick={() => handleToggleColunaHora(h)}
-                            title={`Clique para filtrar todas as entradas das ${h}h (todos os dias)`}
-                            className={`text-center font-bold py-1 px-0.5 rounded-md transition-all cursor-pointer ${
-                              isColSelected
-                                ? "bg-cyan-500/30 text-cyan-200 border border-cyan-400/70 shadow-[0_0_12px_rgba(6,182,212,0.5)] scale-105"
-                                : "hover:bg-white/10 hover:text-white"
-                            }`}
-                          >
-                            {h}h
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {DIAS_HEATMAP.map((dia) => (
-                    <div key={dia.key} className="flex items-center">
-                      <div className="w-12 text-right pr-3 text-xs font-semibold text-slate-300">
-                        {dia.label}
-                      </div>
-                      <div className="grid flex-1 grid-cols-10 gap-1.5">
-                        {HORAS_HEATMAP.map((hora) => {
-                          const cell = matrizHeatmapAtiva[dia.key]?.[hora] || { level: 0, count: 0 };
-                          const isSelected =
-                            filtroHorario !== null &&
-                            filtroHorario.hora === hora &&
-                            (filtroHorario.dia === null || filtroHorario.dia === dia.key);
-                          const isDimmed = filtroHorario !== null && !isSelected;
-
-                          const colorClass = getCellColor(cell.level, cell.count);
-                          const interactiveClass = isSelected
-                            ? "ring-2 ring-cyan-400 scale-105 shadow-[0_0_20px_rgba(6,182,212,0.9)] z-20 brightness-125"
-                            : isDimmed
-                            ? "opacity-30 hover:opacity-85 hover:scale-105"
-                            : "hover:scale-105 hover:z-10";
-
-                          return (
-                            <button
-                              type="button"
-                              key={hora}
-                              onClick={() => handleToggleHorario(dia.key, hora, cell.count)}
-                              title={`${dia.label}, ${hora}h: ${cell.count} entradas no canal ${filtroCanal}. Clique para filtrar todos os cards.`}
-                              className={`h-9 rounded-md border flex items-center justify-center transition-all duration-200 cursor-pointer group relative ${colorClass} ${interactiveClass}`}
-                            >
-                              {cell.count > 0 && (
-                                <span
-                                  className={`text-[10px] font-mono leading-none ${
-                                    cell.level === 4
-                                      ? "font-black text-slate-900"
-                                      : cell.level === 3
-                                      ? "font-extrabold text-white"
-                                      : cell.level === 2
-                                      ? "font-bold text-white/95"
-                                      : "font-semibold text-slate-300"
-                                  }`}
-                                >
-                                  {cell.count}
-                                </span>
-                              )}
-                              {isSelected && (
-                                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Legenda do Heatmap */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-white/8 text-xs text-slate-300">
-                <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span>* Mostrando horários operacionais do cartório (8h às 17h)</span>
-                  {hasRealData && (startDate || endDate) && (
-                    <span>
-                      · Período: {startDate ? formatarDataCurta(startDate) : "início"} a{" "}
-                      {endDate ? formatarDataCurta(endDate) : "hoje"}
-                    </span>
-                  )}
-                  {isTruncated && (
-                    <span className="text-amber-300/95 font-medium">
-                      · Exibindo os 50.000 registros mais recentes do intervalo — reduza o período para ver tudo
-                    </span>
-                  )}
-                  {entradasForaDoMapa > 0 && (
-                    <span className="text-amber-300/90">
-                      · {entradasForaDoMapa.toLocaleString("pt-BR")} entradas fora das 8h–17h não aparecem no mapa
-                    </span>
-                  )}
-                  {!hasRealData && <span className="text-amber-300/90">· Dados ilustrativos</span>}
-                  <span className="text-cyan-400">· Clique em qualquer card de horário para filtrar o painel</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span>Menos</span>
-                  <span className="w-3.5 h-3.5 rounded bg-[#0E1528] border border-white/10" />
-                  <span className="w-3.5 h-3.5 rounded bg-slate-800" />
-                  <span className="w-3.5 h-3.5 rounded bg-teal-600" />
-                  <span className="w-3.5 h-3.5 rounded bg-emerald-500" />
-                  <span className="w-3.5 h-3.5 rounded bg-amber-400 shadow-sm" />
-                  <span>Mais (Pico)</span>
-                </div>
-              </div>
-            </div>
-
-            {/* ───────────────────────────────────────────────────────── */}
-            {/* CARD: Tipos de andamentos (REAGEM AO CANAL E AO HORÁRIO)  */}
-            {/* ───────────────────────────────────────────────────────── */}
-            <div className="rounded-[24px] border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-6 shadow-xl space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-base font-bold text-white tracking-tight">Tipos de andamentos</h2>
-                  <p className="text-xs text-slate-300">
-                    Comparação direta do volume recebido no canal{" "}
-                    <strong className="text-cyan-300 uppercase">{filtroCanal}</strong>
-                    {filtroHorario && (
-                      <span className="text-cyan-400 font-semibold">
-                        {" "}· Faixa das {filtroHorario.hora}h{filtroHorario.dia ? ` (${filtroHorario.dia})` : ""}
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <span className="text-xs font-mono text-slate-400">
-                  Total no canal:{" "}
-                  <strong className="text-white">
-                    {totaisExibidos[filtroCanal === "todos" ? "total" : filtroCanal].toLocaleString("pt-BR")}
-                  </strong>
-                </span>
-              </div>
-
-              <div className="space-y-4 pt-2">
-                {andamentosExibidos.length === 0 && (
-                  <p className="text-xs text-slate-400 py-4 text-center">
-                    Nenhum andamento registrado para o período e os filtros selecionados.
-                  </p>
-                )}
-                {andamentosExibidos.map((item) => (
-                  <div key={item.nome} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-white">{item.nome}</span>
-                      <span className="font-mono text-slate-300">
-                        {item.volume} · <strong className="text-cyan-300">{item.pct}</strong>
-                      </span>
-                    </div>
-                    <div className="w-full bg-white/5 rounded-full h-2 overflow-hidden">
-                      <div
-                        className="bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400 h-2 rounded-full transition-all duration-500"
-                        style={{ width: item.barPct }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* ───────────────────────────────────────────────────────── */}
-            {/* CARD: Volume ao longo do dia (CURVA ILUSTRATIVA REATIVA)  */}
-            {/* ───────────────────────────────────────────────────────── */}
-            <div className="rounded-[24px] border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-6 shadow-xl space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-bold text-white tracking-tight">
-                    Volume ao longo do dia
-                  </h2>
-                  <p className="text-xs text-slate-300">
-                    Entradas por hora ·{" "}
-                    {curvaVolume ? "dados reais do período" : "curva ilustrativa"} para{" "}
-                    {filtroCanal === "todos" ? "todos os canais" : `canal ${filtroCanal}`}
-                    {curvaVolume && filtroHorario?.dia ? ` · ${DIAS_NOMES[filtroHorario.dia] || filtroHorario.dia}` : ""}
-                    {filtroHorario && (
-                      <span className="text-cyan-400 font-bold ml-1">
-                        (Foco na faixa das {filtroHorario.hora}h)
-                      </span>
-                    )}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-4 text-xs font-mono">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-cyan-400" />
-                    <span className="text-slate-300">
-                      Certidões: <strong className="text-white">{volumesExibidos.certidoes}</strong>
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                    <span className="text-slate-300">
-                      Títulos: <strong className="text-white">{volumesExibidos.titulos}</strong>
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Visualização da Curva SVG Estilizada */}
-              <div className="h-44 w-full pt-4 relative">
-                <svg viewBox="0 0 500 120" className="w-full h-full overflow-visible">
-                  <defs>
-                    <linearGradient id="gradCertidoesOficial" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
-                    </linearGradient>
-                    <linearGradient id="gradTitulosOficial" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#34D399" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#34D399" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-
-                  <line x1="30" y1="10" x2="490" y2="10" stroke="rgba(255,255,255,0.05)" strokeDasharray="3 3" />
-                  <line x1="30" y1="55" x2="490" y2="55" stroke="rgba(255,255,255,0.05)" strokeDasharray="3 3" />
-                  <line x1="30" y1="100" x2="490" y2="100" stroke="rgba(255,255,255,0.08)" />
-
-                  <text x="5" y="14" fill="#94A3B8" fontSize="9" fontFamily="monospace">
-                    {curvaVolume ? curvaVolume.max : filtroCanal === "presencial" ? "80" : "200"}
-                  </text>
-                  <text x="5" y="59" fill="#94A3B8" fontSize="9" fontFamily="monospace">
-                    {curvaVolume ? Math.round(curvaVolume.max / 2) : filtroCanal === "presencial" ? "40" : "100"}
-                  </text>
-                  <text x="15" y="104" fill="#94A3B8" fontSize="9" fontFamily="monospace">0</text>
-
-                  {curvaVolume ? (
-                    <>
-                      {filtroHorario && HORAS_HEATMAP.includes(filtroHorario.hora) && (
-                        <line
-                          x1={xDaHora(HORAS_HEATMAP.indexOf(filtroHorario.hora), HORAS_HEATMAP.length)}
-                          x2={xDaHora(HORAS_HEATMAP.indexOf(filtroHorario.hora), HORAS_HEATMAP.length)}
-                          y1="6"
-                          y2="100"
-                          stroke="rgba(34,211,238,0.55)"
-                          strokeDasharray="3 3"
-                        />
-                      )}
-                      <path d={curvaVolume.certidoes.linha} fill="none" stroke="#38BDF8" strokeWidth="2.5" />
-                      <path d={curvaVolume.certidoes.area} fill="url(#gradCertidoesOficial)" />
-                      <path d={curvaVolume.titulos.linha} fill="none" stroke="#34D399" strokeWidth="2.5" />
-                      <path d={curvaVolume.titulos.area} fill="url(#gradTitulosOficial)" />
-                      {HORAS_HEATMAP.map((h, i) => (
-                        <text
-                          key={h}
-                          x={xDaHora(i, HORAS_HEATMAP.length)}
-                          y="116"
-                          textAnchor="middle"
-                          fontSize="9"
-                          fontFamily="monospace"
-                          fill={filtroHorario?.hora === h ? "#67E8F9" : "#94A3B8"}
-                          fontWeight={filtroHorario?.hora === h ? 800 : 400}
-                        >
-                          {String(h).padStart(2, "0")}h
-                        </text>
-                      ))}
-                    </>
-                  ) : filtroCanal === "presencial" ? (
-                    <>
-                      <path
-                        d="M 30 100 Q 100 95, 180 25 T 280 65 T 380 40 T 490 100"
-                        fill="none"
-                        stroke="#38BDF8"
-                        strokeWidth="2.5"
-                      />
-                      <path
-                        d="M 30 100 Q 100 95, 180 25 T 280 65 T 380 40 T 490 100 L 490 100 L 30 100 Z"
-                        fill="url(#gradCertidoesOficial)"
-                      />
-
-                      <path
-                        d="M 30 100 Q 120 90, 180 50 T 290 55 T 390 75 T 490 100"
-                        fill="none"
-                        stroke="#34D399"
-                        strokeWidth="2.5"
-                      />
-                      <path
-                        d="M 30 100 Q 120 90, 180 50 T 290 55 T 390 75 T 490 100 L 490 100 L 30 100 Z"
-                        fill="url(#gradTitulosOficial)"
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <path
-                        d="M 30 100 Q 120 95, 170 30 T 260 85 T 350 50 T 490 98"
-                        fill="none"
-                        stroke="#38BDF8"
-                        strokeWidth="2.5"
-                      />
-                      <path
-                        d="M 30 100 Q 120 95, 170 30 T 260 85 T 350 50 T 490 98 L 490 100 L 30 100 Z"
-                        fill="url(#gradCertidoesOficial)"
-                      />
-
-                      <path
-                        d="M 30 100 Q 140 98, 200 70 T 300 80 T 400 95 T 490 100"
-                        fill="none"
-                        stroke="#34D399"
-                        strokeWidth="2.5"
-                      />
-                      <path
-                        d="M 30 100 Q 140 98, 200 70 T 300 80 T 400 95 T 490 100 L 490 100 L 30 100 Z"
-                        fill="url(#gradTitulosOficial)"
-                      />
-                    </>
-                  )}
-                </svg>
-
-                {!curvaVolume && (
-                <div className="flex justify-between text-[10px] font-mono text-slate-300 px-6 pt-2">
-                  {[8, 10, 12, 14, 16, 17].map((h) => {
-                    const isFocado = filtroHorario?.hora === h;
-                    return (
-                      <span
-                        key={h}
-                        className={`transition-colors ${
-                          isFocado
-                            ? "text-cyan-300 font-extrabold px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50"
-                            : ""
-                        }`}
-                      >
-                        {String(h).padStart(2, "0")}h
-                      </span>
-                    );
-                  })}
-                </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <ProdutividadeVisaoGeralSection
+            filtroCanal={filtroCanal}
+            filtroHorario={filtroHorario}
+            volumeCanalExibido={volumeCanalExibido}
+            picoBadge={destaquesExibidos.pico.badge}
+            matrizHeatmapAtiva={matrizHeatmapAtiva}
+            hasRealData={hasRealData}
+            startDate={startDate}
+            endDate={endDate}
+            isTruncated={isTruncated}
+            entradasForaDoMapa={entradasForaDoMapa}
+            andamentosExibidos={andamentosExibidos}
+            totaisExibidos={totaisExibidos}
+            curvaVolume={curvaVolume}
+            volumesExibidos={volumesExibidos}
+            onClearFiltroHorario={() => setFiltroHorario(null)}
+            onToggleColunaHora={handleToggleColunaHora}
+            onToggleHorario={handleToggleHorario}
+          />
         )}
 
         {/* ───────────────────────────────────────────────────────────── */}
@@ -2884,447 +1824,38 @@ export default function ProdutividadePage() {
         {/* CARD PADRÃO FIORIX (1:1 ESPERA): LISTAGEM DE SERVIÇOS         */}
         {/* ───────────────────────────────────────────────────────────── */}
         {!loading && (activeTab === "visao_geral" || activeTab === "servicos") && (
-          <div className="rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0B1020]/95 backdrop-blur-xl p-5 sm:p-6 shadow-sm dark:shadow-2xl space-y-4 animate-in fade-in duration-300">
-            {/* Cabeçalho do Card (Idêntico à Espera) */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-white/5">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-xs">
-                  <Activity className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                      {filtroCanal === "digital"
-                        ? "Serviços digitais · ONR"
-                        : filtroCanal === "presencial"
-                        ? "Serviços presenciais"
-                        : "Todos os serviços"}
-                    </h3>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/25">
-                      {servicosFiltrados.length.toLocaleString("pt-BR")} registros
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Monitoramento de protocolos únicos ({metricasServicosCanais[filtroCanal].protocolos.toLocaleString("pt-BR")}) e movimentações de recepção
-                    {filtroHorario
-                      ? ` · Filtrado às ${filtroHorario.hora}h${filtroHorario.dia ? ` (${DIAS_NOMES[filtroHorario.dia] || filtroHorario.dia})` : ""}`
-                      : ""}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                {/* Botão Imprimir Listagem no padrão Espera */}
-                <div className="relative" ref={printMenuRef}>
-                  <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-white/10 hover:border-indigo-300 dark:hover:border-indigo-500/40 bg-slate-50 dark:bg-white/5 transition-all shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => handleImprimirListagem("todos")}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-l-xl hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
-                      title={`Imprimir toda a listagem filtrada (${totalServicosTabela.toLocaleString("pt-BR")} registros)`}
-                    >
-                      <Printer className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-                      <span>Imprimir Listagem</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMenuImprimirAberto((prev) => !prev)}
-                      className="px-2 py-1.5 rounded-r-xl border-l border-slate-200 dark:border-white/10 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-slate-500 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
-                      title="Opções de impressão"
-                    >
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {menuImprimirAberto && (
-                    <div className="absolute right-0 mt-1.5 w-64 rounded-xl bg-[#10172A] border border-white/15 shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
-                      <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-white/10 mb-1">
-                        Opções de Impressão
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleImprimirListagem("todos")}
-                        className="flex items-start gap-2.5 w-full px-3 py-2 text-left rounded-lg text-xs text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
-                      >
-                        <Printer className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-                        <div>
-                          <div className="font-semibold text-white">Toda a listagem filtrada</div>
-                          <div className="text-[11px] text-slate-400">
-                            {totalServicosTabela.toLocaleString("pt-BR")} registros filtrados
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleImprimirListagem("pagina")}
-                        className="flex items-start gap-2.5 w-full px-3 py-2 text-left rounded-lg text-xs text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
-                      >
-                        <Printer className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                        <div>
-                          <div className="font-semibold text-white">Somente página atual</div>
-                          <div className="text-[11px] text-slate-400">
-                            {servicosPaginados.length.toLocaleString("pt-BR")} registros na página {paginaSeguraTabela}
-                          </div>
-                        </div>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleExportCSV}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 hover:border-indigo-300 dark:hover:border-indigo-500/40 bg-slate-50 dark:bg-white/5 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-300 transition-all cursor-pointer shadow-2xs"
-                >
-                  <Download className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-                  <span>Exportar CSV</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Barra de Filtros, Busca e Ordenação em Linha Única (Idêntica à Espera) */}
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Buscar por protocolo, colaborador ou tipo de serviço..."
-                  value={buscaTabela}
-                  onChange={(e) => {
-                    setBuscaTabela(e.target.value);
-                    setPaginaAtual(1);
-                  }}
-                  className="w-full pl-10 pr-9 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-[#080d1a] text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/60 transition-all shadow-2xs"
-                />
-                {buscaTabela && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBuscaTabela("");
-                      setPaginaAtual(1);
-                    }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
-                    title="Limpar busca"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                {/* Filtro 1: Tipo Documental */}
-                <select
-                  value={filtroTipo}
-                  onChange={(e) => {
-                    setFiltroTipo(e.target.value);
-                    setPaginaAtual(1);
-                  }}
-                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-[#080d1a] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer shadow-2xs font-medium"
-                  title="Filtrar por natureza documental"
-                >
-                  <option value="TODOS" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                    Todos os Tipos
-                  </option>
-                  <option value="CERTIDÃO" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                    Certidões
-                  </option>
-                  <option value="TÍTULO" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                    Títulos
-                  </option>
-                </select>
-
-                {/* Filtro 2: Colaborador / Caixa */}
-                <select
-                  value={filtroColaborador}
-                  onChange={(e) => {
-                    setFiltroColaborador(e.target.value);
-                    setPaginaAtual(1);
-                  }}
-                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-[#080d1a] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer shadow-2xs font-medium max-w-[180px] truncate"
-                  title="Filtrar por Colaborador"
-                >
-                  <option value="TODOS" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                    Todos Atendentes
-                  </option>
-                  {colaboradoresDisponiveis.map(([nome]) => (
-                    <option
-                      key={nome}
-                      value={nome}
-                      className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white"
-                    >
-                      {nome}
-                    </option>
-                  ))}
-                </select>
-
-                {/* Menu de Ordenação */}
-                <div className="relative inline-flex items-center rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-[#080d1a] px-3 py-2 text-xs text-slate-700 dark:text-slate-200 shadow-2xs">
-                  <ArrowUpDown className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 mr-2 shrink-0" />
-                  <select
-                    value={`${sortBy}-${sortOrder}`}
-                    onChange={(e) => {
-                      const [col, ord] = e.target.value.split("-") as [ColunaOrdenacao, "asc" | "desc"];
-                      setSortBy(col);
-                      setSortOrder(ord);
-                      setPaginaAtual(1);
-                    }}
-                    className="bg-transparent text-slate-800 dark:text-white font-medium text-xs focus:outline-none cursor-pointer pr-1"
-                    title="Menu de ordenação"
-                  >
-                    <option value="dataHora-desc" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                      Mais recentes (Data/Hora)
-                    </option>
-                    <option value="dataHora-asc" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                      Mais antigos (Data/Hora)
-                    </option>
-                    <option value="numero-asc" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                      Protocolo (Crescente)
-                    </option>
-                    <option value="numero-desc" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                      Protocolo (Decrescente)
-                    </option>
-                    <option value="colaborador-asc" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                      Colaborador (A → Z)
-                    </option>
-                    <option value="colaborador-desc" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                      Colaborador (Z → A)
-                    </option>
-                    <option value="tipoDetalhado-asc" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                      Tipo / Serviço (A → Z)
-                    </option>
-                    <option value="canal-asc" className="bg-white dark:bg-[#0B1020] text-slate-900 dark:text-white">
-                      Canal (A → Z)
-                    </option>
-                  </select>
-                </div>
-
-                {(buscaTabela || filtroTipo !== "TODOS" || filtroColaborador !== "TODOS" || filtroHorario) && (
-                  <button
-                    type="button"
-                    onClick={handleLimparFiltros}
-                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer whitespace-nowrap px-1"
-                  >
-                    Limpar
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Tabela Formatada Padrão Fiorix (1:1 Espera) */}
-            <div className="overflow-x-auto rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/40 dark:bg-[#070b16]/70 shadow-inner">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-100/80 dark:bg-[#080811] text-[11px] font-mono uppercase text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/8 select-none">
-                  <tr>
-                    {(
-                      [
-                        { key: "numero", label: "Serviço" },
-                        { key: "tipoDetalhado", label: "Tipo / Detalhe" },
-                        { key: "dataHora", label: "Data / Hora" },
-                        { key: "canal", label: "Canal" },
-                        { key: "colaborador", label: "Colaborador" },
-                      ] as const
-                    ).map((col) => {
-                      const ativo = sortBy === col.key;
-                      return (
-                        <th
-                          key={col.key}
-                          aria-sort={ativo ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}
-                          onClick={() => handleOrdenarColuna(col.key)}
-                          title={`Clique para ordenar por ${col.label}`}
-                          className={`py-3.5 px-4 cursor-pointer select-none transition-colors group ${
-                            ativo
-                              ? "text-indigo-600 dark:text-indigo-300 font-bold bg-indigo-50 dark:bg-indigo-500/10"
-                              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/60 dark:hover:bg-white/[0.04]"
-                          }`}
-                        >
-                          <div className="inline-flex items-center gap-1.5">
-                            <span>{col.label}</span>
-                            {ativo ? (
-                              sortOrder === "asc" ? (
-                                <ArrowUp className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
-                              ) : (
-                                <ArrowDown className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
-                              )
-                            ) : (
-                              <ArrowUpDown className="w-3 h-3 text-slate-400 opacity-40 group-hover:opacity-100 transition-opacity shrink-0" />
-                            )}
-                          </div>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/70 dark:divide-white/6">
-                  {servicosPaginados.length > 0 ? (
-                    servicosPaginados.map((item) => {
-                      const partesNome = (item.colaborador || "—").trim().split(/\s+/);
-                      const iniciais =
-                        partesNome.length >= 2
-                          ? (partesNome[0][0] + partesNome[1][0]).toUpperCase()
-                          : (item.colaborador || "SR").slice(0, 2).toUpperCase();
-                      const isTitulo = item.tipo === "TÍTULO";
-
-                      return (
-                        <tr
-                          key={item.id}
-                          className="hover:bg-slate-100/60 dark:hover:bg-white/[0.03] transition-colors text-slate-300"
-                        >
-                          {/* Código do Protocolo / Serviço */}
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
-                              {String(item.numero).replace(/^#/, "")}
-                            </span>
-                          </td>
-
-                          {/* Tipo / Detalhe como badge de serviço estilo Espera */}
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wide border ${
-                                isTitulo
-                                  ? "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30"
-                                  : "bg-cyan-50 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-500/30"
-                              }`}
-                            >
-                              {item.tipoDetalhado}
-                            </span>
-                          </td>
-
-                          {/* Data / Hora */}
-                          <td className="py-3 px-4 whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-300">
-                            {item.dataHora}
-                          </td>
-
-                          {/* Canal */}
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
-                                item.canal === "Digital ONR"
-                                  ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/25"
-                                  : "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/25"
-                              }`}
-                            >
-                              {item.canal}
-                            </span>
-                          </td>
-
-                          {/* Colaborador com Avatar de Iniciais */}
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
-                              <div className="w-6 h-6 rounded-md bg-indigo-100 dark:bg-indigo-500/20 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center text-[10px] font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
-                                {iniciais}
-                              </div>
-                              <span className="text-xs font-medium text-slate-800 dark:text-slate-200 uppercase truncate max-w-[180px]">
-                                {item.colaborador}
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan={5} className="text-center py-10 text-slate-400">
-                        Nenhum serviço encontrado para os filtros selecionados.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Rodapé com Paginação Padrão Fiorix (Idêntico à Espera) */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-white/5 text-xs text-slate-600 dark:text-slate-400">
-              <div className="text-center sm:text-left">
-                Exibindo{" "}
-                <strong className="text-slate-900 dark:text-white">
-                  {indiceInicioTabela.toLocaleString("pt-BR")}
-                </strong>{" "}
-                a{" "}
-                <strong className="text-slate-900 dark:text-white">
-                  {indiceFimTabela.toLocaleString("pt-BR")}
-                </strong>{" "}
-                de{" "}
-                <strong className="text-slate-900 dark:text-white">
-                  {totalServicosTabela.toLocaleString("pt-BR")}
-                </strong>{" "}
-                registros
-                {(buscaTabela || filtroTipo !== "TODOS" || filtroColaborador !== "TODOS" || filtroHorario) && (
-                  <span className="ml-1 text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
-                    (filtrado)
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-4 flex-wrap justify-center sm:justify-end">
-                <div className="flex items-center gap-1.5">
-                  <span>Exibir:</span>
-                  <div className="flex items-center gap-1 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0B1020] p-0.5">
-                    {OPCOES_ITENS_PAGINA.map((size) => (
-                      <button
-                        key={size}
-                        type="button"
-                        onClick={() => {
-                          setItensPorPagina(size);
-                          setPaginaAtual(1);
-                        }}
-                        className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
-                          itensPorPagina === size
-                            ? "bg-gradient-to-r from-indigo-500 to-amber-500 text-white font-semibold shadow-xs"
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                        }`}
-                      >
-                        {size}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={paginaSeguraTabela <= 1}
-                    onClick={() => setPaginaAtual(1)}
-                    className="h-8 w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1020] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.08] disabled:opacity-40 disabled:pointer-events-none transition-all flex items-center justify-center cursor-pointer shadow-2xs"
-                    title="Primeira Página"
-                  >
-                    <ChevronsLeft className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={paginaSeguraTabela <= 1}
-                    onClick={() => setPaginaAtual((p) => Math.max(1, p - 1))}
-                    className="h-8 w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1020] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.08] disabled:opacity-40 disabled:pointer-events-none transition-all flex items-center justify-center cursor-pointer shadow-2xs"
-                    title="Página Anterior"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                  </button>
-
-                  <span className="px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-white/5 rounded-lg border border-slate-200/60 dark:border-white/10">
-                    {paginaSeguraTabela.toLocaleString("pt-BR")} / {totalPaginasTabela.toLocaleString("pt-BR")}
-                  </span>
-
-                  <button
-                    type="button"
-                    disabled={paginaSeguraTabela >= totalPaginasTabela}
-                    onClick={() => setPaginaAtual((p) => Math.min(totalPaginasTabela, p + 1))}
-                    className="h-8 w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1020] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.08] disabled:opacity-40 disabled:pointer-events-none transition-all flex items-center justify-center cursor-pointer shadow-2xs"
-                    title="Próxima Página"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={paginaSeguraTabela >= totalPaginasTabela}
-                    onClick={() => setPaginaAtual(totalPaginasTabela)}
-                    className="h-8 w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1020] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.08] disabled:opacity-40 disabled:pointer-events-none transition-all flex items-center justify-center cursor-pointer shadow-2xs"
-                    title="Última Página"
-                  >
-                    <ChevronsRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <ProdutividadeServicosSection
+            filtroCanal={filtroCanal}
+            filtroHorario={filtroHorario}
+            protocolosNoCanal={metricasServicosCanais[filtroCanal].protocolos}
+            servicosFiltradosCount={servicosFiltrados.length}
+            servicosPaginados={servicosPaginados}
+            totalServicosTabela={totalServicosTabela}
+            paginaSeguraTabela={paginaSeguraTabela}
+            totalPaginasTabela={totalPaginasTabela}
+            indiceInicioTabela={indiceInicioTabela}
+            indiceFimTabela={indiceFimTabela}
+            itensPorPagina={itensPorPagina}
+            buscaTabela={buscaTabela}
+            filtroTipo={filtroTipo}
+            filtroColaborador={filtroColaborador}
+            colaboradoresDisponiveis={colaboradoresDisponiveis}
+            sortBy={sortBy}
+            sortOrder={sortOrder}
+            onChangeBuscaTabela={setBuscaTabela}
+            onChangeFiltroTipo={setFiltroTipo}
+            onChangeFiltroColaborador={setFiltroColaborador}
+            onChangeSort={(col, ord) => {
+              setSortBy(col);
+              setSortOrder(ord);
+            }}
+            onOrdenarColuna={handleOrdenarColuna}
+            onChangeItensPorPagina={setItensPorPagina}
+            onChangePagina={setPaginaAtual}
+            onLimparFiltros={handleLimparFiltros}
+            onExportCsv={handleExportCSV}
+            onImprimirListagem={handleImprimirListagem}
+          />
         )}
 
         {/* Rodapé Informativo */}
