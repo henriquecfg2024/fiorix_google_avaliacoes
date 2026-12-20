@@ -15,8 +15,8 @@ export async function GET(req: NextRequest) {
         'Cache-Control': 'private, no-store, no-cache, must-revalidate',
       },
     });
-  } catch (error: any) {
-    if (error.message?.includes('Acesso negado') || error.message?.includes('Não autorizado') || error.message?.includes('Sessão')) {
+  } catch (error: unknown) {
+    if ((error instanceof Error ? error.message : String(error))?.includes('Acesso negado') || (error instanceof Error ? error.message : String(error))?.includes('Não autorizado') || (error instanceof Error ? error.message : String(error))?.includes('Sessão')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 

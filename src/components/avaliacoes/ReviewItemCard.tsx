@@ -158,8 +158,8 @@ export function ReviewItemCard({ review, staffNames }: ReviewItemProps) {
       invalidateNavigationStats();
       toast.success('Resposta enviada com sucesso ao Google!');
       setIsOpen(false);
-    } catch (err: any) {
-      const msg = err?.message || 'Erro ao enviar resposta ao Google.';
+    } catch (err: unknown) {
+      const msg = (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao enviar resposta ao Google.';
       toast.error(msg);
     } finally {
       setIsSending(false);
@@ -183,7 +183,7 @@ export function ReviewItemCard({ review, staffNames }: ReviewItemProps) {
     setTimeout(() => setCopiedId(false), 2000);
   };
 
-  const formatDate = (dateInput: any) => {
+  const formatDate = (dateInput: string | number | Date | null | undefined) => {
     if (!dateInput) return 'Data recente';
     try {
       const d = new Date(dateInput);
@@ -264,7 +264,7 @@ export function ReviewItemCard({ review, staffNames }: ReviewItemProps) {
             <p className="italic text-white/40">Sem comentário por extenso.</p>
           ) : (
             <div>
-              <p className={!isExpanded && isLong ? 'line-clamp-3' : ''}>"{renderCommentWithPills(cleanedComment, staffNames)}"</p>
+              <p className={!isExpanded && isLong ? 'line-clamp-3' : ''}>&quot;{renderCommentWithPills(cleanedComment, staffNames)}&quot;</p>
               {isLong && (
                 <button
                   onClick={() => setIsExpanded(!isExpanded)}
@@ -378,7 +378,7 @@ export function ReviewItemCard({ review, staffNames }: ReviewItemProps) {
                 </span>
                 <span className="font-bold text-amber-400">{renderStars(review.rating)}</span>
               </div>
-              <p className="italic text-white/80">"{cleanedComment || 'Sem comentário'}"</p>
+              <p className="italic text-white/80">&quot;{cleanedComment || 'Sem comentário'}&quot;</p>
             </div>
 
             <div className="space-y-1.5">

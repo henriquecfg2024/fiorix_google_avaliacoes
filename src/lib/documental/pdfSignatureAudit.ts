@@ -1038,7 +1038,7 @@ export function auditPdfSignatures(
     if (cms.certificates.length > 0) anyCertRead = true;
 
     // Classifica os certificados X.509 contidos neste bloco CMS
-    let signerCertEntry =
+    const signerCertEntry =
       cms.certificates.find((c) => serialMatches(c.x509.serialNumber, cms.signerSerialHex)) ??
       cms.certificates.find(
         (c) =>
@@ -1372,7 +1372,7 @@ export function normalizeSignatureAuditResult(
     );
   }
 
-  const obj = raw as Record<string, any>;
+  const obj = raw as Record<string, unknown>;
 
   if (typeof obj.error === 'string' && obj.error.trim()) {
     return createFailedSignatureAuditResult(
@@ -1383,8 +1383,8 @@ export function normalizeSignatureAuditResult(
   // Se já foi gerado pelo motor v2, apenas aplica eventual conferência externa atualizada
   if (obj.versao_motor === 2 && typeof obj.status_auditoria === 'string') {
     return applyExternalConferenceToAudit(
-      obj as AnaliseAssinaturaPdf,
-      options?.conferenciaExterna ?? obj.conferencia_externa ?? null,
+      obj as unknown as AnaliseAssinaturaPdf,
+      (options?.conferenciaExterna ?? obj.conferencia_externa ?? null) as ConferenciaExternaAssinatura | null,
       options?.conferenciaAnteriorDivergente ?? false,
     );
   }
@@ -1395,7 +1395,7 @@ export function normalizeSignatureAuditResult(
   const rawSignatarios: string[] = Array.isArray(obj.signatarios_detectados)
     ? obj.signatarios_detectados.filter((s): s is string => typeof s === 'string')
     : [];
-  const rawDetalhes: any[] = Array.isArray(obj.detalhes_assinaturas)
+  const rawDetalhes: Array<Record<string, unknown>> = Array.isArray(obj.detalhes_assinaturas)
     ? obj.detalhes_assinaturas
     : [];
 

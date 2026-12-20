@@ -121,7 +121,7 @@ export function sanitizarLogradouroConfrontacao(
   imovelOriginal?: string | null,
 ): string {
   if (!rua) return '';
-  let limpo = sanitizarDescricaoImovel(rua);
+  const limpo = sanitizarDescricaoImovel(rua);
   if (!limpo) return '';
 
   const ehRuaInstitucionalSemNumero =

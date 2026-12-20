@@ -46,8 +46,8 @@ export function PedidoDetalheInterativo({
       );
       setEvidencia("");
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Falha ao concluir atualização.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Falha ao concluir atualização.");
     } finally {
       setBusy(null);
     }
@@ -62,8 +62,8 @@ export function PedidoDetalheInterativo({
       });
       toast.success("Procedimento real da equipe registrado no Modo de Comparação.");
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao registrar comparação.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao registrar comparação.");
     } finally {
       setBusy(null);
     }
@@ -85,8 +85,8 @@ export function PedidoDetalheInterativo({
       setNotaTitulo("");
       setNotaConteudo("");
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao salvar apontamento.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao salvar apontamento.");
     } finally {
       setBusy(null);
     }

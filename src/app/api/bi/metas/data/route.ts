@@ -67,7 +67,7 @@ export async function GET(request: Request) {
           diasD4D5: null,
           diasD5D8: null,
           diasD8D9: null,
-        } as any,
+        },
         {
           protocolo: 629999,
           natureza: "Escritura de Compra e Venda",
@@ -95,7 +95,7 @@ export async function GET(request: Request) {
           diasD4D5: 3,
           diasD5D8: 0,
           diasD8D9: 0,
-        } as any,
+        },
       ];
       const safeSimulated = JSON.parse(
         JSON.stringify(simulatedMetas, (_, v) => (typeof v === "bigint" ? Number(v) : v))
@@ -126,7 +126,7 @@ export async function GET(request: Request) {
         ? Prisma.sql`AND m.data_apresentado < (${dataFimParam}::date + INTERVAL '1 day')`
         : Prisma.sql``;
 
-      let rawMetas: any[] = [];
+      let rawMetas: Array<Record<string, unknown>> = [];
 
       // Tentar pegar do Postgres escopado por tenantId
       try {
@@ -279,10 +279,11 @@ export async function GET(request: Request) {
       const password = process.env.MSSQL_PASSWORD;
       const database = process.env.MSSQL_DATABASE || "WEBRI";
 
-      let sql: any = null;
+      let sql: (typeof import("mssql") & { close: () => Promise<void> }) | null = null;
       if (server && dbUser && password) {
         try {
-          sql = require("mssql");
+          const mssqlMod = await import("mssql");
+          sql = (mssqlMod.default ?? mssqlMod) as typeof import("mssql") & { close: () => Promise<void> };
         } catch (e) {
           console.warn("MSSQL package loading error:", e);
         }
@@ -315,7 +316,7 @@ export async function GET(request: Request) {
     }
 
     // Normalizador Universal de Atributos (suporta UPPERCASE, lowercase, aliases e camelCase)
-    const normalizeRow = (row: any) => {
+    const normalizeRow = (row: Record<string, unknown>) => {
       const getVal = (...keys: string[]) => {
         for (const k of keys) {
           if (row[k] !== undefined && row[k] !== null) return row[k];
@@ -434,7 +435,7 @@ export async function GET(request: Request) {
       { success: true, data: safeData },
       { headers: { "Cache-Control": "private, no-store" } }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Metas API Error:", error);
     return NextResponse.json({ success: false, error: "Erro ao consultar banco de dados" }, { status: 500 });
   }

@@ -12,14 +12,7 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from 'recharts';
-import {
-  TrendingUp,
-  RefreshCw,
-  Database,
-  Layers,
-  Clock,
-  Zap,
-} from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { TelemetryHistoryResponse, TelemetryPoint } from '@/lib/health/types';
 
 interface CustomTooltipProps {
@@ -102,7 +95,6 @@ export function OperationsChartsSection() {
   const [range, setRange] = useState<'24h' | '7d' | '30d'>('24h');
   const [data, setData] = useState<TelemetryHistoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -111,7 +103,6 @@ export function OperationsChartsSection() {
 
   const fetchTelemetry = async (selectedRange: '24h' | '7d' | '30d') => {
     setLoading(true);
-    setError(null);
     try {
       const res = await fetch(`/api/v1/operacoes/telemetry-history?range=${selectedRange}`, {
         cache: 'no-store',
@@ -121,9 +112,8 @@ export function OperationsChartsSection() {
       }
       const json: TelemetryHistoryResponse = await res.json();
       setData(json);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      setError(err.message || 'Erro ao carregar dados');
     } finally {
       setLoading(false);
     }

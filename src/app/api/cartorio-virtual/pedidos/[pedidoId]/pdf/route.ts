@@ -41,9 +41,9 @@ export async function GET(
         "Cache-Control": "no-store",
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err?.message || "Falha ao gerar espelho PDF do pedido." },
+      { error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Falha ao gerar espelho PDF do pedido." },
       { status: 400 }
     );
   }

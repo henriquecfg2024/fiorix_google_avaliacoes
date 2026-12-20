@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X, Users, Shield, Plus,
-  Crown, UserMinus, ChevronDown, Lock, Unlock, Edit3, Loader2,
+  Crown, UserMinus, Lock, Unlock, Loader2,
 } from 'lucide-react';
 import {
   SerializedConversation,

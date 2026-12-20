@@ -1,6 +1,5 @@
 import type {
   SenhaRecord,
-  KPIs,
   HorarioPico,
   PerformanceAgente,
   Suspensao,
@@ -214,7 +213,7 @@ export function generateDayRecords(dateIso: string, slaMinutes = 15): SenhaRecor
 export function buildEsperaDataResponseFromRecords(
   records: SenhaRecord[],
   slaMinutes = 15,
-  dateOrPeriodLabel?: string
+  
 ): EsperaDataResponse {
   const totalSenhas = records.length;
   const atendidos = records.filter(r => r.situacao !== 'Desistência' && r.situacao !== 'Cancelado');

@@ -11,7 +11,6 @@ import {
   Check,
   Loader2,
   Send,
-  AlertCircle,
 } from 'lucide-react';
 import {
   getNotificationSettings,
@@ -68,7 +67,7 @@ export function NotificacoesConfig() {
         }
         const data = await res.json();
         const isOwnedAndActive = Array.isArray(data?.devices)
-          && data.devices.some((d: any) => d.isActive && d.endpoint === sub.endpoint);
+          && data.devices.some((d: { isActive?: boolean; endpoint?: string }) => d.isActive && d.endpoint === sub.endpoint);
         setIsPushActiveOnDevice(isOwnedAndActive);
       } catch {
         setIsPushActiveOnDevice(false);

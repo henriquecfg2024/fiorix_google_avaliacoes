@@ -202,8 +202,8 @@ export function NovoColaboradorFeriasModal({
       toast.success(`Colaborador "${res.item.nome}" adicionado ao FIORIX com sucesso.`);
       await onCreated(res.item);
       onClose();
-    } catch (err: any) {
-      setErroForm(err?.message || "Erro inesperado ao cadastrar colaborador.");
+    } catch (err: unknown) {
+      setErroForm((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro inesperado ao cadastrar colaborador.");
     } finally {
       setSaving(false);
     }

@@ -2,7 +2,6 @@
 
 import { prisma } from '@/lib/prisma';
 import {
-  requireAuth,
   requireRole,
   invalidateUserMetaCache,
   revokeAllUserSessions,
@@ -34,7 +33,24 @@ function canModifyAdminAccount(
 export async function getUsers() {
   const user = await requireRole('ADMIN', 'MASTER');
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  interface AdminUserRow {
+    id: string;
+    name: string | null;
+    email: string;
+    role: string;
+    createdAt: Date | string;
+    updatedAt?: Date | string | null;
+    cpf?: string | null;
+    departamento?: string | null;
+    cargo?: string | null;
+    ramal?: string | null;
+    podeSerTutor?: boolean;
+    status?: string | null;
+    totpRequired?: boolean;
+    totpEnabled?: boolean;
+    totpVerifiedAt?: Date | string | null;
+  }
+  const rows = await prisma.$queryRawUnsafe<AdminUserRow[]>(
     `SELECT 
        id, 
        name, 
@@ -143,7 +159,7 @@ export async function createUserAction(
           error: 'CPF inválido. Informe os 11 dígitos válidos ou deixe o campo em branco.',
         };
       }
-      const existingCpf = await prisma.$queryRawUnsafe<any[]>(
+      const existingCpf = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
         `SELECT id FROM public."User" WHERE "tenantId" = $2 AND cpf IS NOT NULL AND regexp_replace(cpf, '\\D', '', 'g') = $1 LIMIT 1`,
         cpfDigits,
         currentUser.tenantId
@@ -193,10 +209,10 @@ export async function createUserAction(
     revalidatePath('/configuracoes');
     revalidatePath('/sistema/pessoas');
     return { success: true };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Erro em createUserAction:', err);
     return {
-      error: err?.message || 'Não foi possível concluir o cadastro do usuário.',
+      error: err instanceof Error ? err.message : 'Não foi possível concluir o cadastro do usuário.',
     };
   }
 }
@@ -354,9 +370,9 @@ export async function updateUserRole(
 
     revalidatePath('/configuracoes/usuarios');
     return { success: true };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Erro em updateUserRole:', err);
-    return { error: err?.message || 'Falha ao atualizar função no banco de dados.' };
+    return { error: err instanceof Error ? err.message : 'Falha ao atualizar função no banco de dados.' };
   }
 }
 
@@ -427,7 +443,7 @@ export async function updateUserCpf(userId: string, newCpf: string) {
     if (!isValidCPF(cpfDigits)) {
       return { error: 'CPF inválido. Verifique os dígitos ou deixe o campo em branco.' };
     }
-    const existing = await prisma.$queryRawUnsafe<any[]>(
+    const existing = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT id FROM public."User" WHERE "tenantId" = $3 AND cpf IS NOT NULL AND regexp_replace(cpf, '\\D', '', 'g') = $1 AND id != $2 LIMIT 1`,
       cpfDigits,
       userId,
@@ -484,7 +500,7 @@ export async function toggleUserStatus(userId: string) {
     return { error: 'Apenas o MASTER da plataforma pode alterar o status de outra conta ADMIN.' };
   }
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  const rows = await prisma.$queryRawUnsafe<Array<{ status?: string | null }>>(
     `SELECT status FROM public."User" WHERE id = $1 AND "tenantId" = $2`,
     userId,
     targetUser.tenantId
@@ -556,7 +572,7 @@ export async function updateUserProfile(
 
   // Validar e-mail único
   if (data.email && data.email.trim() !== targetUser.email) {
-    const existingEmail = await prisma.$queryRawUnsafe<any[]>(
+    const existingEmail = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT id FROM public."User" WHERE email = $1 AND id != $2 LIMIT 1`,
       data.email.trim().toLowerCase(),
       userId
@@ -573,7 +589,7 @@ export async function updateUserProfile(
     if (!isValidCPF(cpfDigits)) {
       return { error: 'CPF inválido. Verifique os dígitos ou deixe o campo em branco.' };
     }
-    const existingCpf = await prisma.$queryRawUnsafe<any[]>(
+    const existingCpf = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT id FROM public."User" WHERE "tenantId" = $3 AND cpf IS NOT NULL AND regexp_replace(cpf, '\\D', '', 'g') = $1 AND id != $2 LIMIT 1`,
       cpfDigits,
       userId,
@@ -601,7 +617,7 @@ export async function updateUserProfile(
 
   // Construir SET dinâmico
   const sets: string[] = [];
-  const params: any[] = [];
+  const params: unknown[] = [];
   let paramIdx = 1;
 
   if (data.name !== undefined) {
@@ -666,7 +682,7 @@ export async function updateUserProfile(
 
   const totpChanged =
     data.totpRequired !== undefined &&
-    Boolean(data.totpRequired) !== Boolean((targetUser as any).totpRequired);
+    Boolean(data.totpRequired) !== Boolean((targetUser as { totpRequired?: boolean | null }).totpRequired);
   if (data.status === 'inativo' || (totpChanged && userId !== currentUser.id)) {
     await revokeAllUserSessions(userId, { reason: 'admin_profile_security_change' });
   }
@@ -704,7 +720,7 @@ export async function deleteInactiveUser(userId: string) {
   }
 
   // Verificar se está inativo
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  const rows = await prisma.$queryRawUnsafe<Array<{ status?: string | null }>>(
     `SELECT status FROM public."User" WHERE id = $1 AND "tenantId" = $2`,
     userId,
     targetUser.tenantId
@@ -727,9 +743,10 @@ export async function deleteInactiveUser(userId: string) {
       userId,
       targetUser.tenantId
     );
-  } catch (delErr: any) {
-    const code = delErr?.code || delErr?.meta?.code || '';
-    const msg = String(delErr?.message || '');
+  } catch (delErr: unknown) {
+    const e = delErr as { code?: string; meta?: { code?: string }; message?: string } | null;
+    const code = e?.code || e?.meta?.code || '';
+    const msg = String(e?.message || '');
     if (code === '23503' || code === 'P2003' || msg.includes('foreign key constraint')) {
       return {
         error:
@@ -834,9 +851,9 @@ export async function toggleUser2FA(userId: string, enable: boolean) {
       totpRequired: enable,
       totpEnabled: enable ? Boolean(targetUser.totpEnabled) : false,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Erro em toggleUser2FA:', err);
-    return { error: err?.message || 'Não foi possível atualizar o status do 2FA.' };
+    return { error: err instanceof Error ? err.message : 'Não foi possível atualizar o status do 2FA.' };
   }
 }
 
@@ -891,9 +908,9 @@ export async function resetUser2FA(userId: string) {
 
     revalidatePath('/configuracoes/usuarios');
     return { success: true };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Erro em resetUser2FA:', err);
-    return { error: err?.message || 'Não foi possível redefinir o QR Code 2FA.' };
+    return { error: err instanceof Error ? err.message : 'Não foi possível redefinir o QR Code 2FA.' };
   }
 }
 
@@ -949,8 +966,8 @@ export async function bulkToggleUsers2FA(enable: boolean) {
     revalidatePath('/configuracoes/usuarios');
     revalidatePath('/sistema/pessoas');
     return { success: true, affectedCount };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Erro em bulkToggleUsers2FA:', err);
-    return { error: err?.message || 'Não foi possível alterar o 2FA em massa.' };
+    return { error: err instanceof Error ? err.message : 'Não foi possível alterar o 2FA em massa.' };
   }
 }

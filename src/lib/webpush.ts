@@ -132,9 +132,10 @@ export async function sendWebPushNotification(
     }
 
     return { success: true };
-  } catch (err: any) {
-    const statusCode = err?.statusCode;
-    const responseBody = err?.body || err?.message;
+  } catch (err: unknown) {
+      const webPushErr = err as { statusCode?: number; body?: string; message?: string };
+    const statusCode = webPushErr?.statusCode;
+    const responseBody = webPushErr?.body || (err instanceof Error ? err.message : String(err));
     const isApple = isAppleEndpoint(subscription.endpoint);
 
     console.warn(
@@ -167,6 +168,6 @@ export async function sendWebPushNotification(
       );
     }
 
-    return { success: false, error: `[${statusCode || 'ERR'}] ${err?.message || 'Falha no disparo Web Push'}` };
+    return { success: false, error: `[${statusCode || 'ERR'}] ${(err instanceof Error ? err.message : String(err)) || 'Falha no disparo Web Push'}` };
   }
 }

@@ -11,23 +11,13 @@ import {
   X,
   FileText,
   Clock,
-  Sparkles,
-  ArrowUpRight,
   ChevronRight,
   ChevronDown,
-  TrendingDown,
-  TrendingUp,
   AlertTriangle,
   CheckCircle2,
   Users,
-  Settings,
-  HelpCircle,
-  ExternalLink,
-  RotateCcw,
-  Sliders,
   Calendar,
   Layers,
-  Award,
   Building2,
   User,
   Copy,
@@ -37,7 +27,6 @@ import {
   ArrowUp,
   ArrowDown,
   BarChart3,
-  Filter,
   Info,
   Activity,
   ChevronLeft,
@@ -443,17 +432,16 @@ export function QualidadeDashboardClient({
         return a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" });
       }
 
-      let valA: any = a[colabSortCol as keyof ColaboradorItem];
-      let valB: any = b[colabSortCol as keyof ColaboradorItem];
+      const valA: unknown = a[colabSortCol as keyof ColaboradorItem];
+      const valB: unknown = b[colabSortCol as keyof ColaboradorItem];
+      const normA = valA === undefined || valA === null ? "" : valA;
+      const normB = valB === undefined || valB === null ? "" : valB;
 
-      if (valA === undefined || valA === null) valA = "";
-      if (valB === undefined || valB === null) valB = "";
-
-      if (typeof valA === "string" && typeof valB === "string") {
-        const cmp = valA.localeCompare(valB, "pt-BR", { numeric: true, sensitivity: "base" });
+      if (typeof normA === "string" && typeof normB === "string") {
+        const cmp = normA.localeCompare(normB, "pt-BR", { numeric: true, sensitivity: "base" });
         if (cmp !== 0) return cmp * fator;
-      } else if (typeof valA === "number" && typeof valB === "number") {
-        if (valA !== valB) return (valA - valB) * fator;
+      } else if (typeof normA === "number" && typeof normB === "number") {
+        if (normA !== normB) return (normA - normB) * fator;
       }
 
       return a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" });
@@ -489,30 +477,6 @@ export function QualidadeDashboardClient({
   const colaboradoresDoDeptoLimite = useMemo(() => {
     return colaboradores.filter((c) => c.departamento === limiteForm.departamento);
   }, [colaboradores, limiteForm.departamento]);
-
-  // Pontos calculados dinamicamente para o gráfico SVG de evolução mensal
-  const pontosGrafico = useMemo(() => {
-    if (!evolucaoMensal || evolucaoMensal.length === 0) return [];
-    const count = evolucaoMensal.length;
-    return evolucaoMensal.map((item, idx) => {
-      const x = count === 1 ? 250 : Math.round(35 + (idx / (count - 1)) * 430);
-      const taxaClamped = Math.max(0, Math.min(8.0, Number(item.percentualErro) || 0));
-      // Escala gráfica: 0% de erro = y:150, Limite 5% = y:72
-      const y = Math.round(150 - taxaClamped * 15.6);
-      return { ...item, x, y };
-    });
-  }, [evolucaoMensal]);
-
-  const polylinePoints = useMemo(() => {
-    return pontosGrafico.map((p) => `${p.x},${p.y}`).join(" ");
-  }, [pontosGrafico]);
-
-  const polygonPoints = useMemo(() => {
-    if (pontosGrafico.length === 0) return "";
-    const firstX = pontosGrafico[0].x;
-    const lastX = pontosGrafico[pontosGrafico.length - 1].x;
-    return `${firstX},180 ${pontosGrafico.map((p) => `${p.x},${p.y}`).join(" ")} ${lastX},180`;
-  }, [pontosGrafico]);
 
   // Abertura da Ficha Individual
   const handleAbrirFicha = (colab: ColaboradorItem) => {
@@ -612,8 +576,8 @@ export function QualidadeDashboardClient({
       );
     }
     return [...list].sort((a, b) => {
-      const valA = (a as any)[sortCol];
-      const valB = (b as any)[sortCol];
+      const valA = (a as unknown as Record<string, unknown>)[sortCol];
+      const valB = (b as unknown as Record<string, unknown>)[sortCol];
       if (typeof valA === "number" && typeof valB === "number") {
         return sortDir === "asc" ? valA - valB : valB - valA;
       }
@@ -641,8 +605,8 @@ export function QualidadeDashboardClient({
       );
     }
     return [...list].sort((a, b) => {
-      const valA = (a as any)[sortCol];
-      const valB = (b as any)[sortCol];
+      const valA = (a as unknown as Record<string, unknown>)[sortCol];
+      const valB = (b as unknown as Record<string, unknown>)[sortCol];
       if (typeof valA === "number" && typeof valB === "number") {
         return sortDir === "asc" ? valA - valB : valB - valA;
       }

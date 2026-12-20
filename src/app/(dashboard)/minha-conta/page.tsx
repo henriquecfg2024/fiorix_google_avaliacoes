@@ -17,8 +17,9 @@ export default async function MinhaContaPage() {
   }
 
   let effectiveRole = session.user.role || 'USER';
-  let effectiveTenantId: string | null = (session.user as any).tenantId || null;
-  let effectiveDepartamento: string | null = (session.user as any).departamento || null;
+  const sessUser = session.user as { tenantId?: string | null; departamento?: string | null };
+  let effectiveTenantId: string | null = sessUser.tenantId || null;
+  let effectiveDepartamento: string | null = sessUser.departamento || null;
 
   if (session.user.id) {
     try {

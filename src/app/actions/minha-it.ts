@@ -123,13 +123,13 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
   // 1b. Busca lista de departamentos ativos
   let departamentosDisponiveis: string[] = [];
   try {
-    const deptRows: any[] = await prisma.$queryRawUnsafe(`
+    const deptRows: Array<{ nome: string }> = await prisma.$queryRawUnsafe(`
       SELECT nome FROM public.fiorix_departamentos
       WHERE (tenant_id = $1 OR $1 IS NULL)
         AND ativo = true
       ORDER BY ordem ASC, nome ASC
     `, tenantId || null);
-    departamentosDisponiveis = deptRows.map((d: any) => String(d.nome));
+    departamentosDisponiveis = deptRows.map((d) => String(d.nome));
   } catch (err) {
     console.warn('Aviso ao buscar departamentos disponíveis:', err);
   }
@@ -157,7 +157,16 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
   // 2. Busca as ITs para exibição
   // Inclui: ITs onde é responsável técnico OU onde é autor (IT submetida pelo próprio colaborador)
   // ADMIN/MASTER veem todas (supervisão administrativa).
-  let itsCustodiaRows: any[];
+  interface ItCustodiaRow {
+    id: string;
+    codigo: string;
+    titulo: string;
+    versao?: string | null;
+    departamento?: string | null;
+    status?: string | null;
+    responsavel_tecnico_id?: string | null;
+  }
+  let itsCustodiaRows: ItCustodiaRow[];
   let isSupervisao = false;
 
   if (isMaster && !tenantId) {
@@ -202,9 +211,9 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
   itsCustodia.sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR', { sensitivity: 'base' }));
 
   // 2b. ITs via fiorix_its_participants (CORRESPONSAVEL, LEITOR, RESPONSAVEL_PRINCIPAL não cobertos acima)
-  let itsByParticipation: MinhaItCustodiaItem[] = [];
+  const itsByParticipation: MinhaItCustodiaItem[] = [];
   try {
-    const partRows: any[] = await prisma.$queryRawUnsafe(
+    const partRows: Array<{ id: string; codigo: string; titulo: string; versao?: string | null; departamento?: string | null; status?: string | null; papel?: string | null }> = await prisma.$queryRawUnsafe(
       `SELECT i.id::text, i.codigo, i.titulo, i.versao, i.departamento, i.status, p.papel
        FROM public.fiorix_its_participants p
        JOIN public.fiorix_its i ON i.id = p.it_id
@@ -245,7 +254,7 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
   // 2c. IT submetida pelo próprio autor (colaborador) sem custódia formal
   let colaboradorItEnviada: ItEnviadaColaborador | null = null;
   try {
-    const autorRows: any[] = await prisma.$queryRawUnsafe(
+    const autorRows: Array<{ id: string; codigo?: string | null; titulo: string; departamento?: string | null; versao?: string | null; status?: string | null; pdfUrl?: string | null; pdfPath?: string | null; dataEnvio?: Date | string | null }> = await prisma.$queryRawUnsafe(
       `SELECT id::text, codigo, titulo, departamento, versao, status,
          pdf_original_url as "pdfUrl",
          pdf_path as "pdfPath",
@@ -291,7 +300,7 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
     let userDepartamento = currentUser.departamento || '';
     if (!userDepartamento) {
       try {
-        const dRows: any[] = await prisma.$queryRawUnsafe(
+        const dRows: Array<{ departamento?: string | null }> = await prisma.$queryRawUnsafe(
           `SELECT departamento FROM public."User" WHERE id = $1 LIMIT 1`,
           userId
         );
@@ -328,7 +337,28 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
   }
 
   // 4. Busca os detalhes completos da IT selecionada
-  const itFullRows: any[] = await prisma.$queryRawUnsafe(`
+  interface ItFullRow {
+    id: string;
+    codigo: string;
+    titulo: string;
+    versao?: string | null;
+    departamento?: string | null;
+    status?: string | null;
+    objetivo?: string | null;
+    quando_usar?: string | null;
+    passo_a_passo?: unknown;
+    checklist?: unknown;
+    erros_comuns?: unknown;
+    hash_versao?: string | null;
+    pdf_path?: string | null;
+    pdf_original_url?: string | null;
+    updated_at?: Date | string | null;
+    resp_id?: string | null;
+    resp_nome?: string | null;
+    resp_email?: string | null;
+    resp_cargo?: string | null;
+  }
+  const itFullRows: ItFullRow[] = await prisma.$queryRawUnsafe(`
     SELECT 
       f.id, f.codigo, f.titulo, f.versao, f.departamento, f.status,
       f.objetivo, f.quando_usar, f.passo_a_passo, f.checklist, f.erros_comuns,
@@ -392,7 +422,7 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
   // 6. Busca apenas os participantes vinculados a esta IT (fiorix_its_participants)
   // inclui também o próprio responsável técnico caso não esteja na tabela
   // Wrapped em subquery para ORDER BY funcionar corretamente após UNION no PostgreSQL
-  let colabs: any[] = [];
+  let colabs: Array<{ id: string; name?: string | null; email?: string | null; departamento?: string | null; cargo?: string | null }> = [];
   try {
     colabs = await prisma.$queryRawUnsafe(`
       SELECT * FROM (
@@ -420,7 +450,7 @@ export async function getMinhaItData(codigoParam?: string): Promise<MinhaItPageD
   }
 
   // Busca quem deu ciência para esta versão
-  const cienciasRows: any[] = await prisma.$queryRawUnsafe(`
+  const cienciasRows: Array<{ usuario_id: string; ciente_em: Date }> = await prisma.$queryRawUnsafe(`
     SELECT usuario_id, ciente_em 
     FROM public.fiorix_its_ciencias 
     WHERE it_id = $1::uuid AND versao = $2 AND status = 'ciente'
@@ -577,7 +607,24 @@ export async function publicarNovaVersaoIT(params: PublicarNovaVersaoParams) {
     }
 
     // 1. Busca a IT atual para verificação de permissão e histórico (com isolamento multi-tenant estrito)
-    const currentRows: any[] = await prisma.$queryRawUnsafe(`
+    interface ItCurrentRow {
+      id: string;
+      codigo: string;
+      titulo: string;
+      versao?: string | null;
+      responsavel_tecnico_id?: string | null;
+      guardiao_id?: string | null;
+      autor_id?: string | null;
+      substituto_id?: string | null;
+      substituto_ate?: Date | string | null;
+      objetivo?: string | null;
+      quando_usar?: string | null;
+      passo_a_passo?: unknown;
+      checklist?: unknown;
+      erros_comuns?: unknown;
+      hash_versao?: string | null;
+    }
+    const currentRows: ItCurrentRow[] = await prisma.$queryRawUnsafe(`
       SELECT id, codigo, titulo, versao, responsavel_tecnico_id, guardiao_id, autor_id, substituto_id, substituto_ate, objetivo, quando_usar, passo_a_passo, checklist, erros_comuns, hash_versao
       FROM public.fiorix_its
       WHERE id = $1::uuid AND tenant_id = $2 AND deleted_at IS NULL
@@ -610,7 +657,7 @@ export async function publicarNovaVersaoIT(params: PublicarNovaVersaoParams) {
     if (!autorizado) {
       // Verifica na tabela fiorix_its_participants
       try {
-        const participRows: any[] = await prisma.$queryRawUnsafe(`
+        const participRows: Array<Record<string, unknown>> = await prisma.$queryRawUnsafe(`
           SELECT 1 FROM public.fiorix_its_participants
           WHERE it_id = $1::uuid
             AND usuario_id = $2
@@ -762,9 +809,9 @@ export async function publicarNovaVersaoIT(params: PublicarNovaVersaoParams) {
     }
 
     return { success: true, versao: params.novaVersao };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Erro em publicarNovaVersaoIT:', err);
-    return { success: false, error: err?.message || 'Falha ao processar publicação da nova versão.' };
+    return { success: false, error: err instanceof Error ? err.message : 'Falha ao processar publicação da nova versão.' };
   }
 }
 
@@ -805,7 +852,7 @@ export async function submeterItColaborador(params: {
     let departamento = params.departamento?.trim() || currentUser.departamento || '';
     if (!departamento) {
       try {
-        const uRows: any[] = await prisma.$queryRawUnsafe(
+        const uRows: Array<{ departamento?: string | null }> = await prisma.$queryRawUnsafe(
           `SELECT departamento FROM public."User" WHERE id = $1 LIMIT 1`,
           currentUser.id
         );
@@ -814,7 +861,7 @@ export async function submeterItColaborador(params: {
     }
 
     // Evitar duplicatas acidentais para o mesmo departamento (no mesmo tenant)
-    const existentes: any[] = await prisma.$queryRawUnsafe(
+    const existentes: Array<{ id: string }> = await prisma.$queryRawUnsafe(
       `SELECT id FROM public.fiorix_its
        WHERE autor_id = $1
          AND tenant_id = $2
@@ -835,7 +882,7 @@ export async function submeterItColaborador(params: {
 
     const codigoTemp = `COL-${currentUser.id.substring(0, 6).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
 
-    const result: any[] = await prisma.$queryRawUnsafe(
+    const result: Array<{ id: string }> = await prisma.$queryRawUnsafe(
       `INSERT INTO public.fiorix_its (
          tenant_id, codigo, titulo, departamento, versao, status,
          objetivo, quando_usar, responsavel_raci, passo_a_passo,
@@ -899,8 +946,8 @@ export async function submeterItColaborador(params: {
 
     revalidatePath('/minha-it');
     return { success: true, itId };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Erro em submeterItColaborador:', err);
-    return { success: false, error: err?.message || 'Erro ao submeter a Instrucao de Trabalho.' };
+    return { success: false, error: err instanceof Error ? err.message : 'Erro ao submeter a Instrucao de Trabalho.' };
   }
 }

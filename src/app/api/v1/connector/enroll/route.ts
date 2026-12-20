@@ -101,8 +101,8 @@ export async function POST(req: Request) {
       },
       { status: 200, headers: { 'Cache-Control': 'private, no-store' } },
     );
-  } catch (err: any) {
-    const code = String(err?.message || '');
+  } catch (err: unknown) {
+    const code = String((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || '');
     if (code === 'INVALID_OR_EXPIRED_TOKEN') {
       return NextResponse.json(
         {

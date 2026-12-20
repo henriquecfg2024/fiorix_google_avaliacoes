@@ -11,20 +11,28 @@ import { FiorixKpiGrid } from "@/components/fiorix/FiorixKpiGrid";
 import { FiorixCharts } from "@/components/fiorix/FiorixCharts";
 import { FiorixDataTable } from "@/components/fiorix/FiorixDataTable";
 
+import type { BiAtrasadosResult, queryBiDashboardData } from "@/lib/bi-dashboard";
+
+type BiDashboardData = Awaited<ReturnType<typeof queryBiDashboardData>>;
+
 interface FiorixDashboardClientProps {
-  imports: any[];
-  dashboardData: any;
-  atrasados: any;
-  initialFilters: any;
+  imports: unknown[];
+  dashboardData: BiDashboardData;
+  atrasados: BiAtrasadosResult;
+  initialFilters: {
+    importId?: string;
+    startDate?: string;
+    endDate?: string;
+    tipoPrenotacao?: string;
+    [key: string]: string | undefined;
+  };
   userRole?: string;
 }
 
 export function FiorixDashboardClient({
-  imports,
   dashboardData,
   atrasados,
   initialFilters,
-  userRole,
 }: FiorixDashboardClientProps) {
   const router = useRouter();
 

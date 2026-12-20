@@ -8,7 +8,6 @@ import {
   XCircle,
   Trash2,
   Loader2,
-  ShieldCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 

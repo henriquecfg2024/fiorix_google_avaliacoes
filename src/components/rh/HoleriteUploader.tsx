@@ -84,6 +84,10 @@ interface UploadResultadoItem {
 }
 
 
+function getErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
 export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
   const router = useRouter();
   const canManageGovernance = ["ADMIN", "RH", "MASTER"].includes(userRole);
@@ -310,8 +314,8 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
       setJustificativaAtrasoInput("");
       await carregarTudo(targetAno, true);
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao enviar lote de holerites.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Erro ao enviar lote de holerites."));
     } finally {
       setUploading(false);
       setReplacingItem(null);
@@ -381,8 +385,8 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
       } else {
         toast.error(res.erro || "CPF completo indisponível para este colaborador.");
       }
-    } catch (err: any) {
-      toast.error(err?.message || "Sem permissão para revelar CPF completo.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Sem permissão para revelar CPF completo."));
     } finally {
       setRevealingCpfId(null);
     }
@@ -529,8 +533,8 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
         if (merged[h.id]) vis[h.id] = true;
       }
       setVisibleCpfIds(vis);
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao revelar CPFs da listagem.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Erro ao revelar CPFs da listagem."));
     } finally {
       setRevealingAllCpfs(false);
     }
@@ -588,8 +592,8 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
       } else {
         toast.error(res.erro || "CPF completo não localizado no cadastro GESTOR.");
       }
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao consultar CPF.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Erro ao consultar CPF."));
     } finally {
       setFaltantesRevealingKey(null);
     }
@@ -695,8 +699,8 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
       setDispensaModalColab(null);
       setDispensaDescricao("");
       await carregarTudo(anoSelecionado, true);
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao registrar justificativa legal.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Erro ao registrar justificativa legal."));
     } finally {
       setSalvandoDispensa(false);
     }
@@ -740,8 +744,8 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
       );
       setHomologacaoObs("");
       await carregarTudo(anoSelecionado, true);
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao homologar competência.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Erro ao homologar competência."));
     } finally {
       setHomologando(false);
     }
@@ -788,8 +792,8 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
           `Auditoria concluída com ${res.inconsistencias.length} alerta(s) em ${res.verificados} registro(s).`
         );
       }
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao auditar integridade do Storage.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Erro ao auditar integridade do Storage."));
     } finally {
       setAuditandoStorage(false);
     }
@@ -837,8 +841,8 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
       } else {
         toast.error(res.erro || "CPF não localizado.");
       }
-    } catch (err: any) {
-      toast.error(err?.message || "Sem permissão para revelar CPF.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Sem permissão para revelar CPF."));
     } finally {
       setDirRevealingKey(null);
     }
@@ -889,8 +893,8 @@ export function HoleriteUploader({ userRole = "RH" }: HoleriteUploaderProps) {
         if (merged[it.id]) nextVis[it.id] = true;
       }
       setDirVisibleCpfKeys(nextVis);
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao revelar CPFs.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Erro ao revelar CPFs."));
     } finally {
       setDirRevealingAll(false);
     }

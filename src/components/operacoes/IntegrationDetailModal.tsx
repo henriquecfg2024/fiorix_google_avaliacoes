@@ -9,14 +9,12 @@ import {
   XCircle,
   Clock,
   RefreshCw,
-  ExternalLink,
   Settings,
   ShieldCheck,
   Radio,
   Layers,
   ArrowRight,
   MessageSquare,
-  Sparkles,
 } from 'lucide-react';
 import type { ExternalIntegrationHealth } from '@/lib/health/types';
 
@@ -106,8 +104,6 @@ export function IntegrationDetailModal({
     dot: 'bg-slate-400',
     icon: Activity,
   };
-
-  const StatusIcon = statusConfig.icon;
 
   const handleTestConnection = async () => {
     setTesting(true);

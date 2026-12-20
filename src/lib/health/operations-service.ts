@@ -67,9 +67,145 @@ export type {
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. SANITIZAÇÃO DE ERROS (ANTI-LEAKAGE)
 // ─────────────────────────────────────────────────────────────────────────────
-export function sanitizeDatabaseError(error: any): { code: string; message: string } {
+interface ConnectorSourceExtended {
+  lastSuccessAt?: string | null;
+  lastDurationMs?: number | null;
+  runsTotal?: number | null;
+  consecutiveFailures?: number | null;
+  [key: string]: unknown;
+}
+
+interface ConnectorSqliteTelemetry {
+  queue?: {
+    pending?: number | null;
+    sending?: number | null;
+    failed?: number | null;
+    quarantined?: number | null;
+    completed?: number | null;
+  };
+  chunks?: {
+    activePlans?: number | null;
+    pending?: number | null;
+    confirmed?: number | null;
+    failed?: number | null;
+  };
+  checkpoints?: {
+    persistedCount?: number | null;
+    stagedCandidates?: number | null;
+    bySource?: Record<string, { cursorValue: string; updatedAt: string | null }>;
+  };
+  [key: string]: unknown;
+}
+
+interface ConnectorDocFailureRaw {
+  id?: string | null;
+  type?: string | null;
+  target?: string | null;
+  error?: string | null;
+  failedAt?: string | null;
+  resolved?: boolean | null;
+  resolvedAt?: string | null;
+}
+
+interface ConnectorDocumentalTelemetry {
+  enabled?: boolean | null;
+  running?: boolean | null;
+  disabledReason?: string | null;
+  lastPollAt?: string | null;
+  lastJobAt?: string | null;
+  lastError?: string | null;
+  avgJobDurationMs?: number | null;
+  jobsProcessed24h?: number | null;
+  jobsProcessedTotal?: number | null;
+  jobsFailedTotal?: number | null;
+  jobsByType?: Record<string, number | null | undefined>;
+  recentFailures?: ConnectorDocFailureRaw[];
+  searchEngine?: {
+    roots?: Array<Record<string, unknown>>;
+    rustCli?: Record<string, unknown>;
+    indexedFilesTotal?: number | null;
+    lastIndexAt?: string | null;
+    lastIndexDurationMs?: number | null;
+    watching?: boolean | null;
+    totalIndexed?: number | null;
+    available?: boolean | null;
+    version?: string | null;
+    indexCache?: {
+      indexedRootsCount?: number | null;
+      totalIndexedFiles?: number | null;
+      refreshingRootsCount?: number | null;
+      ttlMs?: number | null;
+      lastBuiltAt?: string | null;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  };
+  fileServer?: {
+    accessible?: boolean | null;
+    latencyMs?: number | null;
+    error?: string | null;
+    host?: string | null;
+    share?: string | null;
+    checkedAt?: string | null;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+interface ConnectorRuntimeTelemetry {
+  uptimeSeconds?: number | null;
+  hostname?: string | null;
+  cpuPercent?: number | null;
+  rssMb?: number | null;
+  heapUsedMb?: number | null;
+  pid?: number | null;
+  nodeVersion?: string | null;
+  [key: string]: unknown;
+}
+
+interface ConnectorDatabaseTelemetry {
+  singleInstanceLock?: boolean | null;
+  [key: string]: unknown;
+}
+
+interface ConnectorSchedulerTelemetry {
+  autoSyncEnabled?: boolean | null;
+  activeLocks?: string[];
+  lastMorningReconnectDate?: string | null;
+  lastMorningReconnectOk?: boolean | null;
+  lastMorningPingDate?: string | null;
+  startupCatchupScheduledCount?: number | null;
+  [key: string]: unknown;
+}
+
+interface ConnectorNetworkTelemetry {
+  proxyEnabled?: boolean | null;
+  proxyFallbackCount?: number | null;
+  lastProxyFallbackAt?: string | null;
+  connected?: boolean | null;
+  latencyMs?: number | null;
+  [key: string]: unknown;
+}
+
+interface ConnectorDetailsPayload {
+  sourcesExtended?: Record<string, ConnectorSourceExtended>;
+  sqlite?: ConnectorSqliteTelemetry;
+  documental?: ConnectorDocumentalTelemetry;
+  runtime?: ConnectorRuntimeTelemetry;
+  database?: ConnectorDatabaseTelemetry;
+  scheduler?: ConnectorSchedulerTelemetry;
+  network?: ConnectorNetworkTelemetry;
+  queueSending?: number | null;
+  queueQuarantined?: number | null;
+  capabilities?: string[];
+  heapMb?: number | null;
+  [key: string]: unknown;
+}
+
+export function sanitizeDatabaseError(error: unknown): { code: string; message: string } {
   if (!error) return { code: 'UNKNOWN', message: 'Instabilidade transitória' };
-  const str = String(error.message || error);
+  const errObj = error as { message?: unknown };
+  const str = String(errObj.message || error);
 
   if (str.includes('P1001') || str.includes("Can't reach database server")) {
     return { code: 'CONN_FAILED', message: 'Servidor do banco de dados inacessível' };
@@ -99,9 +235,7 @@ const dbLatencyStore = new Map<string, LatencyHistory>();
 function evaluatePostgresStatus(latencyMs: number, tenantId: string): {
   status: 'operational' | 'degraded' | 'offline';
   reason: string;
-} {
-  const prev = dbLatencyStore.get(tenantId);
-  const now = Date.now();
+} {  const now = Date.now();
 
   let status: 'operational' | 'degraded' | 'offline' = 'operational';
   let reason = 'Conexão ativa e normal';
@@ -252,7 +386,7 @@ const SQLITE_MODULE_LABELS: Record<string, string> = {
 };
 
 function buildSqliteFailureSummary(params: {
-  liveSqlite: any;
+  liveSqlite: Record<string, unknown> | null;
   queueFailedCount: number;
   queueQuarantinedCount: number;
   recentBatchesRaw: Array<{
@@ -560,7 +694,7 @@ export async function getOperationsHealth(tenantId: string, forceFresh = false):
   }
 
   // 2. Single-flight deduplication
-  let existingPromise = inFlightRequests.get(tenantId);
+  const existingPromise = inFlightRequests.get(tenantId);
   if (existingPromise && !cached) {
     return existingPromise;
   }
@@ -715,7 +849,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
   // ─────────────────────────────────────────────────────────────────────────────
   const [dbProbeResult, allEnabledConnectors, recentBatchesRaw, externalData] = await Promise.all([
     // A. Medição do PostgreSQL com Resiliência (Timeout de 6.000 ms)
-    (async (): Promise<{ latency: number | null; error: any }> => {
+    (async (): Promise<{ latency: number | null; error: unknown }> => {
       const start = performance.now();
       try {
         const timeoutPromise = new Promise<never>((_, reject) =>
@@ -723,7 +857,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
         );
         await Promise.race([prisma.$queryRaw`SELECT 1`, timeoutPromise]);
         return { latency: Math.round(performance.now() - start), error: null };
-      } catch (err: any) {
+      } catch (err: unknown) {
         return { latency: null, error: err };
       }
     })(),
@@ -837,11 +971,11 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
   // RESOLUÇÃO MULTI-NÓ HA (ACTIVE / STANDBY / PAUSED) SEM AMBIGUIDADE
   // ─────────────────────────────────────────────────────────────────────────────
   let haNodes: ConnectorHaNodeRecord[] = [];
-  let haSettings = {
+  let haSettings: Awaited<ReturnType<typeof getTenantConnectorSettings>> = {
     tenantId,
-    failoverMode: 'MANUAL' as 'MANUAL' | 'AUTO',
+    failoverMode: 'MANUAL',
     autoFailoverTimeoutSec: 180,
-    rollingUpdateState: null as any,
+    rollingUpdateState: null,
   };
   if (dbRespondeu) {
     haNodes = await listTenantConnectorNodes(tenantId).catch(() => []);
@@ -984,7 +1118,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
           query: string | null;
           root_id: string | null;
           relative_path: string | null;
-          result: any;
+          result: unknown;
           failed_at: Date;
           resolved_at: Date | null;
         }>
@@ -1093,15 +1227,15 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
   }
 
   const rawDetails = (latestTelemetry?.details && typeof latestTelemetry.details === 'object')
-    ? (latestTelemetry.details as Record<string, any>)
+    ? (latestTelemetry.details as ConnectorDetailsPayload)
     : null;
-  const liveSourcesExtended = (rawDetails?.sourcesExtended && typeof rawDetails.sourcesExtended === 'object')
-    ? (rawDetails.sourcesExtended as Record<string, any>)
+  const liveSourcesExtended: Record<string, ConnectorSourceExtended> = (rawDetails?.sourcesExtended && typeof rawDetails.sourcesExtended === 'object')
+    ? rawDetails.sourcesExtended
     : {};
   const liveCursorsBySource = (rawDetails?.sqlite?.checkpoints?.bySource && typeof rawDetails.sqlite.checkpoints.bySource === 'object')
-    ? (rawDetails.sqlite.checkpoints.bySource as Record<string, { cursorValue: string; updatedAt: string | null }>)
+    ? rawDetails.sqlite.checkpoints.bySource
     : {};
-  const liveSqlite = (rawDetails?.sqlite && typeof rawDetails.sqlite === 'object') ? rawDetails.sqlite : null;
+  const liveSqlite: ConnectorSqliteTelemetry | null = (rawDetails?.sqlite && typeof rawDetails.sqlite === 'object') ? rawDetails.sqlite : null;
 
   const rawQueuePending = Number(liveSqlite?.queue?.pending ?? latestTelemetry?.queuePending ?? 0);
   const queueSendingCount = Number(liveSqlite?.queue?.sending ?? rawDetails?.queueSending ?? 0);
@@ -1350,7 +1484,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
   };
 
   const buildDocumentalFailureSummary = (
-    docTelemetry: any,
+    docTelemetry: ConnectorDocumentalTelemetry | null,
     options: { includeDbRows: boolean; filterConnectorId?: string | null; fallbackDbFailed24h?: number }
   ) => {
     const byId = new Map<string, ConnectorDocumentalFailureItem>();
@@ -1371,8 +1505,8 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
             ? `Consulta "${String(row.query).slice(0, 64)}"`
             : formatDocJobTypeLabel(jobType);
         const rawErr =
-          row.result && typeof row.result === 'object' && typeof (row.result as any).error === 'string'
-            ? (row.result as any).error
+          row.result && typeof row.result === 'object' && typeof (row.result as { error?: string }).error === 'string'
+            ? (row.result as { error?: string }).error
             : 'Falha ao executar operação documental no conector';
         const failedIso =
           row.failed_at instanceof Date ? row.failed_at.toISOString() : new Date(row.failed_at).toISOString();
@@ -1402,9 +1536,9 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
       }
     }
 
-    const hasModernLiveFailures = Array.isArray(docTelemetry?.recentFailures);
-    if (hasModernLiveFailures) {
-      for (const lf of docTelemetry.recentFailures) {
+    const liveRecentFailures = docTelemetry?.recentFailures;
+    if (Array.isArray(liveRecentFailures)) {
+      for (const lf of liveRecentFailures) {
         if (!lf || typeof lf !== 'object') continue;
         const id = String(lf.id || `live-${lf.failedAt || Date.now()}`);
         const existing = byId.get(id);
@@ -1440,7 +1574,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
           ? docTelemetry.lastError.trim()
           : null;
         const isSuperada = !activeLastErr;
-        const refIso = docTelemetry.lastJobAt || docTelemetry.lastPollAt || new Date().toISOString();
+        const refIso = String(docTelemetry.lastJobAt || docTelemetry.lastPollAt || new Date().toISOString());
         const refFmt = formatSpDateTimeShort(refIso);
         byId.set(`legacy-boot-summary-${options.filterConnectorId || 'main'}`, {
           id: `legacy-boot-summary-${options.filterConnectorId || 'main'}`,
@@ -1531,9 +1665,9 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     { id: 'livro2', label: 'Livro 2 — Transcrições (K:)', uncOrDrivePath: 'K:\\IMAGENS\\LV2' },
   ];
 
-  const liveRootsRaw: any[] = Array.isArray(liveDoc?.searchEngine?.roots) ? liveDoc.searchEngine.roots : [];
+  const liveRootsRaw: Array<Record<string, unknown>> = Array.isArray(liveDoc?.searchEngine?.roots) ? liveDoc.searchEngine.roots : [];
   const smbRoots: ConnectorSmbRootTelemetry[] = liveRootsRaw.length > 0
-    ? liveRootsRaw.map((r: any) => {
+    ? liveRootsRaw.map((r: Record<string, unknown>) => {
         const fallbackMeta = defaultSmbCatalog.find((d) => d.id === String(r.id || '').toLowerCase());
         return {
           id: String(r.id || fallbackMeta?.id || 'root'),
@@ -1944,7 +2078,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
       const extraTel = await getLatestConnectorTelemetry(tenantId, node.connectorId).catch(() => null);
       const extraDetails =
         extraTel?.details && typeof extraTel.details === 'object'
-          ? (extraTel.details as Record<string, any>)
+          ? (extraTel.details as ConnectorDetailsPayload)
           : null;
       const extraDoc = extraDetails?.documental && typeof extraDetails.documental === 'object' ? extraDetails.documental : null;
       const extraSqlite = extraDetails?.sqlite && typeof extraDetails.sqlite === 'object' ? extraDetails.sqlite : null;
@@ -1953,10 +2087,10 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
       const extraSched = extraDetails?.scheduler && typeof extraDetails.scheduler === 'object' ? extraDetails.scheduler : null;
       const extraNet = extraDetails?.network && typeof extraDetails.network === 'object' ? extraDetails.network : null;
 
-      const extraRootsRaw: any[] = Array.isArray(extraDoc?.searchEngine?.roots) ? extraDoc.searchEngine.roots : [];
+      const extraRootsRaw: Array<Record<string, unknown>> = Array.isArray(extraDoc?.searchEngine?.roots) ? extraDoc.searchEngine.roots : [];
       const extraSmbRoots: ConnectorSmbRootTelemetry[] =
         extraRootsRaw.length > 0
-          ? extraRootsRaw.map((r: any) => {
+          ? extraRootsRaw.map((r: Record<string, unknown>) => {
               const fallbackMeta = defaultSmbCatalog.find((d) => d.id === String(r.id || '').toLowerCase());
               return {
                 id: String(r.id || fallbackMeta?.id || 'root'),
@@ -2552,8 +2686,9 @@ async function resolveExternalIntegrationsHealth(
     const withPoolRetry = async <T,>(fn: () => Promise<T>): Promise<T> => {
       try {
         return await fn();
-      } catch (e: any) {
-        if (['P2024', 'P1001', 'P1002', 'P1017'].includes(e?.code)) {
+      } catch (e: unknown) {
+        const code = (e as { code?: string } | null)?.code ?? '';
+        if (['P2024', 'P1001', 'P1002', 'P1017'].includes(code)) {
           await new Promise((r) => setTimeout(r, 400));
           return fn();
         }

@@ -107,7 +107,7 @@ const STATUS_MAP: Record<IntegrationStatus, { label: string; color: string; icon
 // ─────────────────────────────────────────────────────────────────────────────
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────────
-export function ParametrosClient({ initialTab, userName }: Props) {
+export function ParametrosClient({ initialTab }: Props) {
   const [activeAba, setActiveAba] = useState<Aba>(
     (initialTab === 'integracoes' || initialTab === 'parametros' || initialTab === 'historico') ? initialTab : 'integracoes'
   );
@@ -208,7 +208,7 @@ export function ParametrosClient({ initialTab, userName }: Props) {
 
       // Recarregar dados
       await fetchData();
-    } catch (err) {
+    } catch {
       setTestResult({ ok: false, message: 'Erro de rede ao salvar.' });
     } finally {
       setIsSaving(false);

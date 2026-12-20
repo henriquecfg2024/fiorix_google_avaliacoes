@@ -82,8 +82,8 @@ export async function POST(req: NextRequest) {
       success: true,
       message: `Integração ${integrationId} verificada com sucesso.`,
     });
-  } catch (err: any) {
-    if (err.message?.includes('Acesso negado') || err.message?.includes('Não autorizado') || err.message?.includes('Sessão')) {
+  } catch (err: unknown) {
+    if ((err instanceof Error ? err.message : String(err))?.includes('Acesso negado') || (err instanceof Error ? err.message : String(err))?.includes('Não autorizado') || (err instanceof Error ? err.message : String(err))?.includes('Sessão')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 

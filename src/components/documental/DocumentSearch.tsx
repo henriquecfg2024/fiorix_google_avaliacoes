@@ -18,7 +18,6 @@ import {
   Layers,
   Copy,
   Check,
-  FileCode,
   ArrowLeft,
   History,
   X,
@@ -59,13 +58,10 @@ import {
   DadosManifestacao,
   criarDadosManifestacaoPadrao,
   lerFilaFichasOficial,
-  montarMinuta,
   CHAVE_FILA_FICHAS_OFICIAL,
   type PayloadFinalizacao,
 } from './FichaOficialView';
 import {
-  baixarDocManifestacao,
-  baixarDocxManifestacao,
 } from '@/lib/documental/generateManifestacaoWord';
 import {
   alternarConferenciaFicha,
@@ -434,7 +430,7 @@ export function DocumentSearch({
   // Quando a ficha aberta é correção de uma manifestação arquivada (Histórico › Nova versão)
   const [fichaVersaoAnteriorId, setFichaVersaoAnteriorId] = useState<string | null>(null);
   // Card da fila oculto por padrão; o usuário pode exibi-lo (preferência persistida)
-  const [filaVisivel, setFilaVisivel] = useState(false);
+  const [, setFilaVisivel] = useState(false);
   // Cards das 6 Pastas do Servidor sempre iniciam ocultos por padrão na tela de Manifestações
   const [mostrarCardsPastasServidor, setMostrarCardsPastasServidor] = useState(false);
 
@@ -515,18 +511,6 @@ export function DocumentSearch({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  function alternarFilaVisivel() {
-    setFilaVisivel(v => {
-      const novo = !v;
-      try {
-        window.localStorage.setItem(CHAVE_FILA_VISIVEL, novo ? '1' : '0');
-      } catch {
-        /* ignora falha de persistência */
-      }
-      return novo;
-    });
-  }
 
   function normalizarDadosExtraidos(raw: DadosManifestacao, arquivo: Match | null): DadosManifestacao {
     const limpo: DadosManifestacao = { ...criarDadosManifestacaoPadrao(), ...raw };
@@ -3252,7 +3236,7 @@ export function DocumentSearch({
                     Pesquisando documentos nos discos autorizados do servidor local…
                   </h4>
                   <p className="text-[11px] font-mono text-white/50">
-                    Termo: <strong className="text-white font-semibold">"{query}"</strong>
+                    Termo: <strong className="text-white font-semibold">&quot;{query}&quot;</strong>
                   </p>
                 </div>
               </div>

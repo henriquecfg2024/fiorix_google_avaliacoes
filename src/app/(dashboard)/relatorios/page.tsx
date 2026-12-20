@@ -1,6 +1,5 @@
 import React from 'react';
 import { prisma } from '@/lib/prisma';
-import { auth } from '@/auth';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireAuth } from '@/lib/auth-helpers';
@@ -18,7 +17,8 @@ export default async function RelatoriosPage() {
   const tenantId = user.tenantId;
 
 
-  let dbColaboradores: any[] = [];
+  type ColabWithMentions = Awaited<ReturnType<typeof prisma.colaborador.findMany<{ include: { mentions: { include: { review: true } } } }>>>;
+  let dbColaboradores: ColabWithMentions = [];
   try {
     dbColaboradores = await prisma.colaborador.findMany({
       where: { tenantId, active: true },
@@ -48,7 +48,7 @@ export default async function RelatoriosPage() {
         return namesToSearch.some((term) => commentLower.includes(term));
       });
 
-      const relationalReviews = colab.mentions.map((m: any) => m.review).filter(Boolean);
+      const relationalReviews = colab.mentions.map((m) => m.review).filter(Boolean);
       const combinedReviewsMap = new Map();
       [...relationalReviews, ...matchedReviews].forEach((rev) => {
         if (rev && rev.id) combinedReviewsMap.set(rev.id, rev);
@@ -56,8 +56,8 @@ export default async function RelatoriosPage() {
 
       const uniqueReviews = Array.from(combinedReviewsMap.values());
       const mencoes = uniqueReviews.length;
-      const elogios = uniqueReviews.filter((rev: any) => rev.rating >= 4 || rev.aiSentiment === 'POSITIVE').length;
-      const ratings = uniqueReviews.map((rev: any) => rev.rating);
+      const elogios = uniqueReviews.filter((rev: { rating: number; aiSentiment?: string | null }) => rev.rating >= 4 || rev.aiSentiment === 'POSITIVE').length;
+      const ratings = uniqueReviews.map((rev: { rating: number }) => rev.rating);
 
       if (rawColabMap.has(normalizedKey)) {
         const existing = rawColabMap.get(normalizedKey)!;

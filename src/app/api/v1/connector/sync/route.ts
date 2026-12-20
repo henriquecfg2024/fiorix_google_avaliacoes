@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     let body;
     try {
       body = await req.json();
-    } catch (err) {
+    } catch {
       return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
     }
 
@@ -267,7 +267,7 @@ export async function POST(req: Request) {
       unpackStats = await unpackLiveRecords({ tenantId, source, records });
     } catch (err) {
       console.error('LIVE_UNPACK_ERROR:', err);
-      const errMsg = err instanceof Error ? err.message.slice(0, 500) : 'LIVE_UNPACK_ERROR';
+      const errMsg = err instanceof Error ? (err instanceof Error ? err.message : String(err)).slice(0, 500) : 'LIVE_UNPACK_ERROR';
       await prisma.connectorSyncBatch
         .update({
           where: { id: batch.id },

@@ -355,8 +355,8 @@ export function BarraFiltrosWebriCartorioVirtual({
         `Lote ${res.lote.codigoLote} gerado com ${res.lote.totalPedidos} Pedido(s) da listagem filtrada.`
       );
       window.open(urlPdf, "_blank", "noopener,noreferrer");
-    } catch (err: any) {
-      toast.error(err?.message || "Falha ao gerar lote de impressão dos pedidos filtrados.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Falha ao gerar lote de impressão dos pedidos filtrados.");
     } finally {
       setImprimindoLoteFiltrado(false);
     }
@@ -406,16 +406,6 @@ export function BarraFiltrosWebriCartorioVirtual({
       });
     }
   }, [filtros, naturezasDisponiveis, onChange]);
-
-  const usuariosDisponiveis = React.useMemo(() => {
-    const set = new Set<string>(["ADEMAR FIORANELLI"]);
-    for (const p of pedidosBase) {
-      const at = obterAtendentePedidoWebri(p);
-      if (at && at.trim()) set.add(at.trim());
-      if (p.conferidoPorNome?.trim()) set.add(p.conferidoPorNome.trim());
-    }
-    return Array.from(set);
-  }, [pedidosBase]);
 
   const atualizarCampo = <K extends keyof EstadoFiltrosAvancadosWebri>(
     chave: K,

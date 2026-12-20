@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation';
 import { requireRole } from '@/lib/auth-helpers';
 import { getAdminMessagingMetrics } from '@/app/actions/mensagens';
 import { GestaoMensagensClient } from '@/components/mensagens/admin/GestaoMensagensClient';
-import { MessageCircle, ShieldCheck } from 'lucide-react';
 
 export const metadata: Metadata = {
   title: 'Gestão de Mensagens | FIORIX Gestão de Qualidade',

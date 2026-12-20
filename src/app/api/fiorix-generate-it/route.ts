@@ -135,7 +135,7 @@ Gere a versão atualizada da IT incorporando esta mudança na rotina, seguindo e
             );
 
             const resultPromise = model.generateContent(userPrompt);
-            const result: any = await Promise.race([resultPromise, timeoutPromise]);
+            const result = (await Promise.race([resultPromise, timeoutPromise])) as { response: { text: () => string } };
             const rawText = result.response.text();
 
             if (rawText) {
@@ -145,8 +145,8 @@ Gere a versão atualizada da IT incorporando esta mudança na rotina, seguindo e
               topicosAlterados = parsed.topicosAlterados || [];
               if (novoTexto) break;
             }
-          } catch (modelErr: any) {
-            console.warn(`Tentativa com ${modelName} falhou:`, modelErr?.message || modelErr);
+          } catch (modelErr: unknown) {
+            console.warn(`Tentativa com ${modelName} falhou:`, (modelErr instanceof Error ? (modelErr instanceof Error ? modelErr.message : String(modelErr)) : undefined) || modelErr);
           }
         }
       } catch (genErr) {
@@ -188,10 +188,10 @@ Estabelecer o padrão operacional e os critérios de execução para esta ativid
       topicosAlterados,
       fonte: novoTexto ? 'gemini' : 'fallback',
     });
-  } catch (error: any) {
-    console.error('Erro no /api/fiorix-generate-it:', error?.message || error);
+  } catch (error: unknown) {
+    console.error('Erro no /api/fiorix-generate-it:', (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || error);
     return NextResponse.json(
-      { error: error?.message || 'Erro inesperado ao gerar a atualização da IT.' },
+      { error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Erro inesperado ao gerar a atualização da IT.' },
       { status: 500 }
     );
   }

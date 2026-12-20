@@ -103,7 +103,7 @@ describe('Integração GESTOR -> Escala de Férias FIORIX', () => {
 
   describe('Enriquecimento da Escala Anual sem Vazamento de CPF Completo', () => {
     it('enriquece o colaborador com dados cadastrais do Gestor mascarando o CPF na listagem', async () => {
-      vi.mocked(prisma.$queryRawUnsafe as any).mockImplementation(async (sql: string) => {
+      vi.mocked(prisma.$queryRawUnsafe as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
         if (sql.includes('fiorix_ferias_publicacao')) {
           return [{ ano: 2027, status: 'PUBLICADA', publicado_por: 'rh' }];
         }
@@ -174,9 +174,9 @@ describe('Integração GESTOR -> Escala de Férias FIORIX', () => {
         role: 'RH',
         name: 'Nadia Najjar',
         email: 'nadia@7ri.com.br',
-      } as any);
+      } as never);
 
-      vi.mocked(prisma.$queryRawUnsafe as any).mockResolvedValue([
+      vi.mocked(prisma.$queryRawUnsafe as unknown as ReturnType<typeof vi.fn>).mockResolvedValue([
         { cpf: '50358829852' },
       ]);
 
@@ -227,7 +227,7 @@ describe('Integração GESTOR -> Escala de Férias FIORIX', () => {
         role: 'MASTER',
         name: 'Henrique Gama',
         email: 'henrique@7ri.com.br',
-      } as any);
+      } as never);
 
       const resRemove = await removerColaboradoresDaTelaFeriasAction({
         itens: [
@@ -251,7 +251,7 @@ describe('Integração GESTOR -> Escala de Férias FIORIX', () => {
       );
 
       // Verifica que getEscalaAnual oculta colaboradores presentes em fiorix_ferias_colaboradores_excluidos
-      vi.mocked(prisma.$queryRawUnsafe as any).mockImplementation(async (sql: string) => {
+      vi.mocked(prisma.$queryRawUnsafe as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
         if (sql.includes('fiorix_ferias_publicacao')) {
           return [{ ano: 2027, status: 'PUBLICADA' }];
         }
@@ -305,7 +305,7 @@ describe('Integração GESTOR -> Escala de Férias FIORIX', () => {
         role: 'RH',
         name: 'Nadia Najjar',
         email: 'nadia@7ri.com.br',
-      } as any);
+      } as never);
 
       // CPF inválido deve ser bloqueado antes de gravar
       const invalido = await criarColaboradorManualFeriasAction({
@@ -317,7 +317,7 @@ describe('Integração GESTOR -> Escala de Férias FIORIX', () => {
       expect(invalido.success).toBe(false);
 
       // Cadastro manual válido (pendente de férias)
-      vi.mocked(prisma.$queryRawUnsafe as any).mockResolvedValue([]);
+      vi.mocked(prisma.$queryRawUnsafe as unknown as ReturnType<typeof vi.fn>).mockResolvedValue([]);
       const valido = await criarColaboradorManualFeriasAction({
         nome: 'Beatriz Helena Prado',
         registro: 140,

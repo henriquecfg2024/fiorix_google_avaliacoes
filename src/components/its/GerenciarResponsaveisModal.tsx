@@ -129,8 +129,8 @@ export function GerenciarResponsaveisModal({
       } else {
         setModalError(res.error || 'Erro na busca de colaboradores.');
       }
-    } catch (err: any) {
-      setModalError(err?.message || 'Erro ao carregar colaboradores.');
+    } catch (err: unknown) {
+      setModalError((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao carregar colaboradores.');
     } finally {
       setBuscandoUser(false);
     }

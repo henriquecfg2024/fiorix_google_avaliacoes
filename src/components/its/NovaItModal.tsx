@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useTransition } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Plus,
@@ -121,9 +121,13 @@ export function NovaItModal({
     }
   }, [isOpen, departamento, isNovoSetor, novoSetorNome, codigoEditadoManualmente, itsExistentes]);
 
+  const resetDepsRef = useRef({ currentUserId, itsExistentes, setoresFiltrados });
+  resetDepsRef.current = { currentUserId, itsExistentes, setoresFiltrados };
+
   // Reset ao abrir modal
   useEffect(() => {
     if (isOpen) {
+      const { currentUserId: uid, itsExistentes: existing, setoresFiltrados: setores } = resetDepsRef.current;
       setError('');
       setSuccess(false);
       setSubmitting(false);
@@ -134,16 +138,16 @@ export function NovaItModal({
       setTempoLeituraMin(5);
       setPdfFile(null);
       setPdfHash('');
-      setGuardiaoId(currentUserId || '');
+      setGuardiaoId(uid || '');
       setIsNovoSetor(false);
       setNovoSetorNome('');
       const depto =
         setorInicial && setorInicial !== 'TODOS'
           ? setorInicial
-          : setoresFiltrados[0] || 'Qualificação';
+          : setores[0] || 'Qualificação';
       setDepartamento(depto);
       const prefixo = gerarPrefixoSetor(depto);
-      setCodigo(sugerirProximoCodigo(prefixo, itsExistentes));
+      setCodigo(sugerirProximoCodigo(prefixo, existing));
     }
   }, [isOpen, setorInicial]);
 
@@ -246,8 +250,8 @@ export function NovaItModal({
         onSuccess();
         onClose();
       }, 900);
-    } catch (err: any) {
-      setError(err?.message || 'Erro inesperado ao criar a Instrução de Trabalho.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Erro inesperado ao criar a Instrução de Trabalho.');
     } finally {
       setSubmitting(false);
       setStatusMsg('');

@@ -81,8 +81,9 @@ export async function sendReviewResponse(reviewId: string, content: string) {
   try {
     // Only mark it locally after Google accepts the reply.
     await replyToGoogleReview(user.tenantId, review.googleId, content);
-  } catch (err: any) {
-    console.error(`[sendReviewResponse] Falha ao enviar resposta para review ${reviewId}:`, err.message);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[sendReviewResponse] Falha ao enviar resposta para review ${reviewId}:`, msg);
     throw err; // Propagar o erro detalhado para o cliente
   }
 

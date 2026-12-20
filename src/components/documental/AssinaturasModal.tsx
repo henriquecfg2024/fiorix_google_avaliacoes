@@ -218,6 +218,9 @@ export function AssinaturasModal({
     };
   }, []);
 
+  const formResponsavelRef = React.useRef(formResponsavel);
+  formResponsavelRef.current = formResponsavel;
+
   // Sincroniza conferência externa quando o arquivo ou seu hash SHA-256 muda
   useEffect(() => {
     setConferenciaLocal(null);
@@ -240,7 +243,7 @@ export function AssinaturasModal({
       .then(async (res) => {
         if (!res.ok) return;
         const body = await res.json();
-        if (body.usuarioAtualNome && !formResponsavel) {
+        if (body.usuarioAtualNome && !formResponsavelRef.current) {
           setFormResponsavel(body.usuarioAtualNome);
         }
         if (body.conferencia) {
@@ -364,8 +367,8 @@ export function AssinaturasModal({
       setSucessoConferencia(
         'Conferência externa registrada e vinculada ao hash SHA-256 deste arquivo.',
       );
-    } catch (err: any) {
-      setErroConferencia(err?.message || 'Não foi possível salvar a conferência externa.');
+    } catch (err: unknown) {
+      setErroConferencia((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Não foi possível salvar a conferência externa.');
     } finally {
       setSalvandoConferencia(false);
     }

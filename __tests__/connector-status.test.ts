@@ -25,14 +25,14 @@ const request = (body: object, authorization = 'Bearer valid-secret') => new Req
 describe('POST /api/v1/connector/status (Heartbeat & Liveness)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (prisma.connector.findUnique as any).mockResolvedValue({
+    (prisma.connector.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: connectorId,
       credentialIdentifier: '$2a$10$hashed',
       enabled: true,
       tenantId,
       tenant: { id: tenantId, name: 'Prod Tenant' },
     });
-    (prisma.connector.updateMany as any).mockResolvedValue({ count: 1 });
+    (prisma.connector.updateMany as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ count: 1 });
     compareSecret.mockResolvedValue(true);
   });
 
@@ -91,7 +91,7 @@ describe('POST /api/v1/connector/status (Heartbeat & Liveness)', () => {
   });
 
   it('4. Rejects unknown connector with HTTP 401', async () => {
-    (prisma.connector.findUnique as any).mockResolvedValue(null);
+    (prisma.connector.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(null);
     const res = await POST(request({ connectorId: 'unknown-conn' }));
     expect(res.status).toBe(401);
   });
@@ -128,7 +128,7 @@ describe('POST /api/v1/connector/status (Heartbeat & Liveness)', () => {
     const sensitiveError = new Error(
       'P1001 postgresql://service_role:secret@192.168.0.10:5432/db SELECT * FROM Connector',
     );
-    (prisma.connector.updateMany as any).mockRejectedValue(sensitiveError);
+    (prisma.connector.updateMany as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(sensitiveError);
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const res = await POST(request({ connectorId, status: 'online' }));
@@ -152,7 +152,7 @@ describe('POST /api/v1/connector/status (Heartbeat & Liveness)', () => {
   });
 
   it('8. Does not acknowledge a heartbeat that could not be persisted', async () => {
-    (prisma.connector.updateMany as any).mockResolvedValue({ count: 0 });
+    (prisma.connector.updateMany as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ count: 0 });
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     const res = await POST(request({ connectorId }));

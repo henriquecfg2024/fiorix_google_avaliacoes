@@ -122,7 +122,7 @@ export async function upsertProdutividadeImportRecord(input: ProdutividadeImport
 }
 
 export async function listProdutividadeImportLogs(tenantId: string): Promise<UnifiedImportRecord[]> {
-  const rows: any[] = await prisma.$queryRaw(
+  const rows = await prisma.$queryRaw<UnifiedImportRecord[]>(
     Prisma.sql`
       SELECT
         id::text as id,
@@ -153,7 +153,7 @@ export async function listProdutividadeImportLogs(tenantId: string): Promise<Uni
 }
 
 export async function listProdutividadeInferredPeriods(tenantId: string): Promise<UnifiedImportRecord[]> {
-  const rows: any[] = await prisma.$queryRaw(
+  const rows = await prisma.$queryRaw<UnifiedImportRecord[]>(
     Prisma.sql`
       SELECT
         CONCAT('inferred-', to_char(date_trunc('month', data), 'YYYY-MM')) as id,
@@ -303,7 +303,7 @@ export async function ensureMetasImportsTable() {
 }
 
 export async function listMetasImportLogs(tenantId: string): Promise<UnifiedImportRecord[]> {
-  const rows: any[] = await prisma.$queryRaw(
+  const rows = await prisma.$queryRaw<UnifiedImportRecord[]>(
     Prisma.sql`
       SELECT
         id::text as id,
@@ -393,7 +393,7 @@ export async function ensureTarefasImportsTable() {
 }
 
 export async function listTarefasImportLogs(tenantId: string): Promise<UnifiedImportRecord[]> {
-  const rows: any[] = await prisma.$queryRaw(
+  const rows = await prisma.$queryRaw<UnifiedImportRecord[]>(
     Prisma.sql`
       SELECT
         id::text as id,
@@ -446,7 +446,7 @@ export async function ensureRetornosImportsTable() {
 
 export async function listRetornosImportLogs(tenantId: string): Promise<UnifiedImportRecord[]> {
   try {
-    const rows: any[] = await prisma.$queryRaw(
+    const rows = await prisma.$queryRaw<UnifiedImportRecord[]>(
       Prisma.sql`
         SELECT
           id::text as id,
@@ -481,7 +481,7 @@ export async function listRetornosImportLogs(tenantId: string): Promise<UnifiedI
 
 export async function listRetornosInferredPeriods(tenantId: string): Promise<UnifiedImportRecord[]> {
   try {
-    const rows: any[] = await prisma.$queryRaw(
+    const rows = await prisma.$queryRaw<UnifiedImportRecord[]>(
       Prisma.sql`
         SELECT
           CONCAT('inferred-retornos-', to_char(date_trunc('month', data_retorno), 'YYYY-MM')) as id,
@@ -544,7 +544,7 @@ export async function ensureImpressoesImportsTable() {
 
 export async function listImpressoesImportLogs(tenantId: string): Promise<UnifiedImportRecord[]> {
   try {
-    const rows: any[] = await prisma.$queryRaw(
+    const rows = await prisma.$queryRaw<UnifiedImportRecord[]>(
       Prisma.sql`
         SELECT
           id::text as id,
@@ -579,7 +579,7 @@ export async function listImpressoesImportLogs(tenantId: string): Promise<Unifie
 
 export async function listImpressoesInferredPeriods(tenantId: string): Promise<UnifiedImportRecord[]> {
   try {
-    const rows: any[] = await prisma.$queryRaw(
+    const rows = await prisma.$queryRaw<UnifiedImportRecord[]>(
       Prisma.sql`
         SELECT
           CONCAT('inferred-impressoes-', to_char(date_trunc('month', data_impressao), 'YYYY-MM')) as id,

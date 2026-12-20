@@ -1,7 +1,6 @@
 import React from 'react';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { auth } from '@/auth';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireAuth } from '@/lib/auth-helpers';
@@ -36,7 +35,7 @@ export default async function AvaliacoesPage({
   const rawSearch = Array.isArray(searchParams?.search) ? searchParams.search[0] : searchParams?.search;
   const searchQuery = typeof rawSearch === 'string' ? rawSearch.trim() : undefined;
 
-  const whereClause: any = { tenantId, deletedFromGoogle: false };
+  const whereClause: { tenantId: string; deletedFromGoogle: boolean; status?: "PENDING" | "RESPONDED"; rating?: number; [key: string]: unknown } = { tenantId, deletedFromGoogle: false };
   if (statusFilter === 'PENDING') whereClause.status = 'PENDING';
   if (statusFilter === 'RESPONDED') whereClause.status = 'RESPONDED';
   if (ratingFilter) whereClause.rating = ratingFilter;
@@ -47,7 +46,7 @@ export default async function AvaliacoesPage({
   const pageSize = Math.max(10, parseInt(typeof rawLimit === 'string' ? rawLimit : '10', 10) || 10);
   const skip = (currentPage - 1) * pageSize;
 
-  let dbReviews: any[] = [];
+  let dbReviews: Awaited<ReturnType<typeof prisma.review.findMany<{ include: { response: true } }>>> = [];
   let hasDbData = false;
   let totalCount = 0;
   let totalFilteredCount = 0;

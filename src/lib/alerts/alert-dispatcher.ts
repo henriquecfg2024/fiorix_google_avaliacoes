@@ -15,14 +15,14 @@ export interface DispatchAlertParams {
   title: string;
   message: string;
   severity: 'CRITICAL' | 'WARNING' | 'INFO';
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export function formatDiscordPayload(
   title: string,
   message: string,
   severity: 'CRITICAL' | 'WARNING' | 'INFO',
-  metadata?: Record<string, any>
+  metadata?: Record<string, unknown>
 ) {
   const colorMap = {
     CRITICAL: 15548997, // Vermelho (#ED4245)
@@ -58,7 +58,7 @@ export function formatSlackPayload(
   title: string,
   message: string,
   severity: 'CRITICAL' | 'WARNING' | 'INFO',
-  metadata?: Record<string, any>
+  metadata?: Record<string, unknown>
 ) {
   const icon = severity === 'CRITICAL' ? '🚨' : severity === 'WARNING' ? '⚠️' : 'ℹ️';
   let text = `${icon} *[FIORIX Operações]* ${title}\n${message}\n\n*Painel*: https://fiorix.app/sistema/operacoes`;
@@ -81,7 +81,7 @@ export function formatGenericPayload(
   title: string,
   message: string,
   severity: 'CRITICAL' | 'WARNING' | 'INFO',
-  metadata?: Record<string, any>
+  metadata?: Record<string, unknown>
 ) {
   return {
     platform: 'FIORIX',
@@ -118,7 +118,7 @@ export async function dispatchAlert(params: DispatchAlertParams): Promise<boolea
       }
     }
 
-    const promises: Promise<any>[] = [];
+    const promises: Promise<unknown>[] = [];
 
     // 1. Disparo de Webhook (se ativo e com URL)
     if (config.enabled && config.webhookUrl) {
@@ -129,7 +129,7 @@ export async function dispatchAlert(params: DispatchAlertParams): Promise<boolea
             const isDiscord = config.channelType === 'discord' || urlLower.includes('discord.com/api/webhooks');
             const isSlack = config.channelType === 'slack' || urlLower.includes('hooks.slack.com');
 
-            let payload: any;
+            let payload: Record<string, unknown>;
             if (isDiscord) {
               payload = formatDiscordPayload(params.title, params.message, params.severity, params.metadata);
             } else if (isSlack) {
@@ -169,7 +169,7 @@ export async function dispatchAlert(params: DispatchAlertParams): Promise<boolea
               success,
               errorMessage: success ? null : `HTTP ${res.status} ${res.statusText}`,
             });
-          } catch (err: any) {
+          } catch (err: unknown) {
             await recordAlertLog(params.tenantId, {
               eventType: params.eventType,
               title: params.title,
@@ -178,7 +178,7 @@ export async function dispatchAlert(params: DispatchAlertParams): Promise<boolea
               channelType: 'webhook',
               statusCode: 0,
               success: false,
-              errorMessage: err?.message || 'Falha de conexão',
+              errorMessage: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha de conexão',
             });
           }
         })()
@@ -241,8 +241,8 @@ export async function dispatchAlert(params: DispatchAlertParams): Promise<boolea
 
     await Promise.allSettled(promises);
     return true;
-  } catch (err: any) {
-    console.warn('[Alert Dispatcher] Erro inesperado ao processar alertas:', err?.message);
+  } catch (err: unknown) {
+    console.warn('[Alert Dispatcher] Erro inesperado ao processar alertas:', (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined));
     return false;
   }
 }
@@ -347,7 +347,7 @@ export async function dispatchTestAlert(
     const isDiscord = activeConfig.channelType === 'discord' || urlLower.includes('discord.com/api/webhooks');
     const isSlack = activeConfig.channelType === 'slack' || urlLower.includes('hooks.slack.com');
 
-    let payload: any;
+    let payload: Record<string, unknown>;
     if (isDiscord) {
       payload = formatDiscordPayload(
         'Teste de Notificação Operacional',
@@ -412,11 +412,11 @@ export async function dispatchTestAlert(
       statusCode: res.status,
       error: success ? undefined : `Destino retornou HTTP ${res.status}: ${res.statusText}`,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       success: false,
       channel: 'webhook',
-      error: err?.message || 'Falha ao conectar com o Webhook',
+      error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha ao conectar com o Webhook',
     };
   }
 }

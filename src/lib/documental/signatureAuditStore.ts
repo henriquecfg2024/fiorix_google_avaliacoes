@@ -325,9 +325,9 @@ export async function executeLocalPdfSignatureAudit(
     }
 
     return audited;
-  } catch (err: any) {
+  } catch (err: unknown) {
     return createFailedSignatureAuditResult(
-      `Não foi possível ler o arquivo no servidor para auditoria de assinaturas (${String(err?.code || 'erro de leitura')}).`,
+      `Não foi possível ler o arquivo no servidor para auditoria de assinaturas (${String((err as { code?: string })?.code || 'erro de leitura')}).`,
     );
   }
 }

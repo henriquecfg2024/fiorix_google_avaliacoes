@@ -75,10 +75,10 @@ export async function GET(request: Request) {
     const tempClient = getGoogleOAuth2Client();
     tempClient.setCredentials(tokens);
 
-    let locations: any[] = [];
+    let locations: Awaited<ReturnType<typeof import("@/lib/google").fetchLocations>> = [];
     try {
       locations = await fetchLocations(tempClient);
-    } catch (apiError: any) {
+    } catch {
       console.warn('Google API not fully enabled, proceeding with mock locations');
       locations = [{ accountId: 'pendente', locationId: 'pendente', title: 'Conta Pendente' }];
     }
@@ -95,7 +95,7 @@ export async function GET(request: Request) {
         data: {
           tenantId,
           accountId: firstLocation.accountId,
-          locationId: firstLocation.locationId,
+          locationId: firstLocation.locationId ?? "",
           accessToken: encryptToken(tokens.access_token),
           refreshToken: encryptToken(tokens.refresh_token),
           expiresAt: tokens.expiry_date ? new Date(tokens.expiry_date) : new Date(Date.now() + 3500000),
@@ -104,9 +104,9 @@ export async function GET(request: Request) {
     ]);
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Google Callback Error:', error);
-    // Não vazar error.message na query string
+    // Não vazar (error instanceof Error ? error.message : String(error)) na query string
     return NextResponse.redirect(new URL('/configuracoes?error=AuthFailed', request.url));
   }
 }

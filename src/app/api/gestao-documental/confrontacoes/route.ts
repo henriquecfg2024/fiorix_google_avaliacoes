@@ -282,7 +282,7 @@ export async function POST(req: NextRequest) {
       await requireDocumentAccess();
     } catch (err) {
       if (err instanceof DocumentAccessError) {
-        return NextResponse.json({ error: err.message }, { status: err.status });
+        return NextResponse.json({ error: (err instanceof Error ? err.message : String(err)) }, { status: err.status });
       }
       return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
     }
@@ -551,11 +551,11 @@ export async function POST(req: NextRequest) {
         geoSampaClassicoSbc: 'https://geosampa.prefeitura.sp.gov.br/PaginasPublicas/_SBC.aspx',
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       {
         ok: false,
-        error: String(err?.message || 'Erro ao consultar confrontações no GeoSampa.'),
+        error: String((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao consultar confrontações no GeoSampa.'),
       },
       { status: 500 },
     );

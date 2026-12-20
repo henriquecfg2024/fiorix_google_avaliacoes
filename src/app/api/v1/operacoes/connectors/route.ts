@@ -103,11 +103,11 @@ export async function GET() {
       { ok: true, nodes, settings, latestRelease },
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (
-      error.message?.includes('Acesso negado') ||
-      error.message?.includes('Não autorizado') ||
-      error.message?.includes('Sessão')
+      (error instanceof Error ? error.message : String(error))?.includes('Acesso negado') ||
+      (error instanceof Error ? error.message : String(error))?.includes('Não autorizado') ||
+      (error instanceof Error ? error.message : String(error))?.includes('Sessão')
     ) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
     }
@@ -247,16 +247,16 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Ação desconhecida.' }, { status: 400 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (
-      error.message?.includes('Acesso negado') ||
-      error.message?.includes('Não autorizado') ||
-      error.message?.includes('Sessão')
+      (error instanceof Error ? error.message : String(error))?.includes('Acesso negado') ||
+      (error instanceof Error ? error.message : String(error))?.includes('Não autorizado') ||
+      (error instanceof Error ? error.message : String(error))?.includes('Sessão')
     ) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
     }
     return NextResponse.json(
-      { error: error.message || 'Erro ao executar operação no servidor Connector.' },
+      { error: (error instanceof Error ? error.message : String(error)) || 'Erro ao executar operação no servidor Connector.' },
       { status: 400 },
     );
   }

@@ -47,14 +47,14 @@ export async function getExistingPushSubscription(): Promise<PushSubscription | 
 
 export function isIosDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as Window & { MSStream?: unknown }).MSStream;
 }
 
 export function isStandalonePwa(): boolean {
   if (typeof window === 'undefined') return false;
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
-    (navigator as any).standalone === true
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
   );
 }
 
@@ -127,9 +127,9 @@ export async function subscribeToPushNotifications(): Promise<{
     }
 
     return { success: true, subscription };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[PWA] Erro ao registrar Web Push:', error);
-    return { success: false, error: error?.message || 'Erro inesperado ao ativar notificações.' };
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Erro inesperado ao ativar notificações.' };
   }
 }
 
@@ -159,8 +159,8 @@ export async function unsubscribeFromPushNotifications(): Promise<{
     }
 
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message || 'Erro ao desativar notificações.' };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Erro ao desativar notificações.' };
   }
 }
 

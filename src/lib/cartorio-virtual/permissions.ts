@@ -38,8 +38,8 @@ export interface ContextoAutorizacaoCartorioVirtual {
 }
 
 function isTabelaNaoMigradaError(err: unknown): boolean {
-  const code = (err as any)?.code;
-  const msg = String((err as any)?.message || "");
+  const code = (err as { code?: string })?.code;
+  const msg = err instanceof Error ? err.message : String(err ?? "");
   return (
     code === "P2021" ||
     code === "P2022" ||
@@ -157,14 +157,14 @@ export async function exigirAcessoRotaCartorioVirtual(
     }
   } else if (roleStr !== "MASTER") {
     const gruposLegado = filterNavigationByRole(roleStr);
-    const cvGrupo = (gruposLegado as Record<string, any>).cartorioVirtual;
+    const cvGrupo = (gruposLegado as Record<string, { items?: Array<{ href?: string }> }>).cartorioVirtual;
     if (!cvGrupo) {
       redirect("/minha-conta");
     }
     const baseHref = pathname.startsWith("/cartorio-virtual/certidoes/")
       ? "/cartorio-virtual/certidoes"
       : pathname;
-    const itemPermitido = cvGrupo.items?.some((i: any) => i.href === baseHref);
+    const itemPermitido = cvGrupo.items?.some((i: { href?: string }) => i.href === baseHref);
     if (!itemPermitido) {
       redirect("/minha-conta");
     }

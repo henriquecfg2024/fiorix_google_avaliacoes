@@ -62,7 +62,7 @@ export function getSupabasePublic(): SupabaseClient {
 export const supabase = new Proxy({} as SupabaseClient, {
   get(_target, prop) {
     const client = getSupabasePublic();
-    const value = (client as any)[prop];
+    const value = Reflect.get(client, prop);
     return typeof value === 'function' ? value.bind(client) : value;
   },
 });
@@ -103,7 +103,7 @@ export function getSupabaseAdmin(): SupabaseClient {
 export const supabaseAdmin = new Proxy({} as SupabaseClient, {
   get(_target, prop) {
     const admin = getSupabaseAdmin();
-    const value = (admin as any)[prop];
+    const value = Reflect.get(admin, prop);
     return typeof value === 'function' ? value.bind(admin) : value;
   },
 });

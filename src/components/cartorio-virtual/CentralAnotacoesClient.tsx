@@ -153,8 +153,8 @@ export function CentralAnotacoesClient({
       setPrazoIso("");
       setMostrarNovoForm(false);
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Falha ao registrar anotação/tarefa.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Falha ao registrar anotação/tarefa.");
     } finally {
       setSalvandoNovo(false);
     }
@@ -184,8 +184,8 @@ export function CentralAnotacoesClient({
       setEditandoId(null);
       setMotivoEdicao("");
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao editar anotação.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao editar anotação.");
     } finally {
       setSalvandoEdicao(false);
     }
@@ -213,8 +213,8 @@ export function CentralAnotacoesClient({
       setRespondendoId(null);
       setTextoResposta("");
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao enviar resposta.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao enviar resposta.");
     } finally {
       setSalvandoResposta(false);
     }
@@ -330,7 +330,7 @@ export function CentralAnotacoesClient({
               <label className="block text-[11px] text-slate-400 mb-1">Tipo</label>
               <select
                 value={tipoRegistro}
-                onChange={(e) => setTipoRegistro(e.target.value as any)}
+                onChange={(e) => setTipoRegistro(e.target.value as "ANOTACAO" | "TAREFA" | "DIVERGENCIA" | "ORIENTACAO")}
                 className="w-full rounded-xl bg-[#0F1629] border border-white/15 px-3 py-2 text-xs text-white"
               >
                 <option value="TAREFA">Tarefa</option>
@@ -343,7 +343,7 @@ export function CentralAnotacoesClient({
               <label className="block text-[11px] text-slate-400 mb-1">Prioridade</label>
               <select
                 value={prioridade}
-                onChange={(e) => setPrioridade(e.target.value as any)}
+                onChange={(e) => setPrioridade(e.target.value as "BAIXA" | "NORMAL" | "ALTA" | "URGENTE")}
                 className="w-full rounded-xl bg-[#0F1629] border border-white/15 px-3 py-2 text-xs text-white"
               >
                 <option value="BAIXA">Baixa</option>
@@ -356,7 +356,7 @@ export function CentralAnotacoesClient({
               <label className="block text-[11px] text-slate-400 mb-1">Visibilidade</label>
               <select
                 value={visibilidade}
-                onChange={(e) => setVisibilidade(e.target.value as any)}
+                onChange={(e) => setVisibilidade(e.target.value as "EQUIPE_INTERNA" | "REVISORES" | "GESTAO")}
                 className="w-full rounded-xl bg-[#0F1629] border border-white/15 px-3 py-2 text-xs text-white"
               >
                 <option value="EQUIPE_INTERNA">Equipe Interna</option>
@@ -625,7 +625,7 @@ export function CentralAnotacoesClient({
                       </div>
                       <select
                         value={novoStatusEdicao}
-                        onChange={(e) => setNovoStatusEdicao(e.target.value as any)}
+                        onChange={(e) => setNovoStatusEdicao(e.target.value as "ABERTA" | "EM_ANDAMENTO" | "AGUARDANDO_RETORNO" | "RESOLVIDA" | "ARQUIVADA")}
                         className="rounded-xl bg-[#0B1020] border border-white/15 px-3 py-2 text-xs text-white"
                       >
                         <option value="ABERTA">Aberta</option>

@@ -3,27 +3,19 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Users,
   FileText,
   Briefcase,
-  Shield,
   Plus,
   Search,
   Eye,
   Pencil,
   ScrollText,
   Trash2,
-  RefreshCw,
   CheckCircle2,
   AlertTriangle,
   Send,
   Upload,
-  Calendar,
-  Lock,
-  Download,
-  Filter,
   ArrowRight,
-  ArrowLeft,
   ChevronRight,
   ShieldCheck,
 } from "lucide-react";
@@ -133,11 +125,11 @@ export function PainelRHClient({
 
   // Controle de Publicação da Escala Anual (ano padrão dinâmico)
   const anoPadraoFerias = useMemo(() => getAnoPadraoEscalaFerias(), []);
-  const [pubAno, setPubAno] = useState(anoPadraoFerias);
+  const [pubAno] = useState(anoPadraoFerias);
   const [pubStatus, setPubStatus] = useState<PublicacaoStatus>({ ano: anoPadraoFerias, status: "RASCUNHO" });
   const [pubLoading, setPubLoading] = useState(false);
   const [pubConfirmModalOpen, setPubConfirmModalOpen] = useState(false);
-  const [pubActionTarget, setPubActionTarget] = useState<"PUBLICAR" | "RETIRAR">("PUBLICAR");
+  const [pubActionTarget] = useState<"PUBLICAR" | "RETIRAR">("PUBLICAR");
 
   useEffect(() => {
     getPublicacaoStatusAction({ ano: pubAno })
@@ -161,8 +153,8 @@ export function PainelRHClient({
           toast.info(`Escala anual de férias ${pubAno} retirada do ar. As informações deixaram de ser exibidas aos colaboradores.`);
         }
       }
-    } catch (err: any) {
-      toast.error(err.message || "Erro ao alterar status de publicação");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? err.message : String(err)) || "Erro ao alterar status de publicação");
     } finally {
       setPubLoading(false);
       setPubConfirmModalOpen(false);
@@ -191,7 +183,7 @@ export function PainelRHClient({
   const [selectedPdf, setSelectedPdf] = useState<File | null>(null);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
   const [publicando, setPublicando] = useState(false);
-  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [, setUploadingPdf] = useState(false);
 
   const handleValidateAndSelectPdf = (file: File) => {
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
@@ -304,8 +296,8 @@ export function PainelRHClient({
             directErrorMessage = directErr.message || JSON.stringify(directErr);
             console.warn("Upload direto falhou, tentando fallback via API:", directErr);
           }
-        } catch (directExc: any) {
-          directErrorMessage = directExc?.message || String(directExc);
+        } catch (directExc: unknown) {
+          directErrorMessage = (directExc instanceof Error ? (directExc instanceof Error ? directExc.message : String(directExc)) : undefined) || String(directExc);
           console.warn("Exceção no upload direto, tentando fallback via API:", directExc);
         }
 
@@ -387,16 +379,16 @@ export function PainelRHClient({
       setNovoConteudo("");
       setSelectedPdf(null);
       router.refresh();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Erro ao publicar comunicado:", err);
-      toast.error(err.message || "Erro ao publicar comunicado.");
+      toast.error((err instanceof Error ? err.message : String(err)) || "Erro ao publicar comunicado.");
     } finally {
       setPublicando(false);
       setUploadingPdf(false);
     }
   };
 
-  const confirmDeleteComunicado = async (motivo: string, senhaAdmin: string) => {
+  const confirmDeleteComunicado = async (motivo: string) => {
     if (!comunicadoToDelete) return;
     const targetId = comunicadoToDelete.id;
     const targetTitulo = comunicadoToDelete.titulo;
@@ -411,13 +403,13 @@ export function PainelRHClient({
       await deleteComunicadoRH(targetId, motivo);
       toast.success(`Comunicado "${targetTitulo}" excluído e arquivado com sucesso!`);
       router.refresh();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Erro ao persistir exclusão no banco:", err);
-      toast.error(err?.message || `Erro ao excluir comunicado "${targetTitulo}".`);
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || `Erro ao excluir comunicado "${targetTitulo}".`);
     }
   };
 
-  const confirmDeleteAviso = async (motivo: string, senha: string) => {
+  const confirmDeleteAviso = async () => {
     if (!avisoToDelete) return;
     const id = avisoToDelete.id;
     const colaborador = avisoToDelete.colaborador;
@@ -474,15 +466,11 @@ export function PainelRHClient({
   const totalHolerites = initialStats?.holerites?.totalProcessados || 0;
   const colaboradoresAtendidosHolerite = initialStats?.holerites?.colaboradoresAtendidos || 0;
   const hashesValidosHolerites = initialStats?.holerites?.hashesValidos || 0;
-  const percentAtendidosHolerite = totalColaboradores > 0 ? Math.round((colaboradoresAtendidosHolerite / totalColaboradores) * 100) : 0;
   const percentWormHolerite = totalHolerites > 0 ? Math.round((hashesValidosHolerites / totalHolerites) * 100) : 0;
 
   // Férias reais
   const totalFeriasProgramadas = initialStats?.ferias?.totalProgramadas || 0;
-  const pendentesProgramacao = initialStats?.ferias?.pendentesProgramacao || 0;
-  const conflitosLotacao = initialStats?.ferias?.conflitosLotacao || 0;
   const totalAvisosEmitidos = avisosEmitidos.length;
-  const percentFeriasProgramadas = totalColaboradores > 0 ? Math.round((totalFeriasProgramadas / totalColaboradores) * 100) : 0;
 
   return (
     <div className="w-full flex-1 min-h-full bg-[#070A12] text-white relative overflow-hidden pb-16 font-sans selection:bg-indigo-500 selection:text-white">

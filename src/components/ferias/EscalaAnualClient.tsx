@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { escapeCsvCell } from "@/lib/security/csv-escape";
 import {
   Users,
@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   Calendar as CalendarIcon,
   Search,
-  Plus,
   MoreVertical,
   Pencil,
   Trash2,
@@ -130,13 +129,12 @@ export function EscalaAnualClient({
   initialPublicacao,
   initialColaboradores = [],
   userRole = "RH",
-  isInsideRHPanel = false,
   hideBackButton = false,
   readOnly = false,
   onVoltar,
 }: EscalaAnualClientProps) {
   const [ano, setAno] = useState(initialAno);
-  const [loading, setLoading] = useState(false);
+  const [, setLoading] = useState(false);
   const [publicacao, setPublicacao] = useState<PublicacaoStatus>(
     initialPublicacao || { ano: initialAno, status: "RASCUNHO" }
   );
@@ -231,18 +229,18 @@ export function EscalaAnualClient({
     carregarEscala(ano);
   }, [ano]);
 
-  const recarregarColaboradoresDisponiveis = async () => {
+  const recarregarColaboradoresDisponiveis = useCallback(async () => {
     if (readOnly) return;
     try {
       const users = await getColaboradoresDisponiveisAction();
       setColaboradoresDisponiveis(users);
     } catch {}
-  };
+  }, [readOnly]);
 
   // Carrega usuários reais para o modal somente se for gestor/RH
   useEffect(() => {
     recarregarColaboradoresDisponiveis();
-  }, [readOnly]);
+  }, [recarregarColaboradoresDisponiveis]);
 
   // Fechar menu de 3 pontinhos ao clicar fora
   useEffect(() => {
@@ -278,8 +276,8 @@ export function EscalaAnualClient({
       } else {
         toast.error(res.erro || "CPF ainda não sincronizado do GESTOR.");
       }
-    } catch (err: any) {
-      toast.error(err?.message || "Sem permissão para revelar CPF completo.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Sem permissão para revelar CPF completo.");
     } finally {
       setRevealingCpfId(null);
     }
@@ -555,7 +553,7 @@ export function EscalaAnualClient({
   };
 
   // Salvar lançamento
-  const handleSaveLancamento = async (dados: any) => {
+  const handleSaveLancamento = async (dados: Parameters<typeof salvarLancamentoFeriasAction>[0]) => {
     const res = await salvarLancamentoFeriasAction(dados);
     if (!res.success) {
       throw new Error(res.erro || "Falha ao salvar");
@@ -640,8 +638,8 @@ export function EscalaAnualClient({
       });
       setRemoveModalItems([]);
       await Promise.all([carregarEscala(ano), recarregarColaboradoresDisponiveis()]);
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao remover colaborador do FIORIX.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao remover colaborador do FIORIX.");
     } finally {
       setRemovingColabs(false);
     }

@@ -54,7 +54,7 @@ export default async function InstrucoesTrabalhoPage({ searchParams }: PageProps
         initialTab={initialTab}
       />
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Erro ao carregar Instruções de Trabalho:", error);
     redirect("/minha-it");
   }

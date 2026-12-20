@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     const body = await request.json();
 
     if (body.action === "mark_failed") {
-      const { importMeta, errorMessage } = body;
+      const { importMeta } = body;
       if (importMeta?.importKey) {
         await prisma.$executeRaw(
           Prisma.sql`
@@ -91,8 +91,8 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ success: true, count: rows.length });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("IMPORT_RETORNOS_ROUTE_ERROR:", err);
-    return NextResponse.json({ error: err.message || "Erro interno ao importar retornos" }, { status: 500 });
+    return NextResponse.json({ error: (err instanceof Error ? err.message : String(err)) || "Erro interno ao importar retornos" }, { status: 500 });
   }
 }

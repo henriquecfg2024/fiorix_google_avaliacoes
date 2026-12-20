@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { X, History, User } from "lucide-react";
+import { X, History } from "lucide-react";
 import { EscalaItem } from "@/lib/ferias/ferias-repository";
 
 interface HistoricoFeriasModalProps {

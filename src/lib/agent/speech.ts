@@ -44,8 +44,7 @@ export function cleanMarkdownForSpeech(text: string): string {
 }
 
 // ─── Referência global para evitar o bug de Garbage Collection no Safari/WebKit
-let activeUtterance: SpeechSynthesisUtterance | null = null;
-let globalAudioCtx: any = null;
+let globalAudioCtx: AudioContext | null = null;
 
 /**
  * Pré-carrega vozes do navegador assim que disponíveis (especialmente no iOS/Safari)
@@ -152,7 +151,7 @@ export function unlockAudioForIOS(): void {
 
   // 1. Ativa AudioContext para elevar a sessão de áudio para modo de reprodução (Playback)
   try {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (AudioContextClass) {
       if (!globalAudioCtx || globalAudioCtx.state === 'closed') {
         globalAudioCtx = new AudioContextClass();
@@ -182,11 +181,13 @@ export function unlockAudioForIOS(): void {
 export interface SpeakOptions {
   onStart?: () => void;
   onEnd?: () => void;
-  onError?: (err: any) => void;
+  onError?: (err: unknown) => void;
   pitch?: number;
   rate?: number;
   volume?: number;
 }
+
+let activeUtterance: SpeechSynthesisUtterance | null = null;
 
 /**
  * Fala um texto utilizando SpeechSynthesis do navegador com voz masculina estilo JARVIS
@@ -246,19 +247,19 @@ export function speakText(
 
     utterance.onend = () => {
       activeUtterance = null;
-      if (typeof window !== 'undefined') (window as any)._fiorixActiveUtterance = null;
+      if (typeof window !== 'undefined') (window as Window & { _fiorixActiveUtterance?: SpeechSynthesisUtterance | null })._fiorixActiveUtterance = null;
       options?.onEnd?.();
     };
 
     utterance.onerror = (err) => {
       activeUtterance = null;
-      if (typeof window !== 'undefined') (window as any)._fiorixActiveUtterance = null;
+      if (typeof window !== 'undefined') (window as Window & { _fiorixActiveUtterance?: SpeechSynthesisUtterance | null })._fiorixActiveUtterance = null;
       options?.onError?.(err);
     };
 
     // Previne que o Garbage Collector do Safari descarte a utterance no meio da fala
     activeUtterance = utterance;
-    (window as any)._fiorixActiveUtterance = utterance;
+    (window as Window & { _fiorixActiveUtterance?: SpeechSynthesisUtterance | null })._fiorixActiveUtterance = utterance;
 
     // No iOS, um micro-delay após o cancel() previne que o WebKit ignore o comando speak()
     setTimeout(() => {
@@ -283,9 +284,11 @@ export function speakText(
  * Cancela qualquer fala ativa no navegador
  */
 export function stopSpeaking(): void {
-  activeUtterance = null;
+  if (activeUtterance) {
+    activeUtterance = null;
+  }
   if (typeof window !== 'undefined') {
-    (window as any)._fiorixActiveUtterance = null;
+    (window as Window & { _fiorixActiveUtterance?: SpeechSynthesisUtterance | null })._fiorixActiveUtterance = null;
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -310,8 +313,29 @@ export function createSpeechRecognizer(callbacks: {
   if (typeof window === 'undefined') return null;
 
   // Suporte a prefixos webkit
-  const SpeechRecognition =
-    (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  interface SpeechRecognitionResultEvent {
+    resultIndex?: number;
+    results: ArrayLike<{ 0: { transcript: string }; isFinal?: boolean }>;
+  }
+  interface SpeechRecognitionInstance {
+    lang: string;
+    continuous: boolean;
+    interimResults: boolean;
+    maxAlternatives: number;
+    onstart: (() => void) | null;
+    onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+    onerror: ((event: { error?: string }) => void) | null;
+    onend: (() => void) | null;
+    start: () => void;
+    stop: () => void;
+    abort: () => void;
+  }
+  type SpeechRecognitionCtor = new () => SpeechRecognitionInstance;
+  const win = window as Window & {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  const SpeechRecognition = win.SpeechRecognition || win.webkitSpeechRecognition;
 
   if (!SpeechRecognition) {
     return null;
@@ -340,12 +364,12 @@ export function createSpeechRecognizer(callbacks: {
       callbacks.onStart?.();
     };
 
-    recognition.onresult = (event: any) => {
+    recognition.onresult = (event: SpeechRecognitionResultEvent) => {
       resetSilenceTimer();
       let interim = '';
       let final = '';
 
-      for (let i = event.resultIndex; i < event.results.length; ++i) {
+      for (let i = event.resultIndex ?? 0; i < event.results.length; ++i) {
         if (event.results[i].isFinal) {
           final += event.results[i][0].transcript;
         } else {
@@ -356,7 +380,7 @@ export function createSpeechRecognizer(callbacks: {
       callbacks.onResult(final || interim, Boolean(final));
     };
 
-    recognition.onerror = (event: any) => {
+    recognition.onerror = (event: { error?: string }) => {
       if (silenceTimer) clearTimeout(silenceTimer);
       callbacks.onError(event.error || 'Erro no reconhecimento');
     };
@@ -370,7 +394,7 @@ export function createSpeechRecognizer(callbacks: {
       start: () => {
         try {
           recognition.start();
-        } catch (e) {
+        } catch {
           callbacks.onError('Microfone já ativo ou bloqueado.');
         }
       },
@@ -387,7 +411,7 @@ export function createSpeechRecognizer(callbacks: {
         } catch {}
       },
     };
-  } catch (err) {
+  } catch {
     return null;
   }
 }

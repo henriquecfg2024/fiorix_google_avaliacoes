@@ -40,7 +40,7 @@ describe('Cadastro de Sessões — Configurações (RBAC e Operações)', () => 
   });
 
   it('permite acesso a usuários com perfil ADMIN', async () => {
-    (prisma.$queryRawUnsafe as any).mockResolvedValueOnce([
+    (prisma.$queryRawUnsafe as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
       {
         id: 'lv2',
         nome: 'LV2',
@@ -63,7 +63,7 @@ describe('Cadastro de Sessões — Configurações (RBAC e Operações)', () => 
   it('permite acesso a usuários com perfil MASTER', async () => {
     mockUser.role = 'MASTER';
 
-    (prisma.$queryRawUnsafe as any).mockResolvedValueOnce([]);
+    (prisma.$queryRawUnsafe as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce([]);
 
     const sessoes = await getSessoesConfig();
     // Como a query retornou vazio, ele inicializa com o catálogo padrão

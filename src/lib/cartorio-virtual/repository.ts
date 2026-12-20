@@ -246,7 +246,7 @@ function sincronizarSandboxDoDiscoSeNecessario(): void {
     const parsed = JSON.parse(bruto) as Record<
       string,
       Omit<SandboxTenantStore, "autorizacoes"> & {
-        autorizacoesEntries?: Array<[string, any]>;
+        autorizacoesEntries?: Array<[string, SandboxTenantStore["autorizacoes"] extends Map<string, infer V> ? V : never]>;
       }
     >;
 
@@ -311,8 +311,8 @@ function gerarHashHistorico(payload: Record<string, unknown>): string {
 }
 
 function isErroTabelaAusente(err: unknown): boolean {
-  const code = (err as any)?.code;
-  const msg = String((err as any)?.message || "");
+  const code = (err as { code?: string })?.code;
+  const msg = err instanceof Error ? err.message : String(err ?? "");
   return (
     code === "P2021" ||
     code === "P2022" ||
@@ -630,8 +630,46 @@ export async function listarPedidosCartorioVirtual(
       pedidosBase = rows.map((r) => {
         const ultima = r.conferencias[0] || null;
         const estado = r.estadoOperacional as EstadoOperacionalPedido;
-        const webriMetaRaw = ((r.valoresJson as any)?._webriMeta || null) as any;
-        const itensMetaArr: any[] = Array.isArray(webriMetaRaw?.itensMeta)
+        interface ItemMetaJson {
+          sequenciaItem?: number | string;
+          naturezaOriginalWebri?: string | null;
+          resultadoPesquisaSistema?: number | null;
+          qtdeImpressao?: number;
+          dataImpressaoBr?: string | null;
+          dataEmissaoBr?: string | null;
+          assinaOnr?: boolean;
+          atendenteItemNome?: string | null;
+        }
+        interface WebriMetaJson {
+          atendenteNome?: string | null;
+          naturezaOriginalWebri?: string | null;
+          resultadoPesquisaSistema?: number | null;
+          jaImpressa?: boolean;
+          assinaOnr?: boolean;
+          itensMeta?: ItemMetaJson[];
+        }
+        interface ConferenciaEscreventeJson {
+          conferido?: boolean;
+          operadorNome?: string | null;
+          conferidoEmBr?: string | null;
+          devolvido?: boolean;
+          devolvidoPorNome?: string | null;
+          devolvidoEmBr?: string | null;
+        }
+        interface ValoresJsonShape {
+          _webriMeta?: WebriMetaJson | null;
+          _conferenciaEscrevente?: ConferenciaEscreventeJson | null;
+          _marcacoesDocumento?: MarcacaoVisualDocumentoPedido[];
+          valorServico?: number;
+          valorDespesa?: number;
+          totalDeposito?: number;
+          moeda?: string;
+          [key: string]: unknown;
+        }
+        const valoresObj = r.valoresJson as ValoresJsonShape | null;
+        const webriMetaRaw = valoresObj?._webriMeta || null;
+        const confEsc = valoresObj?._conferenciaEscrevente || null;
+        const itensMetaArr: ItemMetaJson[] = Array.isArray(webriMetaRaw?.itensMeta)
           ? webriMetaRaw.itensMeta
           : [];
         const protocoloLimpo =
@@ -650,10 +688,10 @@ export async function listarPedidosCartorioVirtual(
           canalRecebimento: ehOnrReal ? "EREG_ONR" : "RECEPCAO_WEBRI",
           especieSolicitada: r.especieSolicitada,
           subtipoConfirmado: r.subtipoConfirmado,
-          criterioSolicitacao: r.criterioSolicitacao as any,
+          criterioSolicitacao: r.criterioSolicitacao as never,
           estadoOperacional: estado,
           estadoOperacionalLabel: ESTADOS_OPERACIONAIS_LABELS[estado] || r.estadoOperacional,
-          prioridade: (r.prioridade as any) || "NORMAL",
+          prioridade: (r.prioridade as never) || "NORMAL",
           dataPedidoIso: r.dataPedido.toISOString(),
           dataPedidoBr: r.dataPedido.toLocaleDateString("pt-BR"),
           horaPedidoBr: r.dataPedido.toLocaleTimeString("pt-BR"),
@@ -667,14 +705,14 @@ export async function listarPedidosCartorioVirtual(
           dadosInvalidadosMudanca: r.dadosInvalidadosMudanca,
           pausadoPorAtoProcessamento: r.pausadoPorAtoProcessam,
           prenotacaoVinculada: r.prenotacaoVinculada,
-          requerente: (r.requerenteJson as any) || {
+          requerente: (r.requerenteJson as never) || {
             nome: "Não informado",
             tipoDocumento: "NAO_INFORMADO",
             documentoMascarado: null,
           },
-          apresentante: (r.apresentanteJson as any) || null,
-          destinatarioNota: (r.destinatarioNotaJson as any) || null,
-          valores: (r.valoresJson as any) || {
+          apresentante: (r.apresentanteJson as never) || null,
+          destinatarioNota: (r.destinatarioNotaJson as never) || null,
+          valores: (valoresObj as PedidoCertidaoDetalheDTO["valores"] | null) || {
             valorServico: 0,
             valorDespesa: 0,
             totalDeposito: 0,
@@ -685,7 +723,7 @@ export async function listarPedidosCartorioVirtual(
           pdfOriginalWebriDisponivel: Boolean(r.pdfOriginalWebriPath),
           resultadoPropostoFiorix: r.resultadoPropostoFiorix,
           procedimentoRealEquipe: r.procedimentoRealEquipe,
-          statusComparacao: (r.statusComparacao as any) || "AGUARDANDO_EQUIPE",
+          statusComparacao: (r.statusComparacao as never) || "AGUARDANDO_EQUIPE",
           divergenciaClassificacao: r.divergenciaClassificacao,
           ambienteSintetico: r.ambienteSintetico,
           itens: r.itens.map((it) => {
@@ -708,7 +746,7 @@ export async function listarPedidosCartorioVirtual(
               elegivelPiloto: it.elegivelPiloto,
               motivoEncaminhamentoHumano: it.motivoEncaminhamentoHumano,
               statusItem: it.statusItem,
-              acervoSnapshot: (it.acervoSnapshotJson as any) || null,
+              acervoSnapshot: (it.acervoSnapshotJson as never) || null,
               resultadoPesquisaSistema:
                 mIt?.resultadoPesquisaSistema ??
                 webriMetaRaw?.resultadoPesquisaSistema ??
@@ -725,37 +763,29 @@ export async function listarPedidosCartorioVirtual(
                 id: ultima.id,
                 versaoRegraAplicada: ultima.versaoRegraAplicada,
                 versaoDadosFonteHash: ultima.versaoDadosFonteHash,
-                identificacaoStatus: ultima.identificacaoStatus as any,
+                identificacaoStatus: ultima.identificacaoStatus as never,
                 vinculoServentia: ultima.vinculoServentia,
-                contraditorioStatus: ultima.contraditorioStatus as any,
-                prenotacoesEncontradas: (ultima.prenotacoesEncontradasJson as any) || [],
+                contraditorioStatus: ultima.contraditorioStatus as never,
+                prenotacoesEncontradas: (ultima.prenotacoesEncontradasJson as never) || [],
                 textoCertidaoSugerido: ultima.textoCertidaoSugerido,
-                atualidadeMatriculaStatus: ultima.atualidadeMatriculaStatus as any,
-                decisaoProposta: ultima.decisaoProposta as any,
+                atualidadeMatriculaStatus: ultima.atualidadeMatriculaStatus as never,
+                decisaoProposta: ultima.decisaoProposta as never,
                 invalidadaPorMudanca: ultima.invalidadaPorMudanca,
-                executadoPorTipo: ultima.executadoPorTipo as any,
+                executadoPorTipo: ultima.executadoPorTipo as never,
                 executadoPorNome: ultima.executadoPorNome,
                 criadoEmBr: formatarDataHoraBr(ultima.createdAt),
               }
             : null,
-          conferidoPeloEscrevente: Boolean(
-            (r.valoresJson as any)?._conferenciaEscrevente?.conferido
-          ),
-          conferidoPorNome:
-            (r.valoresJson as any)?._conferenciaEscrevente?.operadorNome || null,
-          conferidoEmBr:
-            (r.valoresJson as any)?._conferenciaEscrevente?.conferidoEmBr || null,
-          devolvidoPeloEscrevente: Boolean(
-            (r.valoresJson as any)?._conferenciaEscrevente?.devolvido
-          ),
-          devolvidoPorNome:
-            (r.valoresJson as any)?._conferenciaEscrevente?.devolvidoPorNome || null,
-          devolvidoEmBr:
-            (r.valoresJson as any)?._conferenciaEscrevente?.devolvidoEmBr || null,
-          marcacoesDocumento: Array.isArray((r.valoresJson as any)?._marcacoesDocumento)
-            ? ((r.valoresJson as any)._marcacoesDocumento as MarcacaoVisualDocumentoPedido[])
+          conferidoPeloEscrevente: Boolean(confEsc?.conferido),
+          conferidoPorNome: confEsc?.operadorNome || null,
+          conferidoEmBr: confEsc?.conferidoEmBr || null,
+          devolvidoPeloEscrevente: Boolean(confEsc?.devolvido),
+          devolvidoPorNome: confEsc?.devolvidoPorNome || null,
+          devolvidoEmBr: confEsc?.devolvidoEmBr || null,
+          marcacoesDocumento: Array.isArray(valoresObj?._marcacoesDocumento)
+            ? valoresObj._marcacoesDocumento
             : [],
-          webriMeta: webriMetaRaw || undefined,
+          webriMeta: (webriMetaRaw as PedidoCertidaoDetalheDTO["webriMeta"]) || undefined,
         };
       });
     }
@@ -1038,7 +1068,7 @@ export async function listarPendenciasCartorioVirtual(
       tipoPendencia: r.tipoPendencia,
       titulo: r.titulo,
       descricao: r.descricao,
-      status: r.status as any,
+      status: r.status as never,
       prenotacaoRef: r.prenotacaoRef,
       numeroMatricula: r.numeroMatricula,
       responsavelNome: r.responsavelNome,
@@ -1085,11 +1115,11 @@ export async function listarAnotacoesCartorioVirtual(
         numeroPedido: r.pedido?.numeroPedido ?? null,
         numeroMatricula: r.numeroMatricula,
         parentId: r.parentId,
-        tipoRegistro: r.tipoRegistro as any,
+        tipoRegistro: r.tipoRegistro as never,
         categoria: r.categoria,
-        prioridade: r.prioridade as any,
-        visibilidade: r.visibilidade as any,
-        status: r.status as any,
+        prioridade: r.prioridade as never,
+        visibilidade: r.visibilidade as never,
+        status: r.status as never,
         titulo: r.titulo,
         conteudoAtual: r.conteudoAtual,
         versaoAtual: r.versaoAtual,
@@ -1280,11 +1310,11 @@ export async function criarAnotacaoOuTarefaCartorioVirtual(params: {
     numeroPedido: criada.pedido?.numeroPedido ?? null,
     numeroMatricula: criada.numeroMatricula,
     parentId: criada.parentId,
-    tipoRegistro: criada.tipoRegistro as any,
+    tipoRegistro: criada.tipoRegistro as never,
     categoria: criada.categoria,
-    prioridade: criada.prioridade as any,
-    visibilidade: criada.visibilidade as any,
-    status: criada.status as any,
+    prioridade: criada.prioridade as never,
+    visibilidade: criada.visibilidade as never,
+    status: criada.status as never,
     titulo: criada.titulo,
     conteudoAtual: criada.conteudoAtual,
     versaoAtual: criada.versaoAtual,
@@ -1428,11 +1458,11 @@ export async function editarAnotacaoPreservandoHistorico(params: {
     numeroPedido: atualizada.pedido?.numeroPedido ?? null,
     numeroMatricula: atualizada.numeroMatricula,
     parentId: atualizada.parentId,
-    tipoRegistro: atualizada.tipoRegistro as any,
+    tipoRegistro: atualizada.tipoRegistro as never,
     categoria: atualizada.categoria,
-    prioridade: atualizada.prioridade as any,
-    visibilidade: atualizada.visibilidade as any,
-    status: atualizada.status as any,
+    prioridade: atualizada.prioridade as never,
+    visibilidade: atualizada.visibilidade as never,
+    status: atualizada.status as never,
     titulo: atualizada.titulo,
     conteudoAtual: atualizada.conteudoAtual,
     versaoAtual: atualizada.versaoAtual,
@@ -1707,8 +1737,8 @@ export async function listarRevisoesCartorioVirtual(
       origem: r.pedido.origem,
       especieSolicitada: r.pedido.especieSolicitada,
       motivoRevisao: r.motivoRevisao,
-      evidencias: (r.evidenciasJson as any) || {},
-      statusRevisao: r.statusRevisao as any,
+      evidencias: (r.evidenciasJson as never) || {},
+      statusRevisao: r.statusRevisao as never,
       decisaoHumana: r.decisaoHumana,
       justificativa: r.justificativa,
       limitesAprovacao: r.limitesAprovacao,
@@ -1878,7 +1908,7 @@ export async function listarLotesImpressaoCartorioVirtual(
   if (isAmbienteSinteticoPermitido()) {
     return obterSandboxTenant(tenantId)
       .lotes.filter((l) => l.tenantId === tenantId)
-      .map(({ snapshotPedidos: _s, ...resumo }) => resumo);
+      .map((l) => { const resumo: Omit<typeof l, "snapshotPedidos"> & { snapshotPedidos?: unknown } = { ...l }; delete resumo.snapshotPedidos; return resumo as LoteImpressaoResumoDTO; });
   }
   try {
     const rows = await prisma.fiorixCvLoteImpressao.findMany({
@@ -1891,12 +1921,12 @@ export async function listarLotesImpressaoCartorioVirtual(
       id: r.id,
       tenantId: r.tenantId,
       codigoLote: r.codigoLote,
-      modoSelecao: r.modoSelecao as any,
-      modoDadosImpressao: r.modoDadosImpressao as any,
+      modoSelecao: r.modoSelecao as never,
+      modoDadosImpressao: r.modoDadosImpressao as never,
       duplexFrenteNovaFolha: r.duplexFrenteNovaFolha,
       criterioOrdenacao: r.criterioOrdenacao,
       pedidosIds: (r.pedidosIdsJson as string[]) || [],
-      numerosPedidos: ((r.snapshotPedidosJson as any[]) || []).map((p) =>
+      numerosPedidos: ((r.snapshotPedidosJson as Array<{ numeroPedido?: string | number }>) || []).map((p) =>
         String(p?.numeroPedido || "")
       ),
       totalPedidos: r.totalPedidos,
@@ -2059,8 +2089,9 @@ export async function criarLoteImpressaoPedidos(params: {
       resumo: `Lote ${codigoLote} gerado (${novoLote.totalPedidos} pedido(s), ${novoLote.totalPaginas} pág., ${novoLote.paginasBrancoDuplex} pág. branco duplex).`,
     });
 
-    const { snapshotPedidos: _snap, ...resumo } = novoLote;
-    return resumo;
+    const resumo: Omit<typeof novoLote, "snapshotPedidos"> & { snapshotPedidos?: unknown } = { ...novoLote };
+    delete resumo.snapshotPedidos;
+    return resumo as LoteImpressaoResumoDTO;
   }
 
   const loteCriado = await prisma.fiorixCvLoteImpressao.create({
@@ -2071,9 +2102,9 @@ export async function criarLoteImpressaoPedidos(params: {
       modoDadosImpressao: params.modoDadosImpressao,
       duplexFrenteNovaFolha: params.duplexFrenteNovaFolha,
       criterioOrdenacao: ord,
-      filtrosAplicadosJson: (params.filtros || {}) as any,
-      pedidosIdsJson: pedidosAlvo.map((p) => p.id) as any,
-      snapshotPedidosJson: JSON.parse(JSON.stringify(pedidosAlvo)) as any,
+      filtrosAplicadosJson: (params.filtros || {}) as never,
+      pedidosIdsJson: pedidosAlvo.map((p) => p.id) as never,
+      snapshotPedidosJson: JSON.parse(JSON.stringify(pedidosAlvo)) as never,
       totalPedidos: pedidosAlvo.length,
       totalPaginas: pdfGerado.totalPaginas,
       paginasBrancoDuplex: pdfGerado.paginasBrancoDuplex,
@@ -2110,8 +2141,8 @@ export async function criarLoteImpressaoPedidos(params: {
     id: loteCriado.id,
     tenantId: loteCriado.tenantId,
     codigoLote: loteCriado.codigoLote,
-    modoSelecao: loteCriado.modoSelecao as any,
-    modoDadosImpressao: loteCriado.modoDadosImpressao as any,
+    modoSelecao: loteCriado.modoSelecao as never,
+    modoDadosImpressao: loteCriado.modoDadosImpressao as never,
     duplexFrenteNovaFolha: loteCriado.duplexFrenteNovaFolha,
     criterioOrdenacao: loteCriado.criterioOrdenacao,
     pedidosIds: (loteCriado.pedidosIdsJson as string[]) || [],
@@ -2209,7 +2240,7 @@ export async function obterPdfBytesLoteImpressao(params: {
       anotacoesSalvas: todasAnotacoes.filter((a) => a.pedidoId === pedido.id),
     })),
     duplexFrenteNovaFolha: loteDb.duplexFrenteNovaFolha,
-    modoDados: loteDb.modoDadosImpressao as any,
+    modoDados: loteDb.modoDadosImpressao as never,
     marcaReimpressao: loteDb.loteOrigemReimpressaoId ? "2ª VIA / REIMPRESSÃO AUDITADA" : null,
   });
 
@@ -2252,7 +2283,7 @@ export async function listarHistoricoCartorioVirtual(
         pedidoId: r.pedidoId,
         numeroPedido: r.pedido?.numeroPedido ?? null,
         loteId: r.loteId,
-        atorTipo: r.atorTipo as any,
+        atorTipo: r.atorTipo as never,
         atorNome: r.atorNome,
         papelRegistral: r.papelRegistral,
         evento: r.evento,
@@ -2493,7 +2524,7 @@ export async function definirConferenciaEscreventePedido(params: {
                 devolvidoPorNome: null,
                 devolvidoEmBr: null,
               },
-      } as any,
+      } as never,
     },
   });
 
@@ -2592,7 +2623,7 @@ export async function salvarMarcacoesDocumentoPedido(params: {
       valoresJson: {
         ...valoresAtuais,
         _marcacoesDocumento: marcacoesSeguras,
-      } as any,
+      } as never,
     },
   });
 

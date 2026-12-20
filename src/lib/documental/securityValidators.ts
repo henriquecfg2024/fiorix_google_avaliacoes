@@ -186,7 +186,7 @@ export function validarNumeroProcessoCnj(numeroRaw?: string | null): ValidacaoCn
   const anoAtual = new Date().getFullYear() + 1;
   const anoValido = ano >= 1950 && ano <= anoAtual;
   const dvValido = digitoInformado === digitoCalculado;
-  const valido = dvValido && anoValido && !/^0+$/.test(sequencial);
+  const isValid = dvValido && anoValido && !/^0+$/.test(sequencial); void isValid;
 
   const tribunalNome =
     segmentoCodigo === '8' && tribunalCodigo === '26'

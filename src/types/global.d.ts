@@ -31,6 +31,6 @@ declare module '@radix-ui/react-tooltip' {
 declare module 'next-themes' {
   export interface ThemeProviderProps {
     children: React.ReactNode;
-    [key: string]: any;
+    [key: string]: unknown;
   }
 }

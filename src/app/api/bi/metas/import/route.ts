@@ -95,7 +95,7 @@ export async function POST(req: Request) {
       `
     );
 
-    const importRecords: any[] = await prisma.$queryRaw(
+    const importRecords: Array<{ id: number | string }> = await prisma.$queryRaw(
       Prisma.sql`
         SELECT id FROM public.fiorix_metas_imports WHERE import_key = ${importKey} AND tenant_id = ${user.tenantId}
       `
@@ -109,7 +109,7 @@ export async function POST(req: Request) {
     let insertedCount = 0;
 
     if (rows.length > 0) {
-      const parseDate = (val: any) => {
+      const parseDate = (val: unknown) => {
         if (!val) return null;
         const str = String(val).trim();
         if (!str || str.toUpperCase() === 'NULL' || str === 'undefined') return null;
@@ -127,7 +127,7 @@ export async function POST(req: Request) {
         return Number.isNaN(dt.getTime()) ? null : dt;
       };
 
-      const parseIntSafe = (val: any) => {
+      const parseIntSafe = (val: unknown) => {
         if (!val) return null;
         const str = String(val).trim();
         if (!str || str.toUpperCase() === 'NULL' || str === 'undefined') return null;
@@ -264,10 +264,10 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: true, count: insertedCount });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Metas import error:", error);
     return NextResponse.json(
-      { error: `Erro durante importação de metas: ${error?.message || String(error)}` },
+      { error: `Erro durante importação de metas: ${(error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || String(error)}` },
       { status: 500 }
     );
   }

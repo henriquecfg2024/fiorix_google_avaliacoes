@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Verifica autorização sobre a IT ANTES de enviar qualquer arquivo ao Storage
-    const itRows = await prisma.$queryRawUnsafe<any[]>(
+    const itRows = await prisma.$queryRawUnsafe<Array<{ guardiao_id?: string | null; responsavel_tecnico_id?: string | null; autor_id?: string | null; substituto_id?: string | null; substituto_ate?: string | Date | null }>>(
       `SELECT responsavel_tecnico_id, guardiao_id, autor_id, substituto_id, substituto_ate
        FROM public.fiorix_its
        WHERE id = $1::uuid AND tenant_id = $2 AND deleted_at IS NULL
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
 
     if (!autorizado) {
       try {
-        const partRows = await prisma.$queryRawUnsafe<any[]>(
+        const partRows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
           `SELECT 1 FROM public.fiorix_its_participants
            WHERE it_id = $1::uuid
              AND tenant_id = $2
@@ -171,10 +171,10 @@ export async function POST(req: NextRequest) {
       versao: novaVersao,
       path: storagePath,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Erro no endpoint de upload de IT:', err);
     return NextResponse.json(
-      { success: false, error: err?.message || 'Erro interno durante processamento do arquivo.' },
+      { success: false, error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro interno durante processamento do arquivo.' },
       { status: 500 }
     );
   }

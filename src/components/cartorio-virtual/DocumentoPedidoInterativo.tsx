@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Highlighter,
@@ -37,7 +38,6 @@ import {
 import {
   LinkMatriculaLv2,
   LinkPrenotacaoWebri,
-  renderizarTextoComLinksMatriculaLv2,
 } from "./LinkMatriculaLv2";
 
 export const OPCOES_CORES_GRIFO: Array<{
@@ -231,7 +231,6 @@ export function DocumentoPedidoInterativo({
   paginaAtiva,
   onMudarPaginaAtiva,
   escalaZoom,
-  anotacoesLegadas = [],
   marcacoes,
   salvandoMarcacoes,
   onSalvarMarcacoes,
@@ -641,7 +640,7 @@ export function DocumentoPedidoInterativo({
     });
   };
 
-  const handleMouseUpFolha = (_e: React.MouseEvent<HTMLDivElement>) => {
+  const handleMouseUpFolha = () => {
     if (movendoMarcacao || movendoCardEditor) {
       return;
     }
@@ -1069,9 +1068,12 @@ export function DocumentoPedidoInterativo({
                 <div className="space-y-[1.2%]">
                   {/* 1. Cabeçalho Institucional Centralizado (7º RI-SP) */}
                   <div className="flex flex-col items-center justify-center pt-0.5">
-                    <img
+                    <Image
                       src={`data:image/png;base64,${SIPLAN_7RI_HEADER_PNG_BASE64}`}
                       alt="7º Registro de Imóveis de São Paulo - SP"
+                      width={680}
+                      height={120}
+                      unoptimized
                       className="w-[68%] h-auto object-contain pointer-events-none select-none mx-auto"
                       draggable={false}
                     />

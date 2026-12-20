@@ -24,10 +24,10 @@ export function SyncButton() {
       });
       window.clearTimeout(timeoutId);
 
-      let data: any = {};
+      let data: { error?: string; count?: number; synced?: number; message?: string; deleted?: number; restored?: number; [key: string]: unknown } = {};
       try {
         data = await res.json();
-      } catch (parseErr) {
+      } catch {
         throw new Error(`Servidor retornou erro ${res.status}: ${res.statusText}`);
       }
 
@@ -43,24 +43,19 @@ export function SyncButton() {
         if (typeof errMsg === 'string') {
           finalMsg = errMsg;
         } else if (errMsg && typeof errMsg === 'object') {
-          finalMsg = errMsg.message || JSON.stringify(errMsg);
+          finalMsg = (errMsg as { message?: string }).message || JSON.stringify(errMsg);
         }
         setSyncResult({
           success: false,
           message: finalMsg,
         });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Sync error caught in button:', err);
-      const errMsg = err?.name === 'AbortError'
+      const errMsg = err instanceof Error && err.name === 'AbortError'
         ? 'A sincronização excedeu 50 segundos. O Google não respondeu a tempo; tente novamente.'
-        : err?.message || err;
-      let finalMsg = 'Erro de conexão ao sincronizar avaliações.';
-      if (typeof errMsg === 'string') {
-        finalMsg = errMsg;
-      } else if (errMsg && typeof errMsg === 'object') {
-        finalMsg = errMsg.message || JSON.stringify(errMsg);
-      }
+        : (err instanceof Error ? err.message : String(err));
+      const finalMsg = errMsg || 'Erro de conexão ao sincronizar avaliações.';
       setSyncResult({
         success: false,
         message: finalMsg,

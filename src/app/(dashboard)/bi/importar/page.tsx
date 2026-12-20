@@ -25,7 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 type ImportRow = {
   id: string;
-  importedAt: string;
+  importedAt: string | Date;
   fileName: string;
   rowsCount?: number;
   importedBy?: string | null;

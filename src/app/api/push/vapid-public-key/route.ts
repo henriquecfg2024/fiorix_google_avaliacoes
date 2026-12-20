@@ -9,9 +9,9 @@ export async function GET() {
     await requireAuth();
     const publicKey = getVapidPublicKey();
     return NextResponse.json({ publicKey });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error?.message || 'Não autorizado' },
+      { error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Não autorizado' },
       { status: 401 }
     );
   }

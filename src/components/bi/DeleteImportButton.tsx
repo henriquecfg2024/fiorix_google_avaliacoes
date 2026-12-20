@@ -25,8 +25,8 @@ export function DeleteImportButton({ id, source }: { id: string; source: Unified
       } else {
         toast.success("Importação excluída com sucesso.");
       }
-    } catch (err: any) {
-      toast.error(`Erro inesperado: ${err.message}`);
+    } catch (err: unknown) {
+      toast.error(`Erro inesperado: ${err instanceof Error ? err.message : 'Erro desconhecido.'}`);
     } finally {
       setIsDeleting(false);
     }

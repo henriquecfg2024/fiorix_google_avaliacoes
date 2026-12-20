@@ -105,7 +105,7 @@ async function carregarRegistrosReaisWebri(params: {
   totalSaldosFormatado: string;
   atendentesDisponiveis: string[];
 }> {
-  const where: any = {
+  const where: { tenantId: string; dataPedido?: { gte?: Date; lte?: Date }; [key: string]: unknown } = {
     tenantId: params.tenantId,
   };
 
@@ -237,10 +237,25 @@ async function carregarRegistrosReaisWebri(params: {
     if (!chaveUnicaPedido || pedidosVistos.has(chaveUnicaPedido)) continue;
     pedidosVistos.add(chaveUnicaPedido);
 
-    const reqJson = (p.requerenteJson as Record<string, any>) || {};
-    const valJson = (p.valoresJson as Record<string, any>) || {};
-    const webriMeta = (valJson._webriMeta as Record<string, any>) || {};
-    const confMeta = (valJson._conferenciaEscrevente as Record<string, any>) || {};
+    interface RelItemMeta { atendenteItemNome?: string | null; [key: string]: unknown }
+    interface RelWebriMeta { atendenteNome?: string | null; itensMeta?: RelItemMeta[]; [key: string]: unknown }
+    interface RelConfMeta { operadorNome?: string | null; [key: string]: unknown }
+    interface RelValoresOficiais { valorDeposito?: number; totalDeposito?: number; totalCota?: number; saldo?: number; [key: string]: unknown }
+    interface RelValoresJson {
+      _webriMeta?: RelWebriMeta;
+      _conferenciaEscrevente?: RelConfMeta;
+      _valoresOficiaisWebri?: RelValoresOficiais;
+      valorServico?: number;
+      valorDespesa?: number;
+      totalDeposito?: number;
+      totalCota?: number;
+      saldo?: number;
+      [key: string]: unknown;
+    }
+    const reqJson = (p.requerenteJson as { nome?: string; documentoMascarado?: string; [key: string]: unknown }) || {};
+    const valJson = (p.valoresJson as RelValoresJson) || {};
+    const webriMeta: RelWebriMeta = valJson._webriMeta || {};
+    const confMeta: RelConfMeta = valJson._conferenciaEscrevente || {};
     const itensMeta = Array.isArray(webriMeta.itensMeta) ? webriMeta.itensMeta : [];
 
     const numInt = Number(chaveUnicaPedido.replace(/\D/g, ''));
@@ -270,7 +285,7 @@ async function carregarRegistrosReaisWebri(params: {
     // - Depósito (valor_deposito) = VlrTotalDeposito + VlrTotalCompDep (armazenado em totalDeposito)
     // - Cota (cota)               = tblWRICertidaoCotas.VlrTotal = VlrCer1 + VlrCer2..10 = VlrTotalCota (armazenado em totalCota)
     // - Saldo (saldo)             = VlrSaldo = Depósito - Cota (armazenado em saldo)
-    const oficiaisWebri = (valJson._valoresOficiaisWebri as Record<string, any>) || null;
+    const oficiaisWebri: RelValoresOficiais | null = valJson._valoresOficiaisWebri || null;
     const valorServicoPart = Number(valJson.valorServico ?? 0);
     const valorDespesaPart = Number(valJson.valorDespesa ?? 0);
     const cotaDePartes =
@@ -357,7 +372,7 @@ async function carregarRegistrosReaisWebri(params: {
         magnetico: protocoloLimpo || '—',
         pedido: formatarNumeroPedido(chaveUnicaPedido),
         nome_cliente: reqJson.nome ? String(reqJson.nome).trim() : '—',
-        cpf_cnpj: isVisitante && cpfCnpjBruto !== '—' ? '***.***.***-**' : cpfCnpjBruto,
+        cpf_cnpj: isVisitante && cpfCnpjBruto !== '—' ? '***.***.***-**' : String(cpfCnpjBruto),
         telefone: isVisitante && telefoneBruto !== '—' ? '(**) *****-****' : telefoneBruto,
         atendente: atendenteRaw || '—',
         canal_atendimento: canalLegivel,
@@ -445,7 +460,7 @@ export async function GET(req: Request) {
     });
 
     // Carrega modelos salvos da serventia/usuário em IntegrationConfig
-    let modelosSalvos: any[] = [];
+    let modelosSalvos: Array<{ id?: string; nome?: string; [key: string]: unknown }> = [];
     try {
       const cfg = await prisma.integrationConfig.findUnique({
         where: {
@@ -465,9 +480,9 @@ export async function GET(req: Request) {
     }
 
     // Carrega histórico recente de gerações no log de auditoria
-    let historicoGeracoes: any[] = [];
+    let historicoGeracoes: Array<{ id: string; usuarioNome: string; descricao: string; detalhes: unknown; criadoEm: string }> = [];
     try {
-      const rows = await prisma.$queryRawUnsafe<any[]>(
+      const rows = await prisma.$queryRawUnsafe<Array<{ id: string; usuario_nome?: string | null; registro_descricao?: string | null; detalhes?: unknown; created_at?: string | Date | null }>>(
         `SELECT id, usuario_nome, registro_descricao, detalhes, created_at
          FROM public.fiorix_audit_logs
          WHERE tenant_id = $1 AND modulo = 'RELATORIOS_PERSONALIZADOS'
@@ -506,8 +521,8 @@ export async function GET(req: Request) {
       modelosSalvos,
       historicoGeracoes,
     });
-  } catch (err: any) {
-    const msg = String(err?.message || '');
+  } catch (err: unknown) {
+    const msg = String((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || '');
     const status =
       msg.includes('Não autenticado') || msg.includes('Sessão expirada') || msg.includes('Conta desativada')
         ? 401
@@ -563,7 +578,7 @@ export async function POST(req: Request) {
         },
       });
 
-      let listaAtual: any[] = [];
+      let listaAtual: Array<{ id?: string; nome?: string; [key: string]: unknown }> = [];
       try {
         const parsed = existente?.encryptedConfig ? JSON.parse(existente.encryptedConfig) : null;
         if (Array.isArray(parsed?.modelos)) {
@@ -629,7 +644,7 @@ export async function POST(req: Request) {
       });
 
       await recordAuditLog({
-        modulo: 'RELATORIOS_PERSONALIZADOS' as any,
+        modulo: 'RELATORIOS_PERSONALIZADOS' as Parameters<typeof recordAuditLog>[0]['modulo'],
         acao: 'INCLUSAO',
         registroId: novoModelo.id,
         registroDescricao: `Modelo de relatório salvo: "${nomeModelo}" (${colunasPermitidas.length} colunas)`,
@@ -665,7 +680,7 @@ export async function POST(req: Request) {
         },
       });
 
-      let listaAtual: any[] = [];
+      let listaAtual: Array<{ id?: string; nome?: string; [key: string]: unknown }> = [];
       try {
         const parsed = existente?.encryptedConfig ? JSON.parse(existente.encryptedConfig) : null;
         if (Array.isArray(parsed?.modelos)) {
@@ -712,8 +727,8 @@ export async function POST(req: Request) {
 
       if (modeloRemovido) {
         await recordAuditLog({
-          modulo: 'RELATORIOS_PERSONALIZADOS' as any,
-          acao: 'EXCLUSAO' as any,
+          modulo: 'RELATORIOS_PERSONALIZADOS' as Parameters<typeof recordAuditLog>[0]['modulo'],
+          acao: 'EXCLUSAO' as Parameters<typeof recordAuditLog>[0]['acao'],
           registroId: modeloId,
           registroDescricao: `Modelo de relatório excluído: "${modeloRemovido.nome || modeloId}"`,
           detalhes: {
@@ -763,7 +778,7 @@ export async function POST(req: Request) {
       const descricao = `Geração de relatório (${formato}) com ${colunasBrutas.length} coluna(s)`;
 
       await recordAuditLog({
-        modulo: 'RELATORIOS_PERSONALIZADOS' as any,
+        modulo: 'RELATORIOS_PERSONALIZADOS' as Parameters<typeof recordAuditLog>[0]['modulo'],
         acao: 'EMISSAO_DOSSIE',
         registroId: `rel-${Date.now()}`,
         registroDescricao: descricao,
@@ -793,9 +808,9 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ sucesso: false, erro: 'Ação inválida.' }, { status: 400 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { sucesso: false, erro: err?.message || 'Erro ao processar requisição do relatório.' },
+      { sucesso: false, erro: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao processar requisição do relatório.' },
       { status: 500 }
     );
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { AlertTriangle, ShieldAlert, Trash2, X, Users, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertTriangle, Trash2, X, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface BatchDeleteFeriasModalProps {
@@ -69,8 +69,8 @@ export function BatchDeleteFeriasModal({
       setMotivo("");
       setConfirmedCheck(false);
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || "Erro ao processar exclusão em lote.");
+    } catch (err: unknown) {
+      setErrorMsg((err instanceof Error ? err.message : String(err)) || "Erro ao processar exclusão em lote.");
     } finally {
       setIsSubmitting(false);
     }

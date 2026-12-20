@@ -96,8 +96,8 @@ export function NovaConversaModal({
       } else {
         setError(res.error || 'Falha ao iniciar conversa.');
       }
-    } catch (err: any) {
-      setError(err?.message || 'Erro inesperado.');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro inesperado.');
     } finally {
       setSubmitting(false);
     }
@@ -129,8 +129,8 @@ export function NovaConversaModal({
       } else {
         setError(res.error || 'Falha ao criar grupo.');
       }
-    } catch (err: any) {
-      setError(err?.message || 'Erro inesperado.');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro inesperado.');
     } finally {
       setSubmitting(false);
     }

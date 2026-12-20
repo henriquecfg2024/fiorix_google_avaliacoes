@@ -33,7 +33,7 @@ export function filterNavigationByRole(
         return allowedSet.has(item.id);
       });
 
-      const isGroupHrefAllowed = (group as any).href
+      const isGroupHrefAllowed = (group as { href?: string }).href
         ? allowedSet.has(key) || visibleItems.length > 0
         : false;
 
@@ -135,7 +135,7 @@ export function filterNavigationByRole(
           return true;
         }
         if (isSubstituto) {
-          return (item as any).id === "gestao_comunicados";
+          return (item as { id?: string }).id === "gestao_comunicados";
         }
         return false;
       }
@@ -192,7 +192,7 @@ export function filterNavigationByRole(
       return true;
     });
 
-    if (visibleItems.length > 0 || Boolean((group as any).href)) {
+    if (visibleItems.length > 0 || Boolean((group as { href?: string }).href)) {
       filteredGroups[key] = {
         ...group,
         items: visibleItems,

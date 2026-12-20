@@ -10,11 +10,8 @@ import {
   Activity,
   FileText,
   CheckCircle2,
-  AlertTriangle,
-  Lock,
   Save,
   Loader2,
-  Send,
   EyeOff,
 } from 'lucide-react';
 import { updateAdminMessagingPolicy } from '@/app/actions/mensagens';

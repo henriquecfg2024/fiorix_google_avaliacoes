@@ -118,9 +118,9 @@ describe('Governança Trabalhista CLT, Assistente de Faltantes e Dossiê Correge
     vi.mocked(prisma.user.findMany).mockResolvedValue([
       { id: 'u_antigo', name: 'Antonio Carlos Belato Câmara', cpf: '52998224725', departamento: 'Administrativo', cargo: 'Escrevente' },
       { id: 'u_novo', name: 'Willian Araujo dos Santos', cpf: null, departamento: 'Administrativo', cargo: 'Auxiliar' },
-    ] as any);
+    ] as never);
 
-    (prisma.$queryRawUnsafe as any).mockImplementation(async (sql: string) => {
+    (prisma.$queryRawUnsafe as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
       if (sql.includes('FROM public.fiorix_rh_colaboradores_gestor')) {
         return [
           {
@@ -181,7 +181,7 @@ describe('Governança Trabalhista CLT, Assistente de Faltantes e Dossiê Correge
       return [];
     });
 
-    vi.mocked(prisma.fiorixHolerite.findMany).mockImplementation((async (args: any) => {
+    vi.mocked(prisma.fiorixHolerite.findMany).mockImplementation((async (args: { where?: { mes?: number; ano?: number }; distinct?: unknown }) => {
       if (args?.distinct) return [{ ano: 2026 }];
       return [
         {
@@ -196,7 +196,7 @@ describe('Governança Trabalhista CLT, Assistente de Faltantes e Dossiê Correge
           usuario: { id: 'u_antigo', name: 'Antonio Carlos Belato Câmara' },
         },
       ];
-    }) as any);
+    }) as never);
     vi.mocked(prisma.fiorixHolerite.count).mockResolvedValue(1);
 
     const painel = await obterPainelGovernancaHolerites(tenantId, 2026);
@@ -224,7 +224,7 @@ describe('Governança Trabalhista CLT, Assistente de Faltantes e Dossiê Correge
       email: 'rh@7ri.com.br',
       role: 'RH',
       tenantId,
-    } as any);
+    } as never);
 
     const h1 = '1'.repeat(64);
     const h2 = '2'.repeat(64);
@@ -234,7 +234,7 @@ describe('Governança Trabalhista CLT, Assistente de Faltantes e Dossiê Correge
 
     vi.mocked(prisma.user.findMany).mockResolvedValue([
       { id: 'u_1', name: 'Bruno Alves Santos', cpf: '52998224725', departamento: 'Atendimento', cargo: 'Auxiliar' },
-    ] as any);
+    ] as never);
     vi.mocked(prisma.fiorixHolerite.findMany).mockResolvedValue([
       {
         id: 'hol_b1',
@@ -247,7 +247,7 @@ describe('Governança Trabalhista CLT, Assistente de Faltantes e Dossiê Correge
         dataUpload: new Date('2026-11-06T12:00:00Z'),
         usuario: { id: 'u_1', name: 'Bruno Alves Santos' },
       },
-    ] as any);
+    ] as never);
 
     const res = await homologarCompetenciaHoleritesAction({
       ano: 2026,

@@ -3,10 +3,8 @@ import { redirect } from 'next/navigation';
 import { requireRole } from '@/lib/auth-helpers';
 import { prisma } from '@/lib/prisma';
 import {
-  Crown,
   Building2,
   Smartphone,
-  ShieldCheck,
   Activity,
   Monitor,
   Globe,

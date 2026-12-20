@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     const user = await requireRole('MASTER', 'ADMIN');
     const tenantId = user.tenantId;
 
-    let body: any = {};
+    let body: { channel?: string; webhookUrl?: string; email?: string; phone?: string; target?: string; [key: string]: unknown } = {};
     try {
       body = await req.json();
     } catch {
@@ -72,8 +72,8 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-  } catch (error: any) {
-    if (error.message?.includes('Acesso negado') || error.message?.includes('Não autorizado') || error.message?.includes('Sessão')) {
+  } catch (error: unknown) {
+    if ((error instanceof Error ? error.message : String(error))?.includes('Acesso negado') || (error instanceof Error ? error.message : String(error))?.includes('Não autorizado') || (error instanceof Error ? error.message : String(error))?.includes('Sessão')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 

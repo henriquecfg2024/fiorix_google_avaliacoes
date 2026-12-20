@@ -73,9 +73,9 @@ describe('FIORIX Multi-Tenant SaaS Connector HA, Provisioning & Release', () => 
       ],
     });
 
-    expect((sanitized as any).sqlPassword).toBeUndefined();
-    expect((sanitized as any).connectorSecret).toBeUndefined();
-    expect((sanitized as any).apiKey).toBeUndefined();
+    expect((sanitized as unknown as Record<string, unknown>).sqlPassword).toBeUndefined();
+    expect((sanitized as unknown as Record<string, unknown>).connectorSecret).toBeUndefined();
+    expect((sanitized as unknown as Record<string, unknown>).apiKey).toBeUndefined();
     expect(sanitized.role).toBe('PRIMARY');
     expect(sanitized.lanUrl).toBe('http://srvfiles:8765');
     expect(sanitized.sqlHost).toBe('192.168.0.10');
@@ -139,8 +139,8 @@ describe('FIORIX Multi-Tenant SaaS Connector HA, Provisioning & Release', () => 
 
     vi.spyOn(connectorAuthModule, 'authenticateConnector').mockResolvedValue({
       success: true,
-      connector: { id: 'conn_srvfiles', tenantId: 't1', enabled: true } as any,
-      tenant: { id: 't1', name: '7º RI SP' } as any,
+      connector: { id: 'conn_srvfiles', tenantId: 't1', enabled: true } as never,
+      tenant: { id: 't1', name: '7º RI SP' } as never,
     });
 
     const authReq = new NextRequest('https://fiorix.app/api/v1/connector/release?asset=bundle', {

@@ -13,7 +13,6 @@ import {
   Check,
   ShieldCheck,
   Cpu,
-  HardDrive,
   Database,
   FolderCheck,
   Sparkles,
@@ -146,9 +145,9 @@ export function ConnectorClusterSection({
         description:
           'Os demais servidores entraram automaticamente em Hot-Standby sem perda de cursores.',
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error('Não foi possível alterar o Connector ativo', {
-        description: err.message,
+        description: err instanceof Error ? err.message : 'Erro inesperado.',
       });
     }
   }
@@ -189,8 +188,8 @@ export function ConnectorClusterSection({
           description: 'Sincronizações SQL e fila documental pausadas neste servidor.',
         });
       }
-    } catch (err: any) {
-      toast.error('Falha ao pausar servidor', { description: err.message });
+    } catch (err: unknown) {
+      toast.error('Falha ao pausar servidor', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
     }
   }
 
@@ -206,8 +205,8 @@ export function ConnectorClusterSection({
             ? 'Nenhum outro servidor estava ativo; este servidor assumiu a operação.'
             : 'Servidor pronto em Hot-Standby acompanhando cursores em tempo real.',
       });
-    } catch (err: any) {
-      toast.error('Falha ao reativar servidor', { description: err.message });
+    } catch (err: unknown) {
+      toast.error('Falha ao reativar servidor', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
     }
   }
 
@@ -229,8 +228,8 @@ export function ConnectorClusterSection({
               : 'A troca entre Principal e Secundário ocorrerá somente quando acionada manualmente por você.',
         },
       );
-    } catch (err: any) {
-      toast.error('Falha ao alterar modo de failover', { description: err.message });
+    } catch (err: unknown) {
+      toast.error('Falha ao alterar modo de failover', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
     }
   }
 
@@ -245,8 +244,8 @@ export function ConnectorClusterSection({
           ? `Tráfego chaveado preventivamente para o servidor reserva enquanto ${node.name} atualiza para ${result.targetVersion}.`
           : `No próximo batimento (até 20s), ${node.name} validará o pacote SHA-256 e reiniciará em ${result.targetVersion}.`,
       });
-    } catch (err: any) {
-      toast.error('Falha ao solicitar atualização remota', { description: err.message });
+    } catch (err: unknown) {
+      toast.error('Falha ao solicitar atualização remota', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
     }
   }
 
@@ -256,8 +255,8 @@ export function ConnectorClusterSection({
       toast.success('Atualização sem Parada (Rolling Update) iniciada', {
         description: result.rollingState?.message || 'Atualizando servidores em sequência segura.',
       });
-    } catch (err: any) {
-      toast.error('Falha ao iniciar Rolling Update', { description: err.message });
+    } catch (err: unknown) {
+      toast.error('Falha ao iniciar Rolling Update', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
     }
   }
 
@@ -265,8 +264,8 @@ export function ConnectorClusterSection({
     try {
       await postConnectorAction({ action: 'cancel_rolling_update' }, 'cancel_rolling_update');
       toast.success('Rolling Update encerrado e limpo');
-    } catch (err: any) {
-      toast.error('Falha ao cancelar Rolling Update', { description: err.message });
+    } catch (err: unknown) {
+      toast.error('Falha ao cancelar Rolling Update', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
     }
   }
 
@@ -283,8 +282,8 @@ export function ConnectorClusterSection({
         `delete:${node.connectorId}`,
       );
       toast.success(`Servidor "${node.name}" removido com sucesso.`);
-    } catch (err: any) {
-      toast.error('Falha ao remover servidor', { description: err.message });
+    } catch (err: unknown) {
+      toast.error('Falha ao remover servidor', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
     }
   }
 
@@ -332,8 +331,8 @@ export function ConnectorClusterSection({
         downloadBatUrl: data.downloadBatUrl,
       });
       toast.success('Token de pareamento gerado (válido por 15 min)');
-    } catch (err: any) {
-      toast.error('Falha ao gerar token de instalação', { description: err.message });
+    } catch (err: unknown) {
+      toast.error('Falha ao gerar token de instalação', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
     }
   }
 
@@ -386,8 +385,8 @@ export function ConnectorClusterSection({
       toast.success('Configuração remota salva', {
         description: 'O agente aplicará as novas rotas/pastas automaticamente no próximo batimento (até 20s).',
       });
-    } catch (err: any) {
-      toast.error('Falha ao salvar configuração remota', { description: err.message });
+    } catch (err: unknown) {
+      toast.error('Falha ao salvar configuração remota', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
     }
   }
 

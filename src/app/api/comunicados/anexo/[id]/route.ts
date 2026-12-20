@@ -98,7 +98,7 @@ export async function GET(
     const accept = req.headers.get('accept') || '';
 
     let signedUrl: string | null = null;
-    let signError: any = null;
+    let signError: { message?: string } | null = null;
 
     try {
       const res = await supabaseAdmin.storage
@@ -107,7 +107,7 @@ export async function GET(
       signedUrl = res.data?.signedUrl ?? null;
       signError = res.error;
     } catch (err) {
-      signError = err;
+      signError = err instanceof Error ? err : { message: String(err) };
     }
 
     // Se a geração da URL assinada falhar, tenta fallback seguro via stream/buffer usando exclusivamente supabaseAdmin
@@ -164,11 +164,11 @@ export async function GET(
 
     // Redireciona o navegador ou fetch diretamente para a URL assinada de alta performance do Supabase CDN
     return NextResponse.redirect(signedUrl);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Download Comunicado PDF] Erro:', err);
     return NextResponse.json(
-      { error: err?.message || 'Erro ao processar visualização do documento.' },
-      { status: err?.message?.includes('Não autorizado') ? 401 : 500 }
+      { error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao processar visualização do documento.' },
+      { status: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined)?.includes('Não autorizado') ? 401 : 500 }
     );
   }
 }

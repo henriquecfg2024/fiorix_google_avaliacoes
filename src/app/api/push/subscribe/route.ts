@@ -130,11 +130,11 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, subscriptionId: created.id }, { status: 201 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[API /push/subscribe POST] Erro:', error);
     return NextResponse.json(
-      { error: error?.message || 'Falha ao registrar subscription' },
-      { status: error?.message?.includes('Não autorizado') ? 401 : 500 }
+      { error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao registrar subscription' },
+      { status: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined)?.includes('Não autorizado') ? 401 : 500 }
     );
   }
 }
@@ -191,10 +191,10 @@ export async function DELETE(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, message: 'Inscrição de notificações revogada com sucesso.' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[API /push/subscribe DELETE] Erro:', error);
     return NextResponse.json(
-      { error: error?.message || 'Falha ao revogar subscription' },
+      { error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao revogar subscription' },
       { status: 500 }
     );
   }
@@ -224,9 +224,9 @@ export async function GET() {
     });
 
     return NextResponse.json({ devices });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error?.message || 'Não autorizado' },
+      { error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Não autorizado' },
       { status: 401 }
     );
   }

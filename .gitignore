@@ -62,6 +62,9 @@ src/lib/jornada/
 # Backups e dumps locais
 backups/
 
+# Logs locais
+logs/
+
 # Scripts temporários de automação local
 scratch/
 

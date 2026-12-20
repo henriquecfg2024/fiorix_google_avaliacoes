@@ -6,8 +6,6 @@ import { toast } from 'sonner';
 import {
   resetUserPassword,
   updateUserRole,
-  updateUserName,
-  updateUserCpf,
   toggleUserStatus,
   updateUserProfile,
   deleteInactiveUser,
@@ -19,19 +17,16 @@ import { isValidCPF } from '@/lib/cpf-validator';
 import { matchesCollaboratorSearch } from '@/lib/usuarios/collaboratorSearch';
 import {
   ShieldCheck,
-  ShieldAlert,
   ShieldOff,
   RotateCcw,
   Loader2,
   Key,
   Edit3,
   X,
-  AlertTriangle,
   Search,
   Filter,
   Eye,
   EyeOff,
-  CheckCircle2,
   Lock,
   UserX,
   UserCheck,
@@ -97,7 +92,7 @@ export function UserListTable({
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<UserItem | null>(null);
 
   // Modal Confirmação de Função
-  const [pendingRoleChange, setPendingRoleChange] = useState<{
+  const [, setPendingRoleChange] = useState<{
     user: UserItem;
     newRole: 'COLABORADOR' | 'USER' | 'RH' | 'SUBSTITUTO' | 'VISITANTE' | 'FINANCEIRO' | 'ADMIN';
     impact: string;
@@ -197,8 +192,8 @@ export function UserListTable({
       if (res?.error) {
         alert(res.error);
       }
-    } catch (err: any) {
-      alert('Erro ao alterar a função do usuário: ' + (err?.message || 'Falha de comunicação com o servidor.'));
+    } catch (err: unknown) {
+      alert('Erro ao alterar a função do usuário: ' + ((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha de comunicação com o servidor.'));
     } finally {
       setUpdatingRoleId(null);
       setPendingRoleChange(null);
@@ -251,13 +246,13 @@ export function UserListTable({
           : `2FA desativado para ${user.name || user.email}.`
       );
       router.refresh();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setOptimistic2FA((prev) => {
         const copy = { ...prev };
         delete copy[user.id];
         return copy;
       });
-      toast.error(err?.message || 'Falha ao atualizar 2FA.');
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha ao atualizar 2FA.');
     } finally {
       setToggling2FAId(null);
     }
@@ -283,8 +278,8 @@ export function UserListTable({
       }));
       toast.success(`QR Code 2FA redefinido para ${user.name || user.email}.`);
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || 'Erro ao redefinir QR Code 2FA.');
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao redefinir QR Code 2FA.');
     } finally {
       setToggling2FAId(null);
     }
@@ -308,8 +303,8 @@ export function UserListTable({
           : `2FA desativado para os usuários do cartório (${res.affectedCount ?? 0} atualizados).`
       );
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || 'Falha ao aplicar alteração de 2FA em massa.');
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha ao aplicar alteração de 2FA em massa.');
     } finally {
       setBulk2FALoading(false);
     }
@@ -372,8 +367,8 @@ export function UserListTable({
           window.location.reload();
         }, 800);
       }
-    } catch (err: any) {
-      setModalMessage({ type: 'error', text: err?.message || 'Falha ao atualizar dados.' });
+    } catch (err: unknown) {
+      setModalMessage({ type: 'error', text: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha ao atualizar dados.' });
     } finally {
       setLoading(false);
     }
@@ -1256,8 +1251,8 @@ export function UserListTable({
                       setDeleteConfirmUser(null);
                       window.location.reload();
                     }
-                  } catch (err: any) {
-                    alert(err?.message || 'Erro ao excluir.');
+                  } catch (err: unknown) {
+                    alert((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao excluir.');
                   } finally {
                     setLoading(false);
                   }

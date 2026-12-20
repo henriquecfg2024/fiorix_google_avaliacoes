@@ -22,7 +22,15 @@ export async function uploadItPdfDirectly(
   }
 
   // 1. Obter a Signed URL pré-autenticada no servidor
-  let signData: any;
+  let signData: {
+    success?: boolean;
+    signedUrl?: string;
+    storagePath?: string;
+    publicUrl?: string;
+    error?: string;
+    token?: string;
+    [key: string]: unknown;
+  } | null = null;
   let signErrorMsg = '';
 
   try {
@@ -46,8 +54,8 @@ export async function uploadItPdfDirectly(
     if (!signRes.ok || !signData?.success || !signData?.signedUrl) {
       signErrorMsg = signData?.error || `Erro de autorização no servidor (HTTP ${signRes.status}).`;
     }
-  } catch (err: any) {
-    signErrorMsg = err?.message || 'Falha de comunicação ao solicitar autorização de envio.';
+  } catch (err: unknown) {
+    signErrorMsg = (err instanceof Error ? err.message : undefined) || 'Falha de comunicação ao solicitar autorização de envio.';
   }
 
   // Se o endpoint dedicado falhar, tenta via Server Action getITUploadSignedUrl como fallback
@@ -61,7 +69,7 @@ export async function uploadItPdfDirectly(
       } else if (actionData.error) {
         signErrorMsg = actionData.error;
       }
-    } catch (actionErr: any) {
+    } catch (actionErr: unknown) {
       console.warn('Fallback Server Action getITUploadSignedUrl falhou:', actionErr);
     }
   }
@@ -96,10 +104,10 @@ export async function uploadItPdfDirectly(
 
     return {
       success: true,
-      storagePath: signData.storagePath,
-      publicUrl: signData.publicUrl,
+      storagePath: String(signData.storagePath || ''),
+      publicUrl: String(signData.publicUrl || ''),
     };
-  } catch (uploadErr: any) {
+  } catch (uploadErr: unknown) {
     console.error('Erro na transmissão direta para Supabase Storage:', uploadErr);
 
     // Se falhar o upload direto e o arquivo for pequeno, tenta proxy
@@ -109,7 +117,7 @@ export async function uploadItPdfDirectly(
     }
 
     throw new Error(
-      `Falha na transmissão do arquivo para a nuvem: ${uploadErr?.message || uploadErr}`
+      `Falha na transmissão do arquivo para a nuvem: ${uploadErr instanceof Error ? uploadErr.message : String(uploadErr)}`
     );
   }
 }
@@ -125,7 +133,14 @@ async function uploadViaProxy(file: File, codigo: string): Promise<UploadResult>
   });
 
   const rawText = await uploadRes.text();
-  let uploadJson: any;
+  let uploadJson: {
+    success?: boolean;
+    storagePath?: string;
+    publicUrl?: string;
+    error?: string;
+    message?: string;
+    [key: string]: unknown;
+  } | null = null;
   try {
     uploadJson = JSON.parse(rawText);
   } catch {
@@ -141,7 +156,7 @@ async function uploadViaProxy(file: File, codigo: string): Promise<UploadResult>
 
   return {
     success: true,
-    storagePath: uploadJson.storagePath,
-    publicUrl: uploadJson.publicUrl,
+    storagePath: String(uploadJson.storagePath || ''),
+    publicUrl: String(uploadJson.publicUrl || ''),
   };
 }

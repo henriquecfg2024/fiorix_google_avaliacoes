@@ -3,17 +3,16 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Send, Paperclip, Smile, X, Reply, Trash2, FileText, Download,
-  Users, ArrowLeft, Loader2, Shield, Search, Plus,
+  Send, Paperclip, X, Reply, Trash2, Download,
+  Users, ArrowLeft, Loader2, Search,
   Edit3, ChevronDown, Info, Lock, AlertTriangle,
-  MoreVertical, Check, CheckCheck, ExternalLink, Clock,
+  MoreVertical, CheckCheck, Clock,
   UploadCloud, Eye, Archive, ArchiveRestore,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   SerializedConversation, SerializedMessage,
   sendMessage, deleteMessage, toggleReaction,
-  addMemberToConversation, getAvailableUsers,
   editMessage,
 } from '@/app/actions/mensagens';
 import { GroupInfoPanel } from './GroupInfoPanel';
@@ -106,7 +105,6 @@ export function ChatArea({
 }: ChatAreaProps) {
   const [inputText, setInputText] = useState('');
   const [replyTo, setReplyTo] = useState<SerializedMessage | null>(null);
-  const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -125,10 +123,7 @@ export function ChatArea({
   const [searchQuery, setSearchQuery] = useState('');
 
   // Adicionar membro
-  const [showAddMember, setShowAddMember] = useState(false);
-  const [addMemberSearch, setAddMemberSearch] = useState('');
-  const [addMemberUsers, setAddMemberUsers] = useState<{ id: string; name: string; role: string }[]>([]);
-  const [addingMemberId, setAddingMemberId] = useState<string | null>(null);
+
 
   // Drag & Drop
   const [isDragging, setIsDragging] = useState(false);
@@ -221,14 +216,6 @@ export function ChatArea({
       onDraftSave?.(val);
     }, 1500);
   };
-
-  // Carrega usuários para adicionar membro
-  useEffect(() => {
-    if (!showAddMember) return;
-    getAvailableUsers(conversation.id, addMemberSearch).then((res) => {
-      if (res.success && res.users) setAddMemberUsers(res.users);
-    });
-  }, [showAddMember, addMemberSearch, conversation.id]);
 
   // ── Enviar mensagem de texto (Envio Otimista / 0ms de espera) ─────────
   const handleSend = useCallback(async (e?: React.FormEvent) => {
@@ -397,13 +384,13 @@ export function ChatArea({
       } else {
         setUploadError(res.error || 'Erro ao registrar anexo na conversa.');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[uploadAndSendFile] Erro:', err);
       const isOverMax = file.size > MAX_MB * 1024 * 1024;
       if (isOverMax) {
         setUploadError(`Arquivo muito grande (${fileSizeMB.toFixed(1)} MB). O limite máximo permitido no FIORIX é de ${MAX_MB} MB.`);
       } else {
-        setUploadError(`Falha no upload (${err?.message || 'verifique sua conexão'}). O tamanho máximo permitido no FIORIX é de 25 MB.`);
+        setUploadError(`Falha no upload (${(err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'verifique sua conexão'}). O tamanho máximo permitido no FIORIX é de 25 MB.`);
       }
     } finally {
       setUploading(false);
@@ -1140,7 +1127,7 @@ export function ChatArea({
             ...(contextMenu.msg.remetenteId === currentUserId || isAdmin ? [
               { icon: Trash2, label: 'Apagar', action: () => handleDelete(contextMenu.msg.id), danger: true },
             ] : []),
-          ].map(({ icon: Icon, label, action, danger }: any) => (
+          ].map(({ icon: Icon, label, action, danger }: { icon: React.ComponentType<{ className?: string }>; label: string; action: () => void; danger?: boolean }) => (
             <button
               key={label}
               type="button"

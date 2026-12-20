@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { X, Layers, Clock, CheckCircle2, AlertTriangle, XCircle, ArrowRight } from 'lucide-react';
+import { X, Layers, Clock, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import type { BatchHistoryItem } from '@/lib/health/types';
 
 interface Props {

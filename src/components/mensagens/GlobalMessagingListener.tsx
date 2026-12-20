@@ -13,7 +13,7 @@ export function GlobalMessagingListener() {
   const router = useRouter();
 
   useEffect(() => {
-    let channel: any = null;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
 
     // 1. Ouve mensagens enviadas pelo Service Worker quando um Web Push chega
     const handleSwMessage = (event: MessageEvent) => {
@@ -35,7 +35,7 @@ export function GlobalMessagingListener() {
         channel = supabase.channel(channelName);
 
         channel
-          .on('broadcast', { event: 'new_message' }, (payload: any) => {
+          .on('broadcast', { event: 'new_message' }, (payload: { payload?: { senderId?: string; isGroup?: boolean; conversationTitle?: string; senderName?: string; conteudo?: string; conversationId?: string } }) => {
             const data = payload.payload;
             if (!data || data.senderId === user.id) return;
 
@@ -47,13 +47,14 @@ export function GlobalMessagingListener() {
             }
 
             const senderTitle = data.isGroup
-              ? `${data.conversationTitle || 'Grupo'} (${data.senderName})`
-              : data.senderName;
+              ? `${data.conversationTitle || 'Grupo'} (${data.senderName || ''})`
+              : (data.senderName || 'Nova mensagem');
 
             // Notificação nativa no Desktop (Windows/OS) + Som Corporativo
+            const msgBody = data.conteudo || '';
             notifyNewMessage({
               title: senderTitle,
-              body: data.conteudo,
+              body: msgBody,
               conversationId: data.conversationId,
               onClick: () => {
                 router.push(`/mensagens?c=${data.conversationId}`);
@@ -63,7 +64,7 @@ export function GlobalMessagingListener() {
             // Toast interativo na tela
             toast(senderTitle, {
               description:
-                data.conteudo.length > 70 ? `${data.conteudo.substring(0, 70)}...` : data.conteudo,
+                msgBody.length > 70 ? `${msgBody.substring(0, 70)}...` : msgBody,
               icon: <MessageSquare className="w-4 h-4 text-emerald-400" />,
               duration: 8000,
               action: {

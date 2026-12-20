@@ -257,7 +257,7 @@ export async function updatePassword(formData: FormData) {
     data: { passwordHash: newHash },
   });
 
-  const currentAuthAt = (session.user as any).authAt as number | undefined;
+  const currentAuthAt = (session.user as { authAt?: number }).authAt;
   if (!userRequires2FA(user)) {
     const revokedAt = new Date();
     await revokeAllUserSessions(user.id, {

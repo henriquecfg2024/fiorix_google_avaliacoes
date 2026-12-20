@@ -2,11 +2,11 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Image from 'next/image';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
   AlertTriangle,
-  Archive,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -1285,7 +1285,8 @@ function FolhaManifestacaoArquivada({
         }
       >
         <div className="mb-5 flex flex-col items-center">
-          <img
+          <Image
+            unoptimized
             src={LOGO_7RI_MANIFESTACAO_DATA_URI}
             alt="7º Oficial de Registro de Imóveis da Capital - SP"
             width={LOGO_7RI_MANIFESTACAO_WIDTH_PX}
@@ -1309,7 +1310,8 @@ function FolhaManifestacaoArquivada({
       }
     >
       <div className="mb-5 flex flex-col items-center">
-        <img
+        <Image
+          unoptimized
           src={LOGO_7RI_MANIFESTACAO_DATA_URI}
           alt="7º Oficial de Registro de Imóveis da Capital - SP"
           width={LOGO_7RI_MANIFESTACAO_WIDTH_PX}

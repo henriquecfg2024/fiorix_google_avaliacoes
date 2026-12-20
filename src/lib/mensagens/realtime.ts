@@ -11,7 +11,7 @@ export async function broadcastToConversation(params: {
   conversationId: string;
   senderId: string;
   event: string;
-  payload: Record<string, any>;
+  payload: Record<string, unknown>;
 }) {
   const { tenantId, conversationId, senderId, event, payload } = params;
 
@@ -129,7 +129,7 @@ export async function dispatchRealtimeAndPush(params: DispatchMessageEventParams
         subsByUser.set(sub.usuarioId, list);
       }
 
-      const pushPromises: Promise<any>[] = [];
+      const pushPromises: Promise<unknown>[] = [];
 
       for (const userId of targetUserIds) {
         const settings = settingsMap.get(userId);
@@ -178,8 +178,8 @@ export async function dispatchRealtimeAndPush(params: DispatchMessageEventParams
       }
 
       await Promise.allSettled(pushPromises);
-    } catch (pushErr: any) {
-      console.error('[WebPush] ❌ Erro ao processar push:', pushErr?.message || pushErr, pushErr?.stack);
+    } catch (pushErr: unknown) {
+      console.error('[WebPush] ❌ Erro ao processar push:', (pushErr instanceof Error ? pushErr.message : String(pushErr)) || pushErr, (pushErr instanceof Error ? pushErr.stack : undefined));
     }
   })();
 

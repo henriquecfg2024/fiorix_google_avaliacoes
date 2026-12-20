@@ -1,6 +1,5 @@
 import React from 'react';
 import { prisma } from '@/lib/prisma';
-import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import { requireAuth } from '@/lib/auth-helpers';
 

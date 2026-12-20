@@ -52,7 +52,14 @@ export async function getDepartmentsForTenantNavAction(
   const deptoMap = new Map<string, DepartmentContextItem>();
 
   try {
-    const dbDeptos = await prisma.$queryRawUnsafe<any[]>(
+    const dbDeptos = await prisma.$queryRawUnsafe<Array<{
+      id: string;
+      nome?: string | null;
+      sigla?: string | null;
+      cor?: string | null;
+      ativo?: boolean | null;
+      totalColaboradores?: number | string | null;
+    }>>(
       `SELECT
          d.id,
          d.nome,
@@ -85,7 +92,7 @@ export async function getDepartmentsForTenantNavAction(
   }
 
   try {
-    const userDeptos = await prisma.$queryRawUnsafe<any[]>(
+    const userDeptos = await prisma.$queryRawUnsafe<Array<{ nome?: string | null; total?: number | string | null }>>(
       `SELECT
          TRIM(departamento) AS nome,
          COUNT(*)::int AS total
@@ -130,7 +137,15 @@ export async function getEligibleUsersForTenantAction(
 ): Promise<EligibleUserItem[]> {
   await requireRole('MASTER');
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  const rows = await prisma.$queryRawUnsafe<Array<{
+    id: string;
+    name?: string | null;
+    email: string;
+    role: string;
+    departamento?: string | null;
+    cargo?: string | null;
+    status?: string | null;
+  }>>(
     `SELECT 
        id, 
        name, 
@@ -202,11 +217,11 @@ export async function savePermissionsBatchAction(params: {
       ...params,
       masterUser: master,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       success: false,
       updatedCount: 0,
-      message: err?.message || 'Falha ao salvar permissões no servidor.',
+      message: err instanceof Error ? err.message : 'Falha ao salvar permissões no servidor.',
     };
   }
 }
@@ -225,12 +240,12 @@ export async function clearDepartmentUsersOverridesAction(params: {
       ...params,
       masterUser: master,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       success: false,
       deletedRulesCount: 0,
       affectedUsersCount: 0,
-      message: err?.message || 'Falha ao limpar exceções individuais do departamento.',
+      message: err instanceof Error ? err.message : 'Falha ao limpar exceções individuais do departamento.',
     };
   }
 }
@@ -245,8 +260,9 @@ async function resolveSessionUserContext() {
   if (!session?.user) return null;
 
   let role = session.user.role || 'USER';
-  let tenantId = (session.user as any).tenantId || '';
-  let departamento: string | null = (session.user as any).departamento || null;
+  const sessUser = session.user as { tenantId?: string; departamento?: string | null };
+  let tenantId = sessUser.tenantId || '';
+  let departamento: string | null = sessUser.departamento || null;
   const id = session.user.id || '';
   const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === 'test');
 
@@ -305,7 +321,7 @@ export async function getUserNavPermissionsAction(): Promise<{
 /**
  * Retorna a navegação dinâmica efetiva para o usuário autenticado na sessão.
  */
-export async function getCurrentUserNavigationAction(): Promise<Record<string, any> | null> {
+export async function getCurrentUserNavigationAction(): Promise<Awaited<ReturnType<typeof getEffectiveUserNavigation>> | null> {
   const ctx = await resolveSessionUserContext();
   if (!ctx) return null;
 

@@ -83,6 +83,8 @@ export function BatchAuditSection() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [pageSize, setPageSize] = useState(20);
   const [searchTerm, setSearchTerm] = useState('');
+  const searchTermRef = React.useRef(searchTerm);
+  searchTermRef.current = searchTerm;
 
   const [selectedBatch, setSelectedBatch] = useState<BatchItem | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -97,7 +99,7 @@ export function BatchAuditSection() {
       if (periodFilter !== 'all') params.set('period', periodFilter);
       if (sourceFilter !== 'all') params.set('source', sourceFilter);
       if (statusFilter !== 'all') params.set('status', statusFilter);
-      if (searchTerm.trim()) params.set('search', searchTerm.trim());
+      if (searchTermRef.current.trim()) params.set('search', searchTermRef.current.trim());
 
       const res = await fetch(`/api/v1/operacoes/batches?${params.toString()}`, {
         cache: 'no-store',
@@ -116,11 +118,11 @@ export function BatchAuditSection() {
     } finally {
       setLoading(false);
     }
-  }, [periodFilter, sourceFilter, statusFilter, pageSize, searchTerm]);
+  }, [periodFilter, sourceFilter, statusFilter, pageSize]);
 
   useEffect(() => {
     fetchBatches(1);
-  }, [periodFilter, sourceFilter, statusFilter, pageSize]);
+  }, [fetchBatches]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

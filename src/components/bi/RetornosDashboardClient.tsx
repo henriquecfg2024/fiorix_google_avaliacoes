@@ -24,9 +24,7 @@ import {
   ChevronDown,
   ChevronUp,
   Calendar,
-  BarChart3,
   Clock,
-  History,
   Filter,
   Layers,
   User,
@@ -35,7 +33,7 @@ import {
   Monitor,
   SlidersHorizontal,
 } from "lucide-react";
-import { RetornoItem, ResponsavelContagem, ResponsavelContagemCompleta, ErroMensal, RetornosResponse, RetornosKpis, TopCausa } from "@/lib/retornos/types";
+import { RetornoItem, ResponsavelContagem, ErroMensal, RetornosResponse, RetornosKpis, TopCausa } from "@/lib/retornos/types";
 import { FAMILIAS_RETORNO_OFICIAIS, formatFamiliaRetornoLabel } from "@/lib/qualidade/retornos-taxonomia";
 import { QualidadeRetornosTabs } from "@/components/bi/QualidadeRetornosTabs";
 import { DataFreshness } from "@/components/ui/fiorix-kit";
@@ -63,7 +61,6 @@ export function RetornosDashboardClient({
   // Dados principais
   const [items, setItems] = useState<RetornoItem[]>([]);
   const [responsaveis, setResponsaveis] = useState<ResponsavelContagem[]>([]);
-  const [responsaveisCompleto, setResponsaveisCompleto] = useState<ResponsavelContagemCompleta[]>([]);
   const [errosMensais, setErrosMensais] = useState<ErroMensal[]>([]);
   const [kpis, setKpis] = useState<RetornosKpis>({
     total: 0,
@@ -163,7 +160,6 @@ export function RetornosDashboardClient({
       setTotalPages(data.totalPages || 1);
       setKpis(data.kpis || { total: 0, corrigidos: 0, semMarcador: 0, reingressos: 0, taxaRetrabalho: 0, tempoMedioDias: 0, taxaResolucao: 0 });
       setResponsaveis(data.responsaveis || []);
-      setResponsaveisCompleto(data.responsaveisCompleto || []);
       setErrosMensais(data.errosMensais || []);
       setTopCausas(data.topCausas || []);
       setLastSyncAt(data.lastSyncAt || null);

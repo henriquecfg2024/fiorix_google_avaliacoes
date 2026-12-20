@@ -5,7 +5,6 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
-  CheckCircle2,
   Clock,
   Database,
   FileSpreadsheet,

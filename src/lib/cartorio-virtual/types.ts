@@ -793,8 +793,8 @@ export function interpretarSelecaoPedidosLote<
   };
 
   const processarFaixaNumerica = (aStr: string, bStr: string, rotuloOriginal: string) => {
-    let numA = extrairInteiroPedido(aStr);
-    let numB = extrairInteiroPedido(bStr);
+    const numA = extrairInteiroPedido(aStr);
+    const numB = extrairInteiroPedido(bStr);
     if (numA === null || numB === null) {
       naoLocalizados.push(rotuloOriginal);
       return;

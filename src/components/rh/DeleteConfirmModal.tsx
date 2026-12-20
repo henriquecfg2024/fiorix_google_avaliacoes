@@ -41,8 +41,8 @@ export function DeleteConfirmModal({
       setMotivo("");
       setSenhaAdmin("");
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || "Erro ao processar exclusão.");
+    } catch (err: unknown) {
+      setErrorMsg((err instanceof Error ? err.message : String(err)) || "Erro ao processar exclusão.");
     } finally {
       setIsSubmitting(false);
     }

@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
-import { getComunicadosRH } from "@/app/actions/comunicados";
+import { getComunicadosRH, type ComunicadoItem } from "@/app/actions/comunicados";
 import { getIndicadoresRH, IndicadoresRH } from "@/app/actions/rh";
 import { getAllowedCatalogItemsForUser } from "@/lib/nav-permissions/service";
 
@@ -21,7 +21,7 @@ export async function loadPainelRHData(options?: { skipComunicados?: boolean }) 
     redirect("/pessoas");
   }
 
-  let initialComunicados: any[] = [];
+  let initialComunicados: ComunicadoItem[] = [];
   let initialStats: IndicadoresRH = {
     totalColaboradores: 0,
     holerites: {

@@ -113,8 +113,8 @@ export async function POST(req: NextRequest) {
       publicUrl: publicData.publicUrl,
       storagePath,
     });
-  } catch (err: any) {
-    if (err?.message?.includes('Não autorizado') || err?.message?.includes('Acesso negado') || err?.message?.includes('Sessão')) {
+  } catch (err: unknown) {
+    if ((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined)?.includes('Não autorizado') || (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined)?.includes('Acesso negado') || (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined)?.includes('Sessão')) {
       return NextResponse.json(
         { success: false, error: 'Não autorizado.' },
         { status: 403 }
@@ -122,7 +122,7 @@ export async function POST(req: NextRequest) {
     }
     console.error('Erro no endpoint de upload-pdf:', err);
     return NextResponse.json(
-      { success: false, error: err?.message || 'Erro interno durante processamento do arquivo.' },
+      { success: false, error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro interno durante processamento do arquivo.' },
       { status: 500 }
     );
   }

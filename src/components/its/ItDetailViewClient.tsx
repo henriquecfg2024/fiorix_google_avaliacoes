@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
   Maximize2,
@@ -12,21 +13,14 @@ import {
   Clock,
   Printer,
   Sparkles,
-  Users,
-  ChevronDown,
-  ChevronUp,
   UserCheck,
   HelpCircle,
   Plus,
-  ArrowRight,
   ArrowLeft,
   Copy,
   Check,
-  Share2,
   Calendar,
-  Layers,
   FileText,
-  Lock,
   Sun,
   Moon,
   ExternalLink,
@@ -44,7 +38,7 @@ import { ItDiffModal } from './ItDiffModal';
 
 export function ItDetailViewClient({ initialData }: { initialData: ITDetailData }) {
   const [data, setData] = useState<ITDetailData>(initialData);
-  const { it, currentUser, isGuardiao, minhaCiencia, equipeCiencias, colegasDepto, historicoAudit } = data;
+  const { it, isGuardiao, minhaCiencia, equipeCiencias, colegasDepto } = data;
 
   // Modos de Exibição
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -59,7 +53,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
   // Modais
   const [uploaderOpen, setUploaderOpen] = useState(false);
   const [diffModalOpen, setDiffModalOpen] = useState(false);
-  const [parsedDataForDiff, setParsedDataForDiff] = useState<any>(null);
+  const [parsedDataForDiff, setParsedDataForDiff] = useState<{ tipoDetectado: string; nomeArquivo: string; hashSha256: string; arquivoOriginalUrl?: string; itensExtraidos: { objetivo: string; responsavel: string; quandoUsar?: string; procedimento: Array<{ ordem: number; titulo: string; desc: string }>; checklist: string[]; errosComuns: string[] } } | null>(null);
   const [delegarModalOpen, setDelegarModalOpen] = useState(false);
   const [substitutoId, setSubstitutoId] = useState('');
   const [substitutoAte, setSubstitutoAte] = useState('');
@@ -152,8 +146,8 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           cienteEm: new Date().toLocaleString('pt-BR'),
         },
       }));
-    } catch (err: any) {
-      toast.error('Erro ao registrar ciência: ' + (err.message || 'Erro desconhecido.'));
+    } catch (err: unknown) {
+      toast.error('Erro ao registrar ciência: ' + ((err instanceof Error ? err.message : String(err)) || 'Erro desconhecido.'));
     } finally {
       setRegistrandoCiencia(false);
     }
@@ -188,8 +182,8 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           substitutoAte,
         },
       }));
-    } catch (err: any) {
-      toast.error('Erro ao delegar custódia: ' + (err.message || 'Erro desconhecido.'));
+    } catch (err: unknown) {
+      toast.error('Erro ao delegar custódia: ' + ((err instanceof Error ? err.message : String(err)) || 'Erro desconhecido.'));
     }
   };
 
@@ -212,8 +206,8 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
       }));
       setNovaPergunta('');
       setNovaResposta('');
-    } catch (err: any) {
-      toast.error('Erro ao salvar caso no FAQ: ' + (err.message || 'Erro desconhecido.'));
+    } catch (err: unknown) {
+      toast.error('Erro ao salvar caso no FAQ: ' + ((err instanceof Error ? err.message : String(err)) || 'Erro desconhecido.'));
     }
   };
 
@@ -550,9 +544,12 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
             <div className="rounded-xl border border-slate-200 dark:border-zinc-700 overflow-hidden shadow-inner bg-white dark:bg-zinc-900">
               {/\.(jpe?g|png|webp|gif|svg)$/i.test(it.pdfOriginalUrl) ? (
                 <div className="p-4 flex justify-center bg-zinc-950/50">
-                  <img
+                  <Image
                     src={it.pdfOriginalUrl}
                     alt={`Documento original - ${it.titulo}`}
+                    width={1200}
+                    height={1600}
+                    unoptimized
                     className="max-h-[80vh] w-auto object-contain rounded-lg shadow-md"
                   />
                 </div>
@@ -721,7 +718,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
             <div>
               <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
                 <HelpCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                Casos Práticos & Exceções de Balcão ("O que fazer se...?")
+                Casos Práticos & Exceções de Balcão (&ldquo;O que fazer se...?&rdquo;)
               </h3>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
                 Memória viva das dúvidas do setor resolvidas pela equipe e pelo Oficial Substituto.
@@ -892,7 +889,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           hashArquivoOriginal={parsedDataForDiff.hashSha256}
           arquivoOriginalUrl={parsedDataForDiff.arquivoOriginalUrl}
           onClose={() => setDiffModalOpen(false)}
-          onSuccess={(novaVersao) => {
+          onSuccess={() => {
             setDiffModalOpen(false);
             window.location.reload();
           }}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, X, Clock, AlertCircle } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { SenhaRecord } from '@/lib/espera/espera-service';
 import { isWeekend, generateDayRecords } from '@/lib/espera/historical-generator';
 
@@ -157,7 +157,7 @@ export function EsperaCalendarCard({
   };
 
   // Grade de dias do calendário
-  const { monthLabel, daysGrid, totalSenhasMes, diasComMovimentoMes } = useMemo(() => {
+  const { monthLabel, daysGrid, diasComMovimentoMes } = useMemo(() => {
     const year = currentMonth.getFullYear();
     const month = currentMonth.getMonth(); // 0 a 11
 

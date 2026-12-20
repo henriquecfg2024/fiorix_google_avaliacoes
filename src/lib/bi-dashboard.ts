@@ -67,8 +67,8 @@ function formatDateKey(value: string | Date) {
 
 const DASHBOARD_CACHE_TTL_MS = 30_000;
 const DASHBOARD_CACHE_MAX_ENTRIES = 64;
-const dashboardCache = new BoundedTtlMap<string, any>(DASHBOARD_CACHE_MAX_ENTRIES, DASHBOARD_CACHE_TTL_MS);
-const dashboardInFlight = new Map<string, Promise<any>>();
+const dashboardCache = new BoundedTtlMap<string, unknown>(DASHBOARD_CACHE_MAX_ENTRIES, DASHBOARD_CACHE_TTL_MS);
+const dashboardInFlight = new Map<string, Promise<unknown>>();
 
 export function invalidateBiDashboardCache(tenantId?: string): void {
   if (!tenantId) {
@@ -87,15 +87,18 @@ function dashboardCacheKey(tenantId: string, filters?: BiDashboardFilters) {
   });
 }
 
-export async function queryBiDashboardData(tenantId: string, filters?: BiDashboardFilters) {
+export async function queryBiDashboardData(
+  tenantId: string,
+  filters?: BiDashboardFilters
+): Promise<Awaited<ReturnType<typeof queryBiDashboardDataUncached>>> {
   const key = dashboardCacheKey(tenantId, filters);
   const cached = dashboardCache.get(key);
   if (cached !== undefined) {
-    return cached;
+    return cached as Awaited<ReturnType<typeof queryBiDashboardDataUncached>>;
   }
 
   const running = dashboardInFlight.get(key);
-  if (running) return running;
+  if (running) return running as Promise<Awaited<ReturnType<typeof queryBiDashboardDataUncached>>>;
 
   const request = (async () => {
     const value = await queryBiDashboardDataUncached(tenantId, filters);
@@ -144,7 +147,6 @@ async function queryBiDashboardDataUncached(tenantId: string, filters?: BiDashbo
   }
 
   const baseCondition = Prisma.sql`${tenantCondition} AND ${importCondition} AND ${tipoCondition} AND ${dateCondition}`;
-  const generalCondition = Prisma.sql`${baseCondition} AND ${GENERAL_NATURE_CONDITION_SQL}`;
   const exceptionCondition = Prisma.sql`${baseCondition} AND ${EXCEPTION_NATURE_CONDITION_SQL}`;
 
   const aggregateTenantCondition = Prisma.sql`
@@ -242,6 +244,7 @@ async function queryBiDashboardDataUncached(tenantId: string, filters?: BiDashbo
     mediaDias: Number(row.media_dias || 0),
     totalTitulos: Number(row.total || 0),
   }));
+  void avgDiasPorNatureza;
 
   const delayBucketsRaw = chartEnabled('2') ? await prisma.$queryRaw<Array<{ bucket: string; cnt: bigint }>>`
     WITH buckets AS (
@@ -309,6 +312,7 @@ async function queryBiDashboardDataUncached(tenantId: string, filters?: BiDashbo
     corridos: Number(row.corridos || 0),
     totalTitulos: Number(row.total || 0),
   }));
+  void prazoPrometidoVsCorridosPorNatureza;
 
   const evolucaoPrazoPorDia = trendRaw.map((row) => ({
     data: formatDateKey(row.data),
@@ -427,13 +431,15 @@ async function queryBiDashboardDataUncached(tenantId: string, filters?: BiDashbo
   };
 }
 
-export async function queryBiImportsList(tenantId: string) {
+type BiImportsListResult = Awaited<ReturnType<typeof prisma.fiorixBiImport.findMany>>;
+
+export async function queryBiImportsList(tenantId: string): Promise<BiImportsListResult> {
   const cacheKey = `__imports__:${tenantId}`;
-  const cached = dashboardCache.get(cacheKey);
+  const cached = dashboardCache.get(cacheKey) as { value: BiImportsListResult; expiresAt: number } | undefined;
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
   const running = dashboardInFlight.get(cacheKey);
-  if (running) return running;
+  if (running) return running as Promise<BiImportsListResult>;
 
   const request = (async () => {
     const value = await prisma.fiorixBiImport.findMany({

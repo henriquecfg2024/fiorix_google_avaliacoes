@@ -258,7 +258,24 @@ export async function GET(request: NextRequest) {
       };
     `;
 
-    const allFilteredRows = await prisma.$queryRawUnsafe<any[]>(baseQuery, tenantId, dataInicioStr, dataFimStr, busca);
+    interface ImpressaoDbRow {
+      protocolo: number;
+      numero_livro?: string | null;
+      tipo_natureza: string;
+      tipo_servico?: string | null;
+      data_entrada?: string | Date | null;
+      etapa_atual?: string | null;
+      certidao_status: ImpressaoItemRow['certidaoStatus'];
+      certidao_data?: string | Date | null;
+      livro_status: ImpressaoItemRow['livroStatus'];
+      livro_data?: string | Date | null;
+      livro_responsavel?: string | null;
+      certidao_responsavel?: string | null;
+      dias_pendente: number;
+      ultimo_registro?: string | Date | null;
+      link_onr?: string | null;
+    }
+    const allFilteredRows = await prisma.$queryRawUnsafe<ImpressaoDbRow[]>(baseQuery, tenantId, dataInicioStr, dataFimStr, busca);
 
     const dtIni = new Date(dataInicioStr + 'T00:00:00');
     const dtFim = new Date(dataFimStr + 'T23:59:59');
@@ -317,8 +334,8 @@ export async function GET(request: NextRequest) {
 
     // Ordenação dinâmica de matchingRows
     matchingRows.sort((a, b) => {
-      let valA: any;
-      let valB: any;
+      let valA: string | number = 0;
+      let valB: string | number = 0;
 
       switch (sortBy) {
         case 'protocolo':
@@ -374,7 +391,7 @@ export async function GET(request: NextRequest) {
 
     // Formatar linhas para a tabela
     const itens: ImpressaoItemRow[] = paginated.map((r) => {
-      const formatDate = (val: any) => {
+      const formatDate = (val: string | number | Date | null | undefined) => {
         if (!val) return null;
         try {
           const d = new Date(val);
@@ -384,7 +401,7 @@ export async function GET(request: NextRequest) {
         }
       };
 
-      const formatDateOnly = (val: any) => {
+      const formatDateOnly = (val: string | number | Date | null | undefined) => {
         if (!val) return '-';
         try {
           const d = new Date(val);
@@ -417,7 +434,7 @@ export async function GET(request: NextRequest) {
     });
 
     // 3. Totais dos 2 Hero Cards (Calculados de acordo com a visão selecionada)
-    let totalDemanda = allFilteredRows.length;
+    const totalDemanda = allFilteredRows.length;
     let certidaoProduzidas = 0;
     let certidaoPendencias = 0;
     let livroProduzidas = 0;
@@ -600,8 +617,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(payload, {
       headers: { 'Cache-Control': 'private, no-store' },
     });
-  } catch (err: any) {
-    const msg = String(err?.message || '');
+  } catch (err: unknown) {
+    const msg = String((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || '');
     if (msg.includes('Não autenticado') || msg.includes('Sessão expirada') || msg.includes('Conta desativada')) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }

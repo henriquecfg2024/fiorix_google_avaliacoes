@@ -270,7 +270,7 @@ function locateFile(sessao: string, relParam: string, docParam: string): { fullP
   const candidates: string[] = [];
 
   let fileName = '';
-  let rel = relParam.replace(/^[\\/]+/, '').replace(/[\/\\]+/g, '\\');
+  const rel = relParam.replace(/^[\\/]+/, '').replace(/[\/\\]+/g, '\\');
 
   if (docParam) {
     const rawClean = docParam.trim();
@@ -653,7 +653,7 @@ export async function GET(req: Request) {
       } catch (err) {
         if (err instanceof DocumentAccessError) {
           return NextResponse.json(
-            { error: err.message },
+            { error: (err instanceof Error ? err.message : String(err)) },
             { status: err.status, headers: { 'Cache-Control': 'private, no-store' } }
           );
         }
@@ -820,9 +820,9 @@ export async function GET(req: Request) {
       text: transcript.text,
       pageTexts: transcript.pageTexts,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error?.message || 'Erro ao decodificar imagem oficial do acervo.' },
+      { error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Erro ao decodificar imagem oficial do acervo.' },
       { status: 500 }
     );
   }

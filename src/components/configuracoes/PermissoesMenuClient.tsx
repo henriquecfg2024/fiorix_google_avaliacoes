@@ -230,9 +230,9 @@ export function PermissoesMenuClient({
 
       setTreeData(data);
       setDraftChanges({});
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Erro ao carregar permissões:', err);
-      setLoadError(err?.message || 'Erro ao carregar permissões do alvo.');
+      setLoadError((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao carregar permissões do alvo.');
       setTreeData(null);
     } finally {
       setLoadingTree(false);
@@ -394,8 +394,8 @@ export function PermissoesMenuClient({
       }
       await fetchTree();
       setSaveSuccessMsg(res.message);
-    } catch (err: any) {
-      setSaveErrorMsg(err?.message || 'Erro ao limpar exceções individuais.');
+    } catch (err: unknown) {
+      setSaveErrorMsg((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao limpar exceções individuais.');
     } finally {
       setClearingDeptOverrides(false);
     }
@@ -469,9 +469,9 @@ export function PermissoesMenuClient({
       } else {
         await fetchTree();
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Erro ao salvar permissões:', err);
-      setSaveErrorMsg(err?.message || 'Erro inesperado ao salvar no servidor.');
+      setSaveErrorMsg((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro inesperado ao salvar no servidor.');
     } finally {
       setSaving(false);
     }

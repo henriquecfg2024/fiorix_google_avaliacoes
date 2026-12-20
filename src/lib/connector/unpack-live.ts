@@ -19,7 +19,7 @@ async function runUpsertWithCounts(
   fallbackCount: number,
   ...params: unknown[]
 ): Promise<UnpackLiveResult> {
-  if (typeof (prisma as any).$queryRawUnsafe === 'function') {
+  if (typeof (prisma as unknown as Record<string, unknown>).$queryRawUnsafe === 'function') {
     const rows = (await prisma.$queryRawUnsafe<Array<{ inserted: number; updated: number }>>(
       sqlWithReturningCte,
       ...params
@@ -53,7 +53,7 @@ export async function unpackLiveRecords({
     | 'colaboradores_rh'
     | 'cartorio_virtual_certidoes'
     | 'reurb_regularizacoes';
-  records: any[];
+  records: Record<string, unknown>[];
 }): Promise<UnpackLiveResult> {
   if (!records || records.length === 0) {
     return { inserted: 0, updated: 0, unchanged: 0 };
@@ -62,7 +62,7 @@ export async function unpackLiveRecords({
   // Em testes unitários de chunking que mockam apenas parte do Prisma Client sem $executeRawUnsafe
   if (
     (process.env.VITEST || process.env.NODE_ENV === 'test') &&
-    typeof (prisma as any).$executeRawUnsafe !== 'function'
+    typeof (prisma as unknown as Record<string, unknown>).$executeRawUnsafe !== 'function'
   ) {
     return { inserted: records.length, updated: 0, unchanged: 0 };
   }
@@ -588,7 +588,7 @@ export async function unpackLiveRecords({
         recordsJson
       );
     } else if (source === 'colaboradores_rh') {
-      const normalizedRecords = records.map((item: any) => ({
+      const normalizedRecords = records.map((item: Record<string, unknown>) => ({
         registro: item.Registro ?? item.registro ?? item.PK_Id ?? null,
         nome: item.Nome ?? item.nome ?? item.NomeCompleto ?? '',
         apelido: item.Apelido ?? item.apelido ?? item.ConhecidoComo ?? null,
@@ -604,7 +604,10 @@ export async function unpackLiveRecords({
         setor: item.Setor ?? item.setor ?? item.Departamento ?? null,
         ativo: item.Ativo ?? item.ativo ?? true,
       }));
-      const rhRes = await upsertColaboradoresGestorBatch(tenantId, normalizedRecords);
+      const rhRes = await upsertColaboradoresGestorBatch(
+        tenantId,
+        normalizedRecords as Parameters<typeof upsertColaboradoresGestorBatch>[1]
+      );
       return {
         inserted: 0,
         updated: rhRes.upserted,

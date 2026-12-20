@@ -103,10 +103,8 @@ function PremiumBarShape({
   y = 0,
   width = 0,
   height = 0,
-  index = 0,
   payload,
   selectedPhase,
-  reduceMotion,
   onSelect,
 }: {
   x?: number;
@@ -272,17 +270,6 @@ export function MetasDashboardClient() {
       if (record[k] !== undefined && record[k] !== null) return record[k];
     }
     return null;
-  }, []);
-
-  const getDateKey = useCallback((value: unknown) => {
-    if (!value) return null;
-    const text = String(value);
-    if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
-    const brDate = text.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-    if (brDate) return `${brDate[3]}-${brDate[2]}-${brDate[1]}`;
-    const date = new Date(text);
-    if (Number.isNaN(date.getTime())) return null;
-    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
   }, []);
 
   const parseDateSafe = useCallback((value: unknown): Date | null => {
@@ -932,7 +919,7 @@ export function MetasDashboardClient() {
 
       return sortOrder === "asc" ? res : -res;
     });
-  }, [data, search, statusFilter, gargaloFilter, balcaoFilter, sortField, sortOrder, getBalcaoAuditState, getGargaloForRecord, getMetasStatusAndAtraso, getVal]);
+  }, [safeData, search, statusFilter, metaFilter, gargaloFilter, balcaoFilter, sortField, sortOrder, getBalcaoAuditState, getGargaloForRecord, getMetasStatusAndAtraso, getVal]);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -971,37 +958,6 @@ export function MetasDashboardClient() {
       tableRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   };
-
-  const paginationRange = useMemo(() => {
-    const range: (number | string)[] = [];
-    const delta = 2;
-
-    let start = Math.max(1, currentPage - delta);
-    let end = Math.min(totalPages, currentPage + delta);
-
-    if (currentPage <= delta) {
-      end = Math.min(totalPages, 1 + delta * 2);
-    }
-    if (currentPage + delta >= totalPages) {
-      start = Math.max(1, totalPages - delta * 2);
-    }
-
-    if (start > 1) {
-      range.push(1);
-      if (start > 2) range.push("...");
-    }
-
-    for (let i = start; i <= end; i++) {
-      range.push(i);
-    }
-
-    if (end < totalPages) {
-      if (end < totalPages - 1) range.push("...");
-      range.push(totalPages);
-    }
-
-    return range;
-  }, [currentPage, totalPages]);
 
   // CSV Export Helper
   const handleExportCSV = (exportList: MetasData[], filename: string) => {

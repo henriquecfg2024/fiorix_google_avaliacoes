@@ -116,7 +116,7 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
   const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === 'test');
   const userId = session.user.id;
   const sessionTenantId: string | undefined = session.user.tenantId;
-  const sessionAuthAt: number | undefined = (session.user as any).authAt;
+  const sessionAuthAt: number | undefined = (session.user as { authAt?: number }).authAt;
 
   // Checagem instantânea (0ms) de revogação registrada localmente
   const localRevokedMs = localSessionRevocations.get(userId);
@@ -148,9 +148,17 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
     userConfirmedInDb = true;
   } else if (!isTestEnv) {
     await ensureSessionRevocationTable();
-    let rawUser: any[] | null = null;
+    type AuthMetaRow = {
+      role?: string | null;
+      status?: string | null;
+      tenantId?: string | null;
+      departamento?: string | null;
+      cargo?: string | null;
+      revoked_before?: Date | string | null;
+    };
+    let rawUser: AuthMetaRow[] | null = null;
     try {
-      rawUser = await prisma.$queryRawUnsafe<any[]>(
+      rawUser = await prisma.$queryRawUnsafe<AuthMetaRow[]>(
         `SELECT u.role::text as role,
                 COALESCE(u.status, 'ativo') as status,
                 u."tenantId",
@@ -168,13 +176,13 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
         void ensureSessionRevocationTable(true);
       }
       try {
-        rawUser = await prisma.$queryRawUnsafe<any[]>(
+        rawUser = await prisma.$queryRawUnsafe<AuthMetaRow[]>(
           `SELECT role::text as role, COALESCE(status, 'ativo') as status, "tenantId", departamento, cargo FROM public."User" WHERE id = $1 LIMIT 1`,
           userId
         );
       } catch {
         try {
-          rawUser = await prisma.$queryRawUnsafe<any[]>(
+          rawUser = await prisma.$queryRawUnsafe<AuthMetaRow[]>(
             `SELECT role::text as role, "tenantId", departamento, cargo FROM public."User" WHERE id = $1 LIMIT 1`,
             userId
           );

@@ -24,8 +24,8 @@ async function recordAuditLog(
 
 function hasRawSqlSupport(): boolean {
   return (
-    typeof (prisma as any)?.$executeRawUnsafe === 'function' &&
-    typeof (prisma as any)?.$queryRawUnsafe === 'function'
+    typeof (prisma as unknown as Record<string, unknown>)?.$executeRawUnsafe === 'function' &&
+    typeof (prisma as unknown as Record<string, unknown>)?.$queryRawUnsafe === 'function'
   );
 }
 
@@ -498,7 +498,7 @@ export async function syncTenantConnectorsHaRows(tenantId: string): Promise<void
   }
 }
 
-function mapRawNodeRow(row: any): ConnectorHaNodeRecord {
+function mapRawNodeRow(row: Record<string, unknown>): ConnectorHaNodeRecord {
   const parsedRemote =
     row.remote_config && typeof row.remote_config === 'object'
       ? sanitizeCloudRemoteConfig(row.remote_config)
@@ -518,8 +518,8 @@ function mapRawNodeRow(row: any): ConnectorHaNodeRecord {
     enabled: Boolean(row.enabled),
     version: row.version ? String(row.version) : null,
     status: String(row.status || 'offline'),
-    lastSeenAt: row.lastSeenAt ? new Date(row.lastSeenAt) : null,
-    createdAt: row.createdAt ? new Date(row.createdAt) : new Date(),
+    lastSeenAt: row.lastSeenAt ? new Date(row.lastSeenAt as string | number | Date) : null,
+    createdAt: row.createdAt ? new Date(row.createdAt as string | number | Date) : new Date(),
     role,
     operationalState,
     priority: Number(row.priority ?? 10),
@@ -537,7 +537,7 @@ function mapRawNodeRow(row: any): ConnectorHaNodeRecord {
     targetVersion: row.target_version ? String(row.target_version) : null,
     updateStatus: row.update_status ? String(row.update_status) : 'IDLE',
     updateMessage: row.update_message ? String(row.update_message) : null,
-    lastUpdateAt: row.last_update_at ? new Date(row.last_update_at) : null,
+    lastUpdateAt: row.last_update_at ? new Date(row.last_update_at as string | number | Date) : null,
   };
 }
 
@@ -551,7 +551,7 @@ export async function listTenantConnectorNodes(tenantId: string): Promise<Connec
             orderBy: { name: 'asc' },
           })
         : [];
-    return (basic || []).map((c: any, idx: number) => ({
+    return (basic || []).map((c: { id: string; name?: string | null; lastSeenAt?: Date | string | null; updatedAt?: Date | null }, idx: number) => ({
       connectorId: c.id,
       tenantId,
       name: c.name || c.id,
@@ -578,7 +578,7 @@ export async function listTenantConnectorNodes(tenantId: string): Promise<Connec
 
   await syncTenantConnectorsHaRows(tenantId);
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
     `SELECT
        c."id" AS connector_id,
        c."tenantId" AS tenant_id,
@@ -623,7 +623,7 @@ export async function listTenantConnectorNodes(tenantId: string): Promise<Connec
 export async function getTenantConnectorSettings(tenantId: string): Promise<TenantConnectorSettings> {
   await ensureConnectorHaSchema();
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
     `SELECT tenant_id, failover_mode, auto_failover_timeout_sec, rolling_update_state
      FROM public.fiorix_tenant_connector_settings
      WHERE tenant_id = $1`,
@@ -1111,7 +1111,7 @@ export async function startRollingUpdate(
     acao: 'ATUALIZACAO_REMOTA',
     registroId: tenantId,
     registroDescricao: `Rolling Update iniciado para versão ${manifest.version}`,
-    detalhes: rollingState as any,
+    detalhes: rollingState as unknown as Record<string, unknown>,
     userOverride: actor ?? null,
   });
 
@@ -1163,7 +1163,7 @@ export async function cancelRollingUpdate(
     acao: 'ATUALIZACAO_REMOTA',
     registroId: tenantId,
     registroDescricao: 'Rolling Update cancelado/limpo manualmente pelo operador',
-    detalhes: rollingState as any,
+    detalhes: rollingState as unknown as Record<string, unknown>,
     userOverride: actor ?? null,
   });
 
@@ -1298,7 +1298,7 @@ export async function consumeEnrollmentToken(
   const newConnectorId = `conn_${crypto.randomBytes(12).toString('hex')}`;
 
   return prisma.$transaction(async (tx) => {
-    const claimedRows = await tx.$queryRawUnsafe<any[]>(
+    const claimedRows = await tx.$queryRawUnsafe<Record<string, unknown>[]>(
       `UPDATE public.fiorix_connector_enrollment_tokens
        SET consumed_at = NOW(),
            consumed_by_connector_id = $2
@@ -1399,7 +1399,7 @@ export async function processHeartbeatHaAndBuildDirective(params: {
   tenantId: string;
   connectorId: string;
   reportedVersion?: string | null;
-  details?: Record<string, any> | null;
+  details?: Record<string, unknown> | null;
 }): Promise<ConnectorDirectivePayload> {
   const { tenantId, connectorId, reportedVersion, details } = params;
   if (!hasRawSqlSupport()) {
@@ -1417,11 +1417,11 @@ export async function processHeartbeatHaAndBuildDirective(params: {
   }
   await syncTenantConnectorsHaRows(tenantId);
 
-  const runtimeInfo = details?.runtime && typeof details.runtime === 'object' ? details.runtime : null;
-  const selfUpdateInfo = runtimeInfo?.selfUpdate && typeof runtimeInfo.selfUpdate === 'object' ? runtimeInfo.selfUpdate : null;
+  const runtimeInfo = details?.runtime && typeof details.runtime === 'object' ? (details.runtime as Record<string, unknown>) : null;
+  const selfUpdateInfo = runtimeInfo?.selfUpdate && typeof runtimeInfo.selfUpdate === 'object' ? (runtimeInfo.selfUpdate as Record<string, unknown>) : null;
   const fileServerUrl =
-    typeof details?.documental?.fileServer?.publicUrl === 'string'
-      ? details.documental.fileServer.publicUrl
+    typeof ((details?.documental as Record<string, unknown> | undefined)?.fileServer as Record<string, unknown> | undefined)?.publicUrl === 'string'
+      ? ((details?.documental as Record<string, unknown>).fileServer as Record<string, unknown>).publicUrl as string
       : null;
 
   const hostname = typeof runtimeInfo?.hostname === 'string' ? runtimeInfo.hostname.slice(0, 128) : null;
@@ -1516,7 +1516,7 @@ export async function processHeartbeatHaAndBuildDirective(params: {
   const chkMap = new Map(existingCheckpoints.map((c) => [c.source, c]));
 
   if (sourcesExtended && (thisNodeBefore?.operationalState === 'ACTIVE' || existingCheckpoints.length === 0)) {
-    for (const [source, sObj] of Object.entries(sourcesExtended as Record<string, any>)) {
+    for (const [source, sObj] of Object.entries(sourcesExtended as Record<string, { cursorValue?: string; secondaryCursor?: string | null } | null | undefined>)) {
       const candCursor = typeof sObj?.cursorValue === 'string' ? sObj.cursorValue.trim() : '';
       if (!candCursor) continue;
       const candSec = typeof sObj?.secondaryCursor === 'string' ? sObj.secondaryCursor : null;

@@ -154,8 +154,9 @@ export async function getComunicadosRH(): Promise<ComunicadoItem[]> {
         })
       : '';
 
-    const dataAltFmt = (c as any).dataUltimaAlteracao
-      ? new Date((c as any).dataUltimaAlteracao).toLocaleString('pt-BR', {
+    const cExt = c as typeof c & { dataUltimaAlteracao?: Date | string | null; ultimaAlteracaoPor?: string | null };
+    const dataAltFmt = cExt.dataUltimaAlteracao
+      ? new Date(cExt.dataUltimaAlteracao).toLocaleString('pt-BR', {
           day: '2-digit',
           month: '2-digit',
           year: 'numeric',
@@ -241,10 +242,10 @@ export async function getComunicadosRH(): Promise<ComunicadoItem[]> {
       views: viewsCount,
       ciencias: cienciasCount,
       total: totalDestinatarios,
-      status: (c.status as any) || 'PUBLICADO',
+      status: (c.status as ComunicadoItem['status']) || 'PUBLICADO',
       conteudo: c.conteudo,
       conteudoHash: c.conteudoHash,
-      ultimaAlteracaoPor: (c as any).ultimaAlteracaoPor || undefined,
+      ultimaAlteracaoPor: cExt.ultimaAlteracaoPor || undefined,
       dataUltimaAlteracao: dataAltFmt,
       auditorias,
       anexos:

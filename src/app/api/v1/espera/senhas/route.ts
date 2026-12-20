@@ -14,11 +14,11 @@ export async function GET(req: NextRequest) {
 
     const data = await getEsperaData(tenantId, periodo, forceRefresh);
     return NextResponse.json(data);
-  } catch (err: any) {
-    if (err.message?.includes('Acesso negado') || err.message?.includes('Não autorizado')) {
+  } catch (err: unknown) {
+    if ((err instanceof Error ? err.message : String(err))?.includes('Acesso negado') || (err instanceof Error ? err.message : String(err))?.includes('Não autorizado')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
-    console.error('[Espera API] Erro interno:', err.message);
+    console.error('[Espera API] Erro interno:', (err instanceof Error ? err.message : String(err)));
     return NextResponse.json({
       configured: false,
       records: [],

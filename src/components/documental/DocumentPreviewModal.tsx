@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import { sanitizeDocumentHtml } from '@/lib/security/html-sanitizer';
 import {
@@ -33,10 +34,8 @@ import {
   Edit3,
   Eye,
   EyeOff,
-  Check,
   FileText,
   Copy,
-  Info,
   RefreshCw,
   Star,
   HardDrive,
@@ -52,7 +51,7 @@ import {
   desfazerMemorizacaoMonitor,
   type PreferenciasJanelas,
 } from '@/lib/documental/janelasDocumento';
-import { SESSOES_OFICIAIS, type SessaoOficial } from '@/lib/documental/sessoes';
+import { SESSOES_OFICIAIS } from '@/lib/documental/sessoes';
 import {
   baixarArquivoOriginalViaHttps,
   converterDataUrlPdfParaBlob,
@@ -394,7 +393,7 @@ export function DocumentPreviewModal({
         }
       }
       if (cid) {
-        const aguardarJob = async (jobBody: { id: string; status: string; result?: any }) => {
+        const aguardarJob = async (jobBody: { id: string; status: string; result?: Record<string, unknown> }) => {
           if (jobBody.status === 'complete' && jobBody.result) return jobBody.result;
           const deadline = Date.now() + 25000;
           let tent = 0;
@@ -615,18 +614,7 @@ export function DocumentPreviewModal({
     setMenuZoomAberto(false);
   };
 
-  const resetarVisualizacao = () => {
-    setZoom(100);
-    setPanPosition({ x: 0, y: 0 });
-    setRotation(0);
-    setModoNegativo(false);
-    setBrilho(100);
-    setContraste(100);
-    setNitidez(false);
-    setMostrarRegua(false);
-  };
-
-  const toggleFullscreen = () => {
+  const toggleFullscreen = useCallback(() => {
     const docAny = document as Document & {
       webkitFullscreenElement?: Element | null;
       webkitExitFullscreen?: () => Promise<void> | void;
@@ -650,7 +638,7 @@ export function DocumentPreviewModal({
       }
       setIsFullScreen(false);
     }
-  };
+  }, [isFullScreen]);
 
   const irParaPagina = (val: string) => {
     const p = parseInt(val.trim(), 10);
@@ -818,7 +806,7 @@ export function DocumentPreviewModal({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentPage, totalPages, emJanela, onClose, mudarPagina, navegarDocumento, modalAnotacoes, modalAjustes, modalConfig, menuZoomAberto]);
+  }, [currentPage, totalPages, emJanela, onClose, mudarPagina, navegarDocumento, modalAnotacoes, modalAjustes, modalConfig, menuZoomAberto, toggleFullscreen]);
 
   // Pan do mouse
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -1772,9 +1760,12 @@ export function DocumentPreviewModal({
                                 </span>
                               </div>
                             ) : (
-                              <img
+                              <Image
                                 src={pageSrc}
                                 alt={`Ficha ${idx + 1}`}
+                                width={120}
+                                height={160}
+                                unoptimized
                                 className={`h-full w-full object-contain ${
                                   modoNegativo ? 'filter invert contrast-125' : ''
                                 }`}
@@ -2369,9 +2360,12 @@ export function DocumentPreviewModal({
                     filter: filtroCss,
                   }}
                 >
-                  <img
+                  <Image
                     src={pages[currentPage - 1]}
                     alt={`Ficha ${currentPage}`}
+                    width={1200}
+                    height={1600}
+                    unoptimized
                     onLoad={e => {
                       const img = e.currentTarget;
                       if (img.naturalWidth && img.naturalHeight) {

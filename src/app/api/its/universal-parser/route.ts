@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
         tipoDetectado = 'email';
         const parser = new PostalMime();
         const email = await parser.parse(fileBuffer);
-        textoExtraido = `Assunto: ${email.subject || ''}\nDe: ${(email.from as any)?.text || (email.from as any)?.address || ''}\nData: ${email.date || ''}\n\n${email.text || email.html || ''}`;
+        textoExtraido = `Assunto: ${email.subject || ''}\nDe: ${(email.from as { text?: string; address?: string } | undefined)?.text || (email.from as { text?: string; address?: string } | undefined)?.address || ''}\nData: ${email.date || ''}\n\n${email.text || email.html || ''}`;
       } else if (['pdf'].includes(ext)) {
         tipoDetectado = 'pdf';
         // Extração de texto básico ou texto plano
@@ -130,8 +130,8 @@ export async function POST(req: NextRequest) {
             }
           }
         }
-      } catch (storageErr: any) {
-        console.warn('Aviso: Erro no upload do arquivo original:', storageErr.message);
+      } catch (storageErr: unknown) {
+        console.warn('Aviso: Erro no upload do arquivo original:', (storageErr instanceof Error ? storageErr.message : String(storageErr)));
         // Não bloqueia o fluxo — o upload do arquivo é complementar
       }
     }
@@ -271,8 +271,8 @@ Retorne ESTRITAMENTE um JSON válido com a seguinte estrutura:
       itensExtraidos,
       arquivoOriginalUrl,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Erro no parser universal de IT:', error);
-    return NextResponse.json({ error: error.message || 'Erro no processamento do documento.' }, { status: 500 });
+    return NextResponse.json({ error: (error instanceof Error ? error.message : String(error)) || 'Erro no processamento do documento.' }, { status: 500 });
   }
 }

@@ -1,6 +1,5 @@
 import { FiorixDashboardClient } from "@/components/fiorix/FiorixDashboardClient";
 import { queryBiDashboardData, queryBiImportsList, queryBiAtrasadosList } from "@/lib/bi-dashboard";
-import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { requireAuth } from "@/lib/auth-helpers";
 

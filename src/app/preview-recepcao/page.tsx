@@ -26,8 +26,6 @@ import {
   Printer,
   CheckCircle2,
   Layers,
-  HelpCircle,
-  TrendingUp,
   X,
   Clock,
 } from "lucide-react";
@@ -46,16 +44,6 @@ export interface FiltroHorario {
   hora: number;       // 8, 9, 10, ... 17
   count?: number;
 }
-
-const DIA_KEY_TO_DB: Record<string, string> = {
-  Seg: "Segunda",
-  Ter: "Terça",
-  Qua: "Quarta",
-  Qui: "Quinta",
-  Sex: "Sexta",
-  Sáb: "Sábado",
-  Dom: "Domingo",
-};
 
 const DIAS_NOMES: Record<string, string> = {
   Seg: "Segunda-feira",
@@ -566,13 +554,13 @@ export default function PreviewRecepcaoPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Totais estáveis para referência comparativa (base do período)
-  const totaisGerais = {
+  const totaisGerais = useMemo(() => ({
     total: 6722,
     digital: 4549,
     presencial: 2173,
     digitalPct: "67,7%",
     presencialPct: "32,3%",
-  };
+  }), []);
 
   // Matriz Heatmap Ativa
   const matrizHeatmapAtiva = useMemo(() => {
@@ -678,7 +666,7 @@ export default function PreviewRecepcaoPage() {
       digitalPct: digPct,
       presencialPct: prePct,
     };
-  }, [filtroHorario]);
+  }, [filtroHorario, totaisGerais]);
 
   // Dados reativos conforme o canal selecionado e horário
   const destaquesAtivos = DESTAQUES_POR_CANAL[filtroCanal];

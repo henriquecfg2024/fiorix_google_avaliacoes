@@ -24,7 +24,22 @@ export async function getDepartamentos(): Promise<DepartamentoItem[]> {
   const currentUser = await requireRole('ADMIN', 'MASTER', 'RH');
   const tenantId = currentUser.tenantId;
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  interface DeptoListRow {
+    id: string;
+    nome: string;
+    sigla?: string | null;
+    descricao?: string | null;
+    cor?: string | null;
+    ordem?: number | string | null;
+    ativo?: boolean | null;
+    totalColaboradores?: number | string | null;
+    totalIts?: number | string | null;
+    createdAt?: Date | string | null;
+    updatedAt?: Date | string | null;
+    criadoPorNome?: string | null;
+    atualizadoPorNome?: string | null;
+  }
+  const rows = await prisma.$queryRawUnsafe<DeptoListRow[]>(
     `SELECT 
        d.id::text,
        d.nome,
@@ -48,7 +63,7 @@ export async function getDepartamentos(): Promise<DepartamentoItem[]> {
     .map((r) => ({
       id: r.id,
       nome: r.nome,
-      sigla: r.sigla,
+      sigla: r.sigla ?? null,
       cor: r.cor || '#6366f1',
       ativo: r.ativo ?? true,
       ordem: Number(r.ordem || 0),
@@ -76,7 +91,7 @@ export async function criarDepartamento(data: {
   }
 
   // Verificar duplicata
-  const existing = await prisma.$queryRawUnsafe<any[]>(
+  const existing = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
     `SELECT id FROM public.fiorix_departamentos WHERE tenant_id = $1 AND LOWER(nome) = LOWER($2)`,
     tenantId,
     nome
@@ -86,7 +101,7 @@ export async function criarDepartamento(data: {
   }
 
   // Pegar próxima ordem
-  const maxOrdem = await prisma.$queryRawUnsafe<any[]>(
+  const maxOrdem = await prisma.$queryRawUnsafe<Array<{ next_ordem: number | string }>>(
     `SELECT COALESCE(MAX(ordem), 0) + 1 as next_ordem FROM public.fiorix_departamentos WHERE tenant_id = $1`,
     tenantId
   );
@@ -122,7 +137,7 @@ export async function atualizarDepartamento(
   const tenantId = currentUser.tenantId;
 
   // Verificar se existe e pertence ao tenant
-  const existing = await prisma.$queryRawUnsafe<any[]>(
+  const existing = await prisma.$queryRawUnsafe<Array<{ id: string; nome: string }>>(
     `SELECT id, nome FROM public.fiorix_departamentos WHERE id = $1::uuid AND tenant_id = $2`,
     id,
     tenantId
@@ -135,7 +150,7 @@ export async function atualizarDepartamento(
 
   // Se mudou o nome, verificar duplicata
   if (data.nome && data.nome.trim() !== oldNome) {
-    const dup = await prisma.$queryRawUnsafe<any[]>(
+    const dup = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT id FROM public.fiorix_departamentos WHERE tenant_id = $1 AND LOWER(nome) = LOWER($2) AND id != $3::uuid`,
       tenantId,
       data.nome.trim(),
@@ -147,7 +162,7 @@ export async function atualizarDepartamento(
   }
 
   const sets: string[] = [];
-  const params: any[] = [];
+  const params: unknown[] = [];
   let idx = 1;
 
   if (data.nome !== undefined) {
@@ -225,7 +240,7 @@ export async function excluirDepartamento(id: string) {
   const tenantId = currentUser.tenantId;
 
   // Verificar se existe
-  const existing = await prisma.$queryRawUnsafe<any[]>(
+  const existing = await prisma.$queryRawUnsafe<Array<{ nome: string }>>(
     `SELECT nome FROM public.fiorix_departamentos WHERE id = $1::uuid AND tenant_id = $2`,
     id,
     tenantId
@@ -237,12 +252,12 @@ export async function excluirDepartamento(id: string) {
   const nome = existing[0].nome;
 
   // Verificar se tem colaboradores ou ITs vinculados
-  const usersCount = await prisma.$queryRawUnsafe<any[]>(
+  const usersCount = await prisma.$queryRawUnsafe<Array<{ total: number | string }>>(
     `SELECT count(*)::int as total FROM public."User" WHERE "tenantId" = $1 AND departamento = $2`,
     tenantId,
     nome
   );
-  const itsCount = await prisma.$queryRawUnsafe<any[]>(
+  const itsCount = await prisma.$queryRawUnsafe<Array<{ total: number | string }>>(
     `SELECT count(*)::int as total FROM public.fiorix_its WHERE tenant_id = $1 AND departamento = $2 AND deleted_at IS NULL`,
     tenantId,
     nome
@@ -276,7 +291,7 @@ export async function listarNomesDepartamentos(): Promise<string[]> {
   const currentUser = await requireRole('ADMIN', 'MASTER', 'RH', 'USER', 'COLABORADOR');
   const tenantId = currentUser.tenantId;
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  const rows = await prisma.$queryRawUnsafe<Array<{ nome: string }>>(
     `SELECT nome FROM public.fiorix_departamentos WHERE tenant_id = $1 AND ativo = true ORDER BY LOWER(nome) ASC`,
     tenantId
   );
@@ -305,14 +320,14 @@ export async function renomearSetor(
     if (novo.length > 60) return { success: false, error: 'O nome pode ter no máximo 60 caracteres.' };
     if (novo === antigo) return { success: false, error: 'O novo nome é igual ao atual.' };
 
-    const dup = await prisma.$queryRawUnsafe<any[]>(
+    const dup = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT id FROM public.fiorix_departamentos
        WHERE tenant_id = $1 AND LOWER(nome) = LOWER($2) AND LOWER(nome) <> LOWER($3)`,
       tenantId, novo, antigo
     );
     if (dup.length > 0) return { success: false, error: 'Já existe um setor com este nome.' };
 
-    const dep = await prisma.$queryRawUnsafe<any[]>(
+    const dep = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT id::text FROM public.fiorix_departamentos WHERE tenant_id = $1 AND LOWER(nome) = LOWER($2) LIMIT 1`,
       tenantId, antigo
     );
@@ -346,7 +361,7 @@ export async function renomearSetor(
     revalidatePath('/minha-it');
     revalidatePath('/configuracoes/departamentos');
     return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Erro ao renomear setor.' };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Erro ao renomear setor.' };
   }
 }

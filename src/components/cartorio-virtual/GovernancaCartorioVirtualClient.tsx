@@ -103,8 +103,8 @@ export function GovernancaCartorioVirtualClient({
       toast.success(`Atribuição registral atualizada para ${usr.nome}.`);
       setObservacoesOutorga("");
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao salvar atribuição registral.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao salvar atribuição registral.");
     } finally {
       setSalvandoOutorga(false);
     }

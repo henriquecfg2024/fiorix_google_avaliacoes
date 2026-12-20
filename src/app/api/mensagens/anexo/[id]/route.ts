@@ -80,10 +80,10 @@ export async function GET(
 
     // Se veio diretamente pelo navegador, redireciona para a URL assinada
     return NextResponse.redirect(signedData.signedUrl);
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error?.message || 'Erro ao processar anexo' },
-      { status: error?.message?.includes('Não autorizado') ? 401 : 500 }
+      { error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Erro ao processar anexo' },
+      { status: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined)?.includes('Não autorizado') ? 401 : 500 }
     );
   }
 }

@@ -90,10 +90,10 @@ export async function POST(req: NextRequest) {
       tamanhoBytes: buffer.length,
       hashSha256,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Upload Comunicado PDF] Erro:', err);
     return NextResponse.json(
-      { error: err?.message || 'Erro ao processar upload do comunicado.' },
+      { error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao processar upload do comunicado.' },
       { status: 500 }
     );
   }

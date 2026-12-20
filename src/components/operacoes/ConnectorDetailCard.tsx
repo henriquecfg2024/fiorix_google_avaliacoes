@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Workflow, Cpu, HardDrive, Clock, CheckCircle2, AlertTriangle, ShieldCheck, RefreshCw } from 'lucide-react';
+import { Workflow, Cpu, HardDrive, Clock, AlertTriangle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ConnectorTelemetry } from '@/lib/health/types';
 

@@ -49,7 +49,7 @@ export interface AuditLogParams {
   acao: AuditAcao;
   registroId?: string | number | null;
   registroDescricao?: string | null;
-  detalhes?: Record<string, any> | null;
+  detalhes?: Record<string, unknown> | null;
   userOverride?: AuthenticatedUser | null;
   ipOrigem?: string | null;
 }
@@ -63,7 +63,7 @@ export async function recordAuditLog(params: AuditLogParams) {
     if (!user) {
       try {
         user = await requireAuth();
-      } catch (authErr) {
+      } catch {
         // Usuário não autenticado via sessão direta (e.g. scripts ou background)
       }
     }
@@ -100,7 +100,7 @@ export async function getAuditLogs(modulo?: AuditModulo, registroId?: string, li
   try {
     const user = await requireAuth();
     let query = `SELECT * FROM public.fiorix_audit_logs WHERE tenant_id = $1`;
-    const values: any[] = [user.tenantId];
+    const values: unknown[] = [user.tenantId];
     let idx = 2;
 
     if (modulo) {
@@ -115,7 +115,7 @@ export async function getAuditLogs(modulo?: AuditModulo, registroId?: string, li
     query += ` ORDER BY created_at DESC LIMIT $${idx}`;
     values.push(limit);
 
-    const logs = await prisma.$queryRawUnsafe<any[]>(query, ...values);
+    const logs = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(query, ...values);
     return logs.map((l) => ({
       id: l.id,
       modulo: l.modulo,

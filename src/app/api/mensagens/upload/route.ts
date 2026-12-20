@@ -258,14 +258,14 @@ export async function POST(req: NextRequest) {
         storagePath,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[API /mensagens/upload POST] Erro:', error);
-    const msg = error?.message === 'signature verification failed'
+    const msg = (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) === 'signature verification failed'
       ? 'Erro de autenticação no armazenamento (verificação de assinatura falhou).'
-      : error?.message || 'Falha no upload';
+      : (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha no upload';
     return NextResponse.json(
       { error: msg },
-      { status: error?.message?.includes('Não autorizado') ? 401 : 500 }
+      { status: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined)?.includes('Não autorizado') ? 401 : 500 }
     );
   }
 }

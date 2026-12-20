@@ -48,8 +48,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, comunicado });
-  } catch (error: any) {
-    const msg = String(error?.message || "");
+  } catch (error: unknown) {
+    const msg = String((error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || "");
     if (msg.includes("Não autenticado") || msg.includes("Sessão expirada") || msg.includes("Conta desativada")) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }

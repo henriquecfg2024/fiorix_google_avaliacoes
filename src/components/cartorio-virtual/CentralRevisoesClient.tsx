@@ -58,8 +58,8 @@ export function CentralRevisoesClient({
       });
       toast.success(`Revisão do pedido nº ${rev.numeroPedido} registrada como ${decisao}.`);
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Não foi possível registrar a decisão.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Não foi possível registrar a decisão.");
     } finally {
       setDecidindoId(null);
     }

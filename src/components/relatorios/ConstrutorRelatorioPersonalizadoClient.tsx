@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import {
   Search,
   ChevronDown,
@@ -11,8 +10,6 @@ import {
   GripVertical,
   FileSpreadsheet,
   FileText,
-  Sparkles,
-  Lock,
   Check,
   RotateCcw,
   Loader2,
@@ -21,7 +18,6 @@ import {
   Bookmark,
   History,
   Printer,
-  CheckCircle2,
   Trash2,
   X,
 } from 'lucide-react';
@@ -286,7 +282,7 @@ interface ItemHistoricoGeracao {
   detalhes?: {
     formato?: string;
     colunas?: string[];
-    filtrosAplicados?: Record<string, any>;
+    filtrosAplicados?: Record<string, unknown>;
   };
   criadoEm: string;
 }
@@ -308,8 +304,6 @@ interface RelatorioGeradoSnapshot {
 
 export function ConstrutorRelatorioPersonalizadoClient({
   usuarioNomeInicial,
-  usuarioRoleInicial: _usuarioRoleInicial,
-  isGestorRealInicial,
 }: {
   usuarioNomeInicial: string;
   usuarioRoleInicial: string;
@@ -320,17 +314,9 @@ export function ConstrutorRelatorioPersonalizadoClient({
   const [colunasSelecionadas, setColunasSelecionadas] = useState<ChaveVariavelRelatorio[]>(
     COLUNAS_INICIAIS_PADRAO
   );
-  const [categoriasAbertas, setCategoriasAbertas] = useState<Record<CategoriaVariavelId, boolean>>({
-    identificacao: true,
-    cliente: true,
-    atendimento: true,
-    financeiro: true,
-    data_hora: true,
-    outros: true,
-  });
 
   // Modo de visualização: 'WEBRI_REAL' (consulta real ao banco) ou 'EXEMPLO' (protótipo 1.332.477)
-  const [modoFonteDados, setModoFonteDados] = useState<'EXEMPLO' | 'WEBRI_REAL'>('WEBRI_REAL');
+  const [modoFonteDados] = useState<'EXEMPLO' | 'WEBRI_REAL'>('WEBRI_REAL');
 
   // Drag and drop state
   const [indiceArrastando, setIndiceArrastando] = useState<number | null>(null);
@@ -341,13 +327,13 @@ export function ConstrutorRelatorioPersonalizadoClient({
   const [modeloSelecionadoId, setModeloSelecionadoId] = useState<string>('');
   const [salvandoModelo, setSalvandoModelo] = useState(false);
   const [excluindoModelo, setExcluindoModelo] = useState(false);
-  const [colunasInicializadas, setColunasInicializadas] = useState(false);
+  const [, setColunasInicializadas] = useState(false);
 
   // Dados reais do Webri e filtros
   const [carregandoReais, setCarregandoReais] = useState(false);
   const [erroCargaReais, setErroCargaReais] = useState<string | null>(null);
   const [registrosReais, setRegistrosReais] = useState<RegistroRelatorioPersonalizadoDTO[]>([]);
-  const [totalDepositosReaisCentavos, setTotalDepositosReaisCentavos] = useState<number>(0);
+  const [, setTotalDepositosReaisCentavos] = useState<number>(0);
   const [atendentesDisponiveis, setAtendentesDisponiveis] = useState<string[]>([]);
 
   const [filtroDataInicial, setFiltroDataInicial] = useState('');
@@ -369,7 +355,8 @@ export function ConstrutorRelatorioPersonalizadoClient({
   const [paginaRelatorioGerado, setPaginaRelatorioGerado] = useState(1);
 
   const podeAcessarVariavel = useCallback(
-    (_variavel: DefinicaoVariavelRelatorio) => {
+    (variavel: DefinicaoVariavelRelatorio) => {
+      void variavel;
       return true;
     },
     []
@@ -466,9 +453,9 @@ export function ConstrutorRelatorioPersonalizadoClient({
       if (Array.isArray(data.historicoGeracoes)) {
         setHistoricoGeracoes(data.historicoGeracoes);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (temDatasCompletas) {
-        setErroCargaReais(err?.message || 'Falha ao consultar dados reais.');
+        setErroCargaReais((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha ao consultar dados reais.');
       }
     } finally {
       setCarregandoReais(false);
@@ -752,8 +739,8 @@ export function ConstrutorRelatorioPersonalizadoClient({
         }
       }
       toast.success(`Modelo "${nomeLimpo}" salvo com ${colunasSelecionadas.length} coluna(s) na ordem escolhida.`);
-    } catch (err: any) {
-      toast.error(err?.message || 'Erro ao salvar modelo.');
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao salvar modelo.');
     } finally {
       setSalvandoModelo(false);
     }
@@ -827,8 +814,8 @@ export function ConstrutorRelatorioPersonalizadoClient({
         setNomeModeloInput(listaLimpa[0]?.nome || '');
       }
       toast.success(`Modelo "${mod.nome}" excluído.`);
-    } catch (err: any) {
-      toast.error(err?.message || 'Erro ao excluir modelo.');
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao excluir modelo.');
     } finally {
       setExcluindoModelo(false);
     }
@@ -935,8 +922,8 @@ export function ConstrutorRelatorioPersonalizadoClient({
       toast.success(
         `Relatório gerado com sucesso (${registrosAtivos.length} registro(s) e ${colunasSelecionadas.length} coluna(s)).`
       );
-    } catch (err: any) {
-      toast.error(err?.message || 'Erro ao gerar relatório.');
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro ao gerar relatório.');
     } finally {
       setGerandoRelatorio(false);
     }
@@ -975,7 +962,6 @@ export function ConstrutorRelatorioPersonalizadoClient({
       );
 
       const tituloRelatorio = tituloRelatorioEfetivo;
-      const codigoRastreioPdf = `FRX-CV-${Date.now().toString(36).toUpperCase()}`;
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
@@ -1014,7 +1000,7 @@ export function ConstrutorRelatorioPersonalizadoClient({
         },
       });
 
-      const finalTabelaY = (doc as any).lastAutoTable?.finalY || 120;
+      const finalTabelaY = (doc as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 120;
       let cursorRodapeY = finalTabelaY + 20;
 
       if (algumaColunaFinanceiraSelecionada) {
@@ -1057,8 +1043,8 @@ export function ConstrutorRelatorioPersonalizadoClient({
         .replace(/(^-|-$)/g, '');
       doc.save(`fiorix-${slugNome || 'relatorio'}-${dataStr}.pdf`);
       toast.success('Arquivo PDF exportado com sucesso.');
-    } catch (err: any) {
-      toast.error(err?.message || 'Falha ao exportar PDF.');
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha ao exportar PDF.');
     } finally {
       setGerandoRelatorio(false);
     }
@@ -1086,7 +1072,7 @@ export function ConstrutorRelatorioPersonalizadoClient({
         (id) => VARIAVEL_POR_ID.get(id)?.rotulo || id
       );
 
-      const aoa: any[][] = [cabecalhos];
+      const aoa: Array<Array<string | number | null | undefined>> = [cabecalhos];
 
       for (const reg of registrosAtivos) {
         const linha = colunasSelecionadas.map((colId) => {
@@ -1164,8 +1150,8 @@ export function ConstrutorRelatorioPersonalizadoClient({
         .replace(/(^-|-$)/g, '');
       XLSX.writeFile(wb, `fiorix-${slugNome || 'relatorio'}-${dataStr}.xlsx`);
       toast.success('Planilha Excel (.xlsx) exportada com sucesso.');
-    } catch (err: any) {
-      toast.error(err?.message || 'Falha ao exportar Excel (.xlsx).');
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha ao exportar Excel (.xlsx).');
     } finally {
       setGerandoRelatorio(false);
     }
@@ -1293,7 +1279,6 @@ export function ConstrutorRelatorioPersonalizadoClient({
       colsParaImprimir.includes('valor_deposito') ||
       colsParaImprimir.includes('cota') ||
       colsParaImprimir.includes('saldo');
-    const codigoRastreabilidade = `FRX-CV-${Date.now().toString(36).toUpperCase()}`;
 
     const htmlImpressao = `<!DOCTYPE html>
 <html lang="pt-BR">

@@ -73,7 +73,7 @@ export interface ConnectorTelemetryData {
   cpuPercent?: number | null;
   queuePending?: number | null;
   queueFailed?: number | null;
-  details?: Record<string, any> | null;
+  details?: Record<string, unknown> | null;
   recordedAt?: string | null;
 }
 
@@ -96,7 +96,7 @@ export function maskAlertConfigSecrets<T extends Partial<AlertChannelConfig> | n
 ): T {
   if (!config) return config;
 
-  const masked: any = {
+  const masked: Record<string, unknown> = {
     ...config,
     webhookUrl: config.webhookUrl ? maskWebhookSecretUrl(config.webhookUrl) : '',
   };
@@ -131,13 +131,13 @@ export function maskAlertConfigSecrets<T extends Partial<AlertChannelConfig> | n
   return masked as T;
 }
 
-export function restoreMaskedAlertSecrets<T extends Record<string, any>>(
+export function restoreMaskedAlertSecrets<T extends Record<string, unknown>>(
   incoming: T,
   existing: AlertChannelConfig | null | undefined
 ): T {
   if (!existing) return incoming;
 
-  const restored: any = { ...incoming };
+  const restored: Record<string, unknown> = { ...incoming };
 
   // 1. Restaura webhookUrl se o cliente reenviou o valor mascarado sem alterá-lo
   if (typeof restored.webhookUrl === 'string' && restored.webhookUrl.includes(ALERT_SECRET_MASK)) {
@@ -146,7 +146,7 @@ export function restoreMaskedAlertSecrets<T extends Record<string, any>>(
 
   // 2. Restaura credenciais de E-mail (SMTP pass / Resend API Key)
   if (restored.emailConfig && typeof restored.emailConfig === 'object') {
-    const nextEmail = { ...restored.emailConfig };
+    const nextEmail = { ...(restored.emailConfig as Record<string, unknown>) };
     if (
       (nextEmail.pass === ALERT_SECRET_MASK || nextEmail.pass === '' || nextEmail.pass === undefined) &&
       existing.emailConfig?.pass
@@ -175,7 +175,7 @@ export function restoreMaskedAlertSecrets<T extends Record<string, any>>(
       }
     }
 
-    const nextWa = { ...restored.whatsappConfig };
+    const nextWa = { ...(restored.whatsappConfig as Record<string, unknown>) };
     if (nextWa.apikey === ALERT_SECRET_MASK) {
       const targetPrimaryPhone = String(restored.whatsappPhone ?? existing.whatsappPhone ?? '').trim();
       nextWa.apikey =
@@ -187,7 +187,7 @@ export function restoreMaskedAlertSecrets<T extends Record<string, any>>(
       nextWa.token = existing.whatsappConfig.token;
     }
     if (Array.isArray(nextWa.phones)) {
-      nextWa.phones = nextWa.phones.map((p: any) => {
+      nextWa.phones = nextWa.phones.map((p: Record<string, unknown>) => {
         if (p && p.apikey === ALERT_SECRET_MASK) {
           const phoneKey = String(p.phone || '').trim();
           return {
@@ -430,7 +430,7 @@ export async function getAlertConfig(tenantId: string): Promise<AlertChannelConf
   await ensureAlertTablesExist();
 
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
       `
       SELECT 
         id,
@@ -474,24 +474,24 @@ export async function getAlertConfig(tenantId: string): Promise<AlertChannelConf
       : {};
 
     return {
-      id: r.id,
-      tenantId: r.tenantId,
-      name: r.name,
-      webhookUrl: decryptAlertSecret(r.webhookUrl),
-      channelType: r.channelType,
+      id: String(r.id ?? ''),
+      tenantId: String(r.tenantId ?? ''),
+      name: String(r.name ?? ''),
+      webhookUrl: decryptAlertSecret(r.webhookUrl as string | null | undefined),
+      channelType: r.channelType as AlertChannelConfig['channelType'],
       enabled: Boolean(r.enabled),
       notifyConnectorOffline: Boolean(r.notifyConnectorOffline),
       notifySyncFailed: Boolean(r.notifySyncFailed),
       notifyModuleDelayed: Boolean(r.notifyModuleDelayed),
       cooldownMinutes: Number(r.cooldownMinutes || 15),
-      lastTriggeredAt: r.lastTriggeredAt ? new Date(r.lastTriggeredAt).toISOString() : null,
+      lastTriggeredAt: r.lastTriggeredAt ? new Date(r.lastTriggeredAt as string | number | Date).toISOString() : null,
       emailEnabled: Boolean(r.emailEnabled),
-      emailRecipients: r.emailRecipients || '',
-      emailProvider: r.emailProvider || 'smtp',
+      emailRecipients: String(r.emailRecipients || ''),
+      emailProvider: (r.emailProvider || 'smtp') as AlertChannelConfig['emailProvider'],
       emailConfig: decryptEmailConfigAtRest(parsedEmailConfig),
       whatsappEnabled: Boolean(r.whatsappEnabled),
-      whatsappProvider: r.whatsappProvider || 'callmebot',
-      whatsappPhone: r.whatsappPhone || '',
+      whatsappProvider: (r.whatsappProvider || 'callmebot') as AlertChannelConfig['whatsappProvider'],
+      whatsappPhone: String(r.whatsappPhone || ''),
       whatsappConfig: decryptWhatsAppConfigAtRest(parsedWhatsAppConfig),
     };
   } catch (err) {
@@ -614,7 +614,7 @@ export async function getRecentAlertLogs(tenantId: string, limit = 15): Promise<
   await ensureAlertTablesExist();
 
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
       `
       SELECT 
         id,
@@ -638,17 +638,17 @@ export async function getRecentAlertLogs(tenantId: string, limit = 15): Promise<
     );
 
     return rows.map((r) => ({
-      id: r.id,
-      tenantId: r.tenantId,
-      eventType: r.eventType,
-      title: r.title,
-      message: r.message,
-      severity: r.severity,
-      channelType: r.channelType,
-      statusCode: r.statusCode,
+      id: String(r.id),
+      tenantId: String(r.tenantId),
+      eventType: String(r.eventType),
+      title: String(r.title),
+      message: String(r.message),
+      severity: r.severity as AlertLogItem['severity'],
+      channelType: String(r.channelType),
+      statusCode: r.statusCode as number | null,
       success: Boolean(r.success),
-      errorMessage: r.errorMessage,
-      createdAt: new Date(r.createdAt).toISOString(),
+      errorMessage: r.errorMessage as string | null,
+      createdAt: new Date(r.createdAt as string | number | Date).toISOString(),
     }));
   } catch (err) {
     console.warn('Erro ao buscar histórico de alertas:', err);
@@ -744,7 +744,7 @@ export async function getLatestConnectorTelemetry(
   await ensureConnectorDetailsColumn();
 
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
       `
       SELECT 
         uptime_seconds as "uptimeSeconds",
@@ -773,13 +773,13 @@ export async function getLatestConnectorTelemetry(
     return {
       tenantId,
       connectorId,
-      uptimeSeconds: r.uptimeSeconds,
-      ramMb: r.ramMb,
-      cpuPercent: r.cpuPercent,
-      queuePending: r.queuePending,
-      queueFailed: r.queueFailed,
+      uptimeSeconds: r.uptimeSeconds as number | null | undefined,
+      ramMb: r.ramMb as number | null | undefined,
+      cpuPercent: r.cpuPercent as number | null | undefined,
+      queuePending: r.queuePending as number | null | undefined,
+      queueFailed: r.queueFailed as number | null | undefined,
       details: parsedDetails,
-      recordedAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
+      recordedAt: r.createdAt ? new Date(r.createdAt as string | number | Date).toISOString() : null,
     };
   } catch (err) {
     console.warn('Erro ao buscar telemetria mais recente:', err);

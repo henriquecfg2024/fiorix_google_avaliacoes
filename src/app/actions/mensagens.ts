@@ -183,9 +183,9 @@ export async function getConversations(): Promise<{ success: boolean; conversati
     });
 
     return { success: true, conversations: result };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[getConversations] Erro:', error);
-    return { success: false, error: error?.message || 'Falha ao buscar conversas' };
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao buscar conversas' };
   }
 }
 
@@ -279,9 +279,9 @@ export async function getMessages(
     });
 
     return { success: true, messages: serialized };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[getMessages] Erro:', error);
-    return { success: false, error: error?.message || 'Falha ao buscar mensagens' };
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao buscar mensagens' };
   }
 }
 
@@ -369,8 +369,9 @@ export async function sendMessage(params: {
         return { success: false, error: 'Tamanho de anexo inválido ou acima do limite permitido pela organização.' };
       }
 
-      const allowedMimes = Array.isArray((policy as any)?.allowedMimes)
-        ? ((policy as any).allowedMimes as string[])
+      const policyExt = policy as { allowedMimes?: unknown } | null;
+      const allowedMimes = Array.isArray(policyExt?.allowedMimes)
+        ? (policyExt.allowedMimes as string[])
         : [];
       if (
         allowedMimes.length > 0 &&
@@ -432,7 +433,7 @@ export async function sendMessage(params: {
         },
       });
 
-      let anexoResult: any = null;
+      let anexoResult: Awaited<ReturnType<typeof tx.mensagemAnexo.create>> | null = null;
       if (attachmentData) {
         anexoResult = await tx.mensagemAnexo.create({
           data: {
@@ -514,9 +515,9 @@ export async function sendMessage(params: {
     };
 
     return { success: true, message: serialized };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[sendMessage] Erro:', error);
-    return { success: false, error: error?.message || 'Falha ao enviar mensagem' };
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao enviar mensagem' };
   }
 }
 
@@ -603,9 +604,9 @@ export async function createDirectConversation(targetUserId: string): Promise<{
     });
 
     return { success: true, conversationId: newConv.id };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[createDirectConversation] Erro:', error);
-    return { success: false, error: error?.message || 'Falha ao iniciar conversa' };
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao iniciar conversa' };
   }
 }
 
@@ -687,9 +688,9 @@ export async function createGroupConversation(params: {
     });
 
     return { success: true, conversationId: group.id };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[createGroupConversation] Erro:', error);
-    return { success: false, error: error?.message || 'Falha ao criar grupo' };
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao criar grupo' };
   }
 }
 
@@ -712,7 +713,7 @@ export async function markAsRead(conversationId: string): Promise<{ success: boo
     });
 
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false };
   }
 }
@@ -777,8 +778,8 @@ export async function deleteMessage(messageId: string): Promise<{ success: boole
     }).catch(() => {});
 
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message || 'Erro ao remover mensagem' };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Erro ao remover mensagem' };
   }
 }
 
@@ -846,8 +847,8 @@ export async function toggleReaction(messageId: string, emoji: string): Promise<
     }).catch(() => {});
 
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message || 'Falha ao processar reação' };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao processar reação' };
   }
 }
 
@@ -899,8 +900,8 @@ export async function getAvailableUsers(
         role: u.role,
       })),
     };
-  } catch (error: any) {
-    return { success: false, error: error?.message || 'Falha ao buscar usuários' };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao buscar usuários' };
   }
 }
 
@@ -925,8 +926,8 @@ export async function getNotificationSettings() {
     }
 
     return { success: true, settings };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -954,8 +955,8 @@ export async function updateNotificationSettings(data: {
     });
 
     return { success: true, settings: updated };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1025,8 +1026,8 @@ export async function getAdminMessagingMetrics() {
         createdAt: log.createdAt.toISOString(),
       })),
     };
-  } catch (error: any) {
-    return { success: false, error: error?.message || 'Falha ao buscar métricas de mensagens' };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao buscar métricas de mensagens' };
   }
 }
 
@@ -1065,8 +1066,8 @@ export async function updateAdminMessagingPolicy(data: {
     });
 
     return { success: true, policy: updated };
-  } catch (error: any) {
-    return { success: false, error: error?.message || 'Falha ao atualizar políticas' };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao atualizar políticas' };
   }
 }
 
@@ -1150,9 +1151,9 @@ export async function addMemberToConversation(
     });
 
     return { success: true, promoted };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[addMemberToConversation] Erro:', error);
-    return { success: false, error: error?.message || 'Falha ao adicionar participante' };
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Falha ao adicionar participante' };
   }
 }
 
@@ -1179,8 +1180,8 @@ export async function pinConversation(
       data: { pinnedAt: pin ? new Date() : null },
     });
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1203,8 +1204,8 @@ export async function archiveConversation(
       data: { archivedAt: archive ? new Date() : null },
     });
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1234,8 +1235,8 @@ export async function markConversationUnread(
       });
     }
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1258,8 +1259,8 @@ export async function saveDraft(
       data: { draft: text.trim() || null },
     });
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1285,8 +1286,8 @@ export async function silenceConversation(
       },
     });
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1342,8 +1343,8 @@ export async function editMessage(
     }).catch(() => {});
 
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1441,8 +1442,8 @@ export async function searchMessages(
     results.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
     return { success: true, results: results.slice(0, 50) };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1483,8 +1484,8 @@ export async function getConversationFiles(
         createdAt: a.createdAt.toISOString(),
       })),
     };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1529,8 +1530,8 @@ export async function updateGroupSettings(
     });
 
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1566,8 +1567,8 @@ export async function updateGroupPrivacy(
     });
 
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1604,8 +1605,8 @@ export async function removeMemberFromConversation(
     });
 
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1640,8 +1641,8 @@ export async function changeMemberRole(
     });
 
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 
@@ -1662,8 +1663,8 @@ export async function getConversationById(
     if (!result.success || !result.conversations) return { success: false, error: 'Erro ao buscar conversa.' };
     const conv = result.conversations.find((c) => c.id === conversationId);
     return conv ? { success: true, conversation: conv } : { success: false, error: 'Conversa não encontrada.' };
-  } catch (error: any) {
-    return { success: false, error: error?.message };
+  } catch (error: unknown) {
+    return { success: false, error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) };
   }
 }
 

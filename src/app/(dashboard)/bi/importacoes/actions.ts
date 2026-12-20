@@ -124,7 +124,7 @@ export async function deleteImportRecord(
     revalidatePath("/bi/controle-impressoes");
     revalidatePath("/bi");
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Failed to delete import record:", error);
     return { error: "Erro ao excluir registro de importação" };
   }
@@ -152,7 +152,7 @@ export async function clearAllProdutividadeData() {
     revalidatePath("/bi/importacoes");
     revalidatePath("/bi/produtividade");
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Failed to clear produtividade data:", error);
     return { error: "Erro ao limpar dados de produtividade" };
   }
@@ -180,7 +180,7 @@ export async function clearAllMetasData() {
     revalidatePath("/bi/importacoes");
     revalidatePath("/bi/metas");
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Failed to clear metas data:", error);
     return { error: "Erro ao limpar dados de metas" };
   }
@@ -208,7 +208,7 @@ export async function clearAllTarefasData() {
     revalidatePath("/bi/importacoes");
     revalidatePath("/bi/tarefas");
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Failed to clear tarefas data:", error);
     return { error: "Erro ao limpar dados de tarefas" };
   }
@@ -236,7 +236,7 @@ export async function clearAllRetornosData() {
     revalidatePath("/bi/importacoes");
     revalidatePath("/bi/retornos");
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Failed to clear retornos data:", error);
     return { error: "Erro ao limpar dados de retornos" };
   }
@@ -264,7 +264,7 @@ export async function clearAllImpressoesData() {
     revalidatePath("/bi/importacoes");
     revalidatePath("/bi/controle-impressoes");
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Failed to clear impressoes data:", error);
     return { error: "Erro ao limpar dados de impressões" };
   }

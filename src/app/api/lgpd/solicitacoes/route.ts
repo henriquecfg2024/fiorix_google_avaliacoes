@@ -27,8 +27,8 @@ export async function POST(req: NextRequest) {
       mensagem: "Solicitação registrada com sucesso na trilha de governança e DPO.",
       protocolo: `LGPD-${Date.now()}`,
     });
-  } catch (error: any) {
-    const msg = String(error?.message || "");
+  } catch (error: unknown) {
+    const msg = String((error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || "");
     if (msg.includes("Não autenticado") || msg.includes("Sessão expirada") || msg.includes("Conta desativada")) {
       return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
     }

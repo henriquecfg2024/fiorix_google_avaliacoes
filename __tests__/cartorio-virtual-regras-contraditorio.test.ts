@@ -157,7 +157,7 @@ describe("Cartório Virtual — Saneamento SQL, Regras de Conferência e Contrad
     expect(r62.decisaoProposta).toBe("APTO_COM_CERTIFICACAO_PRENOTACAO");
     expect(r62.estadoSugerido).toBe("EM_REVISAO_HUMANA");
     expect(r62.textoCertidaoSugerido).toContain("784.120");
-    expect(renderizarTextoCertificacaoPrenotacoes(r62.pendenciasGeradas as any)).toBeDefined();
+    expect(renderizarTextoCertificacaoPrenotacoes(r62.pendenciasGeradas as never)).toBeDefined();
 
     // Regra 6.3: Ato registral em processamento pausa obrigatoriamente a emissão
     const r63 = executarRegrasConferenciaPedido({

@@ -16,7 +16,7 @@ export default async function UsuariosConfigPage() {
   let departamentosDb: string[] = [];
   try {
     departamentosDb = await listarNomesDepartamentos();
-  } catch (e) {
+  } catch {
     // Fallback: usar departamentos dos próprios usuários
   }
 

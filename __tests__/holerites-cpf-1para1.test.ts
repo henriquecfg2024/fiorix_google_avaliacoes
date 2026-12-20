@@ -76,8 +76,8 @@ describe('Holerites — Validação Estrita 1-para-1 de CPF (11 dígitos) e Reve
       role: 'RH',
       tenantId,
     };
-    vi.mocked(auth).mockResolvedValue({ user: rhUser } as any);
-    vi.mocked(requireRole).mockResolvedValue(rhUser as any);
+    vi.mocked(auth).mockResolvedValue({ user: rhUser } as never);
+    vi.mocked(requireRole).mockResolvedValue(rhUser as never);
 
     // Nenhum User nem GESTOR possui exatamente esses 4 CPFs fictícios
     vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
@@ -100,7 +100,7 @@ describe('Holerites — Validação Estrita 1-para-1 de CPF (11 dígitos) e Reve
     const req = {
       formData: async () => formData,
       headers: new Headers({ 'user-agent': 'vitest' }),
-    } as any;
+    } as never;
 
     const res = await uploadHoleritesPost(req);
     const json = await res.json();
@@ -123,15 +123,15 @@ describe('Holerites — Validação Estrita 1-para-1 de CPF (11 dígitos) e Reve
       role: 'RH',
       tenantId,
     };
-    vi.mocked(auth).mockResolvedValue({ user: rhUser } as any);
-    vi.mocked(requireRole).mockResolvedValue(rhUser as any);
+    vi.mocked(auth).mockResolvedValue({ user: rhUser } as never);
+    vi.mocked(requireRole).mockResolvedValue(rhUser as never);
 
     // CPF matematicamente válido de 11 dígitos pertencente exatamente ao colaborador ativo
     const cpfColaborador = '52998224725';
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       id: 'user_colab_ativo',
       name: 'Bruno Alves Santos',
-    } as any);
+    } as never);
     vi.mocked(prisma.$queryRawUnsafe).mockResolvedValue([]);
 
     const formData = new FormData();
@@ -145,7 +145,7 @@ describe('Holerites — Validação Estrita 1-para-1 de CPF (11 dígitos) e Reve
     const req = {
       formData: async () => formData,
       headers: new Headers({ 'user-agent': 'vitest' }),
-    } as any;
+    } as never;
 
     const res = await uploadHoleritesPost(req);
     const json = await res.json();
@@ -175,10 +175,10 @@ describe('Holerites — Validação Estrita 1-para-1 de CPF (11 dígitos) e Reve
       email: 'rh@7ri.com.br',
       role: 'RH',
       tenantId,
-    } as any);
+    } as never);
 
     // Simula busca no GESTOR: nome sem acento ("Joao Pedro Santana Silva") para usuário "João Pedro Santana Silva"
-    (prisma.$queryRawUnsafe as any).mockImplementation(async (sql: string) => {
+    (prisma.$queryRawUnsafe as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
       if (sql.includes('LOWER(nome) = LOWER($2)')) {
         return [];
       }

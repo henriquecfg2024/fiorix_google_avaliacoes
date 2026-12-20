@@ -286,8 +286,9 @@ export async function salvarAutorizacaoRegistralUsuarioAction(input: {
         atribuidoPorNome: ctx.user.name || ctx.user.email || "Gestor",
       },
     });
-  } catch (err: any) {
-    if (String(err?.code || "") === "P2021" || String(err?.message || "").includes("fiorix_cv_")) {
+  } catch (err: unknown) {
+    const e = err as { code?: string; message?: string } | null;
+    if (String(e?.code || "") === "P2021" || String(e?.message || "").includes("fiorix_cv_")) {
       throw new Error(
         "A tabela fiorix_cv_autorizacoes aguarda aplicação da migration local aprovada."
       );

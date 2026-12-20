@@ -2,13 +2,13 @@
 
 import { Bar, BarChart, Area, AreaChart, CartesianGrid, XAxis, Tooltip as RechartsTooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, LabelList } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
+import { ChartConfig, ChartContainer } from "@/components/ui/chart";
 import { useChartTheme } from "@/hooks/useChartTheme";
 
 interface FiorixChartsProps {
-  pieChartData: any[];
-  delaySeverity?: any[];
-  evolucaoPrazoPorDia: any[];
+  pieChartData: Array<{ name: string; count: number; percentage: number; fill: string }>;
+  delaySeverity?: Array<{ bucket: string; count: number }>;
+  evolucaoPrazoPorDia: Array<{ data: string; noPrazo: number; atrasado: number; devolucao?: number }>;
   visibleCharts: {
     chart1: boolean; // Evolução Diária
     chart2: boolean; // Severidade do Atraso
@@ -53,7 +53,7 @@ export function FiorixCharts({ pieChartData, delaySeverity = [], evolucaoPrazoPo
     return (
       <Card className="rounded-[24px] border border-white/20 bg-[#0B1020]/90 p-8 text-center text-white shadow-sm backdrop-blur-xl">
         <p className="text-sm text-white/70">Nenhum gráfico selecionado para exibição.</p>
-        <p className="text-xs text-white/40 mt-1">Utilize o painel acima ou clique em "Restaurar padrão" para reexibir os gráficos.</p>
+        <p className="text-xs text-white/40 mt-1">Utilize o painel acima ou clique em &quot;Restaurar padrão&quot; para reexibir os gráficos.</p>
       </Card>
     );
   }
@@ -135,7 +135,16 @@ export function FiorixCharts({ pieChartData, delaySeverity = [], evolucaoPrazoPo
                         labelStyle={{ color: ct.labelColor, fontWeight: 'bold' }}
                       />
                       <Bar dataKey="count" fill="url(#colorSeverity)" radius={[6, 6, 0, 0]}>
-                        <LabelList dataKey="count" position="top" fill={ct.tickFill} fontSize={11} formatter={((v: any) => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v) as any} />
+                        <LabelList
+                          dataKey="count"
+                          position="top"
+                          fill={ct.tickFill}
+                          fontSize={11}
+                          formatter={(v: unknown) => {
+                            const n = typeof v === 'number' ? v : Number(v);
+                            return Number.isFinite(n) && n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(v ?? '');
+                          }}
+                        />
                       </Bar>
                     </BarChart>
                   </ChartContainer>

@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
       timestamp,
       ipMascarado: maskIp(ip),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Erro ao registrar ciência:", error);
     return NextResponse.json({ error: "Erro interno no servidor" }, { status: 500 });
   }

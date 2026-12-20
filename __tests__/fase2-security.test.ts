@@ -17,11 +17,11 @@ const mockCreateBucket = vi.fn();
 const mockCheckRateLimit = vi.fn();
 
 vi.mock('@/lib/auth-helpers', () => ({
-  requireAuth: (...args: any[]) => mockRequireAuth(...args),
+  requireAuth: (...args: unknown[]) => mockRequireAuth(...args),
 }));
 
 vi.mock('@/lib/mensagens/rate-limiter', () => ({
-  checkRateLimit: (...args: any[]) => mockCheckRateLimit(...args),
+  checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
 }));
 
 vi.mock('@/lib/audit', () => ({
@@ -30,13 +30,13 @@ vi.mock('@/lib/audit', () => ({
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    $queryRawUnsafe: (...args: any[]) => mockQueryRawUnsafe(...args),
-    $executeRawUnsafe: (...args: any[]) => mockExecuteRawUnsafe(...args),
+    $queryRawUnsafe: (...args: unknown[]) => mockQueryRawUnsafe(...args),
+    $executeRawUnsafe: (...args: unknown[]) => mockExecuteRawUnsafe(...args),
     conversaMembro: {
-      findFirst: (...args: any[]) => mockConversaMembroFindFirst(...args),
+      findFirst: (...args: unknown[]) => mockConversaMembroFindFirst(...args),
     },
     messagingPolicy: {
-      findUnique: (...args: any[]) => mockMessagingPolicyFindUnique(...args),
+      findUnique: (...args: unknown[]) => mockMessagingPolicyFindUnique(...args),
     },
     messagingAuditLog: {
       create: vi.fn().mockResolvedValue({ id: 'audit-1' }),
@@ -47,12 +47,12 @@ vi.mock('@/lib/prisma', () => ({
 vi.mock('@/lib/supabase', () => ({
   supabaseAdmin: {
     storage: {
-      listBuckets: (...args: any[]) => mockListBuckets(...args),
-      createBucket: (...args: any[]) => mockCreateBucket(...args),
+      listBuckets: (...args: unknown[]) => mockListBuckets(...args),
+      createBucket: (...args: unknown[]) => mockCreateBucket(...args),
       from: () => ({
-        createSignedUploadUrl: (...args: any[]) => mockCreateSignedUploadUrl(...args),
-        upload: (...args: any[]) => mockStorageUpload(...args),
-        getPublicUrl: (...args: any[]) => mockGetPublicUrl(...args),
+        createSignedUploadUrl: (...args: unknown[]) => mockCreateSignedUploadUrl(...args),
+        upload: (...args: unknown[]) => mockStorageUpload(...args),
+        getPublicUrl: (...args: unknown[]) => mockGetPublicUrl(...args),
       }),
     },
   },
@@ -233,7 +233,7 @@ describe('Fase 2 Security Suite — RLS/Grants, At-Rest Crypto, Signed Uploads, 
       delete process.env.AUTH_SECRET;
       delete process.env.NEXTAUTH_SECRET;
       delete process.env.VITEST;
-      (process.env as any).NODE_ENV = 'production';
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
 
       expect(() => resolveDomainKeys('totp-secret')).toThrow(/Nenhuma chave criptográfica configurada/);
     });
@@ -469,7 +469,7 @@ describe('Fase 2 Security Suite — RLS/Grants, At-Rest Crypto, Signed Uploads, 
       );
 
       expect(validateStrictPdfMetadata('manual.svg', 'image/svg+xml').valid).toBe(false);
-      expect(await canUserUploadItDocument({ id: 'u-m', tenantId: 't-1', role: 'MASTER' } as any)).toBe(true);
+      expect(await canUserUploadItDocument({ id: 'u-m', tenantId: 't-1', role: 'MASTER' } as never)).toBe(true);
     });
   });
 

@@ -7,23 +7,15 @@ import { ReputationHealth } from '@/components/dashboard/ReputationHealth';
 import { computeReputationHealth } from '@/lib/reputation-health';
 import {
   Target,
-  ExternalLink,
   ArrowRight,
   Lightbulb,
   Sparkles,
-  ShieldAlert,
   Clock,
   UserCheck,
   Zap,
-  Building2,
-  HelpCircle,
   CheckCircle2,
-  ThumbsUp,
-  FileText,
-  Globe,
   Timer,
   BarChart3,
-  AlertTriangle,
   MessageSquare,
   Smile,
   Meh,
@@ -31,14 +23,6 @@ import {
   Brain,
   ChevronRight,
   Star,
-  Handshake,
-  Award,
-  Hourglass,
-  DollarSign,
-  Phone,
-  Car,
-  SquareParking,
-  AlertCircle,
 } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';

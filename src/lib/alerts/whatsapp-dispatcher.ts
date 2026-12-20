@@ -119,8 +119,8 @@ export async function sendAlertWhatsApp(params: {
         } else {
           results.push({ phone: cleanPhone, success: true });
         }
-      } catch (err: any) {
-        results.push({ phone: cleanPhone, success: false, error: err?.message || 'Falha de conexão' });
+      } catch (err: unknown) {
+        results.push({ phone: cleanPhone, success: false, error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha de conexão' });
       }
 
       // CallMeBot rate limit: small delay between calls
@@ -188,8 +188,8 @@ export async function sendAlertWhatsApp(params: {
       }
 
       return { success: true, statusCode: res.status };
-    } catch (err: any) {
-      return { success: false, errorMessage: err?.message || 'Falha de conexão com Evolution API' };
+    } catch (err: unknown) {
+      return { success: false, errorMessage: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha de conexão com Evolution API' };
     }
   }
 
@@ -231,8 +231,8 @@ export async function sendAlertWhatsApp(params: {
       }
 
       return { success: true, statusCode: res.status };
-    } catch (err: any) {
-      return { success: false, errorMessage: err?.message || 'Falha de conexão com Z-API' };
+    } catch (err: unknown) {
+      return { success: false, errorMessage: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha de conexão com Z-API' };
     }
   }
 

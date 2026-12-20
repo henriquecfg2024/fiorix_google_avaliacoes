@@ -26,7 +26,7 @@ const BUCKET_NAME = "fiorix-holerites";
 
 async function ensureBucketExists() {
   const { data: buckets } = await supabaseAdmin.storage.listBuckets();
-  const exists = buckets?.some((b: any) => b.name === BUCKET_NAME);
+  const exists = buckets?.some((b) => b.name === BUCKET_NAME);
   if (!exists) {
     const { error } = await supabaseAdmin.storage.createBucket(BUCKET_NAME, {
       public: false,
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
     const exclUsers = new Set<string>();
     const exclNames = new Set<string>();
     try {
-      const exclRows = await prisma.$queryRawUnsafe<any[]>(
+      const exclRows = await prisma.$queryRawUnsafe<Array<{ usuario_id?: string | null; registro_gestor?: number | string | null; nome_normalizado?: string | null }>>(
         `SELECT usuario_id, nome_normalizado FROM public.fiorix_ferias_colaboradores_excluidos WHERE tenant_id = $1`,
         tenantId
       );
@@ -187,7 +187,7 @@ export async function POST(req: NextRequest) {
 
       // Consulta dados no GESTOR pelo CPF real de 11 dígitos para enriquecer snapshot e checar status ativo
       const gestorMatches = await prisma
-        .$queryRawUnsafe<any[]>(
+        .$queryRawUnsafe<Array<{ id: string; registro_gestor?: number | string | null; usuario_id?: string | null; nome?: string | null; cargo?: string | null; setor?: string | null; ativo?: boolean | null; excluido_fiorix?: boolean | null }>>(
           `SELECT id, registro_gestor, usuario_id, nome, cargo, setor, ativo, excluido_fiorix
            FROM public.fiorix_rh_colaboradores_gestor
            WHERE tenant_id = $1 AND cpf = $2
@@ -196,7 +196,7 @@ export async function POST(req: NextRequest) {
           tenantId,
           cpfValido
         )
-        .catch(() => [] as any[]);
+        .catch(() => []);
 
       const gr = gestorMatches?.[0];
       if (gr) {
@@ -511,8 +511,8 @@ export async function POST(req: NextRequest) {
       rejeitados,
       resultados,
     });
-  } catch (error: any) {
-    const msg = String(error?.message || "");
+  } catch (error: unknown) {
+    const msg = String((error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || "");
     if (msg.includes("Não autenticado") || msg.includes("Sessão expirada") || msg.includes("Conta desativada")) {
       return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
     }

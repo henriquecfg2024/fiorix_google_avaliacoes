@@ -18,8 +18,8 @@ export function BotaoExcluirAnotacao({ anotacaoId }: { anotacaoId: string }) {
       toast.success("Anotação excluída do Pedido e removida da Ficha de Impressão.");
       setConfirmando(false);
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao excluir anotação.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao excluir anotação.");
     } finally {
       setExcluindo(false);
     }

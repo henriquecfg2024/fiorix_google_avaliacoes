@@ -54,7 +54,19 @@ export async function getSessoesConfig(): Promise<CadastroSessao[]> {
 
   await ensureSessoesTable();
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  interface SessaoDbRow {
+    id: string;
+    nome: string;
+    grupo?: string | null;
+    descricao?: string | null;
+    sequencia?: number | string | null;
+    padraoLocalizacao?: string | null;
+    caminhoUnc: string;
+    pastaLocal?: string | null;
+    confidencial?: boolean | null;
+    alias?: string[] | null;
+  }
+  const rows = await prisma.$queryRawUnsafe<SessaoDbRow[]>(
     `SELECT 
        id,
        nome,
@@ -112,7 +124,7 @@ export async function getSessoesConfig(): Promise<CadastroSessao[]> {
     grupo: (r.grupo || 'Sessões sem Grupo') as 'Sessões sem Grupo',
     descricao: String(r.descricao || ''),
     sequencia: Number(r.sequencia || 0),
-    padraoLocalizacao: (r.padraoLocalizacao || 'milhar') as any,
+    padraoLocalizacao: (r.padraoLocalizacao || 'milhar') as SalvarSessaoInput['padraoLocalizacao'],
     caminhoUnc: String(r.caminhoUnc),
     pastaLocal: String(r.pastaLocal || converterCaminhoUncLocal(r.caminhoUnc, false)),
     confidencial: Boolean(r.confidencial),

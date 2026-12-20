@@ -90,8 +90,8 @@ export async function POST(req: NextRequest) {
       publicUrl: publicData.publicUrl,
       bucketName,
     });
-  } catch (err: any) {
-    if (err?.message?.includes('Não autorizado') || err?.message?.includes('Acesso negado') || err?.message?.includes('Sessão')) {
+  } catch (err: unknown) {
+    if ((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined)?.includes('Não autorizado') || (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined)?.includes('Acesso negado') || (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined)?.includes('Sessão')) {
       return NextResponse.json(
         { success: false, error: 'Não autorizado.' },
         { status: 403 }
@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: err?.message || 'Erro interno ao gerar autorização de upload.',
+        error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro interno ao gerar autorização de upload.',
       },
       { status: 500 }
     );

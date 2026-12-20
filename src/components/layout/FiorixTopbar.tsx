@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Menu, LogOut, Building2, Home, Loader2, Search } from "lucide-react";
@@ -169,9 +170,12 @@ export function FiorixTopbar() {
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="flex items-center"
                 >
-                  <img
+                  <Image
                     src="/logo-fiorix.png"
                     alt="FIORIX Gestão de Qualidade"
+                    width={190}
+                    height={32}
+                    unoptimized
                     className="h-8 w-auto max-w-[190px] object-contain select-none"
                     draggable={false}
                   />
@@ -333,7 +337,7 @@ export function FiorixTopbar() {
                         </div>
                       </AccordionTrigger>
                       <AccordionContent className="pt-1 pb-2 pl-6 pr-4 space-y-1">
-                        {group.items.map((item: any) => {
+                        {group.items.map((item: typeof group.items[number] & { isNew?: boolean; badge?: string }) => {
                           const active = isActive(item.href);
                           const ItemIcon = item.icon;
                           const resolvedBadge =

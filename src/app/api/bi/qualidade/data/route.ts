@@ -795,7 +795,7 @@ export async function GET(request: Request) {
       userTenantId: user.tenantId,
       competenciaAtual: competencia,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("ERRO_QUALIDADE_DATA_GET:", error);
     return NextResponse.json(
       { success: false, error: "Falha ao processar indicadores de qualidade." },

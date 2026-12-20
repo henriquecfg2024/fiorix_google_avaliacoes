@@ -12,9 +12,6 @@ import {
   ArrowLeft,
   X,
   Check,
-  Palette,
-  Hash,
-  GripVertical,
   ToggleLeft,
   ToggleRight,
   ArrowUp,
@@ -97,8 +94,8 @@ export function DepartamentosClient({ initialData, isMaster = false }: Departame
         setNewCor('#6366f1');
         // Recarregar a página para pegar os dados frescos
         window.location.reload();
-      } catch (err: any) {
-        showMsg(err.message || 'Erro ao criar departamento.', true);
+      } catch (err: unknown) {
+        showMsg((err instanceof Error ? err.message : String(err)) || 'Erro ao criar departamento.', true);
       }
     });
   };
@@ -116,8 +113,8 @@ export function DepartamentosClient({ initialData, isMaster = false }: Departame
         showMsg(`Departamento atualizado com sucesso!`);
         setEditDepto(null);
         window.location.reload();
-      } catch (err: any) {
-        showMsg(err.message || 'Erro ao atualizar departamento.', true);
+      } catch (err: unknown) {
+        showMsg((err instanceof Error ? err.message : String(err)) || 'Erro ao atualizar departamento.', true);
       }
     });
   };
@@ -131,8 +128,8 @@ export function DepartamentosClient({ initialData, isMaster = false }: Departame
         showMsg(`Departamento "${deleteDepto.nome}" excluído.`);
         setDeleteDepto(null);
         window.location.reload();
-      } catch (err: any) {
-        showMsg(err.message || 'Erro ao excluir departamento.', true);
+      } catch (err: unknown) {
+        showMsg((err instanceof Error ? err.message : String(err)) || 'Erro ao excluir departamento.', true);
       }
     });
   };
@@ -142,8 +139,8 @@ export function DepartamentosClient({ initialData, isMaster = false }: Departame
       try {
         await atualizarDepartamento(depto.id, { ativo: !depto.ativo });
         window.location.reload();
-      } catch (err: any) {
-        showMsg(err.message || 'Erro ao alterar status.', true);
+      } catch (err: unknown) {
+        showMsg((err instanceof Error ? err.message : String(err)) || 'Erro ao alterar status.', true);
       }
     });
   };

@@ -3,12 +3,9 @@
 import React, { useState } from 'react';
 import {
   X,
-  CheckCircle2,
-  AlertTriangle,
   ArrowRight,
   ShieldCheck,
   FileCheck2,
-  Layers,
   Sparkles,
   Loader2,
 } from 'lucide-react';
@@ -50,7 +47,6 @@ export function ItDiffModal({
   novaVersaoSugerida,
   dadosAtuais,
   novosDados,
-  hashArquivoOriginal,
   arquivoOriginalUrl,
   onClose,
   onSuccess,
@@ -71,7 +67,7 @@ export function ItDiffModal({
 
     setSalvando(true);
     try {
-      const res = await salvarNovaVersaoComDiff({
+      await salvarNovaVersaoComDiff({
         itId,
         novaVersao: novaVersaoSugerida,
         objetivo: novosDados.objetivo,
@@ -85,8 +81,8 @@ export function ItDiffModal({
 
       toast.success(`Versão ${novaVersaoSugerida} registrada com sucesso! Hash WORM gravado.`);
       onSuccess(novaVersaoSugerida);
-    } catch (err: any) {
-      toast.error('Erro ao salvar nova versão: ' + (err.message || 'Erro desconhecido.'));
+    } catch (err: unknown) {
+      toast.error('Erro ao salvar nova versão: ' + (err instanceof Error ? err.message : 'Erro desconhecido.'));
     } finally {
       setSalvando(false);
     }

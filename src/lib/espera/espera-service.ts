@@ -338,7 +338,16 @@ function extractDateStr(value: string | null | undefined): string {
   return match ? match[1] : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 }
 
-function normalizeTicket(raw: NextQSTicket, index: number): SenhaRecord {
+type NextQSTicketExt = NextQSTicket & {
+  created_at?: string | null;
+  _id?: string | null;
+  origin_id?: string | null;
+  service_rating_label?: string | null;
+  service_rating_id?: string | number | null;
+};
+
+function normalizeTicket(rawInput: NextQSTicket, index: number): SenhaRecord {
+  const raw = rawInput as NextQSTicketExt;
   const senha = raw.ticket || (raw.ticket_alpha && raw.ticket_number ? `${raw.ticket_alpha}${String(raw.ticket_number).padStart(4, '0')}` : '—');
   const servico = cleanServiceName(raw.ticket_label || raw.queue_label || '—');
   const fila = cleanServiceName(raw.queue_label || '—');
@@ -350,8 +359,8 @@ function normalizeTicket(raw: NextQSTicket, index: number): SenhaRecord {
   const statusCode = raw.status !== undefined && raw.status !== null ? String(raw.status) : '';
   const situacao = STATUS_MAP[statusCode] || statusCode || '—';
 
-  const rawEmissao = raw.ticket_generated_at || (raw as any).created_at;
-  const rawChamada = raw.ticket_first_call_at || (raw as any).service_started_at;
+  const rawEmissao = raw.ticket_generated_at || raw.created_at;
+  const rawChamada = raw.ticket_first_call_at || raw.service_started_at;
 
   const data = extractDateStr(rawEmissao);
   const emissao = formatTime(rawEmissao);
@@ -378,10 +387,10 @@ function normalizeTicket(raw: NextQSTicket, index: number): SenhaRecord {
   }
 
   const cliente = raw.ticket_customer_name || '—';
-  const avaliacao = (raw as any).service_rating_label || ((raw as any).service_rating_id ? `Nota ${(raw as any).service_rating_id}` : '—');
+  const avaliacao = raw.service_rating_label || (raw.service_rating_id ? `Nota ${raw.service_rating_id}` : '—');
 
   return {
-    id: String(raw.service_origin_id || (raw as any)._id || (raw as any).origin_id || `nqs-${index}`),
+    id: String(raw.service_origin_id || raw._id || raw.origin_id || `nqs-${index}`),
     senha,
     servico,
     fila,
@@ -497,7 +506,7 @@ export async function getEsperaData(
       let decryptedConfig: Record<string, unknown>;
       try {
         decryptedConfig = decryptConfig(config.encryptedConfig, config.configIv);
-      } catch (err) {
+      } catch {
         return {
           configured: true,
           records: [],
@@ -565,7 +574,8 @@ export async function getEsperaData(
           if (sitesRes.ok) {
             const sitesData = await sitesRes.json();
             if (Array.isArray(sitesData) && sitesData.length > 0) {
-              const matched = sitesData.find((s: any) =>
+              const sites = sitesData as Array<{ _id: string; label: string }>;
+              const matched = sites.find((s) =>
                 s._id === orgId ||
                 (s.label && s.label.toLowerCase() === orgId.toLowerCase()) ||
                 (s.label && s.label.toLowerCase().includes(orgId.toLowerCase()))
@@ -613,16 +623,19 @@ export async function getEsperaData(
         }
       };
 
-      const extractArray = (data: any): any[] => {
-        if (Array.isArray(data)) return data;
-        if (data && Array.isArray(data.data)) return data.data;
-        if (data && Array.isArray(data.reports)) return data.reports;
-        if (data && Array.isArray(data.services)) return data.services;
+      const extractArray = <T = Record<string, unknown>>(data: unknown): T[] => {
+        if (Array.isArray(data)) return data as T[];
+        if (data && typeof data === 'object') {
+          const obj = data as { data?: unknown; reports?: unknown; services?: unknown };
+          if (Array.isArray(obj.data)) return obj.data as T[];
+          if (Array.isArray(obj.reports)) return obj.reports as T[];
+          if (Array.isArray(obj.services)) return obj.services as T[];
+        }
         return [];
       };
 
-      const fetchAllReports = async () => {
-        const all: any[] = [];
+      const fetchAllReports = async (): Promise<NextQSTicketExt[]> => {
+        const all: NextQSTicketExt[] = [];
         let page = 1;
         const maxPages = 10;
         while (page <= maxPages) {
@@ -647,10 +660,28 @@ export async function getEsperaData(
         fetchSafe(`${baseUrl}/v1/organization/schedules/bookings?limit=100&page=1`),
       ]);
 
-      const rawQueueTickets = extractArray(queueData);
-      const rawOpenedTickets = extractArray(openedData);
-      const rawSuspensions = extractArray(suspensionsData);
-      const rawBookings = extractArray(bookingsData);
+      type NextQSSuspensionRaw = {
+        _id?: string | null;
+        user_label?: string | null;
+        reason_label?: string | null;
+        started_at?: string | null;
+        created_at?: string | null;
+        ended_at?: string | null;
+      };
+      type NextQSBookingRaw = {
+        _id?: string | null;
+        user_label?: string | null;
+        ticket_customer_name?: string | null;
+        schedule_label?: string | null;
+        checkin_at?: string | null;
+        created_at?: string | null;
+        is_noshow_at?: string | null;
+        ticket?: string | null;
+      };
+      const rawQueueTickets = extractArray<NextQSTicketExt>(queueData);
+      const rawOpenedTickets = extractArray<NextQSTicketExt>(openedData);
+      const rawSuspensions = extractArray<NextQSSuspensionRaw>(suspensionsData);
+      const rawBookings = extractArray<NextQSBookingRaw>(bookingsData);
 
       const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
@@ -659,7 +690,7 @@ export async function getEsperaData(
       const allCombinedTickets: NextQSTicket[] = [];
 
       for (const t of [...rawOpenedTickets, ...rawQueueTickets, ...rawReportTickets]) {
-        const rawDate = t.ticket_generated_at || (t as any).created_at || (t as any).service_started_at || '';
+        const rawDate = t.ticket_generated_at || t.created_at || t.service_started_at || '';
         const ticketDateStr = extractDateStr(rawDate);
 
         // Se o período filtrado for 'hoje', só inclui tickets que realmente pertençam à data de hoje
@@ -677,7 +708,7 @@ export async function getEsperaData(
           continue;
         }
 
-        const uniqueId = t.service_origin_id || (t as any)._id || (t as any).origin_id || (t.ticket ? `${t.ticket}-${rawDate}` : null);
+        const uniqueId = t.service_origin_id || t._id || t.origin_id || (t.ticket ? `${t.ticket}-${rawDate}` : null);
         if (uniqueId) {
           if (seenKeys.has(uniqueId)) continue;
           seenKeys.add(uniqueId);
@@ -751,11 +782,11 @@ export async function getEsperaData(
 
       // Em tempo real ao vivo, apenas atendimentos iniciados ou gerados na data de hoje
       const rawOpenedToday = rawOpenedTickets.filter((t) => {
-        const tDate = extractDateStr(t.service_started_at || t.ticket_generated_at || (t as any).created_at);
+        const tDate = extractDateStr(t.service_started_at || t.ticket_generated_at || t.created_at);
         return tDate === todayStr;
       });
       const rawQueueToday = rawQueueTickets.filter((t) => {
-        const tDate = extractDateStr(t.ticket_generated_at || (t as any).created_at);
+        const tDate = extractDateStr(t.ticket_generated_at || t.created_at);
         return tDate === todayStr;
       });
 
@@ -887,7 +918,7 @@ export async function getEsperaData(
       })).sort((a, b) => b.totalAtendimentos - a.totalAtendimentos);
 
       // Pausas
-      const suspensoes = rawSuspensions.map((s: any) => {
+      const suspensoes = rawSuspensions.map((s) => {
         const inicio = formatTime(s.started_at || s.created_at);
         const fim = formatTime(s.ended_at);
         let duracaoMin: number | null = null;
@@ -901,9 +932,9 @@ export async function getEsperaData(
         const rawUserLabel = s.user_label ? String(s.user_label).trim() : '';
         const atendente = rawUserLabel && rawUserLabel !== '—' ? rawUserLabel.toUpperCase() : 'COLABORADOR';
         return {
-          id: s._id || Math.random().toString(),
+          id: String(s._id || Math.random()),
           atendente,
-          motivo: s.reason_label || 'Intervalo / Pausa',
+          motivo: String(s.reason_label || 'Intervalo / Pausa'),
           inicio,
           fim,
           duracaoMin,
@@ -912,13 +943,13 @@ export async function getEsperaData(
       });
 
       // Agendamentos
-      const agendamentos = rawBookings.map((b: any) => ({
-        id: b._id || Math.random().toString(),
-        cliente: b.user_label || b.ticket_customer_name || 'Cliente',
-        servico: b.schedule_label || 'Atendimento agendado',
+      const agendamentos = rawBookings.map((b) => ({
+        id: String(b._id || Math.random()),
+        cliente: String(b.user_label || b.ticket_customer_name || 'Cliente'),
+        servico: String(b.schedule_label || 'Atendimento agendado'),
         horario: formatTime(b.checkin_at || b.created_at),
         status: b.is_noshow_at ? 'Não compareceu' : (b.checkin_at ? 'Compareceu' : 'Agendado'),
-        senha: b.ticket || '—',
+        senha: String(b.ticket || '—'),
       }));
 
       // Background update de lastSyncAt sem travar a resposta

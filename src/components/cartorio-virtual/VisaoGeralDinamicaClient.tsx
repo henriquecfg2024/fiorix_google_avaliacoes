@@ -4,17 +4,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
-  FileText,
-  ClipboardCheck,
-  PauseCircle,
   CheckCircle2,
   Clock3,
   RotateCcw,
   Printer,
   Search,
-  ListChecks,
-  ArrowRight,
-  Filter,
   Eye,
   EyeOff,
   Calendar,
@@ -93,7 +87,6 @@ const LABELS_KPI: Record<FiltroKpiVisaoGeral, string> = {
 };
 
 export function VisaoGeralDinamicaClient({
-  resumo,
   pedidos,
   contagemAnotacoesPorPedido,
   kpiInicial = "TODOS",
@@ -166,20 +159,10 @@ export function VisaoGeralDinamicaClient({
     });
   };
 
-  const selecionarCardKpi = (novoKpi: FiltroKpiVisaoGeral) => {
-    setKpiAtivo(novoKpi);
-    rolarParaListagem();
-  };
-
   const selecionarFiltroConferencia = (novoStatus: FiltroConferenciaEscrevente) => {
     setFiltroConferencia(novoStatus);
     rolarParaListagem();
   };
-
-  const totalDevolvidos = useMemo(
-    () => pedidos.filter((p) => Boolean(p.devolvidoPeloEscrevente)).length,
-    [pedidos]
-  );
 
   const baseParaDatas = useMemo(() => {
     return pedidos.filter((p) => {
@@ -197,16 +180,6 @@ export function VisaoGeralDinamicaClient({
       return true;
     });
   }, [pedidos, kpiAtivo, filtroOrigem, filtroTipoCertidao, filtroConferencia, filtrosWebri]);
-
-  const datasPedidoDisponiveis = useMemo(() => {
-    const mapa = new Map<string, number>();
-    for (const p of baseParaDatas) {
-      if (p.dataPedidoBr) {
-        mapa.set(p.dataPedidoBr, (mapa.get(p.dataPedidoBr) || 0) + 1);
-      }
-    }
-    return Array.from(mapa.entries()).map(([dataBr, qtd]) => ({ dataBr, qtd }));
-  }, [baseParaDatas]);
 
   const baseParaTiposCertidao = useMemo(() => {
     return pedidos.filter((p) => {
@@ -491,20 +464,6 @@ export function VisaoGeralDinamicaClient({
     () => (exibirTodos ? pedidosFiltrados : pedidosFiltrados.slice(inicioIndice, fimIndice)),
     [exibirTodos, pedidosFiltrados, inicioIndice, fimIndice]
   );
-
-  const linkFilaNaCentral = useMemo(() => {
-    const qs = new URLSearchParams();
-    if (filtroConferencia !== "TODOS") qs.set("conferencia", filtroConferencia);
-    else if (kpiAtivo === "DEVOLVIDO") qs.set("conferencia", "DEVOLVIDO");
-    if (filtroDataPedido !== "TODAS") qs.set("data", filtroDataPedido);
-    if (filtroOrigem !== "TODAS") qs.set("origem", filtroOrigem);
-    if (filtroTipoCertidao !== "TODOS") qs.set("tipo", filtroTipoCertidao);
-    if (kpiAtivo === "REVISAO") qs.set("estado", "EM_REVISAO_HUMANA");
-    if (kpiAtivo === "ATUALIZACAO") qs.set("estado", "AGUARDANDO_ATUALIZACAO_MATRICULA");
-    if (busca.trim()) qs.set("busca", busca.trim());
-    const str = qs.toString();
-    return str ? `/cartorio-virtual/impressao?${str}` : "/cartorio-virtual/impressao";
-  }, [filtroConferencia, filtroDataPedido, filtroOrigem, filtroTipoCertidao, kpiAtivo, busca]);
 
   const corEstadoBadge = (est: EstadoOperacionalPedido) => {
     if (est === "APTO_EMISSAO")

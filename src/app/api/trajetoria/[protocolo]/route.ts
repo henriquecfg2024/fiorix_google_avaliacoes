@@ -183,8 +183,8 @@ export async function GET(
     };
 
     return NextResponse.json({ success: true, data: result });
-  } catch (error: any) {
-    const msg = String(error?.message || '');
+  } catch (error: unknown) {
+    const msg = String((error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || '');
     if (msg.includes('Não autenticado') || msg.includes('Sessão expirada') || msg.includes('Conta desativada')) {
       return NextResponse.json({ error: 'Acesso não autorizado' }, { status: 401 });
     }

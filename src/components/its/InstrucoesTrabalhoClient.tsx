@@ -7,7 +7,6 @@ import {
   Plus,
   AlertTriangle,
   CheckCircle2,
-  Clock,
   ChevronDown,
   X,
   Users,
@@ -619,7 +618,7 @@ export function InstrucoesTrabalhoClient({
   const [viewItModal, setViewItModal] = useState<ITItem | null>(null);
   const [pessoasModal, setPessoasModal] = useState<ConformidadeItem | null>(null);
   const [analisarModal, setAnalisarModal] = useState<ItPendenteResumo | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [, setRefreshKey] = useState(0);
 
   // Estados dos novos modais de ciclo de vida
   const [arquivarModal, setArquivarModal] = useState<ITItem | null>(null);
@@ -659,18 +658,6 @@ export function InstrucoesTrabalhoClient({
     });
 
   // ── Pendências da Fiscalização ──────────────────────────
-
-  type TipoPendencia =
-    | 'aguardando_analise'
-    | 'correcao_solicitada'
-    | 'aguardando_publicacao'
-    | 'revisao_vencida'
-    | 'revisao_proxima'
-    | 'ciencia_pendente';
-
-  type Pendencia =
-    | { tipo: 'aguardando_analise' | 'correcao_solicitada' | 'aguardando_publicacao'; itPendente: ItPendenteResumo }
-    | { tipo: 'revisao_vencida' | 'revisao_proxima' | 'ciencia_pendente'; item: ConformidadeItem };
 
   const pendenciasAprovacao: Array<{ tipo: 'aguardando_analise' | 'correcao_solicitada' | 'aguardando_publicacao'; itPendente: ItPendenteResumo }> = [];
   const pendenciasLeitura: Array<{ tipo: 'revisao_vencida' | 'revisao_proxima' | 'ciencia_pendente'; item: ConformidadeItem }> = [];

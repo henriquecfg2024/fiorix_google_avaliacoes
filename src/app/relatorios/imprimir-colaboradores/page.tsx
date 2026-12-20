@@ -1,5 +1,4 @@
 import React from 'react';
-import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import { requireAuth } from '@/lib/auth-helpers';
@@ -13,7 +12,7 @@ export default async function ImprimirColaboradoresPage() {
   } catch {
     redirect('/login');
   }
-  let tenantId = user.tenantId;
+  const tenantId = user.tenantId;
   let tenantName = '7º Cartório de Registro de Imóveis de São Paulo';
   
   try {

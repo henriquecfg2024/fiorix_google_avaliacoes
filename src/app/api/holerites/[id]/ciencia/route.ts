@@ -71,7 +71,7 @@ export async function POST(
 
     // Verifica se já existe ciência anterior (idempotente)
     try {
-      const existingRows = await prisma.$queryRawUnsafe<any[]>(
+      const existingRows = await prisma.$queryRawUnsafe<Array<{ ciencia_confirmada_em?: string | Date | null; ciencia_ip?: string | null; ciencia_comprovante_hash?: string | null }>>(
         `SELECT ciencia_confirmada_em, ciencia_ip, ciencia_comprovante_hash
          FROM public.fiorix_holerites
          WHERE id = $1 AND tenant_id = $2
@@ -173,8 +173,8 @@ export async function POST(
       cienciaConfirmadaEm: agoraIso,
       cienciaComprovanteHash,
     });
-  } catch (error: any) {
-    if (error?.message?.includes("Não autorizado")) {
+  } catch (error: unknown) {
+    if ((error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined)?.includes("Não autorizado")) {
       return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
     }
     console.error("[Holerite Ciência API] Erro:", error);

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth-helpers';
 import { prisma } from '@/lib/prisma';
-import { encryptConfig, decryptConfig, maskSensitiveValue } from '@/lib/integration-crypto';
+import { encryptConfig, decryptConfig } from '@/lib/integration-crypto';
 import {
   assertSafeOutboundUrl,
   UnsafeOutboundUrlError,
@@ -77,14 +77,14 @@ export async function GET() {
       } : null,
       auditLogs,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof UnsafeOutboundUrlError) {
-      return NextResponse.json({ error: err.message }, { status: 400 });
+      return NextResponse.json({ error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : String(err)) }, { status: 400 });
     }
-    if (err.message?.includes('Acesso negado')) {
+    if ((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : String(err))?.includes('Acesso negado')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
-    console.error('[Integrations API] GET error:', err.message);
+    console.error('[Integrations API] GET error:', (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : String(err)));
     return NextResponse.json({ error: 'Erro interno ao carregar integrações.' }, { status: 500 });
   }
 }
@@ -124,8 +124,8 @@ export async function POST(req: NextRequest) {
       if (Object.keys(cleanConfig).length > 0) {
         try {
           encryptedData = encryptConfig(cleanConfig);
-        } catch (cryptoErr: any) {
-          const msg = cryptoErr.message || '';
+        } catch (cryptoErr: unknown) {
+          const msg = (cryptoErr instanceof Error ? cryptoErr.message : String(cryptoErr)) || '';
           if (msg.includes('FIORIX_INTEGRATION_ENCRYPTION_KEY')) {
             console.error('[Integrations API] Chave de criptografia não configurada no ambiente.');
             return NextResponse.json(
@@ -174,7 +174,7 @@ export async function POST(req: NextRequest) {
     const now = new Date();
 
     // Upsert: cria ou atualiza
-    const upsertData: any = {
+    const upsertData: { displayName: string; status: "CONNECTED"; isActive: boolean; configuredAt: Date; configuredBy: string; updatedAt: Date; encryptedConfig?: string; configIv?: string; configMask?: string } = {
       displayName,
       status: 'CONNECTED' as const,
       isActive: true,
@@ -289,15 +289,15 @@ export async function POST(req: NextRequest) {
           } else {
             testMessage = 'URL ou token da API não configurados.';
           }
-        } catch (testErr: any) {
+        } catch (testErr: unknown) {
           const latencyMs = Date.now() - start;
-          if (testErr.name === 'AbortError') {
+          if (testErr instanceof Error && testErr.name === 'AbortError') {
             testMessage = `Timeout ao conectar à API NextQS (>10s, latência: ${latencyMs}ms).`;
-          } else if (testErr.message?.includes('FIORIX_INTEGRATION_ENCRYPTION_KEY')) {
+          } else if ((testErr instanceof Error ? testErr.message : String(testErr))?.includes('FIORIX_INTEGRATION_ENCRYPTION_KEY')) {
             testMessage = 'Chave de criptografia não configurada no servidor.';
           } else {
-            console.error('[Integrations API] Erro no teste de conexão:', testErr.message);
-            testMessage = `Erro ao conectar: ${testErr.cause?.code || 'verifique a URL'} (latência: ${latencyMs}ms).`;
+            console.error('[Integrations API] Erro no teste de conexão:', (testErr instanceof Error ? testErr.message : String(testErr)));
+            testMessage = `Erro ao conectar: ${(testErr as { cause?: { code?: string } } | null)?.cause?.code || 'verifique a URL'} (latência: ${latencyMs}ms).`;
           }
         }
       } else {
@@ -349,14 +349,14 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ integration: record, testResult: null });
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof UnsafeOutboundUrlError) {
-      return NextResponse.json({ error: err.message }, { status: 400 });
+      return NextResponse.json({ error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : String(err)) }, { status: 400 });
     }
-    if (err.message?.includes('Acesso negado')) {
+    if ((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : String(err))?.includes('Acesso negado')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
-    console.error('[Integrations API] POST error:', err.message);
+    console.error('[Integrations API] POST error:', (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : String(err)));
     return NextResponse.json({ error: 'Erro ao salvar integração.' }, { status: 500 });
   }
 }
@@ -437,7 +437,7 @@ export async function PATCH(req: NextRequest) {
       }
 
       const changes: string[] = [];
-      const updateData: any = {};
+      const updateData: { slaMinutes?: number; syncIntervalMin?: number; maxFailures?: number; maxGapMinutes?: number; [key: string]: unknown } = {};
 
       if (slaMinutes !== undefined && slaMinutes !== config.slaMinutes) {
         changes.push(`SLA: ${config.slaMinutes}min → ${slaMinutes}min`);
@@ -508,14 +508,14 @@ export async function PATCH(req: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof UnsafeOutboundUrlError) {
-      return NextResponse.json({ error: err.message }, { status: 400 });
+      return NextResponse.json({ error: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : String(err)) }, { status: 400 });
     }
-    if (err.message?.includes('Acesso negado')) {
+    if ((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : String(err))?.includes('Acesso negado')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
-    console.error('[Integrations API] PATCH error:', err.message);
+    console.error('[Integrations API] PATCH error:', (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : String(err)));
     return NextResponse.json({ error: 'Erro ao processar ação.' }, { status: 500 });
   }
 }

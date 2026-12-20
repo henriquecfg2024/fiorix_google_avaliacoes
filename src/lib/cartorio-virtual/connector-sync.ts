@@ -187,9 +187,73 @@ async function garantirRegrasPadraoTenant(tenantId: string): Promise<void> {
   });
 }
 
+export interface WebriItemRaw {
+  sequenciaItem?: number | string | null;
+  numLivro?: number | string | null;
+  numeroMatricula?: number | string | null;
+  naturezaCodigo?: number | string | null;
+  naturezaDescricao?: string | null;
+  naturezaDescricaoOriginal?: string | null;
+  livroCodigo?: number | string | null;
+  enderecoPesquisa?: string | null;
+  transcricaoOuLoteamento?: string | null;
+  nomePesquisado?: string | null;
+  documentoPesquisado?: string | null;
+  dataPrevisaoIso?: string | Date | null;
+  existeNaTblWriReal?: boolean | null;
+  dataBloqueioRealIso?: string | null;
+  dataDigitacaoRealIso?: string | null;
+  resultadoPesquisaSistema?: number | string | null;
+  qtdeImpressao?: number | string | null;
+  dataImpressaoIso?: string | null;
+  dataEmissaoIso?: string | null;
+  assinaOnr?: boolean | null;
+  atendenteItemNome?: string | null;
+  [key: string]: unknown;
+}
+
+export interface WebriPrenotacaoRaw {
+  numPrenotacao?: number | string | null;
+  numeroPrenotacao?: number | string | null;
+  dataRecepcaoIso?: string | Date | null;
+  DtRecep?: string | Date | null;
+  DtPrenotacao?: string | Date | null;
+  dataPrevisaoIso?: string | Date | null;
+  DtPrevisaoEntrega?: string | Date | null;
+  DtExpiraPrn?: string | Date | null;
+  numMatricula?: number | string | null;
+  tipoPrenotacaoDescricao?: string | null;
+  [key: string]: unknown;
+}
+
+export interface WebriPedidoRaw {
+  numeroPedido?: number | string | null;
+  Pk_NrPedido?: number | string | null;
+  protocoloExterno?: number | string | null;
+  ProtocoloEntidade?: number | string | null;
+  dataPedidoIso?: string | Date | null;
+  DataPedido?: string | Date | null;
+  dataPrevisaoIso?: string | Date | null;
+  DataPrevisao?: string | Date | null;
+  DataFinalRetirada?: string | Date | null;
+  tipoPedidoDescricao?: string | null;
+  nomeRequerente?: string | null;
+  NomeRequerente?: string | null;
+  documentoRequerente?: string | null;
+  DocumentoRequerente?: string | null;
+  emailRequerente?: string | null;
+  EmailRequerente?: string | null;
+  foneRequerente?: string | null;
+  FoneRequerente?: string | null;
+  enderecoRequerente?: string | null;
+  itens?: WebriItemRaw[] | null;
+  prenotacoesContraditorio?: WebriPrenotacaoRaw[] | null;
+  [key: string]: unknown;
+}
+
 export async function sincronizarPedidosOficiaisWebriBatch(
   tenantId: string,
-  records: any[]
+  records: WebriPedidoRaw[]
 ): Promise<{ processados: number; inseridos: number; atualizados: number; inalterados: number }> {
   if (!records || records.length === 0) {
     return { processados: 0, inseridos: 0, atualizados: 0, inalterados: 0 };
@@ -246,7 +310,7 @@ export async function sincronizarPedidosOficiaisWebriBatch(
     const dataPedido =
       normalizarDataSentinelaSql(raw.dataPedidoIso ?? raw.DataPedido) || new Date();
 
-    const itensRaw: any[] = Array.isArray(raw.itens) && raw.itens.length > 0
+    const itensRaw: WebriItemRaw[] = Array.isArray(raw.itens) && raw.itens.length > 0
       ? raw.itens
       : [
           {
@@ -356,7 +420,7 @@ export async function sincronizarPedidosOficiaisWebriBatch(
         const existeNoReal =
           it.existeNaTblWriReal !== undefined ? Boolean(it.existeNaTblWriReal) : true;
         const bloqueada = Boolean(it.dataBloqueioRealIso);
-        acervoSnapshot = {
+        const snap: SnapshotAcervoMatricula = {
           numeroMatricula,
           vinculadaServentia: existeNoReal,
           possuiRegistroEstruturado: existeNoReal,
@@ -373,7 +437,8 @@ export async function sincronizarPedidosOficiaisWebriBatch(
             ? `Matrícula nº ${numeroMatricula} sem registro localizado em tblWRIReal (Livro 2).`
             : null,
         };
-        acervos.push(acervoSnapshot);
+        acervoSnapshot = snap;
+        acervos.push(snap);
       }
 
       const itemPrev = normalizarDataSentinelaSql(it.dataPrevisaoIso) || prazoPrevisto;
@@ -404,7 +469,7 @@ export async function sincronizarPedidosOficiaisWebriBatch(
     });
 
     // Processa Contraditório / Prenotações vinculadas ao pedido ou às matrículas do pedido
-    const prenotacoesRaw: any[] = Array.isArray(raw.prenotacoesContraditorio)
+    const prenotacoesRaw: WebriPrenotacaoRaw[] = Array.isArray(raw.prenotacoesContraditorio)
       ? raw.prenotacoesContraditorio
       : [];
     const seenPren = new Set<string>();
@@ -705,10 +770,10 @@ export async function sincronizarPedidosOficiaisWebriBatch(
         dadosInvalidadosMudanca: false,
         pausadoPorAtoProcessam: avaliacao.pausarPorAtoProcessamento,
         prenotacaoVinculada,
-        requerenteJson: requerente as any,
-        apresentanteJson: apresentante as any,
-        destinatarioNotaJson: destinatarioNota as any,
-        valoresJson: valoresJsonFinal as any,
+        requerenteJson: requerente as never,
+        apresentanteJson: apresentante as never,
+        destinatarioNotaJson: destinatarioNota as never,
+        valoresJson: valoresJsonFinal as never,
         observacoesOrigem,
         modoComparacaoAtivo: true,
         resultadoPropostoFiorix: avaliacao.decisaoProposta,
@@ -731,10 +796,10 @@ export async function sincronizarPedidosOficiaisWebriBatch(
         versaoDadosFonteHash,
         pausadoPorAtoProcessam: avaliacao.pausarPorAtoProcessamento,
         prenotacaoVinculada,
-        requerenteJson: requerente as any,
-        apresentanteJson: apresentante as any,
-        destinatarioNotaJson: destinatarioNota as any,
-        valoresJson: valoresJsonFinal as any,
+        requerenteJson: requerente as never,
+        apresentanteJson: apresentante as never,
+        destinatarioNotaJson: destinatarioNota as never,
+        valoresJson: valoresJsonFinal as never,
         observacoesOrigem,
         resultadoPropostoFiorix: avaliacao.decisaoProposta,
         ambienteSintetico: false,
@@ -777,7 +842,7 @@ export async function sincronizarPedidosOficiaisWebriBatch(
           elegivelPiloto: it.elegivelPiloto,
           motivoEncaminhamentoHumano: it.motivoEncaminhamentoHumano,
           statusItem,
-          acervoSnapshotJson: (it.acervoSnapshot as any) ?? undefined,
+          acervoSnapshotJson: (it.acervoSnapshot as never) ?? undefined,
         },
         update: {
           naturezaCodigo: it.naturezaCodigo,
@@ -794,7 +859,7 @@ export async function sincronizarPedidosOficiaisWebriBatch(
           elegivelPiloto: it.elegivelPiloto,
           motivoEncaminhamentoHumano: it.motivoEncaminhamentoHumano,
           statusItem,
-          acervoSnapshotJson: (it.acervoSnapshot as any) ?? undefined,
+          acervoSnapshotJson: (it.acervoSnapshot as never) ?? undefined,
         },
       });
     }
@@ -814,7 +879,7 @@ export async function sincronizarPedidosOficiaisWebriBatch(
           identificacaoStatus: avaliacao.identificacaoStatus,
           vinculoServentia: avaliacao.vinculoServentia,
           contraditorioStatus: avaliacao.contraditorioStatus,
-          prenotacoesEncontradasJson: prenotacoesEncontradas as any,
+          prenotacoesEncontradasJson: prenotacoesEncontradas as never,
           textoCertidaoSugerido: avaliacao.textoCertidaoSugerido,
           atualidadeMatriculaStatus: avaliacao.atualidadeMatriculaStatus,
           decisaoProposta: avaliacao.decisaoProposta,

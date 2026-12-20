@@ -192,7 +192,29 @@ export async function getMinhasFeriasAction(params: { ano: number }): Promise<Mi
   }
 
   // Busca estritamente o registro do próprio usuário autenticado
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  interface FeriasSelfRow {
+    id: string;
+    usuario_id: string;
+    ano: number;
+    nome: string;
+    email?: string | null;
+    setor?: string | null;
+    cargo?: string | null;
+    p1_inicio?: string | null;
+    p1_fim?: string | null;
+    p1_dias?: number | string | null;
+    p2_inicio?: string | null;
+    p2_fim?: string | null;
+    p2_dias?: number | string | null;
+    p3_inicio?: string | null;
+    p3_fim?: string | null;
+    p3_dias?: number | string | null;
+    total_dias?: number | string | null;
+    status?: string | null;
+    observacao?: string | null;
+    historico?: string | Array<{ data?: string; de?: string; para?: string; por?: string; motivo?: string }> | null;
+  }
+  const rows = await prisma.$queryRawUnsafe<FeriasSelfRow[]>(
     `SELECT id, usuario_id, ano, nome, email, setor, cargo,
             p1_inicio, p1_fim, p1_dias,
             p2_inicio, p2_fim, p2_dias,
@@ -216,7 +238,7 @@ export async function getMinhasFeriasAction(params: { ano: number }): Promise<Mi
   let p1Dias = Number(r.p1_dias || 0);
   let totalDias = Number(r.total_dias || 0);
   let status = (r.status as 'programado' | 'conflito' | 'pendente') || 'programado';
-  let historicoRaw = typeof r.historico === 'string' ? JSON.parse(r.historico) : r.historico || [];
+  const historicoRaw = typeof r.historico === 'string' ? JSON.parse(r.historico) : r.historico || [];
 
   // Defesa em profundidade: se p1Inicio estiver vazio mas o histórico possuir agendamento cadastrado
   if ((!p1Inicio || p1Inicio === '') && Array.isArray(historicoRaw) && historicoRaw.length > 0) {
@@ -233,7 +255,7 @@ export async function getMinhasFeriasAction(params: { ano: number }): Promise<Mi
 
   // Sanitização do histórico para visualização amigável do colaborador
   const historicoSanitizado = Array.isArray(historicoRaw)
-    ? historicoRaw.map((h: any, i: number) => ({
+    ? historicoRaw.map((h: { data?: string; de?: string; para?: string; por?: string; motivo?: string }, i: number) => ({
         id: `ev-${i}`,
         data: h.data || '',
         titulo: `Férias de ${ano} programadas`,
@@ -251,21 +273,21 @@ export async function getMinhasFeriasAction(params: { ano: number }): Promise<Mi
       usuarioId: r.usuario_id,
       ano: r.ano,
       nome: r.nome,
-      email: r.email,
+      email: r.email ?? undefined,
       setor: r.setor || 'Geral',
-      cargo: r.cargo,
-      p1Inicio,
-      p1Fim,
+      cargo: r.cargo ?? undefined,
+      p1Inicio: p1Inicio ?? undefined,
+      p1Fim: p1Fim ?? undefined,
       p1Dias,
-      p2Inicio: r.p2_inicio,
-      p2Fim: r.p2_fim,
+      p2Inicio: r.p2_inicio ?? undefined,
+      p2Fim: r.p2_fim ?? undefined,
       p2Dias: Number(r.p2_dias || 0),
-      p3Inicio: r.p3_inicio,
-      p3Fim: r.p3_fim,
+      p3Inicio: r.p3_inicio ?? undefined,
+      p3Fim: r.p3_fim ?? undefined,
       p3Dias: Number(r.p3_dias || 0),
       totalDias,
       status,
-      observacao: r.observacao,
+      observacao: r.observacao ?? undefined,
       historico: historicoSanitizado,
     },
   };
@@ -469,14 +491,34 @@ export async function getColaboradoresDisponiveisAction(): Promise<
     orderBy: { name: 'asc' },
   });
 
-  let gestorByUser = new Map<string, any>();
-  let gestorByName = new Map<string, any>();
-  let allGestorRows: any[] = [];
-  let exclUsers = new Set<string>();
-  let exclNames = new Set<string>();
+  interface GestorColabExtRow {
+    id: string;
+    registro_gestor?: number | string | null;
+    usuario_id?: string | null;
+    nome?: string | null;
+    apelido?: string | null;
+    cpf?: string | null;
+    data_nascimento?: string | Date | null;
+    sexo?: string | null;
+    estado_civil?: string | null;
+    naturalidade?: string | null;
+    uf?: string | null;
+    nacionalidade?: string | null;
+    data_admissao?: string | Date | null;
+    cargo?: string | null;
+    setor?: string | null;
+    ativo?: boolean | null;
+    origem_manual?: boolean | null;
+    synced_at?: string | Date | null;
+  }
+  const gestorByUser = new Map<string, GestorColabExtRow>();
+  const gestorByName = new Map<string, GestorColabExtRow>();
+  let allGestorRows: GestorColabExtRow[] = [];
+  const exclUsers = new Set<string>();
+  const exclNames = new Set<string>();
 
   try {
-    const exclRows = await prisma.$queryRawUnsafe<any[]>(
+    const exclRows = await prisma.$queryRawUnsafe<Array<{ usuario_id?: string | null; nome_normalizado?: string | null }>>(
       `SELECT usuario_id, nome_normalizado FROM public.fiorix_ferias_colaboradores_excluidos WHERE tenant_id = $1`,
       user.tenantId
     );
@@ -489,7 +531,7 @@ export async function getColaboradoresDisponiveisAction(): Promise<
   } catch {}
 
   try {
-    const gestorRows = await prisma.$queryRawUnsafe<any[]>(
+    const gestorRows = await prisma.$queryRawUnsafe<GestorColabExtRow[]>(
       `SELECT id, registro_gestor, usuario_id, nome, apelido, cpf, data_nascimento,
               sexo, estado_civil, naturalidade, uf, nacionalidade, data_admissao, cargo, setor, ativo, origem_manual, synced_at
        FROM public.fiorix_rh_colaboradores_gestor

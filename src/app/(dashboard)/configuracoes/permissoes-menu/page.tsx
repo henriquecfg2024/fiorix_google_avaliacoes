@@ -13,7 +13,7 @@ export default async function PermissoesMenuPage() {
   // Exclusividade do MASTER: validação estrita no servidor
   try {
     await requireRole('MASTER');
-  } catch (error) {
+  } catch {
     redirect('/dashboard');
   }
 

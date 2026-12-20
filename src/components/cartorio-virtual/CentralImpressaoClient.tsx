@@ -5,11 +5,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Printer,
-  FileCheck2,
-  Eye,
   EyeOff,
   Loader2,
-  ListChecks,
   Search,
   X,
   Maximize2,
@@ -24,7 +21,6 @@ import {
   CheckCircle2,
   RotateCcw,
   Clock3,
-  Calendar,
 } from "lucide-react";
 import {
   alternarConferenciaPedidoAction,
@@ -79,7 +75,6 @@ type NivelZoomPdf = (typeof NIVEIS_ZOOM_PDF)[number];
 
 export function CentralImpressaoClient({
   pedidos,
-  lotesIniciais: _lotesIniciais,
   anotacoesIniciais = [],
   pedidoInicialQuery = "",
   selecaoInicialQuery = "",
@@ -233,16 +228,6 @@ export function CentralImpressaoClient({
       return true;
     });
   }, [pedidosState, filtroOrigem, filtroTipoCertidao, filtroConferencia, filtrosWebri]);
-
-  const datasPedidoDisponiveis = useMemo(() => {
-    const mapa = new Map<string, number>();
-    for (const p of baseParaDatas) {
-      if (p.dataPedidoBr) {
-        mapa.set(p.dataPedidoBr, (mapa.get(p.dataPedidoBr) || 0) + 1);
-      }
-    }
-    return Array.from(mapa.entries()).map(([dataBr, qtd]) => ({ dataBr, qtd }));
-  }, [baseParaDatas]);
 
   // Base filtrada por Data, Origem e Conferência para harmonizar dinamicamente os TIPOS DE CERTIDÕES
   const baseParaTiposCertidao = useMemo(() => {
@@ -524,8 +509,8 @@ export function CentralImpressaoClient({
         );
       }
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Não foi possível atualizar a conferência do Pedido.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Não foi possível atualizar a conferência do Pedido.");
     } finally {
       setSalvandoConferencia(false);
     }
@@ -552,8 +537,8 @@ export function CentralImpressaoClient({
       });
       setPedidosState((prev) => prev.map((p) => (p.id === alvoId ? res.pedido : p)));
       setVersaoPdfCacheBust((v) => v + 1);
-    } catch (err: any) {
-      toast.error(err?.message || "Falha ao gravar marcações no documento.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Falha ao gravar marcações no documento.");
     } finally {
       setSalvandoMarcacoes(false);
     }
@@ -583,8 +568,8 @@ export function CentralImpressaoClient({
         window.open(urlLote, "_blank", "noopener,noreferrer");
       }
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao preparar impressão do Pedido.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao preparar impressão do Pedido.");
     } finally {
       setGerando(false);
     }
@@ -608,8 +593,8 @@ export function CentralImpressaoClient({
       );
       window.open(urlLote, "_blank", "noopener,noreferrer");
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao imprimir lote selecionado.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao imprimir lote selecionado.");
     } finally {
       setGerando(false);
     }

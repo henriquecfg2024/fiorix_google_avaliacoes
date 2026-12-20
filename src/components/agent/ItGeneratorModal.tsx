@@ -5,14 +5,10 @@ import {
   X,
   Sparkles,
   Loader2,
-  FileCheck2,
   Send,
   AlertCircle,
   CheckCircle2,
-  ArrowRight,
   Split,
-  Eye,
-  FileText,
 } from 'lucide-react';
 import { criarPropostaAtualizacao } from '@/app/actions/its';
 
@@ -80,8 +76,8 @@ export function ItGeneratorModal({
 
       setNovoTexto(data.novoTexto);
       setResumoMudancas(data.resumoMudancas || 'Procedimento reestruturado com sucesso.');
-    } catch (err: any) {
-      setErro(err?.message || 'Erro inesperado na geração com IA.');
+    } catch (err: unknown) {
+      setErro((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Erro inesperado na geração com IA.');
     } finally {
       setGerando(false);
     }
@@ -117,8 +113,8 @@ export function ItGeneratorModal({
         setRotinaMudou('');
         setSucesso('');
       }, 2000);
-    } catch (err: any) {
-      setErro(err?.message || 'Falha ao registrar proposta.');
+    } catch (err: unknown) {
+      setErro((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha ao registrar proposta.');
     } finally {
       setEnviandoProposta(false);
     }

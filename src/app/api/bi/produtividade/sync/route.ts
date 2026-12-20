@@ -29,13 +29,14 @@ export async function POST(request: Request) {
     const password = canUseMssqlDirect ? process.env.MSSQL_PASSWORD : undefined;
     const database = process.env.MSSQL_DATABASE || "WEBRI";
 
-    let rowsToUpsert: any[] = [];
+    let rowsToUpsert: Array<Record<string, unknown>> = [];
     let isSimulated = false;
 
-    let sql: any = null;
+    let sql: (typeof import("mssql") & { close: () => Promise<void> }) | null = null;
     if (server && user && password) {
       try {
-        sql = require("mssql");
+        const mssqlMod = await import("mssql");
+        sql = (mssqlMod.default ?? mssqlMod) as typeof import("mssql") & { close: () => Promise<void> };
       } catch (e) {
         console.warn("MSSQL package loading error:", e);
       }
@@ -61,18 +62,18 @@ export async function POST(request: Request) {
         .input("DataFinal", sql.VarChar, endDate)
         .query(`EXEC pr_Fiorix_BI_Produtividade @DataInicial, @DataFinal, '0'`);
 
-      rowsToUpsert = result.recordset.map((row: any) => ({
+      rowsToUpsert = result.recordset.map((row: Record<string, unknown>) => ({
         tenant_id: tenantId,
         data: row.DATA || row.data || row.Data,
-        hora_num: parseInt(row.HORA_NUM || row.hora_num || 0, 10),
+        hora_num: parseInt(String(row.HORA_NUM || row.hora_num || 0), 10),
         dia_semana: row.DIA_SEMANA || row.dia_semana || "Monday",
         hora: row.HORA || row.hora || "00:00",
-        pedido: parseInt(row.PEDIDO || row.pedido || 0, 10),
+        pedido: parseInt(String(row.PEDIDO || row.pedido || 0), 10),
         nome: row.NOME || row.nome || "Outro",
         tipo: row.TIPO || row.tipo || "TÍTULO",
         tipo_pedido: row.TIPO_PEDIDO || row.tipo_pedido || "PRENOTADO",
         tipo_detalhado: row.TIPO_DETALHADO || row.tipo_detalhado || "",
-        quantidade: parseInt(row.QUANTIDADE || row.quantidade || 1, 10),
+        quantidade: parseInt(String(row.QUANTIDADE || row.quantidade || 1), 10),
       }));
 
       await sql.close();
@@ -155,7 +156,7 @@ export async function POST(request: Request) {
 
       if (error) {
         console.error("Erro no upsert do Supabase:", error);
-        throw new Error(error.message);
+        throw new Error((error instanceof Error ? error.message : String(error)));
       }
       
       insertedCount += chunk.length;
@@ -170,7 +171,7 @@ export async function POST(request: Request) {
       inserted: insertedCount,
       simulated: isSimulated,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Erro na rota de sync:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno na sincronização" },

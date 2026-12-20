@@ -2,7 +2,7 @@
 
 
 
-import React, { useState, useEffect, useTransition, useId, useRef } from 'react';
+import React, { useState, useEffect, useTransition, useRef } from 'react';
 
 import { useRouter } from 'next/navigation';
 
@@ -12,9 +12,7 @@ import {
 
   Upload,
 
-  Copy,
 
-  Check,
 
   FileText,
 
@@ -26,11 +24,9 @@ import {
 
   AlertCircle,
 
-  ExternalLink,
 
   Shield,
 
-  Layers,
 
   ArrowUpRight,
   Eye,
@@ -38,20 +34,14 @@ import {
   XCircle,
   Trash2,
   Users,
-  UserPlus,
-  UserMinus,
-  ArrowLeftRight,
-  Search,
-  BadgeCheck,
   Bell,
   ArrowRight,
-  CheckCheck,
   ChevronRight,
 } from 'lucide-react';
 
-import { MinhaItPageData, MinhaItCustodiaItem, ItEnviadaColaborador, publicarNovaVersaoIT, submeterItColaborador } from '@/app/actions/minha-it';
+import { MinhaItPageData, publicarNovaVersaoIT, submeterItColaborador } from '@/app/actions/minha-it';
 
-import { getITUploadSignedUrl, cancelarEnvioIt, excluirRascunhoIt, getParticipantesIt, adicionarParticipanteIt, removerParticipanteIt, transferirResponsabilidadeIt, buscarColaboradoresParaVincular, ItParticipante, PapelNaIt, criarPropostaAtualizacao, getPropostasIt, responderPropostaAtualizacao, cancelarProposta, ItProposta, getNotificacoesUsuario, marcarNotificacaoLida, marcarTodasNotificacoesLidas, FiorixNotificacao } from '@/app/actions/its';
+import { cancelarEnvioIt, excluirRascunhoIt, getParticipantesIt, ItParticipante, criarPropostaAtualizacao, getNotificacoesUsuario, marcarNotificacaoLida, marcarTodasNotificacoesLidas, FiorixNotificacao } from '@/app/actions/its';
 import { uploadItPdfDirectly } from '@/lib/it-upload-helper';
 
 import { AlertaResponsavelTecnico } from './AlertaResponsavelTecnico';
@@ -143,22 +133,16 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
 
 
-  const { hasCustodia, currentUser, cartorioNome, cartorioUnidade, itsCustodia, currentIt, isSupervisao, responsavelRealNome, itsByParticipation } = initialData;
+  const { hasCustodia, currentUser, itsCustodia, currentIt, isSupervisao, responsavelRealNome, itsByParticipation } = initialData;
 
   // Papel do usuário na IT selecionada (via participants)
   const [gerenciarItId, setGerenciarItId] = useState<string | null>(null);
-  const [participantes, setParticipantes] = useState<ItParticipante[]>([]);
-  const [loadingParticipantes, setLoadingParticipantes] = useState(false);
-  const [buscaParticipante, setBuscaParticipante] = useState('');
-  const [resultadosBusca, setResultadosBusca] = useState<Array<{ id: string; nome: string; email: string; departamento: string; cargo: string; mesmoSetor: boolean }>>([]);
-  const [buscandoUser, setBuscandoUser] = useState(false);
-  const [adicionandoId, setAdicionandoId] = useState<string | null>(null);
-  const [gerenciarError, setGerenciarError] = useState('');
-  const [gerenciarSuccess, setGerenciarSuccess] = useState('');
-  const [transferirModal, setTransferirModal] = useState(false);
-  const [transferirParaId, setTransferirParaId] = useState('');
-  const [transferirMotivo, setTransferirMotivo] = useState('');
-  const [transferirManter, setTransferirManter] = useState(true);
+  const [, setParticipantes] = useState<ItParticipante[]>([]);
+  const [, setLoadingParticipantes] = useState(false);
+  const [, setBuscaParticipante] = useState('');
+  const [, setResultadosBusca] = useState<Array<{ id: string; nome: string; email: string; departamento: string; cargo: string; mesmoSetor: boolean }>>([]);
+  const [, setGerenciarError] = useState('');
+  const [, setGerenciarSuccess] = useState('');
 
   async function abrirGerenciarModal(itId: string) {
     setGerenciarItId(itId);
@@ -172,60 +156,6 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
     setLoadingParticipantes(false);
   }
 
-  async function handleBuscarUser(itId: string) {
-    if (!buscaParticipante.trim()) return;
-    setBuscandoUser(true);
-    const res = await buscarColaboradoresParaVincular(itId, buscaParticipante);
-    setResultadosBusca(res.usuarios || []);
-    setBuscandoUser(false);
-  }
-
-  async function handleAdicionarParticipante(itId: string, usuarioId: string, papel: PapelNaIt) {
-    setAdicionandoId(usuarioId);
-    setGerenciarError('');
-    const res = await adicionarParticipanteIt({ itId, usuarioId, papel });
-    if (res.success) {
-      setGerenciarSuccess('Participante adicionado com sucesso.');
-      setResultadosBusca([]);
-      setBuscaParticipante('');
-      const reload = await getParticipantesIt(itId);
-      setParticipantes(reload.participantes || []);
-    } else {
-      setGerenciarError(res.error || 'Erro ao adicionar.');
-    }
-    setAdicionandoId(null);
-  }
-
-  async function handleRemoverParticipante(itId: string, usuarioId: string, nome: string) {
-    const motivo = prompt(`Motivo para remover ${nome} desta IT (obrigatório):`);
-    if (!motivo?.trim()) return;
-    setGerenciarError('');
-    const res = await removerParticipanteIt(itId, usuarioId, motivo);
-    if (res.success) {
-      setGerenciarSuccess('Participante removido.');
-      const reload = await getParticipantesIt(itId);
-      setParticipantes(reload.participantes || []);
-    } else {
-      setGerenciarError(res.error || 'Erro ao remover.');
-    }
-  }
-
-  async function handleTransferirResponsabilidade(itId: string) {
-    if (!transferirParaId || !transferirMotivo.trim()) {
-      setGerenciarError('Selecione o novo responsável e informe o motivo.');
-      return;
-    }
-    const res = await transferirResponsabilidadeIt({ itId, novoResponsavelId: transferirParaId, motivo: transferirMotivo, manterComoCorresponsavel: transferirManter });
-    if (res.success) {
-      setTransferirModal(false);
-      setGerenciarSuccess('Responsabilidade transferida com sucesso.');
-      const reload = await getParticipantesIt(itId);
-      setParticipantes(reload.participantes || []);
-    } else {
-      setGerenciarError(res.error || 'Erro ao transferir.');
-    }
-  }
-
   // ── FASE 3: Propostas de atualização ──────────────────────────
   const [propostaModal, setPropostaModal] = useState(false);
   const [propostaItId, setPropostaItId] = useState<string | null>(null);
@@ -235,12 +165,6 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
   const [propostaEnviando, setPropostaEnviando] = useState(false);
   const [propostaError, setPropostaError] = useState('');
   const [propostaSuccess, setPropostaSuccess] = useState('');
-
-  const [listaPropostas, setListaPropostas] = useState<ItProposta[]>([]);
-  const [propostasLoading, setPropostasLoading] = useState(false);
-  const [propostaRespondendoId, setPropostaRespondendoId] = useState<string | null>(null);
-  const [propostaResposta, setPropostaResposta] = useState('');
-  const [propostaRespostaError, setPropostaRespostaError] = useState('');
 
   async function abrirPropostaModal(itId: string) {
     setPropostaItId(itId);
@@ -265,26 +189,6 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
       setPropostaError(res.error || 'Erro ao enviar proposta.');
     }
     setPropostaEnviando(false);
-  }
-
-  async function carregarPropostas(itId: string) {
-    setPropostasLoading(true);
-    const res = await getPropostasIt(itId);
-    setListaPropostas(res.propostas || []);
-    setPropostasLoading(false);
-  }
-
-  async function handleResponderProposta(propostaId: string, acao: 'aceita' | 'recusada' | 'esclarecimento') {
-    if (!propostaResposta.trim()) { setPropostaRespostaError('A resposta é obrigatória.'); return; }
-    const res = await responderPropostaAtualizacao({ propostaId, acao, resposta: propostaResposta });
-    if (res.success) {
-      setPropostaRespondendoId(null);
-      setPropostaResposta('');
-      setPropostaRespostaError('');
-      if (currentIt) await carregarPropostas(currentIt.id);
-    } else {
-      setPropostaRespostaError(res.error || 'Erro ao responder.');
-    }
   }
 
   // ── FASE 4: Notificações ──────────────────────────────────────
@@ -316,7 +220,6 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
   // Carregar notificações na montagem
   useEffect(() => { carregarNotificacoes(); }, []);
 
-  const [copiedHash, setCopiedHash] = useState(false);
 
 
 
@@ -457,20 +360,6 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
   }
 
 
-
-  // Helper para copiar Hash
-
-  function handleCopyHash() {
-
-    if (!currentIt?.hashVersao) return;
-
-    navigator.clipboard.writeText(currentIt.hashVersao);
-
-    setCopiedHash(true);
-
-    setTimeout(() => setCopiedHash(false), 2000);
-
-  }
 
 
 
@@ -618,9 +507,9 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
         setConfirmouRevisao(false);
         setUploadSuccess(false);
       }, 1500);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Erro na publicação:', err);
-      setUploadError(err?.message || 'Erro inesperado durante a publicação.');
+      setUploadError((err instanceof Error ? err.message : undefined) || 'Erro inesperado durante a publicação.');
     } finally {
       setIsUploading(false);
     }
@@ -662,8 +551,8 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
         setIsCadastroOpen(false); setCadastroSuccess(false); setCadastroTitulo('');
         setCadastroObjetivo(''); setCadastroFile(null);
       }, 3500);
-    } catch (err: any) {
-      setCadastroError(err?.message || 'Erro inesperado.');
+    } catch (err: unknown) {
+      setCadastroError((err instanceof Error ? err.message : undefined) || 'Erro inesperado.');
     } finally {
       setCadastroSubmitting(false);
     }

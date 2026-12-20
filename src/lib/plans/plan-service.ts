@@ -121,7 +121,7 @@ export async function getTenantAllowedModules(tenantId: string): Promise<string[
 
     // 1. Tenta buscar plano personalizado ou oficial no banco se a tabela existir
     try {
-      const customPlan = await prisma.$queryRawUnsafe<any[]>(
+      const customPlan = await prisma.$queryRawUnsafe<Array<{ id?: string; planSlug?: string; plan?: string; [key: string]: unknown }>>(
         `
         SELECT modules FROM public.fiorix_saas_plans
         WHERE (tenant_id = $1 OR code = $2) AND is_active = true
@@ -134,7 +134,7 @@ export async function getTenantAllowedModules(tenantId: string): Promise<string[
 
       if (customPlan.length > 0 && customPlan[0].modules) {
         const rawJson = customPlan[0].modules;
-        planModules = Array.isArray(rawJson) ? rawJson : JSON.parse(rawJson);
+        planModules = Array.isArray(rawJson) ? rawJson : JSON.parse(String(rawJson));
       }
     } catch {
       // Tabela fiorix_saas_plans pode não estar criada em ambientes anteriores
@@ -357,7 +357,7 @@ export async function hasActionPermission(
 
   // 3. Consulta políticas dinâmicas do banco com fallback para matriz estática
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
       `
       SELECT can_view, can_create, can_edit, can_approve, can_delete, can_export, can_admin
       FROM public.fiorix_saas_role_policies

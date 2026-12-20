@@ -36,7 +36,7 @@ export async function GET(request: Request) {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in BI atrasados API route:', error);
     return NextResponse.json(
       { success: false, error: 'Erro ao carregar lista de títulos atrasados' },

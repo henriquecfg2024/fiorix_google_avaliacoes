@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Users,
   CheckCheck,
-  Check,
   Pin,
   Archive,
   ArchiveRestore,
@@ -19,7 +18,6 @@ import {
   Volume2,
   MessageCircleDashed,
   MoreVertical,
-  Filter,
   MessageSquare,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -455,7 +453,7 @@ export function ConversasSidebar({
                       className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleContextMenu(e as any, c);
+                        handleContextMenu(e as unknown as React.MouseEvent, c);
                       }}
                     >
                       <MoreVertical className="w-3.5 h-3.5" />

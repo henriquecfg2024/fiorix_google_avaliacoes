@@ -58,7 +58,7 @@ export async function POST(request: Request) {
         idAndamento: saved.idAndamento.toString(),
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("ERRO_QUALIDADE_REVISAR_CAUSA_POST:", error);
     return NextResponse.json(
       { success: false, error: "Falha ao gravar revisão de causa." },

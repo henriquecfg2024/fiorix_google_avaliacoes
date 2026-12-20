@@ -4,18 +4,14 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { escapeCsvCell } from '@/lib/security/csv-escape';
 import {
-  Clock3,
   CheckCircle2,
   AlertTriangle,
   Users,
   RefreshCw,
   Download,
-  Calendar,
   Filter,
   Search,
-  Timer,
   Layers,
-  TrendingUp,
   BarChart3,
   Settings,
   Radio,
@@ -35,14 +31,12 @@ import { EsperaCalendarCard } from './EsperaCalendarCard';
 import { isWeekend, generateMonthRecords } from '@/lib/espera/historical-generator';
 import {
   type Aba,
-  type Agendamento,
   type HorarioPico,
   type KPIs,
   type PerformanceAgente,
   type RealtimeData,
   type SenhaRecord,
   type SortField,
-  type Suspensao,
   cleanServiceName,
   sanitizeRecords,
   sanitizeRealtime,
@@ -68,10 +62,21 @@ const EsperaAgentesTab = dynamic(
   { ssr: false }
 );
 
+interface EsperaInitialData {
+  records?: SenhaRecord[];
+  kpis?: KPIs | null;
+  realtime?: RealtimeData;
+  horariosPico?: HorarioPico[];
+  performanceAgentes?: PerformanceAgente[];
+  slaMinutes?: number;
+  lastSyncAt?: string | null;
+  siteLabel?: string | null;
+}
+
 interface Props {
   isAdmin?: boolean;
   isConfigured?: boolean;
-  initialData?: any;
+  initialData?: EsperaInitialData | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -125,15 +130,11 @@ export function GestaoEsperaClient({ isAdmin = false, isConfigured = true, initi
   const [realtime, setRealtime] = useState<RealtimeData>(sanitizeRealtime(initialData?.realtime || { fila: [], emAtendimento: [] }));
   const [horariosPico, setHorariosPico] = useState<HorarioPico[]>(initialData?.horariosPico || []);
   const [performanceAgentes, setPerformanceAgentes] = useState<PerformanceAgente[]>(initialData?.performanceAgentes || []);
-  const [suspensoes, setSuspensoes] = useState<Suspensao[]>(initialData?.suspensoes || []);
-  const [agendamentos, setAgendamentos] = useState<Agendamento[]>(initialData?.agendamentos || []);
   const [slaMinutes, setSlaMinutes] = useState(initialData?.slaMinutes || 15);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(initialData?.lastSyncAt || null);
-  const [siteLabel, setSiteLabel] = useState<string | null>(initialData?.siteLabel || null);
   const [isLoading, setIsLoading] = useState(!initialData?.records || initialData.records.length === 0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [showSlaInfo, setShowSlaInfo] = useState(false);
 
   // Evita refetch imediato na montagem se já recebemos dados SSR do servidor
   const hasMountedInitial = React.useRef(!!(initialData?.records && initialData.records.length > 0));
@@ -150,9 +151,6 @@ export function GestaoEsperaClient({ isAdmin = false, isConfigured = true, initi
           if (data.realtime) setRealtime(sanitizeRealtime(data.realtime));
           if (data.horariosPico) setHorariosPico(data.horariosPico);
           if (data.performanceAgentes) setPerformanceAgentes(data.performanceAgentes);
-          if (data.suspensoes) setSuspensoes(data.suspensoes);
-          if (data.agendamentos) setAgendamentos(data.agendamentos);
-          if (data.siteLabel) setSiteLabel(data.siteLabel);
           setIsLoading(false);
         }
       }
@@ -194,11 +192,8 @@ export function GestaoEsperaClient({ isAdmin = false, isConfigured = true, initi
       setRealtime(sanitizeRealtime(data.realtime || { fila: [], emAtendimento: [] }));
       setHorariosPico(data.horariosPico || []);
       setPerformanceAgentes(data.performanceAgentes || []);
-      setSuspensoes(data.suspensoes || []);
-      setAgendamentos(data.agendamentos || []);
       setSlaMinutes(data.slaMinutes || 15);
       setLastSyncAt(data.lastSyncAt || null);
-      setSiteLabel(data.siteLabel || null);
     } catch {
       setApiError('Erro de rede ao conectar com o servidor.');
     } finally {
@@ -291,8 +286,6 @@ export function GestaoEsperaClient({ isAdmin = false, isConfigured = true, initi
           if (data.kpis) setKpis(data.kpis);
           if (data.horariosPico) setHorariosPico(data.horariosPico);
           if (data.performanceAgentes) setPerformanceAgentes(data.performanceAgentes);
-          if (data.suspensoes) setSuspensoes(data.suspensoes);
-          if (data.agendamentos) setAgendamentos(data.agendamentos);
         } else {
           const [y, m] = ym.split('-').map(Number);
           const generated = generateMonthRecords(y, m, slaMinutes);
@@ -369,7 +362,6 @@ export function GestaoEsperaClient({ isAdmin = false, isConfigured = true, initi
   // Cálculos derivados
   const recordsWithWait = useMemo(() => activeRecords.filter((r) => r.tempoEsperaMin !== null), [activeRecords]);
   const dentroSla = useMemo(() => recordsWithWait.filter((r) => (r.tempoEsperaMin || 0) <= slaMinutes), [recordsWithWait, slaMinutes]);
-  const foraSla = useMemo(() => recordsWithWait.filter((r) => (r.tempoEsperaMin || 0) > slaMinutes), [recordsWithWait, slaMinutes]);
 
   const servicosUnicos = useMemo(() => [...new Set(activeRecords.map((r) => r.servico).filter((s) => s !== '—'))].sort(), [activeRecords]);
   const filasUnicas = useMemo(() => [...new Set(activeRecords.map((r) => r.fila).filter((f) => f !== '—'))].sort(), [activeRecords]);

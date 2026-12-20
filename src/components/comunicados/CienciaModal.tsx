@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   CheckCircle2,
   FileText,
@@ -77,7 +77,7 @@ export function CienciaModal({ comunicado, onClose, onSuccess }: CienciaModalPro
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, submitting]);
 
-  const checkScroll = () => {
+  const checkScroll = useCallback(() => {
     if (isJaCiente) {
       setHasScrolledToBottom(true);
       return;
@@ -95,7 +95,7 @@ export function CienciaModal({ comunicado, onClose, onSuccess }: CienciaModalPro
     if (progress >= 85) {
       setHasScrolledToBottom(true);
     }
-  };
+  }, [isJaCiente]);
 
   useEffect(() => {
     checkScroll();
@@ -107,7 +107,7 @@ export function CienciaModal({ comunicado, onClose, onSuccess }: CienciaModalPro
       clearTimeout(t2);
       window.removeEventListener("resize", checkScroll);
     };
-  }, [comunicado, isJaCiente]);
+  }, [comunicado, isJaCiente, checkScroll]);
 
   const handleScroll = () => {
     checkScroll();
@@ -135,8 +135,8 @@ export function CienciaModal({ comunicado, onClose, onSuccess }: CienciaModalPro
 
       setResultadoCiencia(data);
       onSuccess(data.comprovanteHash);
-    } catch (err: any) {
-      alert(err.message || "Falha ao registrar ciência.");
+    } catch (err: unknown) {
+      alert((err instanceof Error ? err.message : String(err)) || "Falha ao registrar ciência.");
     } finally {
       setSubmitting(false);
     }

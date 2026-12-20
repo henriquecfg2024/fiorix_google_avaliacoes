@@ -18,7 +18,7 @@ import {
 import { ConversasSidebar, SidebarFilter } from './ConversasSidebar';
 import { ChatArea } from './ChatArea';
 import { NovaConversaModal } from './NovaConversaModal';
-import { MessageSquare, MessagesSquare, BellRing, Volume2, X } from 'lucide-react';
+import { MessageSquare, MessagesSquare, BellRing, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { notifyNewMessage } from '@/lib/notifications/desktop';
 import { playNotificationChime } from '@/lib/notifications/sound';
@@ -99,7 +99,7 @@ export function MensagensClient({
       } else if (res.error) {
         toast.error(res.error, { duration: 9000 });
       }
-    } catch (err: any) {
+    } catch {
       toast.error('Erro ao ativar notificações no navegador.');
     } finally {
       setActivatingNotifications(false);
@@ -113,7 +113,6 @@ export function MensagensClient({
 
   // Presença: usuários digitando por conversa e online
   const [typingByConversation, setTypingByConversation] = useState<Record<string, Record<string, string>>>({});
-  const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
 
   // Cache em memória de mensagens por conversa para navegação ultra-rápida (0ms)
   const messagesCacheRef = useRef<Map<string, SerializedMessage[]>>(new Map());
@@ -183,6 +182,9 @@ export function MensagensClient({
   }, [activeConversationId]);
 
   // ── Realtime: mensagens + reações + deleções ──────────────────────────
+  const conversationsRef = React.useRef(conversations);
+  conversationsRef.current = conversations;
+
   useEffect(() => {
     if (!tenantId || !currentUserId) return;
 
@@ -190,7 +192,7 @@ export function MensagensClient({
     const channel = supabase.channel(channelName);
 
     channel
-      .on('broadcast', { event: 'new_message' }, (payload: any) => {
+      .on('broadcast', { event: 'new_message' }, (payload: { payload: { messageId: string; conversationId: string; senderId: string; senderName: string; senderRole: string; tipo?: string; conteudo: string; createdAt: string; isGroup?: boolean; conversationTitle?: string; hasAttachments?: boolean; replyTo?: { id: string; conteudo: string; remetenteNome: string } | null; anexos?: Array<{ id: string; nomeArquivo: string; tamanhoBytes: number; mimeType: string }> } }) => {
         const data = payload.payload;
         if (!data) return;
 
@@ -236,7 +238,7 @@ export function MensagensClient({
             messagesCacheRef.current.set(data.conversationId, [...cached, newMsg]);
           }
 
-          const conv = conversations.find((c) => c.id === data.conversationId);
+          const conv = conversationsRef.current.find((c) => c.id === data.conversationId);
           const isMuted = conv?.isMuted ?? false;
           if (!isMuted) {
             toast(data.isGroup ? data.conversationTitle || 'Grupo' : data.senderName, {
@@ -257,7 +259,7 @@ export function MensagensClient({
         // Alertas sonoros e notificações de área de trabalho para mensagens recebidas
         const isFromMe = data.senderId === currentUserId;
         if (!isFromMe) {
-          const conv = conversations.find((c) => c.id === data.conversationId);
+          const conv = conversationsRef.current.find((c) => c.id === data.conversationId);
           const isMuted = conv?.isMuted ?? false;
 
           if (!isMuted) {
@@ -316,7 +318,7 @@ export function MensagensClient({
           return [updated, ...remaining];
         });
       })
-      .on('broadcast', { event: 'message_deleted' }, (payload: any) => {
+      .on('broadcast', { event: 'message_deleted' }, (payload: { payload: { messageId: string; conversationId: string } }) => {
         const { messageId } = payload.payload || {};
         if (!messageId) return;
         setMessages((prev) => {
@@ -329,7 +331,7 @@ export function MensagensClient({
           return updated;
         });
       })
-      .on('broadcast', { event: 'message_edited' }, (payload: any) => {
+      .on('broadcast', { event: 'message_edited' }, (payload: { payload: { messageId: string; conversationId: string; newConteudo: string; editedAt?: string | null } }) => {
         const { messageId, newConteudo, editedAt } = payload.payload || {};
         if (!messageId) return;
         setMessages((prev) => {
@@ -342,7 +344,7 @@ export function MensagensClient({
           return updated;
         });
       })
-      .on('broadcast', { event: 'reaction' }, (payload: any) => {
+      .on('broadcast', { event: 'reaction' }, (payload: { payload: { messageId: string; conversationId: string; emoji: string; userId: string; action: 'add' | 'remove' } }) => {
         const { messageId, emoji, userId, action } = payload.payload || {};
         if (!messageId) return;
         setMessages((prev) => {
@@ -383,7 +385,7 @@ export function MensagensClient({
           return updated;
         });
       })
-      .on('broadcast', { event: 'typing' }, (payload: any) => {
+      .on('broadcast', { event: 'typing' }, (payload: { payload: { conversationId: string; userId: string; userName: string; isTyping: boolean } }) => {
         const { userId, userName, conversationId } = payload.payload || {};
         if (!userId || userId === currentUserId || !conversationId) return;
 

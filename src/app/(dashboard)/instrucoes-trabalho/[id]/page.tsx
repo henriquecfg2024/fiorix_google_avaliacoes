@@ -20,8 +20,9 @@ export default async function InstrucaoTrabalhoDetailPage({ params }: PageProps)
   let data = null;
   try {
     data = await getItDetailData(id);
-  } catch (err: any) {
-    if (err?.digest?.startsWith?.('NEXT_NOT_FOUND') || err?.message === 'NEXT_NOT_FOUND') {
+  } catch (err: unknown) {
+    const e = err as { digest?: string; message?: string } | null;
+    if (e?.digest?.startsWith?.('NEXT_NOT_FOUND') || e?.message === 'NEXT_NOT_FOUND') {
       throw err;
     }
     console.error('Erro ao carregar detalhe da IT:', err);

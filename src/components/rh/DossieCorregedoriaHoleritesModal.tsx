@@ -69,8 +69,8 @@ export function DossieCorregedoriaHoleritesModal({
     try {
       const data = await obterDossieCorregedoriaHoleritesAction(targetAno);
       setDossie(data);
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao carregar o Dossiê de Rastreabilidade.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Erro ao carregar o Dossiê de Rastreabilidade.");
     } finally {
       setLoading(false);
     }

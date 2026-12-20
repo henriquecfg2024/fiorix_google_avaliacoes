@@ -38,21 +38,21 @@ describe('connector tenant contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     compareSecret.mockResolvedValue(true);
-    (prisma.connector.findUnique as any).mockResolvedValue({
+    (prisma.connector.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: connectorId,
       tenantId: tenantA,
       enabled: true,
       credentialIdentifier: 'hash',
       tenant: { id: tenantA }
     });
-    (prisma.connectorSyncBatch.findUnique as any).mockResolvedValue(null);
-    (prisma.connectorSyncBatch.create as any).mockResolvedValue({
+    (prisma.connectorSyncBatch.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    (prisma.connectorSyncBatch.create as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: 'batch-row', chunkCount: 1, chunksReceived: 0, recordsReceived: 0, recordsInserted: 0, status: 'receiving', syncMode: 'full'
     });
-    (prisma.connectorSyncBatch.update as any).mockResolvedValue({
+    (prisma.connectorSyncBatch.update as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: 'batch-row', chunkCount: 1, chunksReceived: 1, recordsReceived: 0, recordsInserted: 0, status: 'completed', syncMode: 'full'
     });
-    (prisma.connectorSyncStaging.findUnique as any).mockResolvedValue(null);
+    (prisma.connectorSyncStaging.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(null);
   });
 
   it('accepts an omitted tenant_id and persists only under the authenticated tenant', async () => {
@@ -73,14 +73,14 @@ describe('connector tenant contract', () => {
   });
 
   it('rejects invalid Connector and invalid secret', async () => {
-    (prisma.connector.findUnique as any).mockResolvedValueOnce(null);
+    (prisma.connector.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null);
     expect((await POST(request(payload))).status).toBe(401);
     compareSecret.mockResolvedValue(false);
     expect((await POST(request(payload))).status).toBe(401);
   });
 
   it('rejects a Connector that has no internal tenant', async () => {
-    (prisma.connector.findUnique as any).mockResolvedValue({
+    (prisma.connector.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: connectorId, tenantId: '', enabled: true, credentialIdentifier: 'hash', tenant: null
     });
     expect((await POST(request(payload))).status).toBe(401);
@@ -88,8 +88,8 @@ describe('connector tenant contract', () => {
   });
 
   it('keeps idempotent chunks out of staging', async () => {
-    (prisma.connectorSyncBatch.findUnique as any).mockResolvedValue({ id: 'existing', chunkCount: 1, chunksReceived: 1, recordsReceived: 0, status: 'completed', syncMode: 'full' });
-    (prisma.connectorSyncStaging.findUnique as any).mockResolvedValue({ id: 'existing-chunk' });
+    (prisma.connectorSyncBatch.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'existing', chunkCount: 1, chunksReceived: 1, recordsReceived: 0, status: 'completed', syncMode: 'full' });
+    (prisma.connectorSyncStaging.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'existing-chunk' });
     const body = await (await POST(request(payload))).json();
     expect(body.alreadyProcessed).toBe(true);
     expect(prisma.connectorSyncStaging.create).not.toHaveBeenCalled();

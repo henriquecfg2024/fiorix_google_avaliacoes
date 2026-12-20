@@ -69,7 +69,7 @@ export async function POST(req: Request) {
 
     const secret = authHeader.replace('Bearer ', '').trim();
 
-    let body: any;
+    let body: unknown;
     try {
       body = await req.json();
     } catch {
@@ -238,13 +238,13 @@ export async function POST(req: Request) {
 
       if (upsertOperations.length > 0) {
         try {
-          if (typeof (prisma as any).$transaction === 'function') {
+          if (typeof (prisma as { $transaction?: unknown }).$transaction === 'function') {
             await prisma.$transaction(upsertOperations);
           } else {
             await Promise.all(upsertOperations);
           }
-        } catch (upsertErr: any) {
-          console.warn('[Connector Status] Falha no upsert em lote das fontes:', upsertErr?.message);
+        } catch (upsertErr: unknown) {
+          console.warn('[Connector Status] Falha no upsert em lote das fontes:', (upsertErr instanceof Error ? (upsertErr instanceof Error ? upsertErr.message : String(upsertErr)) : undefined));
         }
       }
     }
@@ -258,8 +258,8 @@ export async function POST(req: Request) {
         reportedVersion: version ?? authResult.connector.version ?? null,
         details: mergedDetails,
       });
-    } catch (haErr: any) {
-      console.warn('[Connector Status] Falha transitória ao calcular diretiva HA:', haErr?.message);
+    } catch (haErr: unknown) {
+      console.warn('[Connector Status] Falha transitória ao calcular diretiva HA:', (haErr instanceof Error ? (haErr instanceof Error ? haErr.message : String(haErr)) : undefined));
     }
 
     return jsonResponse(

@@ -40,15 +40,21 @@ export async function GET(req: NextRequest) {
     const ano = anoParam ? parseInt(anoParam, 10) : null;
 
     const holerites = ano
-      ? todosHolerites.filter((h: any) => h.ano === ano)
+      ? todosHolerites.filter((h) => h.ano === ano)
       : todosHolerites;
 
-    const holeriteIds = holerites.map((h: any) => String(h.id));
-    const extraMap = new Map<string, any>();
+    const holeriteIds = holerites.map((h) => String(h.id));
+    interface HoleriteApiExtra {
+      id: string;
+      primeira_visualizacao_em?: string | Date | null;
+      ciencia_confirmada_em?: string | Date | null;
+      ciencia_comprovante_hash?: string | null;
+    }
+    const extraMap = new Map<string, HoleriteApiExtra>();
 
     if (holeriteIds.length > 0) {
       try {
-        const extraRows = await prisma.$queryRawUnsafe<any[]>(
+        const extraRows = await prisma.$queryRawUnsafe<HoleriteApiExtra[]>(
           `SELECT id, primeira_visualizacao_em, ciencia_confirmada_em, ciencia_comprovante_hash
            FROM public.fiorix_holerites
            WHERE tenant_id = $1 AND usuario_id = $2`,
@@ -61,7 +67,7 @@ export async function GET(req: NextRequest) {
       } catch {
         // Fallback retrocompatível caso apenas primeira_visualizacao_em exista
         try {
-          const fallbackRows = await prisma.$queryRawUnsafe<any[]>(
+          const fallbackRows = await prisma.$queryRawUnsafe<HoleriteApiExtra[]>(
             `SELECT id, primeira_visualizacao_em
              FROM public.fiorix_holerites
              WHERE tenant_id = $1 AND usuario_id = $2`,
@@ -100,7 +106,7 @@ export async function GET(req: NextRequest) {
           })
         : [];
 
-    const logsByHolerite = new Map<string, any[]>();
+    const logsByHolerite = new Map<string, Array<{ recursoId?: string | null; usuarioId: string; tipo: string; dataAcesso: Date | string; ip?: string | null; metadata?: unknown }>>();
     for (const lg of logs) {
       if (!lg.recursoId) continue;
       const arr = logsByHolerite.get(lg.recursoId) || [];
@@ -108,7 +114,7 @@ export async function GET(req: NextRequest) {
       logsByHolerite.set(lg.recursoId, arr);
     }
 
-    const holeritesSeguros = holerites.map((h: any) => {
+    const holeritesSeguros = holerites.map((h) => {
       const extra = extraMap.get(h.id);
       const classif = classificarAcessosHolerite({
         titularUsuarioId: user.id,
@@ -119,7 +125,7 @@ export async function GET(req: NextRequest) {
       });
 
       const logCienciaMetadataHash = (logsByHolerite.get(h.id) || []).find(
-        (l: any) => l.tipo === "holerite_ciencia_confirmada"
+        (l) => l.tipo === "holerite_ciencia_confirmada"
       );
 
       return {
@@ -149,8 +155,8 @@ export async function GET(req: NextRequest) {
       holerites: holeritesSeguros,
       userName: user.name || "Colaborador",
     });
-  } catch (error: any) {
-    if (error?.message?.includes("Não autorizado")) {
+  } catch (error: unknown) {
+    if ((error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined)?.includes("Não autorizado")) {
       return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
     }
     console.error("[Holerites API] Erro:", error);

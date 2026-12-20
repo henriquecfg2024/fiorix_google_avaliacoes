@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Building2, ChevronLeft, Home, Loader2, LogOut, Search } from "lucide-react";
@@ -191,8 +192,8 @@ export function FiorixSidebar() {
     ? homeRoute
     : firstAllowedHref ||
       Object.values(visibleGroups)
-        .flatMap((g: any) => (g?.href ? [{ href: g.href }] : g?.items || []))
-        .map((i: any) => i.href)[0] ||
+        .flatMap((g) => (g?.href ? [{ href: g.href }] : g?.items || []))
+        .map((i) => i.href)[0] ||
       "/minha-conta";
 
   const renderUserMenuPopoverContent = () => (
@@ -280,9 +281,12 @@ export function FiorixSidebar() {
                 className="flex items-center overflow-hidden group cursor-pointer min-w-0"
                 title="FIORIX - Gestão de Qualidade"
               >
-                <img
+                <Image
                   src="/logo-fiorix.png"
                   alt="FIORIX Gestão de Qualidade"
+                  width={180}
+                  height={32}
+                  unoptimized
                   className="h-8 w-auto max-w-[180px] object-contain select-none group-hover:scale-[1.02] transition-transform"
                   draggable={false}
                 />
@@ -548,11 +552,12 @@ export function FiorixSidebar() {
           )}
 
           {/* Groups */}
-          {Object.entries(visibleGroups).map(([key, group]: [string, any]) => {
+          {Object.entries(visibleGroups).map(([key, group]) => {
             const GroupIcon = group.icon;
+            const groupHref = group.href ?? "";
             const isDirectLink = Boolean(group.href);
-            const isDirectActive = isDirectLink && (pathname?.startsWith(group.href) || pathname?.startsWith("/administracao/rh"));
-            const isGroupActive = isDirectLink ? isDirectActive : group.items.some((item: any) => isActive(item.href));
+            const isDirectActive = isDirectLink && (pathname?.startsWith(groupHref) || pathname?.startsWith("/administracao/rh"));
+            const isGroupActive = isDirectLink ? isDirectActive : group.items.some((item) => isActive(item.href));
 
             if (isCollapsed) {
               if (isDirectLink) {
@@ -561,8 +566,8 @@ export function FiorixSidebar() {
                     {/* @ts-expect-error Radix UI asChild type mismatch */}
                     <TooltipTrigger asChild>
                       <Link
-                        href={group.href}
-                        onClick={() => handleNavClick(group.href)}
+                        href={groupHref}
+                        onClick={() => handleNavClick(groupHref)}
                         className={`flex items-center justify-center h-10 w-full rounded-lg transition-colors cursor-pointer ${
                           isDirectActive
                             ? "bg-white/[0.05] text-slate-200 border border-white/[0.08]"
@@ -600,7 +605,7 @@ export function FiorixSidebar() {
                     <div className="px-3 py-1.5 mb-1 border-b border-white/5 text-xs font-bold text-white/50 uppercase tracking-wider">
                       {group.label}
                     </div>
-                    {group.items.map((item: any) => {
+                    {group.items.map((item: typeof group.items[number] & { isNew?: boolean; badge?: string }) => {
                       const resolvedHref = item.href;
                       const active = isActive(resolvedHref);
                       const ItemIcon = item.icon;
@@ -653,8 +658,8 @@ export function FiorixSidebar() {
               return (
                 <Link
                   key={key}
-                  href={group.href}
-                  onClick={() => handleNavClick(group.href)}
+                  href={groupHref}
+                  onClick={() => handleNavClick(groupHref)}
                   className="block"
                 >
                   <div
@@ -681,13 +686,13 @@ export function FiorixSidebar() {
 
             return (
               // @ts-expect-error Radix UI type mismatch
-              <Accordion type="single" collapsible key={key} defaultValue={(isGroupActive || (effectiveRole === "RH" && key === "trabalho") ? key : undefined) as any}>
+              <Accordion type="single" collapsible key={key} defaultValue={(isGroupActive || (effectiveRole === "RH" && key === "trabalho") ? key : undefined) as string}>
                 <AccordionItem value={key} className="border-none">
                   <AccordionTrigger className="flex items-center justify-between px-3 py-2 rounded-lg text-xs font-bold text-slate-500 dark:text-white/70 uppercase tracking-wider hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white hover:no-underline [&_[data-slot=accordion-trigger-icon]]:text-slate-400 dark:[&_[data-slot=accordion-trigger-icon]]:text-white/60 [&_[data-slot=accordion-trigger-icon]]:size-3.5 group-hover/accordion-trigger:[&_[data-slot=accordion-trigger-icon]]:text-slate-900 dark:group-hover/accordion-trigger:[&_[data-slot=accordion-trigger-icon]]:text-white">
                     <span className="truncate">{group.label}</span>
                   </AccordionTrigger>
                   <AccordionContent className="pt-1 pb-1 space-y-1">
-                    {group.items.map((item: any) => {
+                    {group.items.map((item: typeof group.items[number] & { isNew?: boolean; badge?: string }) => {
                       const resolvedHref = item.href;
                       const active = isActive(resolvedHref);
                       const ItemIcon = item.icon;

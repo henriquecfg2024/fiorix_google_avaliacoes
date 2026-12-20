@@ -111,7 +111,7 @@ export async function getAuthenticatedGoogleClient(tenantId: string) {
   return oauth2Client;
 }
 
-export async function fetchLocations(oauth2Client: any) {
+export async function fetchLocations(oauth2Client: InstanceType<typeof google.auth.OAuth2>) {
   // Using google.mybusinessaccountmanagement to find accounts
   const accountsAPI = google.mybusinessaccountmanagement({ version: 'v1', auth: oauth2Client });
   // Using google.mybusinessbusinessinformation to find locations
@@ -211,12 +211,12 @@ export async function syncReviews(tenantId: string, triggeredBy?: string) {
       } else {
         throw new Error('Nenhum local do Google Meu Negócio foi encontrado vinculado a esta conta do Google.');
       }
-    } catch (err: any) {
-      if (err.message?.includes('deleted_client') || err.message?.includes('invalid_grant')) {
+    } catch (err: unknown) {
+      if ((err instanceof Error ? err.message : String(err))?.includes('deleted_client') || (err instanceof Error ? err.message : String(err))?.includes('invalid_grant')) {
         await prisma.googleConnection.deleteMany({ where: { tenantId } });
         throw new Error('Sua credencial do Google expirou ou foi alterada. Por favor, clique em "Conectar Conta Google" em Configurações para reconectar.');
       }
-      throw new Error(`Não foi possível obter o local do Google: ${err.message}`);
+      throw new Error(`Não foi possível obter o local do Google: ${(err instanceof Error ? err.message : String(err))}`);
     }
   }
 
@@ -227,15 +227,16 @@ export async function syncReviews(tenantId: string, triggeredBy?: string) {
   try {
     // The Google API paginates results. Fetch several pages, but stop before
     // the serverless function limit so partial progress can still be saved.
-    const reviews: any[] = [];
+    interface GoogleReviewRaw { reviewId: string; comment?: string; starRating?: string; createTime?: string; updateTime?: string; reviewer?: { displayName?: string; profilePhotoUrl?: string }; reviewReply?: { comment?: string; updateTime?: string } }
+  const reviews: GoogleReviewRaw[] = [];
     let pageToken: string | undefined;
     const syncDeadline = Date.now() + 45_000;
     for (let page = 0; page < 20; page++) {
       const remainingMs = Math.min(GOOGLE_REQUEST_TIMEOUT_MS, syncDeadline - Date.now());
       if (remainingMs < 500) break;
       const pageUrl = `https://mybusiness.googleapis.com/v4/${connection.accountId}/${connection.locationId}/reviews?pageSize=50${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
-      let response: any = null;
-      let pageError: any = null;
+      let response: { data?: { reviews?: GoogleReviewRaw[]; nextPageToken?: string; totalReviewCount?: number; averageRating?: number } } | null = null;
+      let pageError: unknown = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           response = await withTimeout(
@@ -244,9 +245,11 @@ export async function syncReviews(tenantId: string, triggeredBy?: string) {
             remainingMs
           );
           break;
-        } catch (error: any) {
+        } catch (error: unknown) {
           pageError = error;
-          const isTemporaryGoogleError = error?.status === 503 || error?.code === 503 || /temporarily|unavailable/i.test(error?.message || '');
+          const errObj = error as { status?: number; code?: number; message?: string };
+          const msg = error instanceof Error ? error.message : String(error ?? '');
+          const isTemporaryGoogleError = errObj?.status === 503 || errObj?.code === 503 || /temporarily|unavailable/i.test(msg);
           if (!isTemporaryGoogleError || attempt === 2) break;
           await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
         }
@@ -256,38 +259,38 @@ export async function syncReviews(tenantId: string, triggeredBy?: string) {
         if (reviews.length > 0) break;
         throw pageError;
       }
-      const data = response.data as any;
-      reviews.push(...(data.reviews || []).filter((item: any) => item.reviewId));
+      const data = (response?.data || {}) as { reviews?: GoogleReviewRaw[]; nextPageToken?: string; totalReviewCount?: number; averageRating?: number };
+      reviews.push(...(data.reviews || []).filter((item: GoogleReviewRaw) => item.reviewId));
       pageToken = data.nextPageToken || undefined;
       if (!pageToken) break;
     }
     const ratingMap: Record<string, number> = {
       'ONE': 1, 'TWO': 2, 'THREE': 3, 'FOUR': 4, 'FIVE': 5
     };
-    const googleIds = reviews.map((item: any) => item.reviewId);
+    const googleIds = reviews.map((item: GoogleReviewRaw) => item.reviewId);
     const existingReviews = googleIds.length > 0
       ? await prisma.review.findMany({ where: { googleId: { in: googleIds } }, select: { googleId: true } })
       : [];
     const existingIds = new Set(existingReviews.map((review) => review.googleId));
-    const newReviews = reviews.filter((item: any) => !existingIds.has(item.reviewId));
+    const newReviews = reviews.filter((item: GoogleReviewRaw) => !existingIds.has(item.reviewId));
 
     if (newReviews.length > 0) {
       await prisma.review.createMany({
         skipDuplicates: true,
-        data: newReviews.map((item: any) => ({
+        data: newReviews.map((item: GoogleReviewRaw) => ({
           googleId: item.reviewId,
           tenantId,
           reviewerName: item.reviewer?.displayName || 'Anônimo',
-          rating: ratingMap[item.starRating] || 5,
+          rating: (item.starRating ? ratingMap[item.starRating] : undefined) || 5,
           comment: cleanReviewComment(item.comment),
-          publishedAt: new Date(item.createTime),
+          publishedAt: item.createTime ? new Date(item.createTime) : new Date(),
           status: item.reviewReply ? 'RESPONDED' as const : 'PENDING' as const
         }))
       });
     }
 
-    const respondedIds = reviews.filter((item: any) => item.reviewReply).map((item: any) => item.reviewId);
-    const pendingIds = reviews.filter((item: any) => !item.reviewReply).map((item: any) => item.reviewId);
+    const respondedIds = reviews.filter((item: GoogleReviewRaw) => item.reviewReply).map((item: GoogleReviewRaw) => item.reviewId);
+    const pendingIds = reviews.filter((item: GoogleReviewRaw) => !item.reviewReply).map((item: GoogleReviewRaw) => item.reviewId);
     if (respondedIds.length > 0) {
       await prisma.review.updateMany({
         where: { googleId: { in: respondedIds }, tenantId },
@@ -372,14 +375,14 @@ export async function syncReviews(tenantId: string, triggeredBy?: string) {
     });
 
     return { success: true, count: newReviewsCount, deleted: deletedCount, restored: restoredCount };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error syncing reviews:', error);
-    const errorMessage = error.message || 'Falha ao buscar avaliações do Google';
+    const errorMessage = (error instanceof Error ? error.message : String(error)) || 'Falha ao buscar avaliações do Google';
     await finishLog({
       status: /demorou|timeout/i.test(errorMessage) ? 'TIMEOUT' : 'FAILED',
       errorMessage: errorMessage.slice(0, 1000),
     }).catch((logError) => console.error('Error saving sync log:', logError));
-    if (error.message?.includes('deleted_client') || error.message?.includes('invalid_grant')) {
+    if ((error instanceof Error ? error.message : String(error))?.includes('deleted_client') || (error instanceof Error ? error.message : String(error))?.includes('invalid_grant')) {
       await prisma.googleConnection.deleteMany({ where: { tenantId } });
       throw new Error('Sua credencial do Google expirou ou foi alterada. Por favor, clique em "Conectar Conta Google" em Configurações para reconectar.');
     }
@@ -401,22 +404,24 @@ export async function replyToGoogleReview(tenantId: string, reviewId: string, co
       oauth2Client.request({ url, method: 'PUT', data: { comment: content } }),
       'O Google demorou para publicar a resposta. Tente novamente.'
     );
-  } catch (error: any) {
-    const status = error?.response?.status || error?.code || 'unknown';
-    const detail = error?.response?.data?.error?.message || error?.message || 'Erro desconhecido';
+  } catch (error: unknown) {
+    const errObj = error as { response?: { status?: number; data?: { error?: { message?: string } } }; code?: number | string; message?: string };
+    const status = errObj?.response?.status || errObj?.code || 'unknown';
+    const errMsg = error instanceof Error ? error.message : String(error ?? '');
+    const detail = errObj?.response?.data?.error?.message || errMsg || 'Erro desconhecido';
     console.error(`[ReplyToGoogle] ERRO ao responder review ${reviewId}: status=${status}, detail=${detail}`, {
       url,
-      responseData: error?.response?.data,
-      errorMessage: error?.message,
+      responseData: errObj?.response?.data,
+      errorMessage: errMsg || undefined,
     });
 
-    if (error?.response?.status === 404) {
+    if (errObj?.response?.status === 404) {
       throw new Error('Avaliação não encontrada no Google. Ela pode ter sido removida pelo autor.');
     }
-    if (error?.response?.status === 403) {
+    if (errObj?.response?.status === 403) {
       throw new Error('Sem permissão para responder. Verifique se a conta Google tem acesso de proprietário/administrador no Google Meu Negócio.');
     }
-    if (error?.response?.status === 401 || error?.message?.includes('invalid_grant')) {
+    if (errObj?.response?.status === 401 || errMsg.includes('invalid_grant')) {
       throw new Error('Credencial do Google expirada. Reconecte a conta em Configurações > Google Meu Negócio.');
     }
     throw new Error(`Falha ao publicar resposta no Google (${status}): ${detail}`);

@@ -1,5 +1,4 @@
 import { PessoasRepository } from "./repository";
-import { prisma } from "../prisma";
 
 export interface CommunicationSummary {
   unreadCount: number;
@@ -26,7 +25,7 @@ export function calculateCommunicationSummary(
     visualizado?: boolean;
     lido?: boolean;
     dataExpiracao?: Date | string | null;
-    ciencias?: Array<any>;
+    ciencias?: Array<unknown>;
   }>
 ): CommunicationSummary {
   const totalCommunications = comunicados.length;

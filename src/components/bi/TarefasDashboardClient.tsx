@@ -218,8 +218,8 @@ export function TarefasDashboardClient() {
       } else {
         toast.error("Erro ao carregar dados de tarefas: " + (data.error || ""));
       }
-    } catch (err: any) {
-      toast.error("Falha ao comunicar com o servidor: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Falha ao comunicar com o servidor: " + (err instanceof Error ? err.message : "Erro desconhecido."));
     } finally {
       setIsLoading(false);
     }
@@ -417,7 +417,7 @@ export function TarefasDashboardClient() {
     });
 
     return Object.entries(mapDays).map(([dateStr, protSet]) => {
-      const [y, m, d] = dateStr.split("-");
+      const [, m, d] = dateStr.split("-");
       return {
         dataLabel: `${d}/${m}`,
         fullDate: dateStr,
@@ -1071,7 +1071,7 @@ export function TarefasDashboardClient() {
                     borderRadius: "12px",
                     color: "#fff",
                   }}
-                  formatter={(val: any) => [`${val} protocolos`, "Quantidade"]}
+                  formatter={(val) => [`${val ?? 0} protocolos`, "Quantidade"]}
                   labelFormatter={(label, payload) => payload?.[0]?.payload?.fullDate || label}
                 />
                 <Area
@@ -1112,7 +1112,7 @@ export function TarefasDashboardClient() {
                     borderRadius: "12px",
                     color: "#fff",
                   }}
-                  formatter={(val: any) => [`${val} tarefas`, "Quantidade"]}
+                  formatter={(val) => [`${val ?? 0} tarefas`, "Quantidade"]}
                 />
                 <Bar dataKey="tarefasCount" fill="#06B6D4" radius={[6, 6, 0, 0]} />
               </BarChart>

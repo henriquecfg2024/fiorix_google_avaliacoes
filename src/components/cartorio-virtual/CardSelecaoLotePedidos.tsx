@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import {
   Printer,
   Search,
-  ListChecks,
   ArrowRight,
   Loader2,
   AlertCircle,
@@ -131,8 +130,8 @@ export function CardSelecaoLotePedidos({
         window.open(urlPdf, "_blank", "noopener,noreferrer");
       }
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Falha ao gerar o PDF em lote dos Pedidos selecionados.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Falha ao gerar o PDF em lote dos Pedidos selecionados.");
     } finally {
       setImprimindoLote(false);
     }
@@ -220,8 +219,8 @@ export function CardSelecaoLotePedidos({
         window.open(urlPdf, "_blank", "noopener,noreferrer");
       }
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Falha ao imprimir lote sem 04 HORAS LV2.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Falha ao imprimir lote sem 04 HORAS LV2.");
     } finally {
       setImprimindoLote(false);
     }
@@ -403,7 +402,7 @@ export function CardSelecaoLotePedidos({
             <select
               aria-label="Ordem de impressão do lote"
               value={ordenacaoLote}
-              onChange={(e) => setOrdenacaoLote(e.target.value as any)}
+              onChange={(e) => setOrdenacaoLote(e.target.value as "NUMERO_PEDIDO_ASC" | "ORDEM_DIGITADA")}
               className="w-full h-8 px-2.5 rounded-lg bg-[#060A14] border border-white/15 text-xs text-slate-200"
             >
               <option value="NUMERO_PEDIDO_ASC">Ordem: Nº Crescente</option>

@@ -92,8 +92,8 @@ export async function POST(request: Request) {
       });
     }
 
-    const normalizedRows = rows.map((row: any) => {
-      const obj: any = {};
+    const normalizedRows = rows.map((row: Record<string, unknown>) => {
+      const obj: Record<string, unknown> = {};
       Object.entries(row).forEach(([key, value]) => {
         const cleanKey = key.toLowerCase().trim().replace(/"/g, "").replace(/\uFEFF/g, "");
         obj[cleanKey] = value;
@@ -189,7 +189,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ success: true, count: insertedTotal });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Erro na API de importação:", error);
     return NextResponse.json(
       { success: false, error: "Erro no banco de dados durante a importação" },

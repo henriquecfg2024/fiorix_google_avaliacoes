@@ -70,20 +70,6 @@ export interface BiCsvRow {
   TextoNotaDevolucao?: string | null;
 }
 
-const HEADER_FIORIX_NORMALIZADO = HEADER_FIORIX.map((header) =>
-  header.toLowerCase().replace(/[^a-z0-9]/g, '')
-);
-
-const HEADER_FIORIX_NOVO_NORMALIZADO = HEADER_FIORIX_NOVO.map((header) =>
-  header.toLowerCase().replace(/[^a-z0-9_]/g, '')
-);
-
-/** All known header names (old + new) normalized for detection */
-const ALL_KNOWN_HEADERS_NORMALIZADO = [
-  ...HEADER_FIORIX_NORMALIZADO,
-  ...HEADER_FIORIX_NOVO_NORMALIZADO,
-];
-
 function limparCelula(value: unknown) {
   return typeof value === 'string' ? value.replace(/^\uFEFF/, '').trim() : '';
 }
@@ -92,222 +78,10 @@ function normalizarCabecalho(value: unknown) {
   return limparCelula(value).toLowerCase().replace(/[^a-z0-9_]/g, '');
 }
 
-function linhaTemConteudo(row: string[]) {
-  return Array.isArray(row) && row.some((cell) => limparCelula(cell) !== '');
-}
-
-/**
- * Case-insensitive, trim-aware field getter.
- * Accepts multiple possible column names and returns the first match.
- */
-function getField(row: Record<string, string>, ...possibleNames: string[]): string {
-  const lowerNames = possibleNames.map((n) => n.toLowerCase().trim());
-  const foundKey = Object.keys(row).find((k) =>
-    lowerNames.includes(k.toLowerCase().trim())
-  );
-  return foundKey ? String(row[foundKey]).trim() : '';
-}
-
-/**
- * Flexible date parser that handles both YYYY-MM-DD and DD/MM/YYYY formats.
- */
-function parseDataFlexivel(s: string): Date | null {
-  if (!s) return null;
-  s = s.trim();
-  if (!s) return null;
-
-  // YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS
-  if (s.includes('-') && /^\d{4}-/.test(s)) {
-    const d = new Date(s);
-    return isNaN(d.getTime()) ? null : d;
-  }
-
-  // DD/MM/YYYY or DD/MM/YYYY HH:MM:SS
-  if (s.includes('/')) {
-    const match = s.match(
-      /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{2}:\d{2}(?::\d{2})?))?$/
-    );
-    if (match) {
-      const [, day, month, year, time = '00:00:00'] = match;
-      const fallback = new Date(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T${time}`);
-      return isNaN(fallback.getTime()) ? null : fallback;
-    }
-  }
-
-  // Last resort: try native Date parse
-  const last = new Date(s);
-  return isNaN(last.getTime()) ? null : last;
-}
-
-/**
- * Detect whether a new-schema CSV is being used (PROTOCOLO, DATA_ENTRADA, STATUS, etc.)
- */
-function isNewSchema(headers: string[]): boolean {
-  const normalized = headers.map(normalizarCabecalho);
-  return normalized.includes('protocolo') &&
-    (normalized.includes('data_entrada') || normalized.includes('dataentrada')) &&
-    (normalized.includes('status') || normalized.includes('atraso_dias') || normalized.includes('atrasodias'));
-}
-
-function detectarCabecalho(row: string[]) {
-  const normalizedRow = row.map(normalizarCabecalho).filter(Boolean);
-
-  // Check old-schema matches
-  const oldMatches = normalizedRow.filter((header) =>
-    HEADER_FIORIX_NORMALIZADO.includes(header)
-  ).length;
-
-  // Check new-schema matches
-  const newMatches = normalizedRow.filter((header) =>
-    HEADER_FIORIX_NOVO_NORMALIZADO.includes(header)
-  ).length;
-
-  return normalizarCabecalho(row[0]) === 'protocolo' || oldMatches >= 6 || newMatches >= 3;
-}
-
-function mapearLinhaBruta(
-  row: string[],
-  detectedHeaders: string[],
-  isHeader: boolean
-): Record<string, string> {
-  const rowObj: Record<string, string> = {};
-
-  if (!isHeader || detectedHeaders.length < 10) {
-    HEADER_FIORIX.forEach((colName, idx) => {
-      rowObj[colName] = row[idx] !== undefined ? limparCelula(row[idx]) : '';
-    });
-
-    return rowObj;
-  }
-
-  detectedHeaders.forEach((colName, idx) => {
-    rowObj[limparCelula(colName)] = row[idx] !== undefined ? limparCelula(row[idx]) : '';
-  });
-
-  HEADER_FIORIX.forEach((header) => {
-    if (rowObj[header] !== undefined) {
-      return;
-    }
-
-    const normalizedHeader = normalizarCabecalho(header);
-    const matchedKey = Object.keys(rowObj).find(
-      (key) => normalizarCabecalho(key) === normalizedHeader
-    );
-
-    if (matchedKey) {
-      rowObj[header] = rowObj[matchedKey];
-    }
-  });
-
-  return rowObj;
-}
-
-function getVal(row: Record<string, string>, col: string) {
-  if (!row) return '';
-  if (row[col] !== undefined && row[col] !== '') return row[col];
-
-  const key = Object.keys(row).find(
-    (candidate) => normalizarCabecalho(candidate) === normalizarCabecalho(col)
-  );
-
-  return key ? row[key] : '';
-}
-
 function getInt(val: unknown) {
   if (val === undefined || val === null || val === '') return null;
   const parsed = parseInt(String(val).replace(/\D/g, ''), 10);
   return Number.isNaN(parsed) ? null : parsed;
-}
-
-function getBool(val: unknown) {
-  if (val === undefined || val === null) return false;
-  if (typeof val === 'boolean') return val;
-
-  const lower = String(val).trim().toLowerCase();
-  return lower === '1' || lower === 'true' || lower === 'sim';
-}
-
-function protocoloValido(protocolo: unknown) {
-  const cleaned = String(protocolo || '').trim();
-  return Boolean(cleaned && cleaned !== '0' && cleaned.toLowerCase() !== 'protocolo');
-}
-
-/**
- * Normalize a raw row into BiCsvRow.
- * Supports both old schema (Protocolo, SituacaoPrazo, IsDevolucao, DiasAtraso, etc.)
- * and new schema from dbo.pr_Fiorix_BI (PROTOCOLO, DATA_ENTRADA, TIPO, STATUS, ATRASO_DIAS).
- */
-function normalizarLinha(row: Record<string, string>, useNewSchema: boolean): BiCsvRow {
-  if (useNewSchema) {
-    // New schema: PROTOCOLO, DATA_ENTRADA, TIPO, STATUS, ATRASO_DIAS
-    const protocolo = getField(row, 'protocolo');
-    const dataEntradaRaw = getField(row, 'data_entrada', 'data_protocolo', 'dt_protocolo', 'data', 'dataentrada');
-    const statusRaw = getField(row, 'status').toUpperCase();
-    const servicoRaw = getField(row, 'servico', 'serviço').toUpperCase();
-    const tipoRaw = getField(row, 'tipo', 'tipossolicitacao', 'tiposolicitacao', 'tipo_prenotacao', 'tipoprenotacao');
-    const atrasoDias = parseInt(getField(row, 'atraso_dias', 'atraso', 'dias_atraso', 'diasatraso', 'atrasodias') || '0', 10);
-
-    const isDevolucao = servicoRaw.includes('DEVOL') || statusRaw.includes('DEVOL');
-    const isRegistrado =
-      servicoRaw.includes('REGISTRAD') ||
-      statusRaw.includes('REGISTRAD') ||
-      statusRaw.includes('AVERBAD');
-
-    let situacaoPrazo = 'NoPrazo';
-    if (isDevolucao) {
-      situacaoPrazo = 'Devolucao';
-    } else if (atrasoDias > 0) {
-      situacaoPrazo = 'Atrasado';
-    }
-
-    return {
-      Protocolo: protocolo,
-      FlagRecepcao: null,
-      TipoSolicitacao: tipoRaw || null,
-      IdAndamento: null,
-      DtProtocolo: dataEntradaRaw || null,
-      DtPrevisaoEntrega: null,
-      DtAndamento: null,
-      CodProcessamento: null,
-      DescAndamento: null,
-      Natureza: tipoRaw || null,
-      TipoPrenotacao: tipoRaw || null,
-      DiasPrometidos: null,
-      DiasCorridos: null,
-      DiasAtraso: isNaN(atrasoDias) ? null : atrasoDias,
-      SituacaoPrazo: situacaoPrazo,
-      IsDevolucao: isDevolucao,
-      IsRegistrado: isRegistrado,
-      TextoNotaDevolucao: null,
-    };
-  }
-
-  // Old schema: original column mapping
-  return {
-    Protocolo: String(getVal(row, 'Protocolo') || '').trim(),
-    FlagRecepcao: getInt(getVal(row, 'FlagRecepcao')),
-    TipoSolicitacao: getVal(row, 'TipoSolicitacao') || null,
-    IdAndamento: getVal(row, 'IdAndamento') || null,
-    DtProtocolo: getVal(row, 'DtProtocolo') || getVal(row, 'DataProtocolo') || null,
-    DtPrevisaoEntrega: getVal(row, 'DtPrevisaoEntrega') || null,
-    DtAndamento: getVal(row, 'DtAndamento') || null,
-    CodProcessamento: getInt(getVal(row, 'CodProcessamento')),
-    DescAndamento: getVal(row, 'DescAndamento') || null,
-    Natureza: getVal(row, 'Natureza') || null,
-    TipoPrenotacao: getVal(row, 'TipoPrenotacao') || null,
-    DiasPrometidos: getInt(getVal(row, 'DiasPrometidos')),
-    DiasCorridos: getInt(getVal(row, 'DiasCorridos')),
-    DiasAtraso: getInt(getVal(row, 'DiasAtraso')),
-    SituacaoPrazo: getVal(row, 'SituacaoPrazo') || null,
-    IsDevolucao: getBool(getVal(row, 'IsDevolucao')),
-    IsRegistrado: getBool(getVal(row, 'IsRegistrado')),
-    TextoNotaDevolucao: getVal(row, 'TextoNotaDevolucao') || null,
-  };
-}
-
-function parseDateValue(value?: string | null) {
-  if (!value) return null;
-  return parseDataFlexivel(String(value));
 }
 
 function assertArquivoBi(fileName: string, headers: string[]) {
@@ -329,18 +103,6 @@ function assertArquivoBi(fileName: string, headers: string[]) {
   }
 }
 
-function toPreviewDateString(value?: string | null) {
-  const parsed = parseDateValue(value);
-  return parsed ? parsed.toISOString().slice(0, 10) : null;
-}
-
-/** Format an ISO date string (YYYY-MM-DD) to pt-BR format (DD/MM/YYYY) */
-function formatDatePtBR(isoDate: string): string {
-  const parsed = parseDataFlexivel(isoDate);
-  if (!parsed) return isoDate;
-  return parsed.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
-}
-
 export function validarCSV(
   file: File,
   onPreview: (stats: CsvStats, rows: BiCsvRow[]) => void,
@@ -350,8 +112,8 @@ export function validarCSV(
   const normalizeKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
 
   /** Case-insensitive field getter that tries multiple possible column names */
-  const get = (row: any, ...names: string[]): string => {
-    const map: Record<string, any> = {};
+  const get = (row: Record<string, unknown>, ...names: string[]): string => {
+    const map: Record<string, unknown> = {};
     Object.keys(row).forEach(k => { map[normalizeKey(k)] = row[k]; });
     for (const n of names) {
       const nk = normalizeKey(n);
@@ -388,7 +150,7 @@ export function validarCSV(
     worker: false,
     transformHeader: (h: string) => h.replace(/^\uFEFF/, '').trim(),
     complete: (results) => {
-      const rawRows = (results.data as Record<string, any>[]) || [];
+      const rawRows = (results.data as Record<string, unknown>[]) || [];
 
       if (rawRows.length > 0 && !headerLogged) {
         console.log('[CsvValidator] Colunas detectadas:', Object.keys(rawRows[0]));
@@ -539,8 +301,8 @@ export async function importarCSVEmLotes({
     const normalizeKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
 
     /** Case-insensitive field getter that tries multiple possible column names */
-    const get = (row: any, ...names: string[]): string => {
-      const map: Record<string, any> = {};
+    const get = (row: Record<string, unknown>, ...names: string[]): string => {
+      const map: Record<string, unknown> = {};
       Object.keys(row).forEach(k => { map[normalizeKey(k)] = row[k]; });
       for (const n of names) {
         const nk = normalizeKey(n);
@@ -599,7 +361,7 @@ export async function importarCSVEmLotes({
     };
 
     /** Convert a raw row (old or new schema) to BiCsvRow for Supabase insert */
-    const toBiCsvRow = (row: Record<string, any>): BiCsvRow | null => {
+    const toBiCsvRow = (row: Record<string, unknown>): BiCsvRow | null => {
       const protocolo = get(row, 'PROTOCOLO', 'protocolo');
       if (!protocolo || protocolo === '0' || normalizeKey(protocolo) === 'protocolo') {
         return null;
@@ -657,7 +419,7 @@ export async function importarCSVEmLotes({
 
         Promise.resolve()
           .then(async () => {
-            const rawRows = (results.data as Record<string, any>[]) || [];
+            const rawRows = (results.data as Record<string, unknown>[]) || [];
 
             assertArquivoBi(file.name, results.meta.fields || Object.keys(rawRows[0] || {}));
 

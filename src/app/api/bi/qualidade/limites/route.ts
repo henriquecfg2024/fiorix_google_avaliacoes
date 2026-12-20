@@ -132,7 +132,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ success: true, limite: saved });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("ERRO_QUALIDADE_LIMITES_POST:", error);
     return NextResponse.json(
       { success: false, error: "Falha ao gravar limite de erro." },
@@ -149,7 +149,7 @@ export async function GET() {
       orderBy: [{ competenciaInicio: "desc" }, { colaboradorNome: "asc" }],
     });
     return NextResponse.json({ success: true, limites });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("ERRO_QUALIDADE_LIMITES_GET:", error);
     return NextResponse.json(
       { success: false, error: "Falha ao buscar limites." },

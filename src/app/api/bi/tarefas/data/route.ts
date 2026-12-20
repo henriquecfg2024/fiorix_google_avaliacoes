@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     const dataFinal = searchParams.get("dataFinal") || searchParams.get("DataFinal") || null;
     const somenteAbertas = searchParams.get("somenteAbertas") !== "0" && searchParams.get("somenteAbertas") !== "false";
 
-    let rawTarefas: any[] = [];
+    let rawTarefas: Array<Record<string, unknown>> = [];
 
     // 1. Tentar buscar do Postgres fiorix_tarefas_dados escopado por tenant_id
     try {
@@ -63,10 +63,11 @@ export async function GET(request: Request) {
       const password = process.env.MSSQL_PASSWORD;
       const database = process.env.MSSQL_DATABASE || "WEBRI";
 
-      let sql: any = null;
+      let sql: (typeof import("mssql") & { close: () => Promise<void> }) | null = null;
       if (server && dbUser && password) {
         try {
-          sql = require("mssql");
+          const mssqlMod = await import("mssql");
+          sql = (mssqlMod.default ?? mssqlMod) as typeof import("mssql") & { close: () => Promise<void> };
         } catch (e) {
           console.warn("Mssql module non-critical load error:", e);
         }
@@ -99,13 +100,13 @@ export async function GET(request: Request) {
           // Se somenteAbertas for true, excluir protocolos que já foram retirados (DtRetirada) e tarefas finalizadas
           if (rawTarefas && rawTarefas.length > 0 && somenteAbertas) {
             const protocolosRetirados = new Set<number>();
-            rawTarefas.forEach((r: any) => {
+            rawTarefas.forEach((r) => {
               const ret = r.DtRetirada || r.DTRetirda || r.dt_retirada || r.DT_RETIRADA;
               if (ret) {
                 protocolosRetirados.add(Number(r.PROTOCOLO || r.protocolo || 0));
               }
             });
-            rawTarefas = rawTarefas.filter((r: any) => {
+            rawTarefas = rawTarefas.filter((r) => {
               const p = Number(r.PROTOCOLO || r.protocolo || 0);
               const isRetirado = protocolosRetirados.has(p);
               const isFin = r.DATA_FINALIZACAO || r.data_finalizacao || (r.SITUACAO_TAREFA || r.situacao_tarefa) === "FINALIZADA";
@@ -119,7 +120,7 @@ export async function GET(request: Request) {
     }
 
     // 3. Normalizador Universal de Atributos (suporta UPPERCASE, lowercase e camelCase)
-    const normalizeRow = (row: any) => {
+    const normalizeRow = (row: Record<string, unknown>) => {
       const getVal = (...keys: string[]) => {
         for (const k of keys) {
           if (row[k] !== undefined && row[k] !== null) return row[k];
@@ -169,10 +170,10 @@ export async function GET(request: Request) {
       count: tarefas.length,
       tarefas,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Erro na API /api/bi/tarefas/data:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Erro ao carregar dados de tarefas" },
+      { success: false, error: (error instanceof Error ? error.message : String(error)) || "Erro ao carregar dados de tarefas" },
       { status: 500 }
     );
   }

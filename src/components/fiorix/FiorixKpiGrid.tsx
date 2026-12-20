@@ -27,8 +27,8 @@ const container = {
 
 const item = {
   hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: "easeOut" } }
-} as any;
+  show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: "easeOut" as const } }
+};
 
 export function FiorixKpiGrid({ data }: FiorixKpiGridProps) {
   const formatNumber = (num: number) => num.toLocaleString('pt-BR');

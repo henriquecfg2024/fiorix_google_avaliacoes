@@ -4,8 +4,8 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import {
   Printer, BookOpen, Calendar, Filter, Download, MoreVertical,
   RotateCw, Search, CheckCircle2, AlertCircle, MinusCircle,
-  SlidersHorizontal, ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight,
-  ChevronsLeft, ChevronsRight, ChevronDown, Loader2, Info, FileSpreadsheet, User, Users, Award
+  ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight,
+  ChevronsLeft, ChevronsRight, ChevronDown, Loader2, Info, FileSpreadsheet, User
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { escapeCsvCell } from '@/lib/security/csv-escape';
@@ -18,7 +18,7 @@ import {
   ExportMenu,
 } from '@/components/ui/fiorix-kit';
 import { extrairMatriculaLv2DeNumeroLivro } from '@/lib/navigation/entity-links';
-import { StatusImpressaoItem, ImpressaoItemRow, ControleImpressoesData } from '@/types/controle-impressoes';
+import { ImpressaoItemRow, ControleImpressoesData } from '@/types/controle-impressoes';
 
 export type SortColumnKey =
   | 'protocolo'
@@ -269,8 +269,8 @@ export function ControleImpressoesClient() {
       });
     }
     return rows.sort((a, b) => {
-      let valA: any;
-      let valB: any;
+      let valA: string | number;
+      let valB: string | number;
 
       switch (sortBy) {
         case 'protocolo':
@@ -457,7 +457,7 @@ export function ControleImpressoesClient() {
         return;
       }
 
-      const sanitize = (val: any) => escapeCsvCell(val);
+      const sanitize = (val: unknown) => escapeCsvCell(val);
 
       const headers = [
         'PROTOCOLO',
@@ -520,8 +520,6 @@ export function ControleImpressoesClient() {
       setExportando(false);
     }
   };
-
-  const handleExport = () => exportarParaCSV();
 
   const limparFiltros = () => {
     setBuscaNatureza('');
@@ -970,7 +968,7 @@ export function ControleImpressoesClient() {
             <select
               value={tipoImpressaoFiltro}
               onChange={(e) => {
-                setTipoImpressaoFiltro(e.target.value as any);
+                setTipoImpressaoFiltro(e.target.value as 'todos' | 'certidao' | 'livro');
                 setCurrentPage(1);
               }}
               className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141B2D] border border-slate-200 dark:border-white/10 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors cursor-pointer shadow-inner"
@@ -990,7 +988,7 @@ export function ControleImpressoesClient() {
               <select
                 value={statusFiltro}
                 onChange={(e) => {
-                  setStatusFiltro(e.target.value as any);
+                  setStatusFiltro(e.target.value as 'todos' | 'realizado' | 'pendente');
                   setCurrentPage(1);
                 }}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#141B2D] border border-slate-200 dark:border-white/10 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors cursor-pointer shadow-inner"
@@ -1079,7 +1077,7 @@ export function ControleImpressoesClient() {
           </span>
           {buscaNatureza && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200 dark:border-indigo-500/40 text-indigo-800 dark:text-indigo-200 text-xs font-medium">
-              Termo: <strong className="text-slate-900 dark:text-white">"{buscaNatureza}"</strong>
+              Termo: <strong className="text-slate-900 dark:text-white">&quot;{buscaNatureza}&quot;</strong>
               <button
                 onClick={() => { setBuscaNatureza(''); setCurrentPage(1); }}
                 className="hover:text-red-500 dark:hover:text-red-300 font-bold ml-1 text-sm leading-none"

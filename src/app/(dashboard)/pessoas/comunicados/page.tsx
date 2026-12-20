@@ -21,7 +21,7 @@ export default async function ComunicadosPage({ searchParams }: PageProps) {
   let userRole = "USER";
   let userName = "Colaborador";
   let userId = "";
-  let initialComunicados: any[] = [];
+  let initialComunicados: React.ComponentProps<typeof ComunicadosClient>["initialComunicados"] = [];
 
   try {
     const session = await auth();
@@ -42,9 +42,9 @@ export default async function ComunicadosPage({ searchParams }: PageProps) {
       if (tenantId && userId) {
         const dbComunicados = await PessoasRepository.getComunicados(tenantId, userId, userRole);
         initialComunicados = await Promise.all(
-          dbComunicados.map(async (c: any) => {
+          dbComunicados.map(async (c) => {
             const anexosComUrl = await Promise.all(
-              (c.anexos || []).map(async (a: any) => {
+              (c.anexos || []).map(async (a) => {
                 let url = `/api/comunicados/anexo/${a.id}`;
                 try {
                   if (a.storagePath) {
@@ -80,9 +80,9 @@ export default async function ComunicadosPage({ searchParams }: PageProps) {
               dataExpiracao: c.dataExpiracao ? new Date(c.dataExpiracao).toISOString() : null,
               exigeCiencia: c.exigeCiencia ?? true,
               visualizado: Boolean(c.ciencias && c.ciencias.length > 0),
-              autorNome: c.autor?.name || "RH",
+              autorNome: (c as typeof c & { autor?: { name?: string | null } }).autor?.name || "RH",
               anexos: anexosComUrl,
-              ciencias: (c.ciencias || []).map((ci: any) => ({
+              ciencias: (c.ciencias || []).map((ci) => ({
                 id: ci.id,
                 dataCiencia: ci.dataCiencia ? new Date(ci.dataCiencia).toISOString() : new Date().toISOString(),
                 comprovanteHash: ci.comprovanteHash || "",

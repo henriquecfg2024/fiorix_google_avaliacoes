@@ -64,8 +64,9 @@ export interface SolicitacaoOrquestracaoAssinaturaExterna {
 }
 
 export function prepararSolicitacaoAssinaturaExternaPiloto(
-  _req: SolicitacaoOrquestracaoAssinaturaExterna
+  req?: SolicitacaoOrquestracaoAssinaturaExterna
 ): { enviado: false; motivoDesabilitado: string } {
+  void req;
   return {
     enviado: false,
     motivoDesabilitado:

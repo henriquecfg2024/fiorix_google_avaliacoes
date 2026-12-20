@@ -10,7 +10,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),
-    $transaction: vi.fn(async (cb: any) => cb({
+    $transaction: vi.fn(async (cb: (tx: { $executeRawUnsafe: ReturnType<typeof vi.fn> }) => unknown) => cb({
       $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     })),
     user: {
@@ -29,13 +29,9 @@ import {
   EDITABLE_ROLES,
   checkStructuralRestriction,
 } from '@/lib/nav-permissions/catalog';
-import {
-  computeNavPermissionsState,
-  isItemVisibleInLegacy,
+import {  isItemVisibleInLegacy,
   isNavPermissionsFeatureEnabled,
-  saveNavPermissionsBatch,
-  NAV_PERMISSIONS_FLAG,
-} from '@/lib/nav-permissions/service';
+  saveNavPermissionsBatch,} from '@/lib/nav-permissions/service';
 import { navigationGroups } from '@/components/fiorix/navigation';
 
 describe('FIORIX — Permissões de Menu V2 (Catálogo e Estrutura)', () => {
@@ -51,10 +47,10 @@ describe('FIORIX — Permissões de Menu V2 (Catálogo e Estrutura)', () => {
   });
 
   it('garante que todos os itens em navigation.ts possuem id correspondente no catálogo', () => {
-    for (const [groupKey, group] of Object.entries(navigationGroups)) {
+    for (const [, group] of Object.entries(navigationGroups)) {
       for (const item of group.items) {
-        expect((item as any).id).toBeDefined();
-        const catalogItem = ITEM_BY_ID.get((item as any).id);
+        expect((item as { id?: string }).id).toBeDefined();
+        const catalogItem = ITEM_BY_ID.get((item as { id?: string }).id as string);
         expect(catalogItem).toBeDefined();
         expect(catalogItem?.href).toBe(item.href);
       }
@@ -168,7 +164,7 @@ describe('FIORIX — Exclusividade MASTER e Validações no Servidor', () => {
       id: 'master-user-id',
       role: 'MASTER',
       tenantId: 'tenant-123',
-    } as any);
+    } as never);
 
     await expect(
       saveNavPermissionsBatch({
@@ -187,7 +183,7 @@ describe('FIORIX — Exclusividade MASTER e Validações no Servidor', () => {
       id: 'foreign-user-id',
       role: 'USER',
       tenantId: 'outro-cartorio-456',
-    } as any);
+    } as never);
 
     await expect(
       saveNavPermissionsBatch({
@@ -203,9 +199,9 @@ describe('FIORIX — Exclusividade MASTER e Validações no Servidor', () => {
   it('permite salvar individualmente cada submenu de RECURSOS HUMANOS (Comunicados, Férias e Holerites)', async () => {
     const { prisma } = await import('@/lib/prisma');
     const executeSpy = vi.fn().mockResolvedValue(1);
-    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (cb: (tx: { $executeRawUnsafe: ReturnType<typeof vi.fn> }) => unknown) => {
       return cb({ $executeRawUnsafe: executeSpy });
-    });
+    }) as never);
 
     const result = await saveNavPermissionsBatch({
       tenantId: 'tenant-123',
@@ -236,7 +232,7 @@ describe('FIORIX — Exclusividade MASTER e Validações no Servidor', () => {
       { item_id: 'avaliacoes', visible: false },
       { item_id: 'estatisticas', visible: false },
       { item_id: 'relatorios', visible: false },
-    ] as any);
+    ] as never);
     // Mock das regras individuais vazias
     vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce([]);
 
@@ -256,7 +252,7 @@ describe('FIORIX — Exclusividade MASTER e Validações no Servidor', () => {
     vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce([]); // user rules
     vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce([
       { item_id: 'avaliacoes', visible: false },
-    ] as any); // role rules
+    ] as never); // role rules
 
     const isAllowed = await isRouteAllowedForUser('/avaliacoes', user);
     expect(isAllowed).toBe(false); // Acesso direto a /avaliacoes bloqueado!
@@ -294,7 +290,7 @@ describe('FIORIX — Gestão Documental liberada para todos os grupos via Permis
       id: 'user-falanga',
       role: 'USER',
       tenantId: 'tenant-123',
-    } as any);
+    } as never);
 
     const saveRes = await saveNavPermissionsBatch({
       tenantId: 'tenant-123',
@@ -345,9 +341,9 @@ describe('FIORIX — Gestão Documental liberada para todos os grupos via Permis
     };
 
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([] as any) // roleRules
-      .mockResolvedValueOnce(falangaRules as any) // userRules
-      .mockResolvedValueOnce([] as any); // deptRules
+      .mockResolvedValueOnce([] as never) // roleRules
+      .mockResolvedValueOnce(falangaRules as never) // userRules
+      .mockResolvedValueOnce([] as never); // deptRules
 
     const nav = await getAllowedNavItemsForUser(falanga);
     expect(nav.allowedItemIds).toEqual([
@@ -359,7 +355,7 @@ describe('FIORIX — Gestão Documental liberada para todos os grupos via Permis
     // Sidebar exibe o grupo GESTÃO DOCUMENTAL mesmo para role USER ou COLABORADOR
     const sidebarGroups = filterNavigationByRole('USER', nav.allowedItemIds);
     expect(Object.keys(sidebarGroups)).toEqual(['documental']);
-    expect(sidebarGroups.documental.items.map((i: any) => i.href)).toEqual([
+    expect(sidebarGroups.documental.items.map((i: { href: string }) => i.href)).toEqual([
       '/gestao-documental',
       '/gestao-documental/visualizador',
       '/gestao-documental/historico',
@@ -369,20 +365,20 @@ describe('FIORIX — Gestão Documental liberada para todos os grupos via Permis
     expect(Object.keys(colabSidebar)).toEqual(['documental']);
 
     // Acesso direto às rotas /gestao-documental, /gestao-documental/historico e /gestao-documental/visualizador liberado
-    vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce(falangaRules as any);
+    vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce(falangaRules as never);
     expect(await isRouteAllowedForUser('/gestao-documental', falanga)).toBe(true);
 
-    vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce(falangaRules as any);
+    vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce(falangaRules as never);
     expect(await isRouteAllowedForUser('/gestao-documental/historico', falanga)).toBe(true);
 
-    vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce(falangaRules as any);
+    vi.mocked(prisma.$queryRawUnsafe).mockResolvedValueOnce(falangaRules as never);
     expect(await isRouteAllowedForUser('/gestao-documental/visualizador', falanga)).toBe(true);
 
     // Rota inicial resolve direto para /gestao-documental
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([] as any)
-      .mockResolvedValueOnce(falangaRules as any)
-      .mockResolvedValueOnce([] as any);
+      .mockResolvedValueOnce([] as never)
+      .mockResolvedValueOnce(falangaRules as never)
+      .mockResolvedValueOnce([] as never);
     expect(await getFirstAllowedRouteForUser(falanga)).toBe('/gestao-documental');
 
     delete process.env.FEATURE_NAV_PERMISSIONS_V1_ENABLED;
@@ -410,9 +406,9 @@ describe('FIORIX — Visibilidade de cards em Minha Conta (/minha-conta)', () =>
 
     // 2. USER com Mensagens ativo vê Notificações & Privacidade, mas NÃO vê Segurança & Dispositivos Conectados
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([{ item_id: 'mensagens', override: 'ALLOW' }] as any) // /mensagens -> userRules
-      .mockResolvedValueOnce([] as any) // /configuracoes -> userRules
-      .mockResolvedValueOnce([] as any); // /configuracoes -> roleRules
+      .mockResolvedValueOnce([{ item_id: 'mensagens', override: 'ALLOW' }] as never) // /mensagens -> userRules
+      .mockResolvedValueOnce([] as never) // /configuracoes -> userRules
+      .mockResolvedValueOnce([] as never); // /configuracoes -> roleRules
     expect(
       await resolveMinhaContaVisibility({ id: 'u-msg', role: 'USER', tenantId: 'tenant-123' })
     ).toEqual({
@@ -423,10 +419,10 @@ describe('FIORIX — Visibilidade de cards em Minha Conta (/minha-conta)', () =>
 
     // 3. USER (ex.: Cristiane Falanga) ou COLABORADOR (ex.: Sara) com Mensagens desativado NÃO vê nenhum dos dois cards
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([{ item_id: 'mensagens', override: 'DENY' }] as any) // /mensagens -> userRules
-      .mockResolvedValueOnce([] as any) // /configuracoes -> userRules
-      .mockResolvedValueOnce([] as any) // /configuracoes -> deptRules
-      .mockResolvedValueOnce([] as any); // /configuracoes -> roleRules
+      .mockResolvedValueOnce([{ item_id: 'mensagens', override: 'DENY' }] as never) // /mensagens -> userRules
+      .mockResolvedValueOnce([] as never) // /configuracoes -> userRules
+      .mockResolvedValueOnce([] as never) // /configuracoes -> deptRules
+      .mockResolvedValueOnce([] as never); // /configuracoes -> roleRules
     expect(
       await resolveMinhaContaVisibility({
         id: 'u-falanga',
@@ -502,9 +498,9 @@ describe('FIORIX — Permissões de Menu por Departamento (Precedência Colabora
 
     const { prisma } = await import('@/lib/prisma');
     const executeSpy = vi.fn().mockResolvedValue(1);
-    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (cb: (tx: { $executeRawUnsafe: ReturnType<typeof vi.fn> }) => unknown) => {
       return cb({ $executeRawUnsafe: executeSpy });
-    });
+    }) as never);
 
     const res = await saveNavPermissionsBatch({
       tenantId: 'tenant-123',
@@ -531,14 +527,14 @@ describe('FIORIX — Permissões de Menu por Departamento (Precedência Colabora
       .mockResolvedValueOnce([
         { item_id: 'espera', visible: false },
         { item_id: 'qualidade', visible: false },
-      ] as any) // roleRules
+      ] as never) // roleRules
       .mockResolvedValueOnce([
         { item_id: 'qualidade', override: 'DENY' },
-      ] as any) // userRules
+      ] as never) // userRules
       .mockResolvedValueOnce([
         { item_id: 'espera', override: 'ALLOW' },
         { item_id: 'qualidade', override: 'ALLOW' },
-      ] as any); // deptRules
+      ] as never); // deptRules
 
     const user = {
       id: 'user-atd-1',
@@ -555,7 +551,7 @@ describe('FIORIX — Permissões de Menu por Departamento (Precedência Colabora
     // Verifica rota direta /espera (liberada pelo Departamento)
     vi.mocked(prisma.$queryRawUnsafe)
       .mockResolvedValueOnce([]) // userRules
-      .mockResolvedValueOnce([{ item_id: 'espera', override: 'ALLOW' }] as any); // deptRules
+      .mockResolvedValueOnce([{ item_id: 'espera', override: 'ALLOW' }] as never); // deptRules
 
     expect(await isRouteAllowedForUser('/espera', user)).toBe(true);
 
@@ -629,9 +625,9 @@ describe('FIORIX — Menu INICIAL (/dashboard) configurável em Permissões de M
     };
 
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([] as any) // roleRules
-      .mockResolvedValueOnce(saraUserRules as any) // userRules
-      .mockResolvedValueOnce([] as any); // deptRules
+      .mockResolvedValueOnce([] as never) // roleRules
+      .mockResolvedValueOnce(saraUserRules as never) // userRules
+      .mockResolvedValueOnce([] as never); // deptRules
 
     const nav = await getAllowedNavItemsForUser(sara);
     expect(nav.allowedItemIds).toEqual(['qualidade']);
@@ -639,16 +635,16 @@ describe('FIORIX — Menu INICIAL (/dashboard) configurável em Permissões de M
 
     // Verifica que /dashboard está bloqueado para Sara
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce(saraUserRules as any) // userRules
-      .mockResolvedValueOnce([] as any) // deptRules
-      .mockResolvedValueOnce([] as any); // roleRules
+      .mockResolvedValueOnce(saraUserRules as never) // userRules
+      .mockResolvedValueOnce([] as never) // deptRules
+      .mockResolvedValueOnce([] as never); // roleRules
     expect(await isRouteAllowedForUser('/dashboard', sara)).toBe(false);
 
     // Verifica que a primeira rota permitida para Sara resolve para /bi/qualidade
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([] as any) // roleRules
-      .mockResolvedValueOnce(saraUserRules as any) // userRules
-      .mockResolvedValueOnce([] as any); // deptRules
+      .mockResolvedValueOnce([] as never) // roleRules
+      .mockResolvedValueOnce(saraUserRules as never) // userRules
+      .mockResolvedValueOnce([] as never); // deptRules
     expect(await getFirstAllowedRouteForUser(sara)).toBe('/bi/qualidade');
 
     delete process.env.FEATURE_NAV_PERMISSIONS_V1_ENABLED;
@@ -670,13 +666,13 @@ describe('FIORIX — Detecção e Limpeza de Exceções Individuais Conflitantes
 
     // 1. Modo DEPARTAMENTO detecta Cristiane Falanga com 20 ALLOW individuais conflitantes e preserva legacyAllowed
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([] as any) // roleRules (USER)
+      .mockResolvedValueOnce([] as never) // roleRules (USER)
       .mockResolvedValueOnce([
         { item_id: 'gestao_documental', override: 'ALLOW' },
         { item_id: 'visualizador_documental', override: 'ALLOW' },
         { item_id: 'avaliacoes', override: 'DENY' },
         { item_id: 'inicio', override: 'DENY' },
-      ] as any) // deptRules (USUCAPIÃO JUDICIAL)
+      ] as never) // deptRules (USUCAPIÃO JUDICIAL)
       .mockResolvedValueOnce([
         {
           userId: 'c7ri_u_016',
@@ -686,7 +682,7 @@ describe('FIORIX — Detecção e Limpeza de Exceções Individuais Conflitantes
           denyCount: 0,
           totalOverrides: 20,
         },
-      ] as any); // departmentUsersWithOverrides
+      ] as never); // departmentUsersWithOverrides
 
     const tree = await computeNavPermissionsState({
       tenantId: 'tenant-123',
@@ -736,11 +732,11 @@ describe('FIORIX — Detecção e Limpeza de Exceções Individuais Conflitantes
         denyCount: 0,
         totalOverrides: 20,
       },
-    ] as any);
+    ] as never);
     const executeSpy = vi.fn().mockResolvedValue(20);
-    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (cb: (tx: { $executeRawUnsafe: ReturnType<typeof vi.fn> }) => unknown) => {
       return cb({ $executeRawUnsafe: executeSpy });
-    });
+    }) as never);
 
     const clearRes = await clearDepartmentUsersIndividualOverrides({
       tenantId: 'tenant-123',
@@ -768,22 +764,22 @@ describe('FIORIX — Detecção e Limpeza de Exceções Individuais Conflitantes
     };
 
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([] as any) // roleRules
-      .mockResolvedValueOnce([] as any) // userRules (limpas!)
-      .mockResolvedValueOnce(deptRulesAll as any); // deptRules
+      .mockResolvedValueOnce([] as never) // roleRules
+      .mockResolvedValueOnce([] as never) // userRules (limpas!)
+      .mockResolvedValueOnce(deptRulesAll as never); // deptRules
 
     const navAfter = await getAllowedNavItemsForUser(falanga);
     expect(navAfter.allowedItemIds).toEqual(['gestao_documental', 'visualizador_documental']);
 
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([] as any) // userRules
-      .mockResolvedValueOnce(deptRulesAll as any); // deptRules
+      .mockResolvedValueOnce([] as never) // userRules
+      .mockResolvedValueOnce(deptRulesAll as never); // deptRules
     expect(await isRouteAllowedForUser('/avaliacoes', falanga)).toBe(false);
 
     vi.mocked(prisma.$queryRawUnsafe)
-      .mockResolvedValueOnce([] as any) // roleRules
-      .mockResolvedValueOnce([] as any) // userRules
-      .mockResolvedValueOnce(deptRulesAll as any); // deptRules
+      .mockResolvedValueOnce([] as never) // roleRules
+      .mockResolvedValueOnce([] as never) // userRules
+      .mockResolvedValueOnce(deptRulesAll as never); // deptRules
     expect(await getFirstAllowedRouteForUser(falanga)).toBe('/gestao-documental');
 
     delete process.env.FEATURE_NAV_PERMISSIONS_V1_ENABLED;

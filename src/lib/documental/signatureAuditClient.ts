@@ -334,7 +334,7 @@ export function normalizeSignatureAuditResult(
     );
   }
 
-  const obj = raw as Record<string, any>;
+  const obj = raw as Record<string, unknown>;
 
   if (typeof obj.error === 'string' && obj.error.trim()) {
     return createFailedSignatureAuditResult(`Falha ao analisar o arquivo: ${obj.error.trim()}`);
@@ -351,18 +351,18 @@ export function normalizeSignatureAuditResult(
       tamanho_bytes: typeof obj.tamanho_bytes === 'number' ? obj.tamanho_bytes : null,
       modificado_em: typeof obj.modificado_em === 'string' ? obj.modificado_em : null,
       auditado_em: typeof obj.auditado_em === 'string' ? obj.auditado_em : new Date().toISOString(),
-      origem_resultado: obj.origem_resultado || 'INSPECAO_TECNICA_AUTOMATICA_LOCAL',
-      origem_validacao: obj.origem_validacao || 'Inspeção técnica local',
-      alcance_validacao: obj.alcance_validacao || 'Verificação estrutural e criptográfica local.',
-      motivo_status: obj.motivo_status || '',
-      aviso_juridico: obj.aviso_juridico || AVISO_JURIDICO_ASSINATURA,
-      padrao_detectado: obj.padrao_detectado || '',
+      origem_resultado: (obj.origem_resultado || 'INSPECAO_TECNICA_AUTOMATICA_LOCAL') as NonNullable<AnaliseAssinaturaPdf['origem_resultado']>,
+      origem_validacao: String(obj.origem_validacao || 'Inspeção técnica local'),
+      alcance_validacao: String(obj.alcance_validacao || 'Verificação estrutural e criptográfica local.'),
+      motivo_status: String(obj.motivo_status || ''),
+      aviso_juridico: String(obj.aviso_juridico || AVISO_JURIDICO_ASSINATURA),
+      padrao_detectado: String(obj.padrao_detectado || ''),
       signatarios_detectados: Array.isArray(obj.signatarios_detectados) ? obj.signatarios_detectados : [],
       certificados_signatarios: Array.isArray(obj.certificados_signatarios) ? obj.certificados_signatarios : [],
       autoridades_certificadoras: Array.isArray(obj.autoridades_certificadoras) ? obj.autoridades_certificadoras : [],
       outros_componentes_cadeia: Array.isArray(obj.outros_componentes_cadeia) ? obj.outros_componentes_cadeia : [],
       detalhes_assinaturas: Array.isArray(obj.detalhes_assinaturas) ? obj.detalhes_assinaturas : [],
-      verificacoes_executadas: obj.verificacoes_executadas || {
+      verificacoes_executadas: (obj.verificacoes_executadas || {
         leitura_estrutura_pdf: true,
         calculo_hash_sha256_arquivo: Boolean(obj.hash_sha256),
         extracao_dicionarios_byterange_contents: Boolean(obj.possui_assinatura_criptografica),
@@ -373,11 +373,11 @@ export function normalizeSignatureAuditResult(
         verificacao_assinatura_chave_publica_x509: true,
         consulta_revogacao_lcr_ocsp_online: false,
         validacao_cadeia_iti_online: false,
-      },
-      conferencia_externa: obj.conferencia_externa ?? null,
+      }) as VerificacaoTecnicaExecutada,
+      conferencia_externa: (obj.conferencia_externa ?? null) as ConferenciaExternaAssinatura | null,
       conferencia_externa_invalidada_por_alteracao: Boolean(obj.conferencia_externa_invalidada_por_alteracao),
-      titulo_exigencia: obj.titulo_exigencia || '',
-      texto_nota_devolucao: obj.texto_nota_devolucao || '',
+      titulo_exigencia: String(obj.titulo_exigencia || ''),
+      texto_nota_devolucao: String(obj.texto_nota_devolucao || ''),
     };
     return applyExternalConferenceToAudit(
       baseV2,
@@ -391,7 +391,7 @@ export function normalizeSignatureAuditResult(
   const rawSignatarios: string[] = Array.isArray(obj.signatarios_detectados)
     ? obj.signatarios_detectados.filter((s): s is string => typeof s === 'string')
     : [];
-  const rawDetalhes: any[] = Array.isArray(obj.detalhes_assinaturas)
+  const rawDetalhes: Array<Record<string, unknown>> = Array.isArray(obj.detalhes_assinaturas)
     ? obj.detalhes_assinaturas
     : [];
 

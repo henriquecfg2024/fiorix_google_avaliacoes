@@ -15,9 +15,7 @@ import {
   Loader2,
   Info,
   CheckCheck,
-  ChevronRight,
   ArrowLeftRight,
-  CheckCircle2,
   BadgeCheck,
   Filter,
 } from 'lucide-react';
@@ -148,12 +146,27 @@ export function CienciasDrawer({
         onClose();
       }
     };
+    const triggerEl = triggerButtonRef?.current;
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      triggerButtonRef?.current?.focus();
+      triggerEl?.focus();
     };
   }, [isOpen, subModoEquipe, confirmDesvinc, onClose, triggerButtonRef]);
+
+  // Carregar Membros
+  const carregarMembros = useCallback(async () => {
+    if (!itId) return;
+    setLoadingMembros(true);
+    setErroMembros('');
+    const res = await getEquipeLeitorIt(itId);
+    if (res.success) {
+      setMembros(res.membros || []);
+    } else {
+      setErroMembros(res.error || 'Erro ao carregar equipe.');
+    }
+    setLoadingMembros(false);
+  }, [itId]);
 
   // Carregar dados ao abrir
   useEffect(() => {
@@ -169,21 +182,7 @@ export function CienciasDrawer({
         carregarMembros();
       }
     }
-  }, [isOpen, itId, initialTab]);
-
-  // Carregar Membros
-  const carregarMembros = useCallback(async () => {
-    if (!itId) return;
-    setLoadingMembros(true);
-    setErroMembros('');
-    const res = await getEquipeLeitorIt(itId);
-    if (res.success) {
-      setMembros(res.membros || []);
-    } else {
-      setErroMembros(res.error || 'Erro ao carregar equipe.');
-    }
-    setLoadingMembros(false);
-  }, [itId]);
+  }, [isOpen, itId, initialTab, carregarMembros]);
 
   // Buscar Colaboradores para Adicionar
   const carregarColaboradoresParaAdicionar = useCallback(

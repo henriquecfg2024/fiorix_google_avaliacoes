@@ -112,7 +112,7 @@ export async function obterMapaColaboradoresCpfHoleritesAction(): Promise<
   await ensureFeriasTablesExist();
 
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<Array<{ usuario_id?: string | null; registro_gestor?: number | string | null; nome?: string | null; cpf?: string | null; ativo?: boolean | null }>>(
       `SELECT usuario_id, registro_gestor, nome, cpf, ativo
        FROM public.fiorix_rh_colaboradores_gestor
        WHERE tenant_id = $1 AND COALESCE(excluido_fiorix, FALSE) = FALSE
@@ -339,9 +339,26 @@ export async function listarHoleritesArmazenadosRHAction(): Promise<HoleriteArma
   if (holerites.length === 0) return [];
 
   // Carrega colunas extras de governança CLT, ciência eletrônica e snapshot histórico
-  const extraMap = new Map<string, any>();
+  interface HoleriteExtraRow {
+    id: string;
+    tipo_folha?: string | null;
+    prazo_legal_clt?: string | Date | null;
+    entregue_no_prazo_clt?: boolean | null;
+    justificativa_atraso?: string | null;
+    colaborador_nome_snapshot?: string | null;
+    registro_gestor_snapshot?: number | string | null;
+    cpf_mascarado_snapshot?: string | null;
+    setor_snapshot?: string | null;
+    cargo_snapshot?: string | null;
+    primeira_visualizacao_em?: string | Date | null;
+    ciencia_confirmada_em?: string | Date | null;
+    ciencia_ip?: string | null;
+    ciencia_user_agent?: string | null;
+    ciencia_comprovante_hash?: string | null;
+  }
+  const extraMap = new Map<string, HoleriteExtraRow>();
   try {
-    const extraRows = await prisma.$queryRawUnsafe<any[]>(
+    const extraRows = await prisma.$queryRawUnsafe<HoleriteExtraRow[]>(
       `SELECT id, tipo_folha, prazo_legal_clt, entregue_no_prazo_clt, justificativa_atraso,
               colaborador_nome_snapshot, registro_gestor_snapshot, cpf_mascarado_snapshot,
               setor_snapshot, cargo_snapshot, primeira_visualizacao_em,
@@ -355,7 +372,7 @@ export async function listarHoleritesArmazenadosRHAction(): Promise<HoleriteArma
     }
   } catch {
     try {
-      const fallbackRows = await prisma.$queryRawUnsafe<any[]>(
+      const fallbackRows = await prisma.$queryRawUnsafe<HoleriteExtraRow[]>(
         `SELECT id, tipo_folha, prazo_legal_clt, entregue_no_prazo_clt, justificativa_atraso,
                 colaborador_nome_snapshot, registro_gestor_snapshot, cpf_mascarado_snapshot,
                 setor_snapshot, cargo_snapshot, primeira_visualizacao_em
@@ -369,9 +386,17 @@ export async function listarHoleritesArmazenadosRHAction(): Promise<HoleriteArma
     } catch {}
   }
 
-  let gestorRows: any[] = [];
+  interface HoleriteGestorRow {
+    usuario_id?: string | null;
+    registro_gestor?: number | string | null;
+    nome?: string | null;
+    cpf?: string | null;
+    setor?: string | null;
+    cargo?: string | null;
+  }
+  let gestorRows: HoleriteGestorRow[] = [];
   try {
-    gestorRows = await prisma.$queryRawUnsafe<any[]>(
+    gestorRows = await prisma.$queryRawUnsafe<HoleriteGestorRow[]>(
       `SELECT usuario_id, registro_gestor, nome, cpf, setor, cargo
        FROM public.fiorix_rh_colaboradores_gestor
        WHERE tenant_id = $1`,
@@ -397,7 +422,7 @@ export async function listarHoleritesArmazenadosRHAction(): Promise<HoleriteArma
     orderBy: { dataAcesso: 'asc' },
   });
 
-  const logsByHolerite = new Map<string, any[]>();
+  const logsByHolerite = new Map<string, Array<{ recursoId?: string | null; usuarioId: string; tipo: string; dataAcesso: Date | string; ip?: string | null }>>();
   for (const lg of logs) {
     if (!lg.recursoId) continue;
     const arr = logsByHolerite.get(lg.recursoId) || [];
@@ -651,7 +676,7 @@ export async function removerDispensaLegalHoleriteAction(
   const user = await requireRole('ADMIN', 'RH', 'MASTER');
   await ensureHoleritesGovernanceTablesExist();
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
+  const rows = await prisma.$queryRawUnsafe<Array<{ id: string; colaborador_nome?: string | null; ano?: number | string | null; mes?: number | string | null }>>(
     `SELECT * FROM public.fiorix_holerites_dispensas WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
     dispensaId,
     user.tenantId
@@ -845,7 +870,7 @@ export async function auditarIntegridadeStorageHoleritesAction(params?: {
   const user = await requireRole('ADMIN', 'RH', 'MASTER', 'GESTOR');
   await ensureHoleritesGovernanceTablesExist();
 
-  const whereClause: any = { tenantId: user.tenantId };
+  const whereClause: { tenantId: string; ano?: number; mes?: number } = { tenantId: user.tenantId };
   if (params?.ano) whereClause.ano = params.ano;
   if (params?.mes) whereClause.mes = params.mes;
 
@@ -972,7 +997,7 @@ export async function obterDossieCorregedoriaHoleritesAction(
       obterPainelGovernancaHolerites(user.tenantId, anoRef),
       listarHoleritesArmazenadosRHAction(),
       prisma
-        .$queryRawUnsafe<any[]>(
+        .$queryRawUnsafe<Array<{ ano: number | string; total_arquivos: number | string; colaboradores_distintos: number | string; total_no_prazo: number | string }>>(
           `SELECT ano,
                   COUNT(*)::int AS total_arquivos,
                   COUNT(DISTINCT usuario_id)::int AS colaboradores_distintos,
@@ -983,18 +1008,18 @@ export async function obterDossieCorregedoriaHoleritesAction(
            ORDER BY ano DESC`,
           user.tenantId
         )
-        .catch(() => [] as any[]),
+        .catch(() => []),
       prisma
-        .$queryRawUnsafe<any[]>(
+        .$queryRawUnsafe<Array<{ ano: number | string; total_homologadas: number | string }>>(
           `SELECT ano, COUNT(*)::int AS total_homologadas
            FROM public.fiorix_holerites_competencias
            WHERE tenant_id = $1 AND status_fechamento = 'HOMOLOGADA'
            GROUP BY ano`,
           user.tenantId
         )
-        .catch(() => [] as any[]),
+        .catch(() => []),
       prisma
-        .$queryRawUnsafe<any[]>(
+        .$queryRawUnsafe<Array<{ id: string; acao?: string | null; registro_descricao?: string | null; usuario_nome?: string | null; created_at?: string | Date | null }>>(
           `SELECT id, acao, registro_descricao, usuario_nome, created_at
            FROM public.fiorix_audit_logs
            WHERE tenant_id = $1 AND modulo = 'HOLERITES'
@@ -1002,7 +1027,7 @@ export async function obterDossieCorregedoriaHoleritesAction(
            LIMIT 40`,
           user.tenantId
         )
-        .catch(() => [] as any[]),
+        .catch(() => []),
     ]);
 
   const homMap = new Map<number, number>();
@@ -1011,7 +1036,7 @@ export async function obterDossieCorregedoriaHoleritesAction(
   }
 
   const anosPluriSet = new Set<number>([anoRef, ...painelAno.anosDisponiveis]);
-  const pluriMap = new Map<number, any>();
+  const pluriMap = new Map<number, (typeof plurianualRows)[number]>();
   for (const pr of plurianualRows || []) {
     const a = Number(pr.ano);
     anosPluriSet.add(a);

@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 
 function Pulse({ className = '' }: { className?: string }) {
   return <div className={`animate-pulse rounded-xl border border-slate-800/70 bg-[#0C111D] ${className}`} />;

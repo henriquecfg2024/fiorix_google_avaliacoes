@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.redirect(new URL(`/configuracoes?synced=${result.count}`, request.url));
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Sync Error:', error);
 
     const acceptHeader = request.headers.get('accept') || '';

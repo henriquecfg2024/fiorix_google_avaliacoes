@@ -11,8 +11,8 @@ export default async function Home() {
   }
 
   let role = session.user.role || 'USER';
-  let tenantId = (session.user as any).tenantId || '';
-  let departamento: string | null = (session.user as any).departamento || null;
+  let tenantId = (session.user as { tenantId?: string }).tenantId || '';
+  let departamento: string | null = (session.user as { departamento?: string | null }).departamento || null;
 
   if (session.user.id) {
     try {

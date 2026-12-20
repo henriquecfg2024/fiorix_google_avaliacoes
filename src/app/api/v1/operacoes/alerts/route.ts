@@ -82,8 +82,8 @@ export async function GET() {
         },
       }
     );
-  } catch (error: any) {
-    if (error.message?.includes('Acesso negado') || error.message?.includes('Não autorizado') || error.message?.includes('Sessão')) {
+  } catch (error: unknown) {
+    if ((error instanceof Error ? error.message : String(error))?.includes('Acesso negado') || (error instanceof Error ? error.message : String(error))?.includes('Não autorizado') || (error instanceof Error ? error.message : String(error))?.includes('Sessão')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -97,7 +97,7 @@ export async function POST(req: Request) {
     const user = await requireRole('MASTER', 'ADMIN');
     const tenantId = user.tenantId;
 
-    let body: any;
+    let body: unknown;
     try {
       body = await req.json();
     } catch {
@@ -125,11 +125,11 @@ export async function POST(req: Request) {
 
     const saved = await saveAlertConfig(tenantId, payload);
     return NextResponse.json({ success: true, config: maskAlertConfigSecrets(saved) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof UnsafeOutboundUrlError) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: (error instanceof Error ? error.message : String(error)) }, { status: 400 });
     }
-    if (error.message?.includes('Acesso negado') || error.message?.includes('Não autorizado') || error.message?.includes('Sessão')) {
+    if ((error instanceof Error ? error.message : String(error))?.includes('Acesso negado') || (error instanceof Error ? error.message : String(error))?.includes('Não autorizado') || (error instanceof Error ? error.message : String(error))?.includes('Sessão')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 

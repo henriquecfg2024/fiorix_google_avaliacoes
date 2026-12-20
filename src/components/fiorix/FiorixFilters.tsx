@@ -13,7 +13,7 @@ import {
 
 interface FiorixFiltersProps {
   tiposPrenotacao: string[];
-  filters: any;
+  filters: Record<string, string | undefined>;
   onFilterChange: (key: string, value: string) => void;
 }
 
@@ -59,7 +59,7 @@ export function FiorixFilters({ tiposPrenotacao, filters, onFilterChange }: Fior
           </label>
           <Select 
             value={filters.tipoPrenotacao || "ALL"} 
-            onValueChange={(val) => onFilterChange("tipo", val)}
+            onValueChange={(val) => onFilterChange("tipo", val ?? "ALL")}
           >
             <SelectTrigger className="h-10 rounded-xl border border-white/20 bg-[#080D1A] text-sm text-white shadow-xs focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20">
               <SelectValue placeholder="Selecione o tipo..." />

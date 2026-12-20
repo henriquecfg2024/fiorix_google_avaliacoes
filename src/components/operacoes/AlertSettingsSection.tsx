@@ -6,10 +6,8 @@ import {
   Send,
   Save,
   CheckCircle2,
-  AlertTriangle,
   XCircle,
   RefreshCw,
-  ShieldCheck,
   Globe,
   Mail,
   Smartphone,
@@ -17,7 +15,6 @@ import {
   HelpCircle,
   Plus,
   Trash2,
-  Check,
   Clock,
   ChevronDown,
   ChevronUp,
@@ -182,8 +179,8 @@ export function AlertSettingsSection() {
         const errData = await res.json();
         toast.error(errData.error || 'Falha ao salvar configurações.');
       }
-    } catch (err: any) {
-      toast.error(err?.message || 'Erro inesperado de rede ao salvar.');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error && err.message ? err.message : 'Erro inesperado de rede ao salvar.');
     } finally {
       setSaving(false);
     }
@@ -222,8 +219,8 @@ export function AlertSettingsSection() {
           description: data.error || 'Verifique o número, credenciais e permissões.',
         });
       }
-    } catch (err: any) {
-      toast.error(err?.message || 'Erro de conexão ao disparar teste.');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error && err.message ? err.message : 'Erro de conexão ao disparar teste.');
     } finally {
       setTestingChannel(null);
     }
@@ -521,7 +518,7 @@ export function AlertSettingsSection() {
                 </label>
                 <select
                   value={config.whatsappProvider || 'callmebot'}
-                  onChange={(e) => setConfig({ ...config, whatsappProvider: e.target.value as any })}
+                  onChange={(e) => setConfig({ ...config, whatsappProvider: e.target.value as AlertChannelConfig['whatsappProvider'] })}
                   className="w-full bg-[#151A2C] border border-[#1E293B] rounded-xl px-3.5 py-2 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#3B82F6] cursor-pointer"
                 >
                   <option value="callmebot">CallMeBot (Gratuito / Sem Servidor / Recomendado)</option>
@@ -814,7 +811,7 @@ export function AlertSettingsSection() {
                 </label>
                 <select
                   value={config.emailProvider || 'smtp'}
-                  onChange={(e) => setConfig({ ...config, emailProvider: e.target.value as any })}
+                  onChange={(e) => setConfig({ ...config, emailProvider: e.target.value as AlertChannelConfig['emailProvider'] })}
                   className="w-full bg-[#151A2C] border border-[#1E293B] rounded-xl px-3.5 py-2 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#3B82F6] cursor-pointer"
                 >
                   <option value="smtp">SMTP Corporativo (Office 365 / Gmail / Zimbra / Servidor Local)</option>
@@ -970,7 +967,7 @@ export function AlertSettingsSection() {
                 </label>
                 <select
                   value={config.channelType}
-                  onChange={(e) => setConfig({ ...config, channelType: e.target.value as any })}
+                  onChange={(e) => setConfig({ ...config, channelType: e.target.value as AlertChannelConfig['channelType'] })}
                   className="w-full bg-[#151A2C] border border-[#1E293B] rounded-xl px-3.5 py-2 text-xs text-[#F1F5F9] focus:outline-none focus:border-[#3B82F6] cursor-pointer"
                 >
                   <option value="slack">Slack / Microsoft Teams</option>
@@ -1327,7 +1324,7 @@ export function AlertSettingsSection() {
             {/* Filtro por Canal */}
             <select
               value={logChannelFilter}
-              onChange={(e) => setLogChannelFilter(e.target.value as any)}
+              onChange={(e) => setLogChannelFilter(e.target.value as 'all' | 'whatsapp' | 'email' | 'webhook')}
               className="px-2.5 py-1 rounded-xl bg-[#151A2C] border border-[#1E293B] text-xs text-[#94A3B8] focus:outline-none cursor-pointer"
             >
               <option value="all">Todos os Canais</option>
@@ -1339,7 +1336,7 @@ export function AlertSettingsSection() {
             {/* Filtro por Status */}
             <select
               value={logStatusFilter}
-              onChange={(e) => setLogStatusFilter(e.target.value as any)}
+              onChange={(e) => setLogStatusFilter(e.target.value as 'all' | 'success' | 'error')}
               className="px-2.5 py-1 rounded-xl bg-[#151A2C] border border-[#1E293B] text-xs text-[#94A3B8] focus:outline-none cursor-pointer"
             >
               <option value="all">Todos os Resultados</option>

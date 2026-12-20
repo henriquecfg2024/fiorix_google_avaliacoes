@@ -13,8 +13,8 @@ const mockQueryRawUnsafe = vi.fn();
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    $executeRawUnsafe: (...args: any[]) => mockExecuteRawUnsafe(...args),
-    $queryRawUnsafe: (...args: any[]) => mockQueryRawUnsafe(...args),
+    $executeRawUnsafe: (...args: unknown[]) => mockExecuteRawUnsafe(...args),
+    $queryRawUnsafe: (...args: unknown[]) => mockQueryRawUnsafe(...args),
     tenant: {
       findUnique: vi.fn().mockResolvedValue({ name: 'Cartório Teste', cidade: 'São Paulo', estado: 'SP' }),
     },
@@ -38,8 +38,6 @@ vi.mock('@/lib/auth-helpers', () => ({
 import {
   adicionarParticipanteIt,
   removerParticipanteIt,
-  getParticipantesIt,
-  buscarColaboradoresParaVincular,
 } from '@/app/actions/its';
 import { getMinhaItData } from '@/app/actions/minha-it';
 

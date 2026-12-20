@@ -24,8 +24,18 @@ const request = (body: object, authorization = 'Bearer valid-secret') => new Req
   method: 'POST', headers: { authorization }, body: JSON.stringify(body),
 });
 
+interface SyncBatchMock {
+  id: string;
+  chunksReceived: number;
+  recordsReceived: number;
+  recordsInserted: number;
+  status: string;
+  processedAt: Date | null;
+  [key: string]: unknown;
+}
+
 describe('connector sync chunking', () => {
-  let batch: any;
+  let batch: SyncBatchMock | null = null;
   let chunks: Set<number>;
   let failChunkEight: boolean;
 
@@ -44,32 +54,60 @@ describe('connector sync chunking', () => {
     chunks = new Set();
     failChunkEight = false;
     compareSecret.mockResolvedValue(true);
-    (prisma.connector.findUnique as any).mockResolvedValue({
+    (prisma.connector.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: connectorId, tenantId, enabled: true, credentialIdentifier: 'hash', tenant: { id: tenantId },
     });
-    (prisma.connectorSyncBatch.findUnique as any).mockImplementation(async () => batch);
-    (prisma.connectorSyncBatch.create as any).mockImplementation(async ({ data }: any) => {
-      batch = { id: 'batch-row', ...data };
+    (prisma.connectorSyncBatch.findUnique as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => batch);
+    (prisma.connectorSyncBatch.create as unknown as ReturnType<typeof vi.fn>).mockImplementation(async ({ data }: { data: Partial<SyncBatchMock> }) => {
+      batch = {
+        id: 'batch-row',
+        chunksReceived: 0,
+        recordsReceived: 0,
+        recordsInserted: 0,
+        status: 'pending',
+        processedAt: null,
+        ...data,
+      };
       return batch;
     });
-    (prisma.connectorSyncBatch.update as any).mockImplementation(async ({ data }: any) => {
-      if (data.chunksReceived?.increment) batch.chunksReceived += data.chunksReceived.increment;
-      if (data.recordsReceived?.increment) batch.recordsReceived += data.recordsReceived.increment;
-      if (data.recordsInserted?.increment) batch.recordsInserted += data.recordsInserted.increment;
-      Object.assign(batch, data.status ? { status: data.status } : {}, data.processedAt !== undefined ? { processedAt: data.processedAt } : {});
-      return batch;
-    });
-    (prisma.connectorSyncStaging.findUnique as any).mockImplementation(async ({ where }: any) =>
-      chunks.has(where.tenantId_connectorId_source_batchId_chunkIndex.chunkIndex) ? { id: 'chunk' } : null,
+    (prisma.connectorSyncBatch.update as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async ({
+        data,
+      }: {
+        data: {
+          chunksReceived?: { increment?: number };
+          recordsReceived?: { increment?: number };
+          recordsInserted?: { increment?: number };
+          status?: string;
+          processedAt?: Date | null;
+        };
+      }) => {
+        if (!batch) throw new Error('batch not initialized');
+        if (data.chunksReceived?.increment) batch.chunksReceived += data.chunksReceived.increment;
+        if (data.recordsReceived?.increment) batch.recordsReceived += data.recordsReceived.increment;
+        if (data.recordsInserted?.increment) batch.recordsInserted += data.recordsInserted.increment;
+        Object.assign(
+          batch,
+          data.status ? { status: data.status } : {},
+          data.processedAt !== undefined ? { processedAt: data.processedAt } : {},
+        );
+        return batch;
+      },
     );
-    (prisma.connectorSyncStaging.create as any).mockImplementation(async ({ data }: any) => {
-      if (failChunkEight && data.chunkIndex === 7) {
-        failChunkEight = false;
-        throw new Error('simulated chunk 8 failure');
-      }
-      chunks.add(data.chunkIndex);
-      return { id: `chunk-${data.chunkIndex}`, ...data };
-    });
+    (prisma.connectorSyncStaging.findUnique as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async ({ where }: { where: { tenantId_connectorId_source_batchId_chunkIndex: { chunkIndex: number } } }) =>
+        chunks.has(where.tenantId_connectorId_source_batchId_chunkIndex.chunkIndex) ? { id: 'chunk' } : null,
+    );
+    (prisma.connectorSyncStaging.create as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async ({ data }: { data: { chunkIndex: number; [key: string]: unknown } }) => {
+        if (failChunkEight && data.chunkIndex === 7) {
+          failChunkEight = false;
+          throw new Error('simulated chunk 8 failure');
+        }
+        chunks.add(data.chunkIndex);
+        return { id: `chunk-${data.chunkIndex}`, ...data };
+      },
+    );
   });
 
   it('keeps legacy one-chunk requests compatible and completes them', async () => {
@@ -77,20 +115,20 @@ describe('connector sync chunking', () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.status).toBe('completed');
-    expect(batch.chunkCount).toBe(1);
-    expect(batch.chunksReceived).toBe(1);
-    expect(batch.syncMode).toBe('full');
+    expect(batch?.chunkCount).toBe(1);
+    expect(batch?.chunksReceived).toBe(1);
+    expect(batch?.syncMode).toBe('full');
   });
 
   it('persists incremental sync mode on batch and staging', async () => {
     const response = await POST(request(payload({ sync_mode: 'incremental', records: [{ record_key: 'rk-1', id: 1 }] })));
     expect(response.status).toBe(200);
-    expect(batch.syncMode).toBe('incremental');
+    expect(batch?.syncMode).toBe('incremental');
     expect(prisma.connectorSyncStaging.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ syncMode: 'incremental' }),
     }));
     expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-    const statement = (prisma.$executeRaw as any).mock.calls[0][0];
+    const statement = (prisma.$executeRaw as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
     const sqlText = Array.isArray(statement?.strings) ? statement.strings.join('?') : String(statement);
     expect(sqlText).toContain('ON CONFLICT ("tenantId", "connectorId", "source", "recordKey")');
     expect(sqlText).toContain('"updatedAt" = NOW()');
@@ -106,14 +144,14 @@ describe('connector sync chunking', () => {
       const records = Array.from({ length: 500 }, (_, id) => ({ id }));
       const response = await POST(request(payload({ batch_id: 'batch-17', chunk_index: index, chunk_count: 17, records })));
       expect(response.status).toBe(200);
-      expect(batch.chunksReceived).toBe(index + 1);
-      expect(batch.status).toBe('partial');
+      expect(batch?.chunksReceived).toBe(index + 1);
+      expect(batch?.status).toBe('partial');
     }
     const response = await POST(request(payload({ batch_id: 'batch-17', chunk_index: 16, chunk_count: 17, records: Array.from({ length: 67 }, (_, id) => ({ id })) })));
     expect(response.status).toBe(200);
-    expect(batch.chunksReceived).toBe(17);
-    expect(batch.recordsReceived).toBe(8067);
-    expect(batch.status).toBe('completed');
+    expect(batch?.chunksReceived).toBe(17);
+    expect(batch?.recordsReceived).toBe(8067);
+    expect(batch?.status).toBe('completed');
   });
 
   it('does not increment a duplicated chunk', async () => {
@@ -122,14 +160,14 @@ describe('connector sync chunking', () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.alreadyProcessed).toBe(true);
-    expect(batch.chunksReceived).toBe(1);
+    expect(batch?.chunksReceived).toBe(1);
   });
 
   it('keeps a missing chunk batch partial', async () => {
     await POST(request(payload({ batch_id: 'partial', chunk_index: 0, chunk_count: 3 })));
     await POST(request(payload({ batch_id: 'partial', chunk_index: 2, chunk_count: 3 })));
-    expect(batch.chunksReceived).toBe(2);
-    expect(batch.status).toBe('partial');
+    expect(batch?.chunksReceived).toBe(2);
+    expect(batch?.status).toBe('partial');
   });
 
   it('preserves progress when chunk 8 fails and retries only chunk 8', async () => {
@@ -138,10 +176,10 @@ describe('connector sync chunking', () => {
     }
     failChunkEight = true;
     expect((await POST(request(payload({ batch_id: 'chunk-8', chunk_index: 7, chunk_count: 17 })))).status).toBe(500);
-    expect(batch.chunksReceived).toBe(7);
+    expect(batch?.chunksReceived).toBe(7);
     expect((await POST(request(payload({ batch_id: 'chunk-8', chunk_index: 7, chunk_count: 17 })))).status).toBe(200);
-    expect(batch.chunksReceived).toBe(8);
-    expect(batch.status).toBe('partial');
+    expect(batch?.chunksReceived).toBe(8);
+    expect(batch?.status).toBe('partial');
   });
 
   it('rejects a cross-tenant legacy assertion before persistence', async () => {

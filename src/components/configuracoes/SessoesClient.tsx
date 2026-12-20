@@ -15,12 +15,7 @@ import {
   Shield,
   HardDrive,
   Network,
-  Hash,
-  Sliders,
-  Layers,
-  FileText,
   AlertCircle,
-  CheckCircle2,
   Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -65,7 +60,7 @@ const PADRAO_LABELS: Record<string, { label: string; desc: string; cor: string }
 };
 
 export function SessoesClient({ initialData }: SessoesClientProps) {
-  const [sessoes, setSessoes] = useState<CadastroSessao[]>(initialData);
+  const [sessoes] = useState<CadastroSessao[]>(initialData);
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroPadrao, setFiltroPadrao] = useState('TODOS');
   const [isPending, startTransition] = useTransition();
@@ -168,8 +163,8 @@ export function SessoesClient({ initialData }: SessoesClientProps) {
           // Recarregar os dados
           window.location.reload();
         }
-      } catch (err: any) {
-        setFormError(err.message || 'Erro ao salvar sessão.');
+      } catch (err: unknown) {
+        setFormError((err instanceof Error ? err.message : String(err)) || 'Erro ao salvar sessão.');
       }
     });
   };
@@ -183,8 +178,8 @@ export function SessoesClient({ initialData }: SessoesClientProps) {
         toast.success(`Sessão "${sessaoExcluindo.nome}" excluída.`);
         setSessaoExcluindo(null);
         window.location.reload();
-      } catch (err: any) {
-        toast.error(err.message || 'Erro ao excluir sessão.');
+      } catch (err: unknown) {
+        toast.error((err instanceof Error ? err.message : String(err)) || 'Erro ao excluir sessão.');
       }
     });
   };
@@ -203,8 +198,8 @@ export function SessoesClient({ initialData }: SessoesClientProps) {
         const res = await restaurarSessoesPadrao();
         toast.success(`${res.total} sessões do Siplan restauradas com sucesso!`);
         window.location.reload();
-      } catch (err: any) {
-        toast.error(err.message || 'Erro ao restaurar catálogo.');
+      } catch (err: unknown) {
+        toast.error((err instanceof Error ? err.message : String(err)) || 'Erro ao restaurar catálogo.');
       }
     });
   };
@@ -539,7 +534,7 @@ export function SessoesClient({ initialData }: SessoesClientProps) {
                     </label>
                     <select
                       value={formPadrao}
-                      onChange={(e) => setFormPadrao(e.target.value as any)}
+                      onChange={(e) => setFormPadrao(e.target.value as typeof formPadrao)}
                       disabled={isPending}
                       className="w-full px-4 py-2.5 rounded-xl border border-white/10 bg-[#121828] text-xs text-white focus:outline-none focus:border-cyan-400 transition-all cursor-pointer disabled:opacity-50"
                     >
@@ -665,7 +660,7 @@ export function SessoesClient({ initialData }: SessoesClientProps) {
               </div>
 
               <p className="text-xs text-slate-300 leading-relaxed">
-                Tem certeza que deseja excluir a sessão <strong className="text-white">"{sessaoExcluindo.nome}"</strong> ({sessaoExcluindo.caminhoUnc})?
+                Tem certeza que deseja excluir a sessão <strong className="text-white">&quot;{sessaoExcluindo.nome}&quot;</strong> ({sessaoExcluindo.caminhoUnc})?
               </p>
 
               <div className="flex items-center justify-end gap-3 pt-2">

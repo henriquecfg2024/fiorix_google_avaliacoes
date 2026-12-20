@@ -14,8 +14,6 @@ import {
   User,
   Building2,
   ArrowRight,
-  ExternalLink,
-  Shield,
   Lock,
 } from "lucide-react";
 import { format } from "date-fns";

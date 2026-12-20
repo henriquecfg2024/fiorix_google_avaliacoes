@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       {
         success: true,
         dashboard,
-        imports: imports.map((row: any) => ({
+        imports: imports.map((row) => ({
           ...row,
           importedAt: row.importedAt ? new Date(row.importedAt).toISOString() : null,
         })),
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in BI dashboard API route:', error);
     return NextResponse.json(
       { success: false, error: 'Erro ao carregar dashboard BI' },

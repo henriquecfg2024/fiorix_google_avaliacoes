@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     let importId: number | null = null;
     if (importMeta?.importKey) {
       const periodoStr = `${importMeta.periodStart || ""}|${importMeta.periodEnd || ""}`;
-      const existingImport: any[] = await prisma.$queryRaw(
+      const existingImport: Array<{ id: number | string }> = await prisma.$queryRaw(
         Prisma.sql`
           SELECT id FROM public.fiorix_tarefas_imports 
           WHERE tenant_id = ${user.tenantId} AND import_key = ${importMeta.importKey}
@@ -49,9 +49,9 @@ export async function POST(request: Request) {
       );
 
       if (existingImport && existingImport.length > 0) {
-        importId = existingImport[0].id;
+        importId = Number(existingImport[0].id);
       } else {
-        const insertedImport: any[] = await prisma.$queryRaw(
+        const insertedImport: Array<{ id: number | string }> = await prisma.$queryRaw(
           Prisma.sql`
             INSERT INTO public.fiorix_tarefas_imports (
               tenant_id, import_key, arquivo, periodo, linhas, inseridas, importado_por, status
@@ -62,11 +62,11 @@ export async function POST(request: Request) {
             ) RETURNING id
           `
         );
-        importId = insertedImport[0]?.id || null;
+        importId = insertedImport[0]?.id != null ? Number(insertedImport[0].id) : null;
       }
     }
 
-    const parseDateStr = (val: any) => {
+    const parseDateStr = (val: unknown) => {
       if (!val) return null;
       const str = String(val).trim();
       if (!str) return null;
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
       return Number.isNaN(date.getTime()) ? null : date.toISOString();
     };
 
-    const normalizeRow = (row: any) => {
+    const normalizeRow = (row: Record<string, unknown>) => {
       const getVal = (...keys: string[]) => {
         for (const k of keys) {
           if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== "") {
@@ -200,10 +200,10 @@ export async function POST(request: Request) {
       success: true,
       count: normalizedRows.length,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Erro na API /api/bi/tarefas/import:", error);
     return NextResponse.json(
-      { error: error.message || "Erro ao salvar tarefas" },
+      { error: (error instanceof Error ? error.message : String(error)) || "Erro ao salvar tarefas" },
       { status: 500 }
     );
   }

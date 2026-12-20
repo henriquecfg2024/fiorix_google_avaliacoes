@@ -47,8 +47,8 @@ export default async function PainelRHRedirectPage({
   const userContext = {
     id: session.user.id,
     role: userRole,
-    tenantId: (session.user as any).tenantId || "",
-    departamento: (session.user as any).departamento || null,
+    tenantId: (session.user as { tenantId?: string }).tenantId || "",
+    departamento: (session.user as { departamento?: string | null }).departamento || null,
   };
 
   if (userRole === "MASTER") {

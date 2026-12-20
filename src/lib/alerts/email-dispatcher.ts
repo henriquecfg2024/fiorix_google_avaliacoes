@@ -206,8 +206,8 @@ export async function sendAlertEmail(params: {
       }
 
       return { success: true, recipientsCount: recipients.length, statusCode: res.status };
-    } catch (err: any) {
-      return { success: false, recipientsCount: recipients.length, errorMessage: err?.message || 'Falha ao conectar com Resend' };
+    } catch (err: unknown) {
+      return { success: false, recipientsCount: recipients.length, errorMessage: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha ao conectar com Resend' };
     }
   }
 
@@ -252,11 +252,11 @@ export async function sendAlertEmail(params: {
       recipientsCount: recipients.length,
       statusCode: 200,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       success: false,
       recipientsCount: recipients.length,
-      errorMessage: err?.message || 'Falha no envio SMTP',
+      errorMessage: (err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || 'Falha no envio SMTP',
     };
   }
 }

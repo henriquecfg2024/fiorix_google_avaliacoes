@@ -295,10 +295,61 @@ export async function ensureFeriasTablesExist() {
   }
 }
 
+interface FeriasPublicacaoRow {
+  ano: number;
+  status: string;
+  publicado_por: string | null;
+  publicado_em: string | Date | null;
+  retirado_em: string | Date | null;
+}
+interface FeriasEscalaRow {
+  id: string;
+  usuario_id: string;
+  ano: number;
+  nome: string;
+  email?: string | null;
+  setor?: string | null;
+  cargo?: string | null;
+  p1_inicio?: string | null;
+  p1_fim?: string | null;
+  p1_dias?: number | string | null;
+  p2_inicio?: string | null;
+  p2_fim?: string | null;
+  p2_dias?: number | string | null;
+  p3_inicio?: string | null;
+  p3_fim?: string | null;
+  p3_dias?: number | string | null;
+  total_dias?: number | string | null;
+  status?: string | null;
+  observacao?: string | null;
+  historico?: string | Array<{ data: string; de: string; para: string; por: string; motivo: string }> | null;
+}
+interface GestorColaboradorRow {
+  id: string;
+  registro_gestor?: number | string | null;
+  usuario_id?: string | null;
+  nome?: string | null;
+  apelido?: string | null;
+  cpf?: string | null;
+  data_nascimento?: string | Date | null;
+  sexo?: string | null;
+  estado_civil?: string | null;
+  naturalidade?: string | null;
+  uf?: string | null;
+  nacionalidade?: string | null;
+  data_admissao?: string | Date | null;
+  cargo?: string | null;
+  setor?: string | null;
+  ativo?: boolean | null;
+  origem_manual?: boolean | null;
+  synced_at?: string | Date | null;
+}
+type HistoricoAlteracaoItem = { data: string; de: string; para: string; por: string; motivo: string };
+
 export async function getPublicacaoStatus(tenantId: string, ano: number): Promise<PublicacaoStatus> {
   await ensureFeriasTablesExist();
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<FeriasPublicacaoRow[]>(
       `SELECT ano, status, publicado_por, publicado_em, retirado_em 
        FROM public.fiorix_ferias_publicacao 
        WHERE tenant_id = $1 AND ano = $2 
@@ -397,7 +448,7 @@ export async function getEscalaAnual(
   // Busca do banco com isolamento de dados por perfil
   let items: EscalaItem[] = [];
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<FeriasEscalaRow[]>(
       `SELECT id, usuario_id, ano, nome, email, setor, cargo, 
               p1_inicio, p1_fim, p1_dias, 
               p2_inicio, p2_fim, p2_dias, 
@@ -443,21 +494,21 @@ export async function getEscalaAnual(
           usuarioId: r.usuario_id,
           ano: r.ano,
           nome: r.nome,
-          email: r.email,
+          email: r.email ?? undefined,
           setor: r.setor || 'Geral',
-          cargo: r.cargo,
-          p1Inicio,
-          p1Fim,
+          cargo: r.cargo ?? undefined,
+          p1Inicio: p1Inicio ?? undefined,
+          p1Fim: p1Fim ?? undefined,
           p1Dias,
-          p2Inicio: r.p2_inicio,
-          p2Fim: r.p2_fim,
+          p2Inicio: r.p2_inicio ?? undefined,
+          p2Fim: r.p2_fim ?? undefined,
           p2Dias: Number(r.p2_dias || 0),
-          p3Inicio: r.p3_inicio,
-          p3Fim: r.p3_fim,
+          p3Inicio: r.p3_inicio ?? undefined,
+          p3Fim: r.p3_fim ?? undefined,
           p3Dias: Number(r.p3_dias || 0),
           totalDias,
           status,
-          observacao: r.observacao,
+          observacao: r.observacao ?? undefined,
           historico,
         };
       });
@@ -477,7 +528,7 @@ export async function getEscalaAnual(
 
   // Enriquecimento com cadastro oficial sincronizado do GESTOR (SRVSQL -> PostgreSQL)
   try {
-    const gestorRows = await prisma.$queryRawUnsafe<any[]>(
+    const gestorRows = await prisma.$queryRawUnsafe<GestorColaboradorRow[]>(
       canViewFullScale
         ? `SELECT id, registro_gestor, usuario_id, nome, apelido, cpf,
                   data_nascimento, sexo, estado_civil, naturalidade, uf,
@@ -503,8 +554,8 @@ export async function getEscalaAnual(
           .replace(/\s+/g, ' ')
           .trim();
 
-      const byUserId = new Map<string, any>();
-      const byNormName = new Map<string, any>();
+      const byUserId = new Map<string, GestorColaboradorRow>();
+      const byNormName = new Map<string, GestorColaboradorRow>();
 
       for (const gr of gestorRows) {
         if (gr.usuario_id) byUserId.set(String(gr.usuario_id), gr);
@@ -594,7 +645,7 @@ export async function getEscalaAnual(
 
   if (canViewFullScale) {
     try {
-      const exclRows = await prisma.$queryRawUnsafe<any[]>(
+      const exclRows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
         `SELECT usuario_id, registro_gestor, nome_normalizado
          FROM public.fiorix_ferias_colaboradores_excluidos
          WHERE tenant_id = $1`,
@@ -788,9 +839,9 @@ export async function salvarOuAtualizarEscala(
   const totalDias = dados.p1Dias + (dados.p2Dias || 0) + (dados.p3Dias || 0);
 
   // Busca histórico existente
-  let historicoExistente: any[] = [];
+  let historicoExistente: HistoricoAlteracaoItem[] = [];
   try {
-    const existing = await prisma.$queryRawUnsafe<any[]>(
+    const existing = await prisma.$queryRawUnsafe<Array<{ historico?: string | HistoricoAlteracaoItem[] | null; p1_inicio?: string | null; p1_fim?: string | null; total_dias?: number | null }>>(
       `SELECT historico, p1_inicio, p1_fim, total_dias FROM public.fiorix_ferias_escala WHERE id = $1`,
       id
     );
@@ -1065,7 +1116,7 @@ export async function obterCpfCompletoColaboradorGestor(
   await ensureFeriasTablesExist();
 
   if (params.usuarioId) {
-    const byUser = await prisma.$queryRawUnsafe<any[]>(
+    const byUser = await prisma.$queryRawUnsafe<Array<{ cpf?: string | null }>>(
       `SELECT cpf FROM public.fiorix_rh_colaboradores_gestor
        WHERE tenant_id = $1 AND usuario_id = $2 AND cpf IS NOT NULL
        LIMIT 1`,
@@ -1078,7 +1129,7 @@ export async function obterCpfCompletoColaboradorGestor(
   }
 
   if (params.registroGestor != null) {
-    const byReg = await prisma.$queryRawUnsafe<any[]>(
+    const byReg = await prisma.$queryRawUnsafe<Array<{ cpf?: string | null }>>(
       `SELECT cpf FROM public.fiorix_rh_colaboradores_gestor
        WHERE tenant_id = $1 AND registro_gestor = $2 AND cpf IS NOT NULL
        LIMIT 1`,
@@ -1091,7 +1142,7 @@ export async function obterCpfCompletoColaboradorGestor(
   }
 
   if (params.nome) {
-    const byNome = await prisma.$queryRawUnsafe<any[]>(
+    const byNome = await prisma.$queryRawUnsafe<Array<{ cpf?: string | null }>>(
       `SELECT cpf FROM public.fiorix_rh_colaboradores_gestor
        WHERE tenant_id = $1 AND LOWER(nome) = LOWER($2) AND cpf IS NOT NULL
        LIMIT 1`,
@@ -1103,7 +1154,7 @@ export async function obterCpfCompletoColaboradorGestor(
     }
 
     // Fallback sem acentos / nomes abreviados (ex: "João Pedro Santana Silva" <-> "Joao Pedro Santana Silva")
-    const todosComCpf = await prisma.$queryRawUnsafe<any[]>(
+    const todosComCpf = await prisma.$queryRawUnsafe<Array<{ nome?: string | null; cpf?: string | null; ativo?: boolean | null }>>(
       `SELECT nome, cpf, ativo FROM public.fiorix_rh_colaboradores_gestor
        WHERE tenant_id = $1 AND cpf IS NOT NULL
        ORDER BY ativo DESC, updated_at DESC`,

@@ -57,9 +57,7 @@ const SUBMENUS = [
 ];
 
 export function CartorioVirtualTopBar({
-  tenantNome: _tenantNome,
   papelSistema,
-  papelRegistral: _papelRegistral,
   ambienteSintetico,
   rotasPermitidas,
   children,

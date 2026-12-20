@@ -81,9 +81,9 @@ export function MediaPreviewModal({ isOpen, onClose, anexo }: MediaPreviewModalP
           throw new Error('URL de visualização não retornada.');
         }
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         console.error('[MediaPreviewModal] Erro:', err);
-        setError(err.message || 'Erro ao carregar o arquivo.');
+        setError((err instanceof Error ? err.message : String(err)) || 'Erro ao carregar o arquivo.');
       })
       .finally(() => {
         setLoading(false);

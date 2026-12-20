@@ -285,7 +285,7 @@ export function FiorixAgent() {
   const pathname = usePathname();
   const router = useRouter();
   const [isVisible, setIsVisible] = useState(false);
-  const [showBubble, setShowBubble] = useState(false);
+  const [, setShowBubble] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -595,12 +595,6 @@ export function FiorixAgent() {
     }
   }, [isListening]);
 
-  const dismissBubble = useCallback(() => {
-    setShowBubble(false);
-    sessionStorage.setItem('fiorix-compliance-dismissed', 'true');
-    setComplianceWarning(false);
-  }, []);
-
   const openChat = useCallback(() => {
     unlockAudioForIOS();
     setShowBubble(false);
@@ -889,7 +883,7 @@ export function FiorixAgent() {
         setIsTyping(false);
       }
     },
-    [pathname, isVoiceMuted, messages, allowedItems]
+    [pathname, isVoiceMuted, messages, allowedItems, router]
   );
 
   const handleSuggestionClick = useCallback(
@@ -917,8 +911,6 @@ export function FiorixAgent() {
   const isLeftSide = customPos
     ? customPos.x < (typeof window !== 'undefined' ? window.innerWidth / 2 : 500)
     : position === 'left';
-  const isTopSide = customPos ? customPos.y < 260 : false;
-  const alignClass = isLeftSide ? 'items-start' : 'items-end';
 
   const positionClasses =
     position === 'left' ? 'bottom-6 left-4 lg:left-72 items-start' : 'bottom-6 right-4 lg:right-6 items-end';
@@ -980,7 +972,7 @@ export function FiorixAgent() {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onClick={(e) => {
+          onClick={() => {
             if (dragRef.current.hasMoved || isDraggingJustEndedRef.current) return;
             openChat();
           }}

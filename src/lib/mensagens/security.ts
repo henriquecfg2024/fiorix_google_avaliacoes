@@ -226,7 +226,7 @@ export async function logMessagingAudit(params: {
   action: string;
   targetType?: string;
   targetId?: string;
-  metadata?: any;
+  metadata?: Record<string, unknown>;
   ipAddress?: string;
   userAgent?: string;
 }) {
@@ -238,7 +238,7 @@ export async function logMessagingAudit(params: {
         action: params.action,
         targetType: params.targetType,
         targetId: params.targetId,
-        metadata: params.metadata,
+        metadata: params.metadata as never,
         ipAddress: params.ipAddress,
         userAgent: params.userAgent,
       },

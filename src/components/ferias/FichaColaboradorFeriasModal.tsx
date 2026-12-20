@@ -107,8 +107,8 @@ export function FichaColaboradorFeriasModal({
       } else {
         toast.error(res.erro || "CPF ainda não sincronizado do GESTOR.");
       }
-    } catch (err: any) {
-      toast.error(err?.message || "Sem permissão para revelar CPF completo.");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? (err instanceof Error ? err.message : String(err)) : undefined) || "Sem permissão para revelar CPF completo.");
     } finally {
       setRevealing(false);
     }

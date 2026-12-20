@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { Users, AlertTriangle, CheckCircle2 } from "lucide-react";
 
 export interface PlanejamentoColaborador {
   id: string;
@@ -56,8 +55,7 @@ export function Planejamento2027Calendar({ ano = 2027, colaboradores, onSelectMe
         const m1 = d1.getMonth() + 1;
         const m2 = d2.getMonth() + 1;
         const y1 = d1.getFullYear();
-        const y2 = d2.getFullYear();
-
+      
         if (y1 === ano && (m1 === mesNum || m2 === mesNum || (m1 <= mesNum && m2 >= mesNum))) {
           return true;
         }

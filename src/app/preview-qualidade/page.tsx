@@ -10,21 +10,10 @@ import {
   Check,
   X,
   Search,
-  Filter,
   ArrowUpDown,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
   BarChart3,
   Users,
-  CheckCircle2,
-  TrendingDown,
-  Printer,
   ShieldCheck,
-  Building2,
-  User,
-  ArrowRight,
-  Eye,
   RefreshCw,
   Info,
 } from "lucide-react";
@@ -184,7 +173,7 @@ export default function PreviewQualidadeHeroPage() {
   const [origem, setOrigem] = useState<"TODOS" | "ONR" | "RECEPCAO">("TODOS");
   const [filtroCausa, setFiltroCausa] = useState<string | null>(null);
   const [buscaColaborador, setBuscaColaborador] = useState("");
-  const [buscaGeral, setBuscaGeral] = useState("");
+  const [, setBuscaGeral] = useState("");
 
   // Estado dos Dados
   const [loading, setLoading] = useState(true);
@@ -192,21 +181,18 @@ export default function PreviewQualidadeHeroPage() {
   const [colaboradores, setColaboradores] = useState<ColaboradorItem[]>([]);
   const [eventos, setEventos] = useState<EventoItem[]>([]);
   const [topCausas, setTopCausas] = useState<TopCausaItem[]>([]);
-  const [evolucaoMensal, setEvolucaoMensal] = useState<EvolucaoItem[]>([]);
+  const [, setEvolucaoMensal] = useState<EvolucaoItem[]>([]);
   const [protocolosFaltantes, setProtocolosFaltantes] = useState<ProtocoloFaltanteItem[]>([]);
 
   // Visualização e Gaveta de Listagem
   const [filtroSaldoFaltante, setFiltroSaldoFaltante] = useState(false);
   const [abaAtivaListagem, setAbaAtivaListagem] = useState<"NAO_REALIZADOS" | "ERROS">("ERROS");
   const [copiadoTodos, setCopiadoTodos] = useState(false);
-  const [paginaFaltante, setPaginaFaltante] = useState(1);
   const listagemRef = useRef<HTMLDivElement | null>(null);
 
   // Ordenação das tabelas
   const [colabSortCol, setColabSortCol] = useState<"nome" | "departamento" | "producao" | "erros" | "percentualErro">("percentualErro");
   const [colabSortDir, setColabSortDir] = useState<"asc" | "desc">("desc");
-  const [ordemColuna, setOrdemColuna] = useState<"numeroPrenotacao" | "tipoRetorno" | "dataEntrada" | "dataRetorno" | "responsavel">("numeroPrenotacao");
-  const [ordemDirecao, setOrdemDirecao] = useState<"asc" | "desc">("desc");
   const [modeloHeader, setModeloHeader] = useState<"OPCAO_1" | "OPCAO_2" | "OPCAO_3" | "ATUAL">("OPCAO_2");
 
   // Melhores do Semestre

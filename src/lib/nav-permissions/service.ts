@@ -63,7 +63,7 @@ export function isItemVisibleInLegacy(item: NavCatalogItem, role: string): boole
   }
   const filtered = filterNavigationByRole(role);
   for (const group of Object.values(filtered)) {
-    if ((group as any).href === item.href) return true;
+    if ((group as { href?: string }).href === item.href) return true;
     if (group.items?.some((i) => i.href === item.href)) return true;
   }
   return false;
@@ -79,8 +79,7 @@ export async function getRoleRulesFromDb(
 ): Promise<Map<string, boolean>> {
   const map = new Map<string, boolean>();
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT item_id, visible FROM public.fiorix_nav_role_rules WHERE tenant_id = $1 AND role = $2`,
+    const rows = await prisma.$queryRawUnsafe<Array<{ item_id: string; visible: boolean }>>(
       tenantId,
       role
     );
@@ -131,7 +130,7 @@ export async function getDepartmentRulesFromDb(
   if (!trimmed) return map;
 
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<Array<{ item_id: string; override: string }>>(
       `SELECT item_id, override
        FROM public.fiorix_nav_department_rules
        WHERE tenant_id = $1 AND LOWER(TRIM(departamento)) = LOWER(TRIM($2))`,
@@ -178,7 +177,7 @@ export async function getUserRulesFromDb(
 ): Promise<Map<string, OverrideValue>> {
   const map = new Map<string, OverrideValue>();
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<Array<{ item_id: string; override: string }>>(
       `SELECT item_id, override FROM public.fiorix_nav_user_rules WHERE tenant_id = $1 AND user_id = $2`,
       tenantId,
       userId
@@ -225,7 +224,7 @@ export async function getDepartmentUsersWithOverrides(
   if (!trimmed) return [];
 
   try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
       `SELECT
          u.id AS "userId",
          COALESCE(u.name, 'Sem Nome') AS name,
@@ -423,7 +422,7 @@ export async function clearDepartmentUsersIndividualOverrides(params: {
   });
 
   await recordAuditLog({
-    modulo: 'PERMISSOES_MENU' as any,
+    modulo: 'PERMISSOES_MENU' as never,
     acao: 'ALTERACAO',
     registroId: `DEPARTMENT_CLEAR_USER_OVERRIDES:${trimmedDepto}`,
     registroDescricao: `Remoção de ${deletedRulesCount} exceções individuais de ${affectedUsersCount} colaborador(es) do departamento [${trimmedDepto}] no tenant [${tenantId}]`,
@@ -439,7 +438,7 @@ export async function clearDepartmentUsersIndividualOverrides(params: {
         totalOverrides: u.totalOverrides,
       })),
     },
-    userOverride: masterUser as any,
+    userOverride: masterUser as never,
   });
 
   return {
@@ -653,7 +652,7 @@ export async function saveNavPermissionsBatch(params: {
 
   // Registra auditoria
   await recordAuditLog({
-    modulo: 'PERMISSOES_MENU' as any,
+    modulo: 'PERMISSOES_MENU' as never,
     acao: 'ALTERACAO',
     registroId: `${targetType}:${targetId}`,
     registroDescricao: `Atualização de ${updatedCount} regras de menu para ${targetType} [${targetId}] no tenant [${tenantId}]`,
@@ -666,7 +665,7 @@ export async function saveNavPermissionsBatch(params: {
         action,
       })),
     },
-    userOverride: masterUser as any,
+    userOverride: masterUser as never,
   });
 
   return {
@@ -685,7 +684,7 @@ export async function getEffectiveUserNavigation(user: {
   role: string;
   tenantId: string;
   departamento?: string | null;
-}): Promise<Record<string, any>> {
+}): Promise<Record<string, unknown>> {
   if (!isNavPermissionsFeatureEnabled()) {
     return filterNavigationByRole(user.role);
   }
@@ -701,7 +700,7 @@ export async function getEffectiveUserNavigation(user: {
       ? await getDepartmentRulesFromDb(user.tenantId, user.departamento)
       : new Map<string, OverrideValue>();
 
-  const filteredGroups: Record<string, any> = {};
+  const filteredGroups: Record<string, unknown> = {};
 
   for (const group of NAV_CATALOG_GROUPS) {
     if (group.isMasterOnly) continue;
@@ -742,7 +741,7 @@ export async function getEffectiveUserNavigation(user: {
               ? deptRules.get(group.id) === 'ALLOW'
               : roleRules.has(group.id)
                 ? roleRules.get(group.id) === true
-                : isItemVisibleInLegacy({ id: group.id, href: group.href } as any, user.role)))
+                : isItemVisibleInLegacy({ id: group.id, href: group.href } as never, user.role)))
       : false;
 
     if (visibleItems.length > 0 || isGroupHrefVisible) {
@@ -950,7 +949,7 @@ export async function getAllowedNavItemsForUser(user: {
   if (user.role === 'MASTER') {
     let autenticidadeAtivaParaMaster = false;
     try {
-      const rows = await prisma.$queryRawUnsafe<any[]>(
+      const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
         `SELECT visible FROM public.fiorix_nav_role_rules
          WHERE tenant_id = $1 AND item_id = 'validacao_autenticidade_documental' AND role IN ('MASTER', 'ADMIN')
          ORDER BY CASE WHEN role = 'MASTER' THEN 0 ELSE 1 END

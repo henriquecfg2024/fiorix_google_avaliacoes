@@ -4,23 +4,16 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Building2,
   Users,
-  ShieldCheck,
   Search,
   Plus,
-  Crown,
-  ExternalLink,
   Edit2,
   CheckCircle2,
-  AlertCircle,
   Clock,
-  Sparkles,
   Layers,
   X,
   Loader2,
   Globe,
-  Mail,
   MapPin,
-  Lock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -72,9 +65,9 @@ export default function MasterTenantsPage() {
       const res = await getMasterTenants();
       setTenants(res.tenants);
       setMetrics(res.metrics);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err.message || 'Falha ao carregar dados do painel Master.');
+      toast.error(err instanceof Error ? err.message : 'Falha ao carregar dados do painel Master.');
     } finally {
       setIsLoading(false);
     }
@@ -135,8 +128,8 @@ export default function MasterTenantsPage() {
       dominio: t.dominio || '',
       cidade: t.cidade || '',
       estado: t.estado || 'SP',
-      plano: (t.plano as any) || 'PRO',
-      status: (t.status as any) || 'ativo',
+      plano: (t.plano as typeof formData.plano) || 'PRO',
+      status: (t.status as typeof formData.status) || 'ativo',
       maxUsuarios: t.maxUsuarios || 100,
       responsavelNome: t.responsavelNome || '',
       responsavelEmail: t.responsavelEmail || '',
@@ -191,9 +184,9 @@ export default function MasterTenantsPage() {
       }
       setModalOpen(false);
       await loadData();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err.message || 'Ocorreu um erro ao salvar o cartório.');
+      toast.error(err instanceof Error ? err.message : 'Ocorreu um erro ao salvar o cartório.');
     } finally {
       setIsSubmitting(false);
     }
@@ -598,7 +591,7 @@ export default function MasterTenantsPage() {
                     <label className="block text-xs font-semibold text-zinc-300 mb-1">Plano SaaS</label>
                     <select
                       value={formData.plano}
-                      onChange={(e) => setFormData({ ...formData, plano: e.target.value as any })}
+                      onChange={(e) => setFormData({ ...formData, plano: e.target.value as typeof formData.plano })}
                       className="w-full bg-[#1a1d30] border border-zinc-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500"
                     >
                       <option value="BASIC">BASIC (Pequeno porte)</option>
@@ -611,7 +604,7 @@ export default function MasterTenantsPage() {
                     <label className="block text-xs font-semibold text-zinc-300 mb-1">Status</label>
                     <select
                       value={formData.status}
-                      onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                      onChange={(e) => setFormData({ ...formData, status: e.target.value as typeof formData.status })}
                       className="w-full bg-[#1a1d30] border border-zinc-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500"
                     >
                       <option value="ativo">Ativo</option>

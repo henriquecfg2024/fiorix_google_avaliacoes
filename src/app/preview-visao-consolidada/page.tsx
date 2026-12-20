@@ -1,13 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
-import Link from "next/link";
+import React from "react";
+import Image from "next/image";
 import {
-  Sun,
-  Moon,
   TrendingUp,
   Star,
-  MessageSquare,
   ShieldCheck,
   CheckCircle2,
   Clock,
@@ -15,12 +12,8 @@ import {
   ArrowRight,
   Building2,
   ThumbsUp,
-  Zap,
 } from "lucide-react";
-import { ThemeToggle } from "@/components/layout/ThemeToggle";
-import { useTheme } from "next-themes";
 export default function PreviewVisaoConsolidadaPage() {
-  const isDark = true;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#070A12] text-slate-900 dark:text-white transition-colors duration-300 font-sans">
@@ -52,9 +45,12 @@ export default function PreviewVisaoConsolidadaPage() {
         <div className="max-w-7xl mx-auto h-full flex items-center justify-between px-4 lg:px-8">
           {/* Logo e Contexto */}
           <div className="flex items-center gap-3">
-            <img
+            <Image
               src="/icon-fiorix.png"
               alt="FIORIX"
+              width={32}
+              height={32}
+              unoptimized
               className="h-8 w-8 object-contain select-none shrink-0"
               draggable={false}
             />

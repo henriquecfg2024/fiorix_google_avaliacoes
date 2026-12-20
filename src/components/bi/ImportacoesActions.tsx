@@ -16,7 +16,6 @@ import {
   ShieldAlert,
   Target,
   Trash2,
-  Upload,
   UploadCloud,
   Users,
 } from "lucide-react";
@@ -138,7 +137,7 @@ interface PreviewModalState {
   moduleLabel: string;
   file: File | null;
   headers: string[];
-  sampleRows: Record<string, any>[];
+  sampleRows: Record<string, unknown>[];
   totalEstimatedRows: number;
 }
 
@@ -147,7 +146,7 @@ interface ClearModalState {
   moduleKey: string;
   moduleLabel: string;
   description: string;
-  action: () => Promise<any>;
+  action: () => Promise<unknown>;
   isLoading: boolean;
 }
 
@@ -216,7 +215,7 @@ export function ImportacoesActions() {
       transformHeader: (h) => h.replace(/^\uFEFF/, "").trim(),
       complete: (results) => {
         const headers = results.meta.fields || [];
-        const sampleRows = (results.data as Record<string, any>[]).slice(0, 3);
+        const sampleRows = (results.data as Record<string, unknown>[]).slice(0, 3);
         const estimatedRows = Math.max(1, Math.round(file.size / 150));
 
         setPreviewModal({
@@ -230,7 +229,7 @@ export function ImportacoesActions() {
         });
       },
       error: (err) => {
-        toast.error(`Falha ao ler prévia do arquivo: ${err.message}`);
+        toast.error(`Falha ao ler prévia do arquivo: ${(err instanceof Error ? err.message : String(err))}`);
       },
     });
   };
@@ -251,8 +250,8 @@ export function ImportacoesActions() {
       worker: false,
       chunkSize: 512 * 1024,
       complete: async (results) => {
-        const rawRows = (results.data as Record<string, any>[]).map((row) => {
-          const normalizedRow: Record<string, any> = { ...row };
+        const rawRows = (results.data as Record<string, unknown>[]).map((row) => {
+          const normalizedRow: Record<string, unknown> = { ...row };
           Object.entries(row).forEach(([header, value]) => {
             const canonical = canonicalHeader(header);
             if (canonical !== header && normalizedRow[canonical] === undefined)
@@ -268,7 +267,7 @@ export function ImportacoesActions() {
         }
 
         const dbRows = rawRows
-          .map((row: any) => {
+          .map((row: Record<string, unknown>) => {
             const getVal = (col: string) => {
               if (row[col] !== undefined && row[col] !== null)
                 return String(row[col]).trim();
@@ -308,7 +307,7 @@ export function ImportacoesActions() {
               QUANTIDADE: parseInt(getVal("quantidade") || "1", 10),
             };
           })
-          .filter((row: any) => row.PEDIDO > 0 && row.DATA);
+          .filter((row) => row.PEDIDO > 0 && Boolean(row.DATA));
 
         const totalRows = dbRows.length;
         if (totalRows === 0) {
@@ -325,7 +324,7 @@ export function ImportacoesActions() {
           let importedTotal = 0;
 
           const dates = dbRows
-            .map((r: any) => r.DATA)
+            .map((r: Record<string, unknown>) => r.DATA)
             .filter(Boolean)
             .sort();
           const periodStart = dates[0] || null;
@@ -372,8 +371,8 @@ export function ImportacoesActions() {
             `Importação de ${importedTotal.toLocaleString("pt-BR")} registros concluída com sucesso!`
           );
           router.refresh();
-        } catch (err: any) {
-          toast.error(`Erro ao salvar no banco: ${err.message}`);
+        } catch (err: unknown) {
+          toast.error(`Erro ao salvar no banco: ${(err instanceof Error ? err.message : String(err))}`);
         } finally {
           setActiveImportModule(null);
         }
@@ -398,8 +397,8 @@ export function ImportacoesActions() {
       transformHeader: (header) => header.replace(/^\uFEFF/, "").trim(),
       complete: async (results) => {
         try {
-          const rawRows = (results.data as Record<string, any>[]).map((row) => {
-            const normalizedRow: Record<string, any> = { ...row };
+          const rawRows = (results.data as Record<string, unknown>[]).map((row) => {
+            const normalizedRow: Record<string, unknown> = { ...row };
             Object.entries(row).forEach(([header, value]) => {
               const canonical = canonicalHeader(header);
               if (canonical !== header && normalizedRow[canonical] === undefined) {
@@ -424,7 +423,7 @@ export function ImportacoesActions() {
           const importKey = crypto.randomUUID();
 
           const dates = rawRows
-            .map((r: any) => r.DATA_APRESENTADO || r.DT_PREVISAO)
+            .map((r: Record<string, unknown>) => r.DATA_APRESENTADO || r.DT_PREVISAO)
             .filter(Boolean)
             .sort();
           const periodStart = dates[0] || null;
@@ -476,7 +475,7 @@ export function ImportacoesActions() {
 
           toast.success(`Importação de ${importedTotal.toLocaleString("pt-BR")} metas concluída!`);
           router.refresh();
-        } catch (err: any) {
+        } catch (err: unknown) {
           console.error("Erro na importação de metas:", err);
           if (importMetaForFailure) {
             await fetch("/api/bi/metas/import", {
@@ -485,7 +484,7 @@ export function ImportacoesActions() {
               body: JSON.stringify({ action: "mark_failed", importMeta: importMetaForFailure }),
             }).catch(() => null);
           }
-          toast.error(`Erro ao salvar metas: ${err.message || "Erro desconhecido"}`);
+          toast.error(`Erro ao salvar metas: ${(err instanceof Error ? err.message : String(err)) || "Erro desconhecido"}`);
         } finally {
           setActiveImportModule(null);
         }
@@ -510,8 +509,8 @@ export function ImportacoesActions() {
       transformHeader: (header) => header.replace(/^\uFEFF/, "").trim(),
       complete: async (results) => {
         try {
-          const rawRows = (results.data as Record<string, any>[]).map((row) => {
-            const normalizedRow: Record<string, any> = { ...row };
+          const rawRows = (results.data as Record<string, unknown>[]).map((row) => {
+            const normalizedRow: Record<string, unknown> = { ...row };
             Object.entries(row).forEach(([header, value]) => {
               const canonical = canonicalHeader(header);
               if (canonical !== header && normalizedRow[canonical] === undefined) {
@@ -536,7 +535,7 @@ export function ImportacoesActions() {
           const importKey = crypto.randomUUID();
 
           const dates = rawRows
-            .map((r: any) => r.DT_PREVISAO || r.DATA_ENTRADA)
+            .map((r: Record<string, unknown>) => r.DT_PREVISAO || r.DATA_ENTRADA)
             .filter(Boolean)
             .sort();
           const periodStart = dates[0] || null;
@@ -588,7 +587,7 @@ export function ImportacoesActions() {
 
           toast.success(`Importação de ${importedTotal.toLocaleString("pt-BR")} tarefas concluída!`);
           router.refresh();
-        } catch (err: any) {
+        } catch (err: unknown) {
           console.error("Erro na importação de tarefas:", err);
           if (importMetaForFailure) {
             await fetch("/api/bi/tarefas/import", {
@@ -597,7 +596,7 @@ export function ImportacoesActions() {
               body: JSON.stringify({ action: "mark_failed", importMeta: importMetaForFailure }),
             }).catch(() => null);
           }
-          toast.error(`Erro ao salvar tarefas: ${err.message || "Erro desconhecido"}`);
+          toast.error(`Erro ao salvar tarefas: ${(err instanceof Error ? err.message : String(err)) || "Erro desconhecido"}`);
         } finally {
           setActiveImportModule(null);
         }
@@ -622,7 +621,7 @@ export function ImportacoesActions() {
       transformHeader: (header) => header.replace(/^\uFEFF/, "").trim(),
       complete: async (results) => {
         try {
-          const rawRows = results.data as Record<string, any>[];
+          const rawRows = results.data as Record<string, unknown>[];
           if (rawRows.length === 0) {
             toast.error("O arquivo CSV de Retornos está vazio.");
             setActiveImportModule(null);
@@ -634,7 +633,7 @@ export function ImportacoesActions() {
           const importKey = crypto.randomUUID();
 
           const dates = rawRows
-            .map((r: any) => r.DataRetorno || r.data_retorno || r.DataRecepcao || r.data_recepcao)
+            .map((r: Record<string, unknown>) => r.DataRetorno || r.data_retorno || r.DataRecepcao || r.data_recepcao)
             .filter(Boolean)
             .sort();
           const periodStart = dates[0] ? String(dates[0]).split("T")[0] : null;
@@ -686,7 +685,7 @@ export function ImportacoesActions() {
 
           toast.success(`Importação de ${importedTotal.toLocaleString("pt-BR")} retornos concluída!`);
           router.refresh();
-        } catch (err: any) {
+        } catch (err: unknown) {
           console.error("Erro na importação de retornos:", err);
           if (importMetaForFailure) {
             await fetch("/api/bi/retornos/import", {
@@ -695,7 +694,7 @@ export function ImportacoesActions() {
               body: JSON.stringify({ action: "mark_failed", importMeta: importMetaForFailure }),
             }).catch(() => null);
           }
-          toast.error(`Erro ao salvar retornos: ${err.message || "Erro desconhecido"}`);
+          toast.error(`Erro ao salvar retornos: ${(err instanceof Error ? err.message : String(err)) || "Erro desconhecido"}`);
         } finally {
           setActiveImportModule(null);
         }
@@ -720,7 +719,7 @@ export function ImportacoesActions() {
       transformHeader: (header) => header.replace(/^\uFEFF/, "").trim(),
       complete: async (results) => {
         try {
-          const rawRows = results.data as Record<string, any>[];
+          const rawRows = results.data as Record<string, unknown>[];
           if (rawRows.length === 0) {
             toast.error("O arquivo CSV de Impressões está vazio.");
             setActiveImportModule(null);
@@ -732,7 +731,7 @@ export function ImportacoesActions() {
           const importKey = crypto.randomUUID();
 
           const dates = rawRows
-            .map((r: any) => r.DataImpressao || r.data_impressao || r.DataEntrada || r.data_entrada)
+            .map((r: Record<string, unknown>) => r.DataImpressao || r.data_impressao || r.DataEntrada || r.data_entrada)
             .filter(Boolean)
             .sort();
           const periodStart = dates[0] ? String(dates[0]).split("T")[0] : null;
@@ -784,7 +783,7 @@ export function ImportacoesActions() {
 
           toast.success(`Importação de ${importedTotal.toLocaleString("pt-BR")} impressões concluída!`);
           router.refresh();
-        } catch (err: any) {
+        } catch (err: unknown) {
           console.error("Erro na importação de impressões:", err);
           if (importMetaForFailure) {
             await fetch("/api/bi/impressoes/import", {
@@ -793,7 +792,7 @@ export function ImportacoesActions() {
               body: JSON.stringify({ action: "mark_failed", importMeta: importMetaForFailure }),
             }).catch(() => null);
           }
-          toast.error(`Erro ao salvar impressões: ${err.message || "Erro desconhecido"}`);
+          toast.error(`Erro ao salvar impressões: ${(err instanceof Error ? err.message : String(err)) || "Erro desconhecido"}`);
         } finally {
           setActiveImportModule(null);
         }
@@ -830,7 +829,7 @@ export function ImportacoesActions() {
     moduleKey: string,
     moduleLabel: string,
     description: string,
-    action: () => Promise<any>
+    action: () => Promise<{ error?: string } | void>
   ) => {
     setClearModal({
       open: true,
@@ -845,15 +844,15 @@ export function ImportacoesActions() {
   const handleConfirmClear = async () => {
     setClearModal((prev) => ({ ...prev, isLoading: true }));
     try {
-      const res = await clearModal.action();
+      const res = (await clearModal.action()) as { error?: string } | void;
       if (res?.error) {
         toast.error(res.error);
       } else {
         toast.success(`Base de ${clearModal.moduleLabel} limpa com sucesso.`);
         router.refresh();
       }
-    } catch (err: any) {
-      toast.error(`Erro ao limpar base: ${err.message}`);
+    } catch (err: unknown) {
+      toast.error(`Erro ao limpar base: ${(err instanceof Error ? err.message : String(err))}`);
     } finally {
       setClearModal((prev) => ({ ...prev, isLoading: false, open: false }));
     }

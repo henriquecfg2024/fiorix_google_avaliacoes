@@ -143,8 +143,8 @@ export async function GET(
     }
 
     return NextResponse.redirect(signedData.signedUrl);
-  } catch (error: any) {
-    if (error?.message?.includes("Auditoria obrigatória falhou")) {
+  } catch (error: unknown) {
+    if ((error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined)?.includes("Auditoria obrigatória falhou")) {
       console.error("[Holerite Download] Auditoria falhou — operação bloqueada:", error);
       return NextResponse.json(
         { error: "Operação temporariamente indisponível. Tente novamente." },

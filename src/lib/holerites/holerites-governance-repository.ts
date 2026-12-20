@@ -259,22 +259,22 @@ export async function obterColaboradoresAtivosUnificadosServentia(
       orderBy: { name: 'asc' },
     }),
     prisma
-      .$queryRawUnsafe<any[]>(
+      .$queryRawUnsafe<Array<Record<string, unknown>>>(
         `SELECT id, registro_gestor, usuario_id, nome, cpf, data_admissao, cargo, setor, ativo, excluido_fiorix
          FROM public.fiorix_rh_colaboradores_gestor
          WHERE tenant_id = $1
          ORDER BY ativo DESC, nome ASC`,
         tenantId
       )
-      .catch(() => [] as any[]),
+      .catch(() => [] as Array<Record<string, unknown>>),
     prisma
-      .$queryRawUnsafe<any[]>(
+      .$queryRawUnsafe<Array<Record<string, unknown>>>(
         `SELECT usuario_id, registro_gestor, nome_normalizado
          FROM public.fiorix_ferias_colaboradores_excluidos
          WHERE tenant_id = $1`,
         tenantId
       )
-      .catch(() => [] as any[]),
+      .catch(() => [] as Array<Record<string, unknown>>),
   ]);
 
   const exclUserIds = new Set<string>();
@@ -300,7 +300,7 @@ export async function obterColaboradoresAtivosUnificadosServentia(
   const resultado: ColaboradorAtivoServentia[] = [];
   const usedUserIds = new Set<string>();
 
-  const formatIsoDate = (val: any): string | null => {
+  const formatIsoDate = (val: unknown): string | null => {
     if (!val) return null;
     if (val instanceof Date) return val.toISOString().slice(0, 10);
     const s = String(val).slice(0, 10);
@@ -338,7 +338,7 @@ export async function obterColaboradoresAtivosUnificadosServentia(
       usedUserIds.add(matchedUser.id);
     }
 
-    const cpfLimpo = limparCpfReal(g.cpf) || limparCpfReal(matchedUser?.cpf);
+    const cpfLimpo = limparCpfReal(typeof g.cpf === "string" ? g.cpf : null) || limparCpfReal(matchedUser?.cpf);
     const admIso = formatIsoDate(g.data_admissao);
 
     resultado.push({
@@ -449,42 +449,67 @@ export async function obterPainelGovernancaHolerites(
       .catch(() => [] as Array<{ ano: number }>),
     prisma.fiorixHolerite.count({ where: { tenantId } }),
     prisma
-      .$queryRawUnsafe<any[]>(
+      .$queryRawUnsafe<Array<{
+        mes: number | string;
+        status_fechamento?: string | null;
+        homologado_por_nome?: string | null;
+        homologado_em?: string | Date | null;
+        manifest_hash_sha256?: string | null;
+        observacoes?: string | null;
+      }>>(
         `SELECT * FROM public.fiorix_holerites_competencias WHERE tenant_id = $1 AND ano = $2`,
         tenantId,
         ano
       )
-      .catch(() => [] as any[]),
+      .catch(() => []),
     prisma
-      .$queryRawUnsafe<any[]>(
+      .$queryRawUnsafe<Array<{
+        id: string;
+        usuario_id?: string | null;
+        registro_gestor?: number | string | null;
+        nome_normalizado: string;
+        colaborador_nome: string;
+        ano: number | string;
+        mes: number | string;
+        motivo_codigo?: string | null;
+        descricao?: string | null;
+        registrado_por_nome?: string | null;
+        created_at?: string | Date | null;
+      }>>(
         `SELECT * FROM public.fiorix_holerites_dispensas WHERE tenant_id = $1 AND ano = $2 ORDER BY colaborador_nome ASC`,
         tenantId,
         ano
       )
-      .catch(() => [] as any[]),
+      .catch(() => []),
     prisma.fiorixFeriasPrevista
       .findMany({
         where: { tenantId },
         select: { usuarioId: true, dataInicioPrevista: true, dataFimPrevista: true },
       })
-      .catch(() => [] as any[]),
+      .catch(() => [] as Array<{ usuarioId: string; dataInicioPrevista: Date; dataFimPrevista: Date }>),
   ]);
 
   // Verifica visualizações e ciências reais ESTRITAMENTE do colaborador titular em FiorixAcessoLog / fiorix_holerites
   const holeriteIdsAno = holeritesAno.map((h) => h.id);
+  type ExtraCienciaRow = {
+    id: string;
+    primeira_visualizacao_em: string | Date | null;
+    ciencia_confirmada_em: string | Date | null;
+    ciencia_comprovante_hash: string | null;
+  };
   const extraCienciaRows =
     holeriteIdsAno.length > 0
       ? await prisma
-          .$queryRawUnsafe<any[]>(
+          .$queryRawUnsafe<ExtraCienciaRow[]>(
             `SELECT id, primeira_visualizacao_em, ciencia_confirmada_em, ciencia_comprovante_hash
              FROM public.fiorix_holerites
              WHERE tenant_id = $1 AND ano = $2`,
             tenantId,
             ano
           )
-          .catch(() => [] as any[])
+          .catch(() => [] as ExtraCienciaRow[])
       : [];
-  const extraCienciaMap = new Map<string, any>();
+  const extraCienciaMap = new Map<string, ExtraCienciaRow>();
   for (const r of extraCienciaRows || []) {
     extraCienciaMap.set(String(r.id), r);
   }
@@ -508,7 +533,7 @@ export async function obterPainelGovernancaHolerites(
         })
       : [];
 
-  const logsPorHoleriteAno = new Map<string, any[]>();
+  const logsPorHoleriteAno = new Map<string, Array<{ usuarioId: string; tipo: string; dataAcesso: string | Date; ip?: string | null }>>();
   for (const lg of logsVisualizacao) {
     if (!lg.recursoId) continue;
     const arr = logsPorHoleriteAno.get(lg.recursoId) || [];
@@ -542,7 +567,7 @@ export async function obterPainelGovernancaHolerites(
   }
   const anosDisponiveis = Array.from(anosSet).sort((a, b) => b - a);
 
-  const fechamentoPorMes = new Map<number, any>();
+  const fechamentoPorMes = new Map<number, (typeof competenciasFechadasRows)[number]>();
   for (const fc of competenciasFechadasRows || []) {
     fechamentoPorMes.set(Number(fc.mes), fc);
   }

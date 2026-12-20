@@ -53,9 +53,9 @@ export async function createBiImport(fileName: string, totalRows: number, import
 
     invalidateBiImportsCache(user.tenantId);
     return { success: true, importId: record.id };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error creating BI import:', error);
-    return { success: false, error: error?.message || 'Erro ao criar registro de importação.' };
+    return { success: false, error: error instanceof Error ? error.message : 'Erro ao criar registro de importação.' };
   }
 }
 
@@ -84,8 +84,8 @@ export async function updateBiImportStatus(importId: string, status: 'SUCCESS' |
     } else {
       try {
         await refreshBiAggregatesForImport(importId, user.tenantId);
-      } catch (aggError: any) {
-        console.warn('[BI Import] Falha na agregação opcional (não-fatal):', aggError?.message || String(aggError));
+      } catch (aggError: unknown) {
+        console.warn('[BI Import] Falha na agregação opcional (não-fatal):', aggError instanceof Error ? aggError.message : String(aggError));
       }
 
       await prisma.$transaction(async (tx) => {
@@ -99,9 +99,9 @@ export async function updateBiImportStatus(importId: string, status: 'SUCCESS' |
 
     invalidateBiImportsCache(user.tenantId);
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error updating import status:', error);
-    return { success: false, error: error?.message || 'Erro ao atualizar status da importação.' };
+    return { success: false, error: error instanceof Error ? error.message : 'Erro ao atualizar status da importação.' };
   }
 }
 
@@ -217,9 +217,9 @@ export async function insertBiBatch(importId: string, rows: BiRowInput[]) {
     await prisma.fiorixBiData.createMany({ data: dataToInsert });
 
     return { success: true, count: dataToInsert.length };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error inserting BI batch:', error);
-    return { success: false, error: error?.message || 'Erro ao inserir lote de dados.' };
+    return { success: false, error: error instanceof Error ? error.message : 'Erro ao inserir lote de dados.' };
   }
 }
 
@@ -235,7 +235,7 @@ export async function getBiDashboardData(filters?: {
       success: true,
       ...(await queryBiDashboardData(user.tenantId, filters)),
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error fetching BI dashboard data:', error);
     return { success: false, error: 'Erro ao carregar dados do dashboard.' };
   }
@@ -246,7 +246,7 @@ export async function getBiImportsList() {
     const user = await requireAuth();
     const imports = await queryBiImportsList(user.tenantId);
     return { success: true, imports };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error fetching imports list:', error);
     return { success: false, error: 'Erro ao listar importações.' };
   }
@@ -262,9 +262,9 @@ export async function deleteBiImport(importId: string) {
     invalidateBiImportsCache(user.tenantId);
     revalidatePath('/admin/bi');
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error deleting import:', error);
-    return { success: false, error: error?.message || 'Erro ao excluir importação.' };
+    return { success: false, error: error instanceof Error ? error.message : 'Erro ao excluir importação.' };
   }
 }
 

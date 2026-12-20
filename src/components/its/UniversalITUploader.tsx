@@ -8,15 +8,11 @@ import {
   FileSpreadsheet,
   Mail,
   Image as ImageIcon,
-  CheckCircle2,
-  AlertTriangle,
   Loader2,
   Sparkles,
   X,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { getITUploadSignedUrl } from '@/app/actions/its';
 import { uploadItPdfDirectly } from '@/lib/it-upload-helper';
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB
@@ -51,7 +47,7 @@ export function UniversalITUploader({ onParseSuccess, onCancel }: UniversalITUpl
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
   };
 
-  const processFileOrHtml = async (file: File | null, textHtml?: string) => {
+  const processFileOrHtml = useCallback(async (file: File | null, textHtml?: string) => {
     setIsUploading(true);
     setStatusMessage('Lendo arquivo e calculando carimbo SHA-256...');
 
@@ -116,14 +112,14 @@ export function UniversalITUploader({ onParseSuccess, onCancel }: UniversalITUpl
         arquivoOriginalUrl,
         itensExtraidos,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error('Erro no processamento: ' + (err.message || 'Erro desconhecido.'));
+      toast.error('Erro no processamento: ' + (err instanceof Error ? err.message : 'Erro desconhecido.'));
     } finally {
       setIsUploading(false);
       setStatusMessage('');
     }
-  };
+  }, [onParseSuccess]);
 
   const onDrop = useCallback(
     async (acceptedFiles: File[]) => {

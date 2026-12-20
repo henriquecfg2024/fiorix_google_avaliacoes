@@ -12,21 +12,16 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Search, Filter, Info, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, Layers } from "lucide-react";
+import { Search, Filter, Info, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ProtocoloLink } from "@/components/ui/EntityLinks";
 
+import type { BiAtrasadosItem, BiAtrasadosResult } from "@/lib/bi-dashboard";
+
+type FiorixTableItem = BiAtrasadosItem;
+
 interface FiorixDataTableProps {
-  initialData?: {
-    items?: any[];
-    pagination?: {
-      page: number;
-      pageSize: number;
-      totalItems: number;
-      totalPages: number;
-    };
-    rangeCounts?: number[];
-  } | any[];
+  initialData?: BiAtrasadosResult | FiorixTableItem[];
   initialFilters?: {
     importId?: string;
     startDate?: string;
@@ -57,7 +52,7 @@ export function FiorixDataTable({ initialData, initialFilters, totalAtrasadosCou
     ? [rawItems.length, 0, 0, 0, 0, 0]
     : initialData?.rangeCounts || [0, 0, 0, 0, 0, 0];
 
-  const [items, setItems] = useState<any[]>(rawItems);
+  const [items, setItems] = useState<FiorixTableItem[]>(rawItems);
   const [pagination, setPagination] = useState(rawPagination);
   const [rangeCounts, setRangeCounts] = useState<number[]>(rawCounts);
 
@@ -131,7 +126,7 @@ export function FiorixDataTable({ initialData, initialFilters, totalAtrasadosCou
 
           // Se for uma busca por protocolo numérico exato
           if (debouncedSearch && /^\d+$/.test(debouncedSearch)) {
-            const foundItem = (json.items || []).find((i: any) => i.protocolo === debouncedSearch);
+            const foundItem = ((json.items || []) as FiorixTableItem[]).find((i) => i.protocolo === debouncedSearch);
             if (foundItem) {
               if (foundItem.status === 'Em dia') {
                 setMessagePrompt(`Protocolo ${debouncedSearch} está Em dia (0 dias) - não está em atraso`);

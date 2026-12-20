@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import {
   Copy,
@@ -26,7 +27,6 @@ import {
   Save,
   Archive,
   Download,
-  Globe,
   MapPin,
   ExternalLink,
   Compass,
@@ -451,8 +451,8 @@ export function inferirSugestoesInteligentes(
   // --- 2. CARTÓRIO DE ENCAMINHAMENTO ---
   let cartorioFinal = cartorioCompetenciaHistorica;
   let cartorioMotivo = `Circunscrição histórica sobre ${subdistritoFinal} antes de 1938`;
-  let cartorioConfianca: 'alta' | 'media' = 'alta';
-  let cartorioSugerido = true;
+  const cartorioConfianca: 'alta' | 'media' = 'alta';
+  const cartorioSugerido = true;
 
   const matchCartorio = (dados.cartorio_origem || dados.cartorio_encaminhamento || '') + ' ' + textoGeralNorm;
   const matchNum = matchCartorio.match(/(?:digno\s+)?(\d{1,2})[ºoªa°]?\s*(?:oficial|oficio|cartorio|registro\s+de\s+imoveis|cri|ri)\b/i);
@@ -477,7 +477,7 @@ export function inferirSugestoesInteligentes(
   let resultadoFinal = 'NEGATIVAS';
   let resultadoMotivo = 'Buscas no 7º RI negativas (área de serventia anterior)';
   let resultadoConfianca: 'alta' | 'media' = 'alta';
-  let resultadoSugerido = true;
+  const resultadoSugerido = true;
 
   if (/\b(?:negativas?|nao consta registro|nenhum registro|pesquisa negativa)\b/i.test(textoGeralNorm)) {
     resultadoFinal = 'NEGATIVAS';
@@ -835,8 +835,6 @@ function prepararDadosIniciais(dadosIniciais: DadosManifestacao, arquivoOrigem?:
 const inputFolha = 'bg-transparent px-1 border-b border-gray-500 text-black placeholder:text-gray-600 focus:bg-[#FDFBF7] focus:outline-none';
 const inputFolhaPontilhado = 'bg-transparent py-1 px-1 border-b-2 border-dotted border-gray-600 text-black placeholder:text-gray-600 focus:bg-[#FDFBF7] focus:outline-none';
 const inputPainel = 'w-full px-2.5 py-1 text-xs border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-[#64748B] focus:outline-none';
-const selectPainel = 'w-full px-3 py-1.5 text-xs border border-gray-300 rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-[#64748B] focus:outline-none font-semibold';
-const rotuloPainel = 'block text-[10px] font-bold text-gray-600 mb-0.5';
 const botaoClaro = 'inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold text-[#1E293B] bg-[#F8F7F4] hover:bg-[#F5F2ED] border border-[#CBD5E1] transition cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#64748B]';
 const botaoEscuro = 'inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#1E293B] hover:bg-[#334155] transition shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8A082]';
 const botaoOrigem = 'inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold bg-white border border-[#B8A082] text-[#57534E] hover:bg-[#F5F2ED] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9B896]';
@@ -958,7 +956,7 @@ export function FichaOficialView({
   const [guiaAberto, setGuiaAberto] = useState(false);
   const [confirmacao, setConfirmacao] = useState<Confirmacao | null>(null);
   const [divergenciasRevisadas, setDivergenciasRevisadas] = useState<Record<string, string>>({});
-  const [origemConfrontacoes, setOrigemConfrontacoes] = useState<string | null>(null);
+  const [, setOrigemConfrontacoes] = useState<string | null>(null);
   const [impressao, setImpressao] = useState<'formulario' | 'manifestacao' | null>(null);
   const [previewImpressao, setPreviewImpressao] = useState<'formulario' | 'manifestacao' | null>(null);
   const [finalizando, setFinalizando] = useState(false);
@@ -1452,12 +1450,12 @@ export function FichaOficialView({
   // ─── Localização de Plantas Fiscais em K:\IMAGENS\SETORES ────────────────
   const [buscandoSetores, setBuscandoSetores] = useState(false);
   const [arquivosSetores, setArquivosSetores] = useState<Livro2Match[] | null>(null);
-  const [erroSetores, setErroSetores] = useState<string | null>(null);
-  const [termoBuscadoSetores, setTermoBuscadoSetores] = useState('');
+  const [, setErroSetores] = useState<string | null>(null);
+  const [, setTermoBuscadoSetores] = useState('');
 
   // ─── Consulta ao GEOSAMPA (WFS Lotes + Integração IPTU + Links Oficiais) ─
   const [cardsGeoSampaVisiveis, setCardsGeoSampaVisiveis] = useState(true);
-  const [buscandoGeoSampa, setBuscandoGeoSampa] = useState(false);
+  const [, setBuscandoGeoSampa] = useState(false);
   const [erroGeoSampa, setErroGeoSampa] = useState<string | null>(null);
   const [resultadoGeoSampa, setResultadoGeoSampa] = useState<{
     setor: string | null;
@@ -1843,19 +1841,6 @@ export function FichaOficialView({
     });
   };
 
-  const registrarConfrontacoesNasAnotacoes = (
-    override?: Partial<{
-      frente: string;
-      ladoDireito: string;
-      ladoEsquerdo: string;
-      fundos: string;
-      plantaFiscal: string;
-      sqlGeoSampa: string;
-    }>,
-  ) => {
-    aplicarConfrontacoesNaManifestacao(fonteConfrontacaoManifestacao, override);
-  };
-
   async function consultarGeoSampaConfrontacoes(silencioso = false) {
     if (!silencioso) {
       setCardsGeoSampaVisiveis(true);
@@ -2009,12 +1994,15 @@ export function FichaOficialView({
 
   // Dispara consulta automática ao GeoSampa ao abrir a ficha quando houver SQL ou endereço do imóvel
   const geoSampaAutoConsultadoRef = useRef<string>('');
+  const geoSampaDepsRef = useRef({ consultarGeoSampaConfrontacoes, dados });
+  geoSampaDepsRef.current = { consultarGeoSampaConfrontacoes, dados };
   useEffect(() => {
-    const chave = `${dados.id_ficha}|${dados.contribuinte_sql}|${dados.imovel}`;
+    const { consultarGeoSampaConfrontacoes: consultar, dados: d } = geoSampaDepsRef.current;
+    const chave = `${d.id_ficha}|${d.contribuinte_sql}|${d.imovel}`;
     if (geoSampaAutoConsultadoRef.current === chave) return;
-    if (dados.contribuinte_sql || dados.imovel || dados.rua_olhar_confrontacao) {
+    if (d.contribuinte_sql || d.imovel || d.rua_olhar_confrontacao) {
       geoSampaAutoConsultadoRef.current = chave;
-      void consultarGeoSampaConfrontacoes(true);
+      void consultar(true);
     }
   }, [dados.id_ficha]);
 
@@ -2299,7 +2287,8 @@ export function FichaOficialView({
     >
       {/* LOGOTIPO OFICIAL 7º RI */}
       <div className="mb-5 flex flex-col items-center">
-        <img
+        <Image
+          unoptimized
           src={LOGO_7RI_MANIFESTACAO_DATA_URI}
           alt="7º Oficial de Registro de Imóveis da Capital - SP — Fone: 3218-0527 – R. Augusta, 356 – Consolação – Cep: 01304-000 – São Paulo – SP"
           width={LOGO_7RI_MANIFESTACAO_WIDTH_PX}
@@ -2438,7 +2427,8 @@ export function FichaOficialView({
 
         {/* LOGOTIPO OFICIAL 7º RI */}
         <div className="mb-5 flex flex-col items-center">
-          <img
+          <Image
+            unoptimized
             src={LOGO_7RI_MANIFESTACAO_DATA_URI}
             alt="7º Oficial de Registro de Imóveis da Capital - SP — Fone: 3218-0527 – R. Augusta, 356 – Consolação – Cep: 01304-000 – São Paulo – SP"
             width={LOGO_7RI_MANIFESTACAO_WIDTH_PX}
@@ -5374,7 +5364,6 @@ export interface MinutaModelo {
 
 export function montarMinuta(d: DadosManifestacao, saudacao?: string): MinutaModelo {
   const matricula = d.matricula_transcricao || '_____';
-  const cartorioEncaminhamento = d.cartorio_encaminhamento || d.cartorio_origem || '3º Oficial de Registro de Imóveis da Capital';
   const saudacaoBase = (d.saudacao_juiz || saudacao || 'Meritíssima Juíza').trim().replace(/:+$/, '');
   const varaTexto = d.vara
     ? /vara/i.test(d.vara)

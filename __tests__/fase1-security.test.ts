@@ -11,10 +11,10 @@ vi.mock('@/lib/audit', () => ({
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    $executeRawUnsafe: (...args: any[]) => mockExecuteRawUnsafe(...args),
-    $queryRawUnsafe: (...args: any[]) => mockQueryRawUnsafe(...args),
+    $executeRawUnsafe: (...args: unknown[]) => mockExecuteRawUnsafe(...args),
+    $queryRawUnsafe: (...args: unknown[]) => mockQueryRawUnsafe(...args),
     user: {
-      findUnique: (...args: any[]) => mockUserFindUnique(...args),
+      findUnique: (...args: unknown[]) => mockUserFindUnique(...args),
       findFirst: vi.fn().mockResolvedValue(null),
     },
     instrucaoTrabalho: {

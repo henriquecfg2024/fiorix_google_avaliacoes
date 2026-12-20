@@ -103,7 +103,7 @@ function InfoTooltip({ id, text }: { id: string; text: string }) {
   );
 }
 
-export function CentralOperacoesClient({ initialHealth, initialTab = 'overview', userName }: Props) {
+export function CentralOperacoesClient({ initialHealth, initialTab = 'overview' }: Props) {
   const [health, setHealth] = useState<OperationsHealthSnapshot>(initialHealth);
   const [activeTab, setActiveTab] = useState<'overview' | 'audit' | 'alerts' | 'adocao'>(initialTab);
 
@@ -188,11 +188,11 @@ export function CentralOperacoesClient({ initialHealth, initialTab = 'overview',
   }, [refreshHealth]);
 
   // Atualização manual com transição
-  const handleManualRefresh = () => {
+  const handleManualRefresh = useCallback(() => {
     startTransition(async () => {
       await refreshHealth(true, true);
     });
-  };
+  }, [refreshHealth]);
 
   // Atalho de teclado [R]
   useEffect(() => {

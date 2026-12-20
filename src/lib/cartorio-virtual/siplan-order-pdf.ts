@@ -494,7 +494,6 @@ function desenharCabecalhoOficialWebriFrente(params: {
     marcaReimpressao,
   } = params;
   const margemX = 34;
-  const larguraUtil = LARGURA_PAGINA_SIPLAN_PT - margemX * 2;
 
   // 1. Logotipo Oficial 7º RI-SP centralizado no topo (proporção 1042x242)
   const imgLargura = 355;

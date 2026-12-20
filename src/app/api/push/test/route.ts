@@ -79,9 +79,9 @@ export async function POST() {
       vapidAvailable: true,
       details: results,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error?.message || 'Erro ao enviar notificação de teste' },
+      { error: (error instanceof Error ? (error instanceof Error ? error.message : String(error)) : undefined) || 'Erro ao enviar notificação de teste' },
       { status: 500 }
     );
   }

@@ -1,7 +1,7 @@
 import React from 'react';
 import { getColaboradores, addColaborador, toggleColaboradorActive, deleteColaborador } from '@/app/actions/colaboradores';
 import Link from 'next/link';
-import { ArrowLeft, UserPlus, Users, Trash2, Power } from 'lucide-react';
+import { ArrowLeft, UserPlus, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

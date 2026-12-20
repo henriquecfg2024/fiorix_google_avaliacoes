@@ -23,7 +23,7 @@ interface ColaboradorDisponivelOption {
 interface LancamentoFeriasModalProps {
   open: boolean;
   onClose: () => void;
-  onSave: (dados: any) => Promise<void>;
+  onSave: (dados: Parameters<typeof import("@/app/actions/ferias").salvarLancamentoFeriasAction>[0]) => Promise<void>;
   itemParaEditar?: EscalaItem | null;
   anoSelecionado: number;
   colaboradoresDisponiveis: ColaboradorDisponivelOption[];
@@ -153,7 +153,7 @@ export function LancamentoFeriasModal({
     { inicio: p1Inicio, fim: p1Fim, dias: p1Dias },
     temP2 ? { inicio: p2Inicio, fim: p2Fim, dias: p2Dias } : null,
     temP3 ? { inicio: p3Inicio, fim: p3Fim, dias: p3Dias } : null,
-  ].filter(Boolean) as any[];
+  ].filter((p): p is { inicio: string; fim: string; dias: number } => Boolean(p));
 
   const clt = validarRegrasCLTFerias(periodosParaValidar);
   const totalDias = p1Dias + (temP2 ? p2Dias : 0) + (temP3 ? p3Dias : 0);
@@ -189,8 +189,8 @@ export function LancamentoFeriasModal({
         observacao,
       });
       onClose();
-    } catch (err: any) {
-      alert(err.message || "Erro ao salvar programação de férias");
+    } catch (err: unknown) {
+      alert((err instanceof Error ? err.message : String(err)) || "Erro ao salvar programação de férias");
     } finally {
       setSaving(false);
     }
@@ -335,7 +335,7 @@ export function LancamentoFeriasModal({
               <label className="text-xs font-semibold text-slate-300">Status</label>
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value as any)}
+                onChange={(e) => setStatus(e.target.value as typeof status)}
                 className="w-full h-10 px-3 rounded-xl bg-[#080D1A] border border-white/15 text-xs text-white focus:outline-none focus:border-cyan-500/50"
               >
                 <option value="programado" className="bg-[#0B1020]">Programado</option>
