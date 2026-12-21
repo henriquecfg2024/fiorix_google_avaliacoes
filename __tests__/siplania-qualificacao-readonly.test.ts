@@ -431,4 +431,137 @@ describe('siplania-qualificacao-readonly (SRVSIPLANIA somente leitura)', () => {
     );
     expect(src).not.toMatch(/\b(INSERT\s+INTO|UPDATE\s+public\.|DELETE\s+FROM|DROP\s+TABLE|ALTER\s+TABLE|TRUNCATE\s+TABLE)\b/i);
   });
+
+  it('7. listarFilaProcessosSiplanIaReadOnly enriquece roboFalha apenas quando há status erro/falha', async () => {
+    // Sem erro -> zero queries extras
+    const okQuery = vi.fn().mockResolvedValue({
+      rows: [
+        {
+          id: '100',
+          webri_identificador: null,
+          protocolo_local: 654168,
+          numero_protocolo_externo: '654168',
+          natureza_siplan_ri_descricao: 'Escritura',
+          robo_status: 'concluido',
+          robo_atualizado_em: '2026-12-21T14:47:00Z',
+          data_base_protocolo: null,
+          data_limite_validade: null,
+          data_limite_tem_pendencia: false,
+          encerrado_em: null,
+          tem_resumo_escritura: true,
+          matriculas: ['124230'],
+        },
+      ],
+    });
+    const okItems = await listarFilaProcessosSiplanIaReadOnly({}, { query: okQuery });
+    expect(okQuery).toHaveBeenCalledTimes(1);
+    expect(okItems[0].roboFalha).toBeUndefined();
+
+    // Com erro -> combina robo_falha_processamento + robo_processo_etapa
+    const errQuery = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM public.recepcao_processos')) {
+        return {
+          rows: [
+            {
+              id: '3292',
+              webri_identificador: null,
+              protocolo_local: null,
+              numero_protocolo_externo: '654182',
+              natureza_siplan_ri_descricao: 'Venda e Compra Simples - Escritura',
+              robo_status: 'erro',
+              robo_atualizado_em: '2026-12-21T19:10:01Z',
+              data_base_protocolo: null,
+              data_limite_validade: null,
+              data_limite_tem_pendencia: false,
+              encerrado_em: null,
+              tem_resumo_escritura: true,
+              matriculas: ['13552', '13553'],
+            },
+          ],
+        };
+      }
+      if (sql.includes('FROM public.robo_falha_processamento')) {
+        return {
+          rows: [
+            {
+              recepcao_processo_id: '3292',
+              etapa: 'EXAME_E_ATOS',
+              motivo: 'tempo_excedido',
+              mensagem: 'Tempo máximo de 22 min excedido na etapa EXAME_E_ATOS.',
+              duracao_segundos: 1296,
+              tempo_limite_segundos: 1296,
+              tentativas: 1,
+              status: 'aberta',
+              atualizado_em: '2026-12-21T19:10:01Z',
+            },
+          ],
+        };
+      }
+      if (sql.includes('FROM public.robo_processo_etapa')) {
+        return {
+          rows: [
+            {
+              recepcao_processo_id: '3292',
+              etapa: 'ATOS_REGISTRO',
+              mensagem_erro: 'Tempo máximo excedido.',
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    });
+
+    const errItems = await listarFilaProcessosSiplanIaReadOnly({}, { query: errQuery });
+    expect(errQuery).toHaveBeenCalledTimes(3);
+    expect(errItems[0].roboFalha).toMatchObject({
+      etapa: 'EXAME_E_ATOS',
+      etapaDetalhe: 'ATOS_REGISTRO',
+      motivo: 'tempo_excedido',
+      duracaoSegundos: 1296,
+      tempoLimiteSegundos: 1296,
+    });
+
+    // Degradação graciosa se robo_falha_processamento falhar
+    const degradedQuery = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM public.robo_falha_processamento')) {
+        throw new Error('permission denied');
+      }
+      if (sql.includes('FROM public.robo_processo_etapa')) {
+        return {
+          rows: [
+            {
+              recepcao_processo_id: '3292',
+              etapa: 'ATOS_REGISTRO',
+              mensagem_erro: 'Falha na minuta.',
+            },
+          ],
+        };
+      }
+      return {
+        rows: [
+          {
+            id: '3292',
+            webri_identificador: null,
+            protocolo_local: null,
+            numero_protocolo_externo: '654182',
+            natureza_siplan_ri_descricao: 'Escritura',
+            robo_status: 'erro',
+            robo_atualizado_em: '2026-12-21T19:10:01Z',
+            data_base_protocolo: null,
+            data_limite_validade: null,
+            data_limite_tem_pendencia: false,
+            encerrado_em: null,
+            tem_resumo_escritura: false,
+            matriculas: [],
+          },
+        ],
+      };
+    });
+    const degradedItems = await listarFilaProcessosSiplanIaReadOnly({}, { query: degradedQuery });
+    expect(degradedItems[0].roboFalha).toMatchObject({
+      etapa: 'ATOS_REGISTRO',
+      etapaDetalhe: 'ATOS_REGISTRO',
+      mensagem: 'Falha na minuta.',
+    });
+  });
 });

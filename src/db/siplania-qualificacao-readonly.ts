@@ -237,6 +237,36 @@ const paginaOcrRowSchema = z.object({
   posicoes_json: optJson,
 });
 
+const roboFalhaRowSchema = z.object({
+  recepcao_processo_id: z.coerce.number().int(),
+  etapa: optString,
+  motivo: optString,
+  mensagem: optString,
+  duracao_segundos: optNumber,
+  tempo_limite_segundos: optNumber,
+  tentativas: optNumber,
+  status: optString,
+  atualizado_em: optIso,
+});
+
+const roboEtapaFalhaRowSchema = z.object({
+  recepcao_processo_id: z.coerce.number().int(),
+  etapa: optString,
+  mensagem_erro: optString,
+});
+
+export interface SiplanIaRoboFalha {
+  etapa: string | null;
+  etapaDetalhe: string | null;
+  motivo: string | null;
+  mensagem: string | null;
+  duracaoSegundos: number | null;
+  tempoLimiteSegundos: number | null;
+  tentativas: number | null;
+  status: string | null;
+  atualizadoEm: string | null;
+}
+
 export interface SiplanIaProcessoFilaItem {
   id: number;
   webriIdentificador: string | null;
@@ -251,6 +281,7 @@ export interface SiplanIaProcessoFilaItem {
   encerradoEm: string | null;
   temResumoEscritura: boolean;
   matriculas: string[];
+  roboFalha?: SiplanIaRoboFalha | null;
 }
 
 export interface SiplanIaDocumentoResumo {
@@ -482,6 +513,97 @@ function mapProcessoFilaRow(row: Record<string, unknown>): SiplanIaProcessoFilaI
   };
 }
 
+async function enriquecerFalhasRoboSiplanIa(
+  pool: SiplanIaQueryable,
+  processoIds: number[]
+): Promise<Map<number, SiplanIaRoboFalha>> {
+  const result = new Map<number, SiplanIaRoboFalha>();
+  const uniqueIds = Array.from(
+    new Set(processoIds.filter((id) => Number.isInteger(id) && id > 0))
+  ).slice(0, 100);
+  if (uniqueIds.length === 0) return result;
+
+  const [falhaSettled, etapaSettled] = await Promise.allSettled([
+    pool.query(
+      `
+      SELECT DISTINCT ON (recepcao_processo_id)
+        recepcao_processo_id,
+        etapa,
+        motivo,
+        mensagem,
+        duracao_segundos,
+        tempo_limite_segundos,
+        tentativas,
+        status,
+        COALESCE(atualizado_em, criado_em) AS atualizado_em
+      FROM public.robo_falha_processamento
+      WHERE recepcao_processo_id = ANY($1::bigint[])
+      ORDER BY recepcao_processo_id, id DESC
+      `,
+      [uniqueIds]
+    ),
+    pool.query(
+      `
+      SELECT DISTINCT ON (recepcao_processo_id)
+        recepcao_processo_id,
+        etapa,
+        mensagem_erro
+      FROM public.robo_processo_etapa
+      WHERE recepcao_processo_id = ANY($1::bigint[])
+        AND LOWER(COALESCE(status, '')) IN ('falha', 'erro')
+      ORDER BY recepcao_processo_id, id DESC
+      `,
+      [uniqueIds]
+    ),
+  ]);
+
+  if (falhaSettled.status === 'fulfilled') {
+    for (const row of falhaSettled.value.rows) {
+      const p = roboFalhaRowSchema.safeParse(row);
+      if (!p.success) continue;
+      result.set(p.data.recepcao_processo_id, {
+        etapa: p.data.etapa,
+        etapaDetalhe: null,
+        motivo: p.data.motivo,
+        mensagem: p.data.mensagem,
+        duracaoSegundos: p.data.duracao_segundos,
+        tempoLimiteSegundos: p.data.tempo_limite_segundos,
+        tentativas: p.data.tentativas,
+        status: p.data.status,
+        atualizadoEm: p.data.atualizado_em,
+      });
+    }
+  }
+
+  if (etapaSettled.status === 'fulfilled') {
+    for (const row of etapaSettled.value.rows) {
+      const p = roboEtapaFalhaRowSchema.safeParse(row);
+      if (!p.success) continue;
+      const existing = result.get(p.data.recepcao_processo_id);
+      if (existing) {
+        existing.etapaDetalhe = p.data.etapa;
+        if (!existing.mensagem && p.data.mensagem_erro) {
+          existing.mensagem = p.data.mensagem_erro;
+        }
+      } else {
+        result.set(p.data.recepcao_processo_id, {
+          etapa: p.data.etapa,
+          etapaDetalhe: p.data.etapa,
+          motivo: null,
+          mensagem: p.data.mensagem_erro,
+          duracaoSegundos: null,
+          tempoLimiteSegundos: null,
+          tentativas: null,
+          status: 'falha',
+          atualizadoEm: null,
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
 /**
  * Lista a fila de processos/protocolos processados pelo robô do `SiplanIA`
  * usando exclusivamente índices existentes (`pkey`, `numero_protocolo_externo`,
@@ -565,9 +687,29 @@ export async function listarFilaProcessosSiplanIaReadOnly(
     values
   );
 
-  return res.rows
+  const items = res.rows
     .map(mapProcessoFilaRow)
     .filter((item): item is SiplanIaProcessoFilaItem => item !== null);
+
+  const erroIds = items
+    .filter((item) => /ERRO|FALHA/i.test(String(item.roboStatus || '')))
+    .map((item) => item.id);
+
+  if (erroIds.length > 0) {
+    try {
+      const falhasMap = await enriquecerFalhasRoboSiplanIa(pool, erroIds);
+      for (const item of items) {
+        const falha = falhasMap.get(item.id);
+        if (falha) {
+          item.roboFalha = falha;
+        }
+      }
+    } catch {
+      // Degradação graciosa: mantém fila intacta mesmo se as tabelas de log falharem.
+    }
+  }
+
+  return items;
 }
 
 /**
@@ -1246,6 +1388,16 @@ export async function consultarDossieQualificacaoSiplanIaReadOnly(
     resumoRaw !== undefined &&
     (typeof resumoRaw !== 'string' || resumoRaw.trim().length > 2);
 
+  let roboFalha: SiplanIaRoboFalha | null = null;
+  if (/ERRO|FALHA/i.test(String(parsedProc.data.robo_status || ''))) {
+    try {
+      const falhasMap = await enriquecerFalhasRoboSiplanIa(pool, [processoId]);
+      roboFalha = falhasMap.get(processoId) ?? null;
+    } catch {
+      roboFalha = null;
+    }
+  }
+
   return {
     processo: {
       id: parsedProc.data.id,
@@ -1261,6 +1413,7 @@ export async function consultarDossieQualificacaoSiplanIaReadOnly(
       encerradoEm: parsedProc.data.encerrado_em,
       temResumoEscritura: temResumo,
       matriculas: matriculas.map((m) => m.numeroMatricula).filter(Boolean),
+      roboFalha,
       resumoEscrituraJson: resumoRaw,
       verificacoesRoboJson: parsedProc.data.verificacoes_robo_json,
       resumoEscrituraExtraidoEm: parsedProc.data.resumo_escritura_extraido_em,
