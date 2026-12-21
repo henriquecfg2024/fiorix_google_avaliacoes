@@ -81,7 +81,14 @@ import {
 import {
   executarPreAnaliseTituloMatricula,
   formatarResumoParecerParaTrilha,
+  mesclarChecklistSugerido,
   mesclarExigenciasSemDuplicar,
+  normalizarSqlDigitos,
+  parsePercentualNumerico,
+  parseValorMonetarioBr,
+  validarCnpjMatematico,
+  validarCpfMatematico,
+  vincularModeloBiblioteca7Ri,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
@@ -1185,7 +1192,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
               PapelWebRI: 'transmitente',
               EstadoCivilWebRI: 'solteiro',
               Documentos: [
-                { Tipo: 'CPF', Numero: overrides?.transmitenteCpf ?? '123.456.789-00' },
+                { Tipo: 'CPF', Numero: overrides?.transmitenteCpf ?? '123.456.789-09' },
               ],
             },
           ],
@@ -1195,7 +1202,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
               PapelPessoa: 'Outorgado',
               PapelWebRI: 'adquirente',
               EstadoCivilWebRI: 'solteira',
-              Documentos: [{ Tipo: 'CPF', Numero: '987.654.321-11' }],
+              Documentos: [{ Tipo: 'CPF', Numero: '987.654.321-00' }],
             },
           ],
         },
@@ -1217,7 +1224,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
           titulares: overrides?.titulares ?? [
             {
               nome: 'João da Silva',
-              documento: '12345678900',
+              documento: '12345678909',
               tipoDocumento: 'CPF',
               percentual: '100%',
               dataAtualizacao: null,
@@ -1297,7 +1304,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
 
     // 2) Transmitente não encontrado -> CRITICO CONTINUIDADE
     const contRes = executarPreAnaliseTituloMatricula({
-      dossie: makeDossie({ transmitenteNome: 'Carlos Inexistente', transmitenteCpf: '111.222.333-44' }),
+      dossie: makeDossie({ transmitenteNome: 'Carlos Inexistente', transmitenteCpf: '529.982.247-25' }),
       contraditorioWebri: webriVerde,
     });
     expect(contRes.veredito).toBe('EXIGENCIAS_DETECTADAS');
@@ -1725,5 +1732,273 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     );
     expect(outorgasServerSrc).toContain('iaStats.chunksAtivos');
     expect(outorgasServerSrc).toContain('iaStats.chunksAtivosComEmbedding');
+  });
+
+  it('Fase 1 — Motor Determinístico 2.0 (CPF/CNPJ, frações, SQL/VVR, ITBI/ITCMD, procuração, modelos 7º RI e checklist)', () => {
+    // 1) Validação matemática oficial de CPF e CNPJ
+    expect(validarCpfMatematico('123.456.789-09')).toBe(true);
+    expect(validarCpfMatematico('987.654.321-00')).toBe(true);
+    expect(validarCpfMatematico('123.456.789-00')).toBe(false);
+    expect(validarCpfMatematico('111.111.111-11')).toBe(false);
+    expect(validarCnpjMatematico('11.222.333/0001-81')).toBe(true);
+    expect(validarCnpjMatematico('11.222.333/0001-80')).toBe(false);
+    expect(validarCnpjMatematico('00.000.000/0000-00')).toBe(false);
+
+    // 2) Parsers numéricos auxiliares
+    expect(parsePercentualNumerico('50%')).toBe(50);
+    expect(parsePercentualNumerico('33,33%')).toBe(33.33);
+    expect(parsePercentualNumerico('1/2')).toBe(50);
+    expect(parsePercentualNumerico('1/4')).toBe(25);
+    expect(parseValorMonetarioBr('R$ 850.000,00')).toBe(850000);
+    expect(parseValorMonetarioBr('850000.50')).toBe(850000.5);
+    expect(normalizarSqlDigitos('012.345.006-7')).toBe('123450067');
+
+    const baseWebriVerde = {
+      webriOk: true,
+      consultadoEm: '2026-12-21T18:00:00Z',
+      duracaoMs: 30,
+      semaforo: 'VERDE' as const,
+      protocoloConsultado: 655002,
+      siplaniaRoboAtualizadoEm: null,
+      matriculasConsultadas: [266433],
+      protocoloAtual: null,
+      matriculas: [],
+      concorrentes: [],
+      alertas: [],
+      avisosDegradacao: [],
+    };
+
+    const makeBaseDossie = (overrides?: {
+      natureza?: string;
+      vendedorCpf?: string;
+      vendedorPct?: string;
+      titularPct?: string;
+      sqlTitulo?: string;
+      sqlVvr?: string;
+      valorNegocio?: string;
+      valorVvr?: string;
+      docs?: Array<{ nome: string; isTitulo?: boolean; qtdPaginasOcr?: number }>;
+      temProcurador?: boolean;
+    }) => ({
+      processo: {
+        id: 888,
+        webriIdentificador: null,
+        protocoloLocal: 655002,
+        numeroProtocoloExterno: '655002',
+        naturezaDescricao: overrides?.natureza ?? 'Venda e Compra - Instrumento Particular',
+        roboStatus: 'concluido',
+        roboAtualizadoEm: '2026-12-21T18:00:00Z',
+        dataBaseProtocolo: '2026-12-21',
+        dataLimiteValidade: '2027-01-20',
+        dataLimiteTemPendencia: false,
+        encerradoEm: null,
+        temResumoEscritura: true,
+        matriculas: ['266433'],
+        resumoEscrituraJson: {
+          NegocioJuridicoPrincipal: overrides?.natureza ?? 'Venda e Compra',
+          ValorNegocio: overrides?.valorNegocio ?? 'R$ 500.000,00',
+          Vendedores: [
+            {
+              Nome: 'João da Silva',
+              PapelPessoa: 'Outorgante',
+              PapelWebRI: 'transmitente',
+              EstadoCivilWebRI: 'solteiro',
+              PercentualTransacao: overrides?.vendedorPct ?? '100%',
+              Documentos: [
+                { Tipo: 'CPF', Numero: overrides?.vendedorCpf ?? '123.456.789-09' },
+              ],
+            },
+          ],
+          Compradores: [
+            {
+              Nome: 'Maria Oliveira',
+              PapelPessoa: 'Outorgado',
+              PapelWebRI: 'adquirente',
+              EstadoCivilWebRI: 'solteira',
+              PercentualTransacao: '100%',
+              Documentos: [{ Tipo: 'CPF', Numero: '987.654.321-00' }],
+            },
+          ],
+          ...(overrides?.temProcurador
+            ? {
+                Intervenientes: [
+                  {
+                    Nome: 'Paulo Procurador',
+                    PapelPessoa: 'Procurador',
+                    PapelWebRI: 'procurador',
+                    Documentos: [{ Tipo: 'CPF', Numero: '529.982.247-25' }],
+                  },
+                ],
+              }
+            : {}),
+          Imoveis: [
+            {
+              Matricula: '266433',
+              NumerContribuinte: overrides?.sqlTitulo ?? '123.456.789-0',
+              ValorImovel: overrides?.valorNegocio ?? 'R$ 500.000,00',
+            },
+          ],
+        },
+        verificacoesRoboJson: null,
+        resumoEscrituraExtraidoEm: '2026-12-21T18:00:00Z',
+      },
+      documentos: (overrides?.docs ?? []).map((d, idx) => ({
+        id: idx + 1,
+        recepcaoProcessosId: 888,
+        nomeArquivo: d.nome,
+        caminhoArquivo: `/docs/${d.nome}`,
+        origemArmazenamento: 'SRVFILES',
+        isTitulo: d.isTitulo ?? idx === 0,
+        isReurb: false,
+        entrada: 1,
+        qtdPaginasOcr: d.qtdPaginasOcr ?? 3,
+      })),
+      matriculas: [
+        {
+          numeroMatricula: '266433',
+          matriculaId: 1,
+          ordem: 1,
+          origem: 'LV2',
+          ultimoAtoSequencia: 4,
+          ultimoAtoNumeroTipo: 'R.04',
+          totalAtos: 4,
+          ultimoAtoSequenciaWebri: 4,
+          dataConsultaWebri: '2026-12-21T18:00:00Z',
+          titulares: [
+            {
+              nome: 'João da Silva',
+              documento: '12345678909',
+              tipoDocumento: 'CPF',
+              percentual: overrides?.titularPct ?? '100%',
+              dataAtualizacao: null,
+            },
+          ],
+          indisponibilidadesAtivas: [],
+          indisponibilidadesBaixadas: [],
+          filiacoes: [],
+        },
+      ],
+      contraditorios: [],
+      exameMaisRecente: null,
+      pendencias: [],
+      atos: [],
+      vvrResultados: overrides?.sqlVvr || overrides?.valorVvr
+        ? [
+            {
+              id: 1,
+              recepcaoDocumentosId: 1,
+              matricula: '266433',
+              numeroContribuinte: overrides.sqlVvr ?? '123.456.789-0',
+              valorVenalReferencia: overrides.valorVvr ?? 'R$ 500.000,00',
+              endereco: 'Rua Teste, 100',
+              possuiErro: false,
+              mensagemErro: null,
+              dataConsulta: '2026-12-21T18:00:00Z',
+            },
+          ]
+        : [],
+      avisosDegradacao: [],
+    });
+
+    // 3) CPF inválido -> PENDENTE_CONFERENCIA_VISUAL + CRITICO ESP-002
+    const cpfInv = executarPreAnaliseTituloMatricula({
+      dossie: makeBaseDossie({ vendedorCpf: '123.456.789-00' }),
+      contraditorioWebri: baseWebriVerde,
+    });
+    expect(cpfInv.veredito).toBe('PENDENTE_CONFERENCIA_VISUAL');
+    expect(
+      cpfInv.divergencias.some(
+        (d) => d.severidade === 'CRITICO' && d.codigoModelo7Ri === 'ESP-002' && d.titulo.includes('dígito verificador'),
+      ),
+    ).toBe(true);
+
+    // 4) Fração transmitida > fração do titular -> BLOQUEIO_PRIORIDADE_OU_ONUS (DISPONIBILIDADE)
+    const fracRes = executarPreAnaliseTituloMatricula({
+      dossie: makeBaseDossie({ vendedorPct: '100%', titularPct: '50%' }),
+      contraditorioWebri: baseWebriVerde,
+    });
+    expect(fracRes.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+    expect(
+      fracRes.divergencias.some((d) => d.fator === 'DISPONIBILIDADE' && d.titulo.includes('Fração transmitida')),
+    ).toBe(true);
+
+    // 5) SQL divergente + Valor abaixo do VVR (alerta interno, sem incluirNaNota)
+    const sqlRes = executarPreAnaliseTituloMatricula({
+      dossie: makeBaseDossie({
+        sqlTitulo: '111.222.333-4',
+        sqlVvr: '999.888.777-6',
+        valorNegocio: 'R$ 300.000,00',
+        valorVvr: 'R$ 600.000,00',
+      }),
+      contraditorioWebri: baseWebriVerde,
+    });
+    expect(
+      sqlRes.divergencias.some((d) => d.fator === 'ESPECIALIDADE' && d.codigoModelo7Ri === 'ESP-001' && d.titulo.includes('SQL')),
+    ).toBe(true);
+    const vvrAlert = sqlRes.divergencias.find((d) => d.titulo.includes('Valor Venal de Referência'));
+    expect(vvrAlert?.severidade).toBe('ATENCAO');
+    expect(vvrAlert?.incluirNaNota).toBe(false);
+
+    // 6) Compra e Venda com anexos sem ITBI -> FISC-001; Partilha sem ITCMD -> FISC-001; Procurador sem anexo -> QUAL-001
+    const itbiRes = executarPreAnaliseTituloMatricula({
+      dossie: makeBaseDossie({
+        natureza: 'Venda e Compra - Instrumento Particular',
+        docs: [{ nome: 'contrato.pdf', isTitulo: true, qtdPaginasOcr: 5 }],
+        temProcurador: true,
+      }),
+      contraditorioWebri: baseWebriVerde,
+    });
+    expect(itbiRes.modelos7RiVinculados).toContain('FISC-001');
+    expect(itbiRes.modelos7RiVinculados).toContain('QUAL-001');
+    expect(
+      itbiRes.divergencias.some((d) => d.codigoModelo7Ri === 'QUAL-001' && d.incluirNaNota),
+    ).toBe(true);
+
+    const partilhaRes = executarPreAnaliseTituloMatricula({
+      dossie: makeBaseDossie({
+        natureza: 'Escritura de Partilha',
+        docs: [{ nome: 'escritura_partilha.pdf', isTitulo: true, qtdPaginasOcr: 10 }],
+      }),
+      contraditorioWebri: baseWebriVerde,
+    });
+    expect(
+      partilhaRes.divergencias.some((d) => d.codigoModelo7Ri === 'FISC-001' && d.titulo.includes('ITCMD')),
+    ).toBe(true);
+
+    // 7) Checklist sugerido (7 itens, conferencia_ken_ocr NUNCA OK) e mescla preservando marcações manuais
+    expect(partilhaRes.checklistSugerido).toHaveLength(7);
+    const kenItem = partilhaRes.checklistSugerido.find((c) => c.codigo === 'conferencia_ken_ocr');
+    expect(kenItem?.statusSugerido).not.toBe('OK');
+    expect(kenItem?.exigeConferenciaVisual).toBe(true);
+
+    const checklistAtual = partilhaRes.checklistSugerido.map((c) => ({
+      codigo: c.codigo,
+      titulo: c.titulo,
+      baseLegal: c.baseLegal,
+      status: c.codigo === 'cadeia_continuidade' ? ('OK' as const) : ('PENDENTE' as const),
+      observacao: c.codigo === 'cadeia_continuidade' ? 'Conferido manualmente' : '',
+    }));
+    const mesclado = mesclarChecklistSugerido(checklistAtual, partilhaRes.checklistSugerido);
+    const cadeia = mesclado.merged.find((c) => c.codigo === 'cadeia_continuidade');
+    expect(cadeia?.status).toBe('OK');
+    expect(cadeia?.observacao).toBe('Conferido manualmente');
+    expect(mesclado.preservados).toBeGreaterThanOrEqual(1);
+
+    // 8) Vínculo automático de modelo 7º RI
+    const modVinc = vincularModeloBiblioteca7Ri({
+      fator: 'FISCAL_TRIBUTARIO',
+      titulo: 'Ausência de guia de ITBI',
+      detalhe: 'Apresentar guia quitada.',
+    });
+    expect(modVinc?.codigo).toBe('FISC-001');
+
+    // 9) Contrato anti-alucinação em pre-analise-server.ts
+    const serverSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/lib/qualificacao-registral/pre-analise-server.ts'),
+      'utf8',
+    );
+    expect(serverSrc).toContain('listarModelosNotaTenant');
+    expect(serverSrc).toContain('achadosJuridicosAdicionais');
+    expect(serverSrc).toContain('validarCitacoesClosedBook');
   });
 });

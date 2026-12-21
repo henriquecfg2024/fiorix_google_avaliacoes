@@ -102,6 +102,7 @@ import {
 import type { FiorixIaRespostaAssistenteDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import {
   formatarResumoParecerParaTrilha,
+  mesclarChecklistSugerido,
   mesclarExigenciasSemDuplicar,
   type PreAnaliseResultadoDTO,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
@@ -1318,6 +1319,27 @@ export function MesaQualificacaoClient({
     },
     [dossie, dossieFiorix, obterMinutaPrincipalTexto, showFiorixFeedback, syncFiorixState],
   );
+
+  const aplicarChecklistPreAnalise = useCallback(async () => {
+    if (!dossie || !preAnalise || !preAnalise.checklistSugerido?.length) return;
+    const { merged, atualizados, preservados } = mesclarChecklistSugerido(
+      checklistDraft,
+      preAnalise.checklistSugerido,
+    );
+    setChecklistDraft(merged);
+    if (dossieFiorix) {
+      await patchDossieFiorix(
+        { checklist: merged },
+        `Checklist sugerido aplicado (${atualizados} atualizado(s), ${preservados} preservado(s)).`,
+      );
+    } else {
+      showFiorixFeedback(
+        'ok',
+        `Checklist pré-preenchido (${atualizados} item(ns), ${preservados} preservado(s)). Inicie o dossiê para gravar.`,
+      );
+    }
+    setCopilotTab('dossie');
+  }, [checklistDraft, dossie, dossieFiorix, patchDossieFiorix, preAnalise, showFiorixFeedback]);
 
   const confirmarDesistenciaProtocolo = useCallback(async () => {
     if (!desistenciaAlvo || enviandoDesistencia) return;
@@ -4646,17 +4668,37 @@ export function MesaQualificacaoClient({
                           {preAnalise && (
                             <div className="space-y-2.5 border-t border-slate-100 pt-2.5 text-[11px] dark:border-white/10">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
-                                    preAnalise.veredito === 'APTO_PARA_REVISAO'
-                                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                                      : preAnalise.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS'
-                                        ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
-                                        : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
-                                  }`}
-                                >
-                                  {preAnalise.vereditoLabel}
-                                </span>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
+                                      preAnalise.veredito === 'APTO_PARA_REVISAO'
+                                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                        : preAnalise.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS'
+                                          ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
+                                          : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                    }`}
+                                  >
+                                    {preAnalise.vereditoLabel}
+                                  </span>
+                                  {preAnalise.nivelConfianca && (
+                                    <span
+                                      title={
+                                        preAnalise.nivelConfianca.motivosReducao.length > 0
+                                          ? preAnalise.nivelConfianca.motivosReducao.join(' · ')
+                                          : 'Todas as fontes automáticas foram consultadas.'
+                                      }
+                                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                        preAnalise.nivelConfianca.faixa === 'ALTA'
+                                          ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
+                                          : preAnalise.nivelConfianca.faixa === 'MEDIA'
+                                            ? 'border-amber-300 bg-amber-50/70 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
+                                            : 'border-rose-300 bg-rose-50/70 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300'
+                                      }`}
+                                    >
+                                      {preAnalise.nivelConfianca.label}
+                                    </span>
+                                  )}
+                                </div>
                                 <span className="font-mono text-[9.5px] text-slate-500 dark:text-slate-400">
                                   {preAnalise.contadores.criticos} crít. · {preAnalise.contadores.atencao} aten. · {preAnalise.contadores.ok} ok · {preAnalise.duracaoMs} ms
                                 </span>
@@ -4691,10 +4733,24 @@ export function MesaQualificacaoClient({
                                       <p className="mt-0.5 text-slate-700 dark:text-slate-300">
                                         {div.detalhe}
                                       </p>
-                                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[9.5px] text-slate-500 dark:text-slate-400">
+                                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9.5px] text-slate-500 dark:text-slate-400">
                                         <span>{FATORES_EXIGENCIA_META[div.fator].label}</span>
                                         <span>· {div.baseLegalSugerida}</span>
                                         {div.referencia && <span>· {div.referencia}</span>}
+                                        {div.codigoModelo7Ri && (
+                                          <span
+                                            className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                                              div.vigenciaModelo === 'REVISAO_NORMATIVA'
+                                                ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
+                                                : 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200'
+                                            }`}
+                                          >
+                                            Modelo 7º RI: {div.codigoModelo7Ri}
+                                            {div.vigenciaModelo === 'REVISAO_NORMATIVA'
+                                              ? ' (revisar vigência)'
+                                              : ''}
+                                          </span>
+                                        )}
                                       </div>
                                     </div>
                                   ))}
@@ -4764,7 +4820,61 @@ export function MesaQualificacaoClient({
                                 </div>
                               )}
 
+                              {preAnalise.checklistSugerido?.length > 0 && (
+                                <div className="space-y-1">
+                                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                    Checklist Registral Sugerido ({preAnalise.checklistSugerido.length})
+                                  </div>
+                                  <div className="space-y-1">
+                                    {preAnalise.checklistSugerido.map((chk) => (
+                                      <div
+                                        key={chk.codigo}
+                                        className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1.5 text-[10px] dark:border-white/10 dark:bg-white/[0.03]"
+                                      >
+                                        <div className="min-w-0">
+                                          <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                            {chk.titulo}
+                                          </div>
+                                          <div className="mt-0.5 text-slate-600 dark:text-slate-400">
+                                            {chk.observacao}
+                                          </div>
+                                        </div>
+                                        <div className="flex shrink-0 flex-col items-end gap-1">
+                                          <span
+                                            className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${
+                                              chk.statusSugerido === 'OK'
+                                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                                : chk.statusSugerido === 'IMPEDITIVO'
+                                                  ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
+                                                  : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                            }`}
+                                          >
+                                            {chk.statusSugerido}
+                                          </span>
+                                          {chk.exigeConferenciaVisual && (
+                                            <span className="rounded border border-amber-300 bg-amber-50 px-1 py-0.5 text-[8.5px] font-semibold leading-none text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                                              Conferir .KEN
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
                               <div className="flex flex-wrap gap-1.5 pt-1">
+                                {preAnalise.checklistSugerido?.length > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={savingFiorix}
+                                    onClick={() => void aplicarChecklistPreAnalise()}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[10.5px] font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white disabled:opacity-60 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                  >
+                                    <ClipboardCheck className="h-3 w-3" />
+                                    <span>Aplicar Checklist</span>
+                                  </button>
+                                )}
                                 {preAnalise.exigenciasSugeridas.length > 0 && (
                                   <button
                                     type="button"

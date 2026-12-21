@@ -1,14 +1,18 @@
 /**
- * Motor puro de Pré-Qualificação Assistida ("Analisar Título × Matrícula").
+ * Motor puro de Pré-Qualificação Assistida — Fase 1 (Motor Determinístico 2.0).
  *
  * Cruza de forma determinística:
- *  - Extrato de partes, imóveis e negócios do título (SiplanIA);
- *  - Titulares, ônus e indisponibilidades da matrícula (LV2);
- *  - Contraditório e prioridade em tempo real do SRVSQL\WEBRI;
- *  - Perguntas reprovadas/em atenção do Exame IA, pendências documentais e erros do robô/VVR.
+ *  - Validação matemática de CPF/CNPJ (Receita Federal) para detectar erros de OCR;
+ *  - Disponibilidade quantitativa (fração transmitida × fração do titular e soma de cotas);
+ *  - Prioridade, bloqueios e sequência real de atos no SRVSQL\WEBRI ao vivo;
+ *  - Especialidade objetiva (Matrícula × SQL/Contribuinte × Valor × VVR);
+ *  - Continuidade subjetiva, estado civil, outorga conjugal, pacto antenupcial e procuração;
+ *  - Documentos obrigatórios por natureza (ITBI / ITCMD / integridade OCR);
+ *  - Vínculo automático à Biblioteca de Modelos de Nota do 7º RI;
+ *  - Checklist Registral pré-preenchido (7 itens) e nível de cobertura automática.
  *
  * Browser + Server safe (não importa Prisma nem módulos `node:*`).
- * Não grava em `.KEN` e não substitui a aprovação final do escrevente qualificador.
+ * Não grava em `.KEN` e não substitui a validação final do escrevente qualificador.
  */
 
 import { formatAtoMetadata } from '@/lib/qualificacao-registral/ato-rtf-parser';
@@ -17,12 +21,20 @@ import type {
   QualificacaoDossieDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
 import {
+  CHECKLIST_REGISTRAL_PADRAO,
   FATORES_EXIGENCIA_META,
+  type ChecklistItemQualificacao,
+  type ChecklistStatus,
   type ExigenciaNotaDTO,
   type FatorExigenciaNota,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import type { FiorixIaChunkCitacaoDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
-import { inferirFatorExigencia } from '@/lib/qualificacao-registral/modelos-nota-engine';
+import {
+  MODELOS_NOTA_SEED_7RI,
+  inferirFatorExigencia,
+  type ModeloNotaDevolutivaDTO,
+  type VigenciaEfetivaModelo,
+} from '@/lib/qualificacao-registral/modelos-nota-engine';
 import { extrairExtratoContraditorio } from '@/lib/qualificacao-registral/partes-extrato-parser';
 
 export type PreAnaliseVeredito =
@@ -39,7 +51,8 @@ export type PreAnaliseOrigem =
   | 'EXAME_IA'
   | 'PENDENCIA_DOCUMENTAL'
   | 'FISCAL_VVR'
-  | 'ROBO_SIPLANIA';
+  | 'ROBO_SIPLANIA'
+  | 'AUDITORIA_IA_JURIDICA';
 
 export interface PreAnaliseDivergenciaDTO {
   id: string;
@@ -52,6 +65,8 @@ export interface PreAnaliseDivergenciaDTO {
   baseLegalSugerida: string;
   referencia?: string;
   incluirNaNota: boolean;
+  codigoModelo7Ri?: string | null;
+  vigenciaModelo?: VigenciaEfetivaModelo | null;
 }
 
 export interface PreAnaliseAtoSugeridoDTO {
@@ -63,6 +78,25 @@ export interface PreAnaliseAtoSugeridoDTO {
   origem: 'SIPLANIA' | 'EXAME_IA_AVERBACAO';
 }
 
+export interface PreAnaliseChecklistSugestaoDTO {
+  codigo: string;
+  titulo: string;
+  baseLegal: string;
+  statusSugerido: ChecklistStatus;
+  observacao: string;
+  evidencia: string | null;
+  exigeConferenciaVisual: boolean;
+}
+
+export interface PreAnaliseConfiancaDTO {
+  percentual: number;
+  faixa: 'ALTA' | 'MEDIA' | 'BAIXA';
+  label: string;
+  itensVerificadosAuto: number;
+  itensTotal: number;
+  motivosReducao: string[];
+}
+
 export interface PreAnaliseBaseDTO {
   veredito: PreAnaliseVeredito;
   vereditoLabel: string;
@@ -71,6 +105,9 @@ export interface PreAnaliseBaseDTO {
   checagensOk: PreAnaliseDivergenciaDTO[];
   atosSugeridos: PreAnaliseAtoSugeridoDTO[];
   exigenciasSugeridas: ExigenciaNotaDTO[];
+  checklistSugerido: PreAnaliseChecklistSugestaoDTO[];
+  nivelConfianca: PreAnaliseConfiancaDTO;
+  modelos7RiVinculados: string[];
   consultaBaseIaSugerida: string;
   contadores: {
     criticos: number;
@@ -99,6 +136,7 @@ const ORIGEM_LABEL: Record<PreAnaliseOrigem, string> = {
   PENDENCIA_DOCUMENTAL: 'Pendência doc.',
   FISCAL_VVR: 'Fiscal / VVR',
   ROBO_SIPLANIA: 'Robô SiplanIA',
+  AUDITORIA_IA_JURIDICA: 'Auditoria IA 7º RI',
 };
 
 const KEYWORDS_FATOR_IA: Record<FatorExigenciaNota, string> = {
@@ -109,6 +147,16 @@ const KEYWORDS_FATOR_IA: Record<FatorExigenciaNota, string> = {
   FISCAL_TRIBUTARIO: 'ITBI ITCMD emolumentos Reforma Tributaria 2027',
   FORMALIDADE: 'formalidades titulo qualificacao prazo prenotacao NSCGJ',
 };
+
+export interface ModeloBibliotecaCandidato {
+  codigo: string;
+  fator: FatorExigenciaNota;
+  titulo: string;
+  descricao: string;
+  baseLegal: string;
+  conferirVigencia: boolean;
+  vigenciaEfetiva: VigenciaEfetivaModelo;
+}
 
 export function normalizarDocumentoDigitos(raw: string | null | undefined): string {
   const digits = String(raw || '').replace(/\D+/g, '');
@@ -125,6 +173,139 @@ export function normalizarNomeComparacao(raw: string | null | undefined): string
     .trim();
 }
 
+export function normalizarSqlDigitos(raw: string | null | undefined): string {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (!digits) return '';
+  return digits.replace(/^0+/, '') || '0';
+}
+
+function normalizarMatriculaChave(raw: string | null | undefined): string {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (!digits) return '';
+  return digits.replace(/^0+/, '') || '0';
+}
+
+/**
+ * Validação matemática oficial de CPF (Receita Federal — DV1 e DV2).
+ */
+export function validarCpfMatematico(raw: string | null | undefined): boolean {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (digits.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+
+  let sum1 = 0;
+  for (let i = 0; i < 9; i += 1) {
+    sum1 += Number(digits[i]) * (10 - i);
+  }
+  let dv1 = (sum1 * 10) % 11;
+  if (dv1 === 10) dv1 = 0;
+  if (dv1 !== Number(digits[9])) return false;
+
+  let sum2 = 0;
+  for (let i = 0; i < 10; i += 1) {
+    sum2 += Number(digits[i]) * (11 - i);
+  }
+  let dv2 = (sum2 * 10) % 11;
+  if (dv2 === 10) dv2 = 0;
+  return dv2 === Number(digits[10]);
+}
+
+/**
+ * Validação matemática oficial de CNPJ (Receita Federal — DV1 e DV2).
+ */
+export function validarCnpjMatematico(raw: string | null | undefined): boolean {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (digits.length !== 14) return false;
+  if (/^(\d)\1{13}$/.test(digits)) return false;
+
+  const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  let sum1 = 0;
+  for (let i = 0; i < 12; i += 1) {
+    sum1 += Number(digits[i]) * w1[i];
+  }
+  const rem1 = sum1 % 11;
+  const dv1 = rem1 < 2 ? 0 : 11 - rem1;
+  if (dv1 !== Number(digits[12])) return false;
+
+  const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  let sum2 = 0;
+  for (let i = 0; i < 13; i += 1) {
+    sum2 += Number(digits[i]) * w2[i];
+  }
+  const rem2 = sum2 % 11;
+  const dv2 = rem2 < 2 ? 0 : 11 - rem2;
+  return dv2 === Number(digits[13]);
+}
+
+/**
+ * Converte strings como "100%", "50,00%", "33.33%", "1/2", "1/4" em número (0, 100].
+ */
+export function parsePercentualNumerico(raw: string | null | undefined): number | null {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+
+  const fracMatch = s.match(/(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)/);
+  if (fracMatch) {
+    const num = Number(fracMatch[1].replace(',', '.'));
+    const den = Number(fracMatch[2].replace(',', '.'));
+    if (Number.isFinite(num) && Number.isFinite(den) && den > 0 && num > 0) {
+      const pct = (num / den) * 100;
+      if (pct > 0 && pct <= 100.5) return Number(pct.toFixed(4));
+    }
+    return null;
+  }
+
+  const cleaned = s.replace(/%/g, '').replace(/\s+/g, '');
+  if (!cleaned) return null;
+  let numStr = cleaned;
+  if (cleaned.includes(',') && cleaned.includes('.')) {
+    numStr = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (cleaned.includes(',')) {
+    numStr = cleaned.replace(',', '.');
+  }
+  const n = Number(numStr);
+  if (!Number.isFinite(n) || n <= 0 || n > 1000) return null;
+  return Number(n.toFixed(4));
+}
+
+/**
+ * Converte valores monetários BR/EN ("R$ 850.000,00", "850000.00", "850.000,00") em float > 0.
+ */
+export function parseValorMonetarioBr(raw: string | null | undefined): number | null {
+  const s = String(raw || '')
+    .replace(/R\$/gi, '')
+    .replace(/\s+/g, '')
+    .trim();
+  if (!s) return null;
+
+  let normalized = s;
+  if (s.includes(',') && s.includes('.')) {
+    const lastComma = s.lastIndexOf(',');
+    const lastDot = s.lastIndexOf('.');
+    if (lastComma > lastDot) {
+      normalized = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      normalized = s.replace(/,/g, '');
+    }
+  } else if (s.includes(',')) {
+    const parts = s.split(',');
+    if (parts.length === 2 && parts[1].length <= 2) {
+      normalized = `${parts[0]}.${parts[1]}`;
+    } else {
+      normalized = s.replace(/,/g, '');
+    }
+  } else if (s.includes('.')) {
+    const parts = s.split('.');
+    if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3)) {
+      normalized = s.replace(/\./g, '');
+    }
+  }
+
+  const num = Number(normalized);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return Number(num.toFixed(2));
+}
+
 function normalizeDedupKey(text: string): string {
   return text
     .normalize('NFD')
@@ -133,6 +314,19 @@ function normalizeDedupKey(text: string): string {
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .slice(0, 90);
+}
+
+function tokenizePalavrasChave(text: string): Set<string> {
+  const normalized = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ');
+  return new Set(
+    normalized
+      .split(' ')
+      .filter((t) => t.length >= 4),
+  );
 }
 
 function pad2(n: number): string {
@@ -156,11 +350,83 @@ function formatarBaseLegalPadrao(fator: FatorExigenciaNota): string {
   }
 }
 
+function buildModelosCatalog(
+  modelos?: readonly ModeloNotaDevolutivaDTO[],
+): ModeloBibliotecaCandidato[] {
+  if (modelos && modelos.length > 0) {
+    return modelos
+      .filter((m) => m.ativo !== false && m.vigenciaEfetiva !== 'ARQUIVADO')
+      .map((m) => ({
+        codigo: m.codigo,
+        fator: m.fator,
+        titulo: m.titulo,
+        descricao: m.descricao,
+        baseLegal: m.baseLegal,
+        conferirVigencia: m.conferirVigencia,
+        vigenciaEfetiva: m.vigenciaEfetiva,
+      }));
+  }
+  return MODELOS_NOTA_SEED_7RI.map((s) => ({
+    codigo: s.codigo,
+    fator: s.fator,
+    titulo: s.titulo,
+    descricao: s.descricao,
+    baseLegal: s.baseLegal,
+    conferirVigencia: s.conferirVigencia,
+    vigenciaEfetiva: 'VIGENTE',
+  }));
+}
+
+/**
+ * Vincula uma divergência ou achado à cláusula ativa correspondente da Biblioteca do 7º RI.
+ */
+export function vincularModeloBiblioteca7Ri(params: {
+  fator: FatorExigenciaNota;
+  titulo: string;
+  detalhe: string;
+  codigoPreferido?: string | null;
+  modelos?: readonly ModeloNotaDevolutivaDTO[];
+}): ModeloBibliotecaCandidato | null {
+  const catalog = buildModelosCatalog(params.modelos);
+  if (catalog.length === 0) return null;
+
+  if (params.codigoPreferido) {
+    const exact = catalog.find(
+      (m) => m.codigo.toUpperCase() === params.codigoPreferido?.toUpperCase(),
+    );
+    if (exact) return exact;
+  }
+
+  const sameFactor = catalog.filter((m) => m.fator === params.fator);
+  if (sameFactor.length === 0) return null;
+
+  const queryTokens = tokenizePalavrasChave(`${params.titulo} ${params.detalhe}`);
+  if (queryTokens.size === 0) return null;
+
+  let best: ModeloBibliotecaCandidato | null = null;
+  let bestScore = 0;
+
+  for (const mod of sameFactor) {
+    const modTokens = tokenizePalavrasChave(`${mod.titulo} ${mod.descricao}`);
+    let score = 0;
+    for (const tk of queryTokens) {
+      if (modTokens.has(tk)) score += 1;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = mod;
+    }
+  }
+
+  return bestScore >= 2 ? best : sameFactor.length === 1 ? sameFactor[0] : null;
+}
+
 export function executarPreAnaliseTituloMatricula(params: {
   dossie: QualificacaoDossieDTO;
   contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
+  modelosBiblioteca?: readonly ModeloNotaDevolutivaDTO[];
 }): PreAnaliseBaseDTO {
-  const { dossie, contraditorioWebri } = params;
+  const { dossie, contraditorioWebri, modelosBiblioteca } = params;
   const divergencias: PreAnaliseDivergenciaDTO[] = [];
   const checagensOk: PreAnaliseDivergenciaDTO[] = [];
   let seqId = 1;
@@ -169,10 +435,23 @@ export function executarPreAnaliseTituloMatricula(params: {
   const pushDiv = (
     item: Omit<PreAnaliseDivergenciaDTO, 'id' | 'origemLabel'>,
   ) => {
+    const modelo = vincularModeloBiblioteca7Ri({
+      fator: item.fator,
+      titulo: item.titulo,
+      detalhe: item.detalhe,
+      codigoPreferido: item.codigoModelo7Ri ?? null,
+      modelos: modelosBiblioteca,
+    });
     divergencias.push({
       ...item,
       id: `pre-${seqId++}`,
       origemLabel: ORIGEM_LABEL[item.origem],
+      codigoModelo7Ri: modelo?.codigo ?? item.codigoModelo7Ri ?? null,
+      vigenciaModelo: modelo?.vigenciaEfetiva ?? null,
+      baseLegalSugerida:
+        modelo?.baseLegal && modelo.baseLegal.trim()
+          ? modelo.baseLegal
+          : item.baseLegalSugerida,
     });
   };
 
@@ -187,6 +466,31 @@ export function executarPreAnaliseTituloMatricula(params: {
       incluirNaNota: false,
     });
   };
+
+  const docsTextoCorpus = (dossie.documentos || [])
+    .map((d) => `${d.nomeArquivo || ''} ${d.caminhoArquivo || ''}`)
+    .join(' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  const perguntasVerdesTexto = (dossie.exameMaisRecente?.perguntas || [])
+    .filter((p) => String(p.cor || '').toLowerCase() === 'verde')
+    .map((p) => `${p.perguntaTitulo || ''} ${p.respostaIa || ''} ${p.documentoEncontrado || ''}`)
+    .join(' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  const naturezaNorm = normalizarNomeComparacao(dossie.processo.naturezaDescricao);
+  const ehEscrituraPublica =
+    naturezaNorm.includes('ESCRITURA') || naturezaNorm.includes('ATA NOTARIAL');
+  const ehInstrumentoParticular =
+    naturezaNorm.includes('INSTRUMENTO PARTICULAR') ||
+    naturezaNorm.includes('INST PARTICULAR') ||
+    naturezaNorm.includes('PARTICULAR') ||
+    naturezaNorm.includes('CONTRATO') ||
+    naturezaNorm.includes('REQUERIMENTO');
 
   // 1) DISPONIBILIDADE & PRIORIDADE (WebRI ao vivo + Indisponibilidades LV2)
   let totalIndisponibilidadesAtivas = 0;
@@ -208,6 +512,7 @@ export function executarPreAnaliseTituloMatricula(params: {
           ? `Mat. ${mat.numeroMatricula} · ${ind.atoReferencia}`
           : `Mat. ${mat.numeroMatricula}`,
         incluirNaNota: true,
+        codigoModelo7Ri: 'DISP-002',
       });
     }
   }
@@ -258,6 +563,7 @@ export function executarPreAnaliseTituloMatricula(params: {
           baseLegalSugerida: 'LRP arts. 186 e 191',
           referencia: `Mat. ${conc.matricula} · Prot. #${conc.protocolo}`,
           incluirNaNota: true,
+          codigoModelo7Ri: 'DISP-001',
         });
       }
     }
@@ -277,6 +583,7 @@ export function executarPreAnaliseTituloMatricula(params: {
           baseLegalSugerida: 'LRP arts. 214 e 237',
           referencia: `Mat. ${mWeb.matricula}`,
           incluirNaNota: true,
+          codigoModelo7Ri: 'DISP-002',
         });
       }
       if (mWeb.novoAtoAposSiplania) {
@@ -309,16 +616,78 @@ export function executarPreAnaliseTituloMatricula(params: {
     }
   }
 
-  // 2) CONTINUIDADE & ESPECIALIDADE SUBJETIVA (Título × Matrícula LV2)
+  // 2) EXTRAÇÃO DE PARTES, CPF/CNPJ MATEMÁTICO, CONTINUIDADE E FRAÇÕES IDEAIS
   const extrato = extrairExtratoContraditorio(
     dossie.processo.resumoEscrituraJson,
     dossie.atos,
   );
   const transmitentes = extrato.partes.filter((p) => p.polo === 'transmitente');
+  const adquirentes = extrato.partes.filter((p) => p.polo === 'adquirente');
   const titulares = dossie.matriculas.flatMap((m) =>
     (m.titulares || []).map((t) => ({ ...t, matricula: m.numeroMatricula })),
   );
 
+  // 2A) Validação matemática oficial de CPF / CNPJ (detecta erro de OCR ou dígito inválido)
+  let docsValidadosCount = 0;
+  let docsInvalidosCount = 0;
+  for (const parte of extrato.partes) {
+    if (parte.polo === 'ato') continue;
+    const rawDoc = parte.documentoNumero;
+    if (!rawDoc) continue;
+    const digits = rawDoc.replace(/\D+/g, '');
+    const tipoUpper = String(parte.documentoTipo || '').toUpperCase();
+    const isCpf = tipoUpper === 'CPF' || (!tipoUpper && digits.length === 11);
+    const isCnpj = tipoUpper === 'CNPJ' || (!tipoUpper && digits.length === 14);
+
+    if (isCpf && digits.length === 11) {
+      if (validarCpfMatematico(digits)) {
+        docsValidadosCount += 1;
+      } else {
+        docsInvalidosCount += 1;
+        exigeConferenciaVisual = true;
+        pushDiv({
+          fator: 'ESPECIALIDADE',
+          severidade: 'CRITICO',
+          origem: 'TITULO_X_MATRICULA',
+          titulo: `CPF com dígito verificador inválido para ${parte.nome}`,
+          detalhe: `O CPF "${rawDoc}" informado para ${parte.tipoParticipacao} falhou na validação matemática oficial. Pode haver erro de leitura OCR ou digitação no título.`,
+          baseLegalSugerida: 'LRP art. 176, § 1º, III; NSCGJ-SP Cap. XX',
+          referencia: rawDoc,
+          incluirNaNota: true,
+          codigoModelo7Ri: 'ESP-002',
+        });
+      }
+    } else if (isCnpj && digits.length === 14) {
+      if (validarCnpjMatematico(digits)) {
+        docsValidadosCount += 1;
+      } else {
+        docsInvalidosCount += 1;
+        exigeConferenciaVisual = true;
+        pushDiv({
+          fator: 'ESPECIALIDADE',
+          severidade: 'CRITICO',
+          origem: 'TITULO_X_MATRICULA',
+          titulo: `CNPJ com dígito verificador inválido para ${parte.nome}`,
+          detalhe: `O CNPJ "${rawDoc}" informado para ${parte.tipoParticipacao} falhou na validação matemática oficial. Confira visualmente o título original.`,
+          baseLegalSugerida: 'LRP art. 176, § 1º, III; NSCGJ-SP Cap. XX',
+          referencia: rawDoc,
+          incluirNaNota: true,
+          codigoModelo7Ri: 'ESP-002',
+        });
+      }
+    }
+  }
+  if (docsValidadosCount > 0 && docsInvalidosCount === 0) {
+    pushOk({
+      fator: 'ESPECIALIDADE',
+      origem: 'TITULO_X_MATRICULA',
+      titulo: 'CPFs/CNPJs matematicamente válidos',
+      detalhe: `${docsValidadosCount} documento(s) das partes passaram na validação oficial de dígitos verificadores.`,
+      baseLegalSugerida: 'LRP art. 176, § 1º, III',
+    });
+  }
+
+  // 2B) Continuidade subjetiva e disponibilidade quantitativa (frações ideais)
   if (transmitentes.length > 0 && titulares.length > 0) {
     let divergenciasTitularidade = 0;
 
@@ -333,24 +702,45 @@ export function executarPreAnaliseTituloMatricula(params: {
         ? titulares.find((t) => normalizarNomeComparacao(t.nome) === nomeTr)
         : undefined;
 
-      if (matchDoc) {
-        continue;
-      }
+      const titularAlvo = matchDoc ?? matchNome;
 
-      if (matchNome) {
-        const docTit = normalizarDocumentoDigitos(matchNome.documento);
-        if (docTr && docTit && docTr !== docTit) {
-          divergenciasTitularidade += 1;
-          pushDiv({
-            fator: 'ESPECIALIDADE',
-            severidade: 'CRITICO',
-            origem: 'TITULO_X_MATRICULA',
-            titulo: `CPF/CNPJ divergente para ${tr.nome}`,
-            detalhe: `No título consta documento ${tr.documentoNumero}, mas na Mat. ${matchNome.matricula} consta ${matchNome.documento}. Confira visualmente o documento e a matrícula.`,
-            baseLegalSugerida: 'LRP art. 176 § 1º, III, 2',
-            referencia: `Mat. ${matchNome.matricula}`,
-            incluirNaNota: true,
-          });
+      if (matchDoc || matchNome) {
+        if (!matchDoc && matchNome) {
+          const docTit = normalizarDocumentoDigitos(matchNome.documento);
+          if (docTr && docTit && docTr !== docTit) {
+            divergenciasTitularidade += 1;
+            pushDiv({
+              fator: 'ESPECIALIDADE',
+              severidade: 'CRITICO',
+              origem: 'TITULO_X_MATRICULA',
+              titulo: `CPF/CNPJ divergente para ${tr.nome}`,
+              detalhe: `No título consta documento ${tr.documentoNumero}, mas na Mat. ${matchNome.matricula} consta ${matchNome.documento}. Confira visualmente o documento e a matrícula.`,
+              baseLegalSugerida: 'LRP art. 176 § 1º, III, 2',
+              referencia: `Mat. ${matchNome.matricula}`,
+              incluirNaNota: true,
+              codigoModelo7Ri: 'ESP-002',
+            });
+          }
+        }
+
+        // Disponibilidade quantitativa: fração transmitida > fração do titular na matrícula
+        if (titularAlvo) {
+          const pctTr = parsePercentualNumerico(tr.percentual);
+          const pctTit = parsePercentualNumerico(titularAlvo.percentual);
+          if (pctTr !== null && pctTit !== null && pctTr > pctTit + 0.05) {
+            divergenciasTitularidade += 1;
+            pushDiv({
+              fator: 'DISPONIBILIDADE',
+              severidade: 'CRITICO',
+              origem: 'TITULO_X_MATRICULA',
+              titulo: `Fração transmitida (${pctTr}%) excede a fração de ${tr.nome} na Mat. ${titularAlvo.matricula} (${pctTit}%)`,
+              detalhe: `O transmitente pretende dispor de ${pctTr}% do imóvel, mas consta como titular de apenas ${pctTit}% na matrícula LV2. Verifique aquisição intermediária ou erro de percentual.`,
+              baseLegalSugerida: 'LRP arts. 195 e 237 (disponibilidade quantitativa)',
+              referencia: `Mat. ${titularAlvo.matricula}`,
+              incluirNaNota: true,
+              codigoModelo7Ri: 'CONT-002',
+            });
+          }
         }
         continue;
       }
@@ -366,6 +756,7 @@ export function executarPreAnaliseTituloMatricula(params: {
         baseLegalSugerida: 'LRP arts. 195 e 237',
         referencia: tr.documentoNumero || undefined,
         incluirNaNota: true,
+        codigoModelo7Ri: 'CONT-002',
       });
     }
 
@@ -380,7 +771,143 @@ export function executarPreAnaliseTituloMatricula(params: {
     }
   }
 
-  // Qualificação documental e estado civil / outorga conjugal
+  // Soma de frações dos transmitentes e adquirentes
+  const pctsTransmitentes = transmitentes.map((p) => parsePercentualNumerico(p.percentual));
+  if (
+    transmitentes.length > 0 &&
+    pctsTransmitentes.every((p): p is number => p !== null)
+  ) {
+    const somaTr = pctsTransmitentes.reduce((acc, v) => acc + v, 0);
+    if (somaTr > 100.05) {
+      pushDiv({
+        fator: 'DISPONIBILIDADE',
+        severidade: 'CRITICO',
+        origem: 'TITULO_X_MATRICULA',
+        titulo: `Soma das frações transmitidas ultrapassa 100% (${somaTr.toFixed(2)}%)`,
+        detalhe:
+          'As frações ideais somadas entre os transmitentes superam a totalidade do imóvel. Confira os percentuais no título antes do registro.',
+        baseLegalSugerida: 'LRP arts. 195 e 237',
+        incluirNaNota: true,
+        codigoModelo7Ri: 'CONT-002',
+      });
+    }
+  }
+
+  const pctsAdquirentes = adquirentes.map((p) => parsePercentualNumerico(p.percentual));
+  if (
+    adquirentes.length > 0 &&
+    pctsAdquirentes.every((p): p is number => p !== null)
+  ) {
+    const somaAdq = pctsAdquirentes.reduce((acc, v) => acc + v, 0);
+    if (somaAdq > 100.05) {
+      pushDiv({
+        fator: 'ESPECIALIDADE',
+        severidade: 'CRITICO',
+        origem: 'TITULO_X_MATRICULA',
+        titulo: `Soma das frações adquiridas ultrapassa 100% (${somaAdq.toFixed(2)}%)`,
+        detalhe:
+          'Os percentuais adquiridos no título somam mais de 100%. Confira a divisão correta das cotas entre os adquirentes.',
+        baseLegalSugerida: 'LRP arts. 176 e 225',
+        incluirNaNota: true,
+        codigoModelo7Ri: 'ESP-001',
+      });
+    }
+  }
+
+  // 2C) Especialidade objetiva: Matrícula do título × LV2 e SQL/Valor × VVR
+  const matriculasLv2Set = new Set(
+    dossie.matriculas
+      .map((m) => normalizarMatriculaChave(m.numeroMatricula))
+      .filter(Boolean),
+  );
+  if (extrato.imoveis.length > 0 && matriculasLv2Set.size > 0) {
+    for (const imovel of extrato.imoveis) {
+      const matKey = normalizarMatriculaChave(imovel.matricula);
+      if (matKey && !matriculasLv2Set.has(matKey)) {
+        pushDiv({
+          fator: 'ESPECIALIDADE',
+          severidade: 'CRITICO',
+          origem: 'TITULO_X_MATRICULA',
+          titulo: `Matrícula ${imovel.matricula} citada no título não está vinculada ao dossiê LV2`,
+          detalhe:
+            'O extrato do título referencia uma matrícula diferente das matrículas carregadas na recepção. Confira o vínculo e a competência territorial.',
+          baseLegalSugerida: 'LRP arts. 176 e 225',
+          referencia: `Mat. ${imovel.matricula}`,
+          incluirNaNota: true,
+          codigoModelo7Ri: 'ESP-001',
+        });
+      }
+    }
+  }
+
+  const vvrValidos = (dossie.vvrResultados || []).filter((v) => !v.possuiErro);
+  if (extrato.imoveis.length > 0 && vvrValidos.length > 0) {
+    let sqlConferiu = false;
+    let sqlDivergiu = false;
+    for (const imovel of extrato.imoveis) {
+      const sqlImovel = normalizarSqlDigitos(imovel.contribuinteSql);
+      if (!sqlImovel) continue;
+      const matKey = normalizarMatriculaChave(imovel.matricula);
+      const vvrMatch =
+        (matKey
+          ? vvrValidos.find((v) => normalizarMatriculaChave(v.matricula) === matKey)
+          : undefined) ?? vvrValidos[0];
+      const sqlVvr = normalizarSqlDigitos(vvrMatch?.numeroContribuinte);
+      if (!sqlVvr) continue;
+      if (sqlImovel !== sqlVvr) {
+        sqlDivergiu = true;
+        pushDiv({
+          fator: 'ESPECIALIDADE',
+          severidade: 'CRITICO',
+          origem: 'FISCAL_VVR',
+          titulo: `Contribuinte municipal (SQL) divergente entre título e VVR`,
+          detalhe: `No título consta SQL ${imovel.contribuinteSql}, mas na consulta VVR consta ${vvrMatch.numeroContribuinte}. Confira qual contribuinte corresponde ao imóvel.`,
+          baseLegalSugerida: 'LRP arts. 176 e 225',
+          referencia: imovel.matricula ? `Mat. ${imovel.matricula}` : undefined,
+          incluirNaNota: true,
+          codigoModelo7Ri: 'ESP-001',
+        });
+      } else {
+        sqlConferiu = true;
+      }
+    }
+    if (sqlConferiu && !sqlDivergiu) {
+      pushOk({
+        fator: 'ESPECIALIDADE',
+        origem: 'FISCAL_VVR',
+        titulo: 'Contribuinte (SQL) coerente com o VVR',
+        detalhe: 'O número de contribuinte municipal informado no título confere com a consulta oficial do VVR.',
+        baseLegalSugerida: 'LRP arts. 176 e 225',
+      });
+    }
+  }
+
+  // Comparação Valor do Negócio × VVR (alerta interno, respeitando STF Tema 1.113)
+  const valorNegocioNum = parseValorMonetarioBr(
+    extrato.valorNegocio ?? extrato.imoveis[0]?.valorImovel,
+  );
+  if (valorNegocioNum !== null && vvrValidos.length > 0) {
+    const maiorVvr = vvrValidos
+      .map((v) => parseValorMonetarioBr(v.valorVenalReferencia))
+      .filter((n): n is number => n !== null)
+      .sort((a, b) => b - a)[0];
+    if (maiorVvr !== undefined && valorNegocioNum < maiorVvr * 0.99) {
+      const fmtBr = (v: number) =>
+        v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      pushDiv({
+        fator: 'FISCAL_TRIBUTARIO',
+        severidade: 'ATENCAO',
+        origem: 'FISCAL_VVR',
+        titulo: 'Valor declarado abaixo do Valor Venal de Referência (VVR)',
+        detalhe: `Valor do negócio (${fmtBr(valorNegocioNum)}) é inferior ao VVR consultado (${fmtBr(maiorVvr)}). Confira a base de cálculo do ITBI e dos emolumentos conforme legislação vigente.`,
+        baseLegalSugerida: 'LRP art. 289; Lei Estadual SP nº 11.331/2002',
+        incluirNaNota: false,
+        codigoModelo7Ri: 'FISC-002',
+      });
+    }
+  }
+
+  // 2D) Qualificação documental, estado civil, outorga conjugal, pacto antenupcial e procuração
   for (const parte of extrato.partes) {
     if (parte.polo !== 'transmitente' && parte.polo !== 'adquirente') continue;
     const doc = normalizarDocumentoDigitos(parte.documentoNumero);
@@ -393,6 +920,7 @@ export function executarPreAnaliseTituloMatricula(params: {
         detalhe: 'A qualificação subjetiva exige identificação documental completa das partes.',
         baseLegalSugerida: 'LRP art. 176 § 1º, III, 2',
         incluirNaNota: true,
+        codigoModelo7Ri: 'ESP-002',
       });
     }
     if (parte.polo === 'transmitente') {
@@ -402,7 +930,8 @@ export function executarPreAnaliseTituloMatricula(params: {
         ecNorm.includes('CASAD') || ecNorm.includes('UNIAO ESTAVEL');
       const ehSeparacaoAbsoluta =
         regNorm.includes('SEPARACAO ABSOLUTA') ||
-        regNorm.includes('SEPARACAO TOTAL');
+        regNorm.includes('SEPARACAO TOTAL') ||
+        regNorm.includes('SEPARACAO CONVENCIONAL');
       if (ehCasadoOuUniao && !ehSeparacaoAbsoluta && !parte.casadoCom) {
         pushDiv({
           fator: 'QUALIFICACAO_REPRESENTACAO',
@@ -410,8 +939,159 @@ export function executarPreAnaliseTituloMatricula(params: {
           origem: 'TITULO_X_MATRICULA',
           titulo: `Conferir outorga conjugal de ${parte.nome}`,
           detalhe: `Estado civil "${parte.estadoCivil}" sem cônjuge/companheiro(a) informado no extrato. Confirme anuência ou regime de separação absoluta.`,
-          baseLegalSugerida: 'CC art. 1.647',
+          baseLegalSugerida: 'CC art. 1.647, I',
           incluirNaNota: true,
+          codigoModelo7Ri: 'QUAL-002',
+        });
+      }
+    }
+  }
+
+  // Pacto antenupcial quando o regime exigir
+  const parteExigePacto = extrato.partes.find((p) => {
+    if (p.polo !== 'transmitente' && p.polo !== 'adquirente') return false;
+    const reg = normalizarNomeComparacao(p.regimeBens);
+    return (
+      reg.includes('SEPARACAO CONVENCIONAL') ||
+      reg.includes('SEPARACAO TOTAL') ||
+      reg.includes('SEPARACAO ABSOLUTA') ||
+      reg.includes('COMUNHAO UNIVERSAL') ||
+      reg.includes('PARTICIPACAO FINAL')
+    );
+  });
+  if (parteExigePacto) {
+    const temPactoNosAnexos =
+      /(pacto|antenupcial|livro\s*3)/.test(docsTextoCorpus) ||
+      /(pacto|antenupcial|livro\s*3)/.test(perguntasVerdesTexto);
+    if (!temPactoNosAnexos) {
+      pushDiv({
+        fator: 'QUALIFICACAO_REPRESENTACAO',
+        severidade: 'ATENCAO',
+        origem: 'TITULO_X_MATRICULA',
+        titulo: `Conferir registro de pacto antenupcial (${parteExigePacto.regimeBens})`,
+        detalhe:
+          'Conferir registro de pacto antenupcial (Livro 3) ou data do casamento anterior a 26/12/1977 (vigência da Lei nº 6.515/1977).',
+        baseLegalSugerida: 'CC art. 1.647, I; LRP art. 167, I, 12',
+        incluirNaNota: false,
+        codigoModelo7Ri: 'QUAL-002',
+      });
+    }
+  }
+
+  // Representação / Procuração
+  const temProcuradorOuRep = extrato.partes.some((p) => {
+    const lbl = normalizarNomeComparacao(`${p.tipoParticipacao} ${p.papelWebRI || ''} ${p.papelPessoa || ''}`);
+    return lbl.includes('PROCURADOR') || lbl.includes('REPRESENTANTE');
+  });
+  if (temProcuradorOuRep && dossie.documentos.length > 0) {
+    const temAnexoRep =
+      /(procura|mandato|substabelec|contrato\s*social|estatuto|\bata\b|simplificada)/.test(
+        docsTextoCorpus,
+      ) ||
+      /(procura|mandato|representacao)/.test(perguntasVerdesTexto);
+    if (!temAnexoRep) {
+      const exigirNaNota = ehInstrumentoParticular || !ehEscrituraPublica;
+      pushDiv({
+        fator: 'QUALIFICACAO_REPRESENTACAO',
+        severidade: 'ATENCAO',
+        origem: 'PENDENCIA_DOCUMENTAL',
+        titulo: exigirNaNota
+          ? 'Procuração ou atos constitutivos não localizados nos anexos'
+          : 'Conferir representação / fé pública notarial na escritura',
+        detalhe: exigirNaNota
+          ? 'O título envolve procurador ou representante legal, mas não foi identificado anexo de procuração/mandato ou ato societário. Apresente documento com poderes específicos.'
+          : 'Há procurador/representante na escritura pública. Confirme a menção notarial de conferência da procuração/atos societários.',
+        baseLegalSugerida: 'CC arts. 653 e 661; NSCGJ-SP Cap. XX',
+        incluirNaNota: exigirNaNota,
+        codigoModelo7Ri: 'QUAL-001',
+      });
+    }
+  }
+
+  // 2E) Conferência documental obrigatória por natureza (ITBI, ITCMD, integridade OCR)
+  if (dossie.documentos.length === 0 && !dossie.processo.temResumoEscritura && !dossie.exameMaisRecente) {
+    exigeConferenciaVisual = true;
+    pushDiv({
+      fator: 'FORMALIDADE',
+      severidade: 'CRITICO',
+      origem: 'PENDENCIA_DOCUMENTAL',
+      titulo: 'Nenhum documento ou resumo extraído disponível para análise',
+      detalhe:
+        'Não foram localizados arquivos anexados, resumo estruturado nem exame prévio para este protocolo. Faça conferência manual integral.',
+      baseLegalSugerida: 'LRP arts. 194 e 221; NSCGJ-SP Cap. XX',
+      incluirNaNota: false,
+      codigoModelo7Ri: 'FORM-001',
+    });
+  } else if (dossie.documentos.length > 0) {
+    const titulosSemOcr = dossie.documentos.filter((d) => d.isTitulo && d.qtdPaginasOcr === 0);
+    if (titulosSemOcr.length > 0) {
+      exigeConferenciaVisual = true;
+      pushDiv({
+        fator: 'FORMALIDADE',
+        severidade: 'ATENCAO',
+        origem: 'PENDENCIA_DOCUMENTAL',
+        titulo: `Título principal sem texto OCR extraído (${titulosSemOcr.length} arquivo(s))`,
+        detalhe: `O arquivo "${titulosSemOcr[0].nomeArquivo || 'título'}" ainda não possui páginas OCR. A leitura visual do PDF original é indispensável.`,
+        baseLegalSugerida: 'LRP arts. 194 e 221; NSCGJ-SP Cap. XX',
+        referencia: titulosSemOcr[0].nomeArquivo || undefined,
+        incluirNaNota: false,
+        codigoModelo7Ri: 'FORM-001',
+      });
+    }
+
+    const ehAtoOneroso =
+      /(COMPRA E VENDA|VENDA E COMPRA|PERMUTA|DACAO EM PAGAMENTO|ARREMATACAO|ADJUDICACAO|CESSAO ONEROSA)/.test(
+        naturezaNorm,
+      );
+    const ehAtoGratuito =
+      /(PARTILHA|INVENTARIO|DOACAO|SOBREPARTILHA|FORMAL DE PARTILHA)/.test(naturezaNorm);
+
+    if (ehAtoOneroso) {
+      const temItbi = /\bitbi\b/.test(docsTextoCorpus) || /\bitbi\b/.test(perguntasVerdesTexto);
+      if (!temItbi) {
+        pushDiv({
+          fator: 'FISCAL_TRIBUTARIO',
+          severidade: 'ATENCAO',
+          origem: 'PENDENCIA_DOCUMENTAL',
+          titulo: 'Guia/comprovante de ITBI não identificado nos anexos do ingresso',
+          detalhe:
+            'Em atos onerosos de transmissão imobiliária, é obrigatória a conferência da guia quitada de ITBI-SP ou declaração formal de isenção/imunidade.',
+          baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
+          incluirNaNota: true,
+          codigoModelo7Ri: 'FISC-001',
+        });
+      } else {
+        pushOk({
+          fator: 'FISCAL_TRIBUTARIO',
+          origem: 'PENDENCIA_DOCUMENTAL',
+          titulo: 'Guia/comprovante de ITBI identificado no ingresso',
+          detalhe: 'Foi localizado documento ou validação referente ao ITBI. Confira a quitação e o valor no arquivo original.',
+          baseLegalSugerida: 'LRP art. 289',
+        });
+      }
+    } else if (ehAtoGratuito) {
+      const temItcmd =
+        /(itcmd|\bdare\b|isenc)/.test(docsTextoCorpus) ||
+        /(itcmd|\bdare\b|isenc)/.test(perguntasVerdesTexto);
+      if (!temItcmd) {
+        pushDiv({
+          fator: 'FISCAL_TRIBUTARIO',
+          severidade: 'ATENCAO',
+          origem: 'PENDENCIA_DOCUMENTAL',
+          titulo: 'Comprovante ou declaração de ITCMD não identificado nos anexos',
+          detalhe:
+            'Em partilhas, inventários ou doações, apresente guia DARE/ITCMD quitada ou declaração formal de isenção/reconhecimento da SEFAZ-SP.',
+          baseLegalSugerida: 'LRP art. 289; legislação estadual ITCMD-SP',
+          incluirNaNota: true,
+          codigoModelo7Ri: 'FISC-001',
+        });
+      } else {
+        pushOk({
+          fator: 'FISCAL_TRIBUTARIO',
+          origem: 'PENDENCIA_DOCUMENTAL',
+          titulo: 'Comprovante/declaração de ITCMD identificado no ingresso',
+          detalhe: 'Foi localizado documento ou validação referente ao ITCMD/DARE. Confira a quitação no arquivo original.',
+          baseLegalSugerida: 'LRP art. 289',
         });
       }
     }
@@ -474,6 +1154,7 @@ export function executarPreAnaliseTituloMatricula(params: {
       baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
       referencia: vvr.matricula ? `Mat. ${vvr.matricula}` : undefined,
       incluirNaNota: false,
+      codigoModelo7Ri: 'FISC-002',
     });
   }
 
@@ -553,26 +1234,61 @@ export function executarPreAnaliseTituloMatricula(params: {
     });
   }
 
-  // 5) EXIGÊNCIAS SUGERIDAS DEDUPLICADAS
+  // 5) EXIGÊNCIAS SUGERIDAS DEDUPLICADAS (VINCULADAS AOS MODELOS 7º RI)
   const exigenciasSugeridas: ExigenciaNotaDTO[] = [];
   const seenExKeys = new Set<string>();
+  const modelosVinculadosSet = new Set<string>();
+
   for (const div of divergencias) {
+    if (div.codigoModelo7Ri) {
+      modelosVinculadosSet.add(div.codigoModelo7Ri);
+    }
     if (!div.incluirNaNota) continue;
     const key = normalizeDedupKey(div.titulo);
     if (!key || seenExKeys.has(key)) continue;
     seenExKeys.add(key);
+
+    const modelo = vincularModeloBiblioteca7Ri({
+      fator: div.fator,
+      titulo: div.titulo,
+      detalhe: div.detalhe,
+      codigoPreferido: div.codigoModelo7Ri ?? null,
+      modelos: modelosBiblioteca,
+    });
+    const descricaoCombinada =
+      modelo && !div.detalhe.toLowerCase().includes(modelo.descricao.slice(0, 30).toLowerCase())
+        ? `${div.detalhe} (${modelo.codigo}: ${modelo.descricao})`
+        : div.detalhe;
+
     exigenciasSugeridas.push({
       id: `pre-ex-${exigenciasSugeridas.length + 1}`,
       fator: div.fator,
       titulo: div.titulo.slice(0, 220),
-      descricao: div.detalhe.slice(0, 2000),
-      baseLegal: div.baseLegalSugerida,
-      conferirVigencia: true,
+      descricao: descricaoCombinada.slice(0, 2000),
+      baseLegal: modelo?.baseLegal || div.baseLegalSugerida,
+      conferirVigencia: modelo ? modelo.conferirVigencia || modelo.vigenciaEfetiva !== 'VIGENTE' : true,
       referenciaPaginaOuAto: div.referencia,
     });
   }
 
-  // 6) VEREDITO & CONTADORES
+  // 6) CHECKLIST REGISTRAL PRÉ-PREENCHIDO (7 ITENS)
+  const checklistSugerido = construirChecklistSugerido({
+    dossie,
+    contraditorioWebri,
+    divergencias,
+    checagensOk,
+    exigeConferenciaVisual,
+    temTransmitentesETitulares: transmitentes.length > 0 && titulares.length > 0,
+  });
+
+  // 7) NÍVEL DE COBERTURA / CONFIANÇA AUTOMÁTICA
+  const nivelConfianca = calcularNivelConfianca({
+    dossie,
+    contraditorioWebri,
+    exigeConferenciaVisual,
+  });
+
+  // 8) VEREDITO & CONTADORES
   const criticos = divergencias.filter((d) => d.severidade === 'CRITICO').length;
   const atencao = divergencias.filter((d) => d.severidade === 'ATENCAO').length;
   const ok = checagensOk.length;
@@ -593,19 +1309,19 @@ export function executarPreAnaliseTituloMatricula(params: {
     veredito = 'PENDENTE_CONFERENCIA_VISUAL';
     vereditoLabel = 'Pendente conferência visual';
     vereditoResumo =
-      'Há desatualização ou análise automática incompleta. A conferência visual integral do título e da matrícula original (.KEN) é indispensável.';
+      'Há desatualização, dado documental inválido ou análise automática incompleta. A conferência visual integral do título e da matrícula original (.KEN) é indispensável.';
   } else if (temBloqueioDisponibilidade) {
     veredito = 'BLOQUEIO_PRIORIDADE_OU_ONUS';
     vereditoLabel = 'Bloqueio por prioridade ou ônus';
     vereditoResumo =
-      'Foram detectados protocolo anterior prioritário, bloqueio ou indisponibilidade ativa sobre a matrícula.';
+      'Foram detectados protocolo anterior prioritário, bloqueio, fração indisponível ou indisponibilidade ativa sobre a matrícula.';
   } else if (temExigenciaNota) {
     veredito = 'EXIGENCIAS_DETECTADAS';
     vereditoLabel = 'Exigências detectadas';
     vereditoResumo = `Foram encontrados ${criticos} ponto(s) crítico(s) e ${atencao} ponto(s) de atenção. Revise e importe os itens aplicáveis para a Nota Devolutiva.`;
   }
 
-  // 7) CONSULTA SUGERIDA À BASE JURÍDICA IA
+  // 9) CONSULTA SUGERIDA À BASE JURÍDICA IA
   const fatoresPresentes = Array.from(new Set(divergencias.map((d) => d.fator)));
   const partesConsulta: string[] = [];
   if (dossie.processo.naturezaDescricao) {
@@ -626,6 +1342,9 @@ export function executarPreAnaliseTituloMatricula(params: {
     checagensOk,
     atosSugeridos,
     exigenciasSugeridas,
+    checklistSugerido,
+    nivelConfianca,
+    modelos7RiVinculados: Array.from(modelosVinculadosSet),
     consultaBaseIaSugerida: partesConsulta.join(' ').slice(0, 260),
     contadores: {
       criticos,
@@ -634,6 +1353,312 @@ export function executarPreAnaliseTituloMatricula(params: {
       atos: atosSugeridos.length,
     },
   };
+}
+
+function construirChecklistSugerido(params: {
+  dossie: QualificacaoDossieDTO;
+  contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
+  divergencias: readonly PreAnaliseDivergenciaDTO[];
+  checagensOk: readonly PreAnaliseDivergenciaDTO[];
+  exigeConferenciaVisual: boolean;
+  temTransmitentesETitulares: boolean;
+}): PreAnaliseChecklistSugestaoDTO[] {
+  const {
+    dossie,
+    contraditorioWebri,
+    divergencias,
+    checagensOk,
+    exigeConferenciaVisual,
+    temTransmitentesETitulares,
+  } = params;
+
+  const hasCrit = (pred: (d: PreAnaliseDivergenciaDTO) => boolean) =>
+    divergencias.find((d) => d.severidade === 'CRITICO' && pred(d));
+  const hasWarn = (pred: (d: PreAnaliseDivergenciaDTO) => boolean) =>
+    divergencias.find((d) => d.severidade === 'ATENCAO' && pred(d));
+  const hasOk = (pred: (d: PreAnaliseDivergenciaDTO) => boolean) =>
+    checagensOk.find(pred);
+
+  return CHECKLIST_REGISTRAL_PADRAO.map((def) => {
+    let statusSugerido: ChecklistStatus = 'PENDENTE';
+    let observacao = 'Aguardando conferência visual do escrevente.';
+    let evidencia: string | null = null;
+    let exigeVisual = false;
+
+    switch (def.codigo) {
+      case 'titulo_integridade': {
+        const crit = hasCrit((d) => d.fator === 'FORMALIDADE' && d.origem === 'PENDENCIA_DOCUMENTAL');
+        const warn = hasWarn(
+          (d) =>
+            (d.fator === 'FORMALIDADE' && d.origem === 'PENDENCIA_DOCUMENTAL') ||
+            d.origem === 'ROBO_SIPLANIA',
+        );
+        if (crit) {
+          statusSugerido = 'IMPEDITIVO';
+          observacao = crit.titulo;
+          evidencia = crit.referencia ?? crit.origemLabel;
+          exigeVisual = true;
+        } else if (warn) {
+          statusSugerido = 'PENDENTE';
+          observacao = warn.titulo;
+          evidencia = warn.referencia ?? warn.origemLabel;
+          exigeVisual = true;
+        } else if (dossie.documentos.length > 0 && !dossie.processo.roboFalha) {
+          statusSugerido = 'OK';
+          observacao = `${dossie.documentos.length} arquivo(s) localizado(s) com OCR disponível. Confirme assinatura e legibilidade.`;
+          evidencia = dossie.documentos[0].nomeArquivo ?? null;
+        }
+        break;
+      }
+
+      case 'conferencia_ken_ocr': {
+        // REGRA DE OURO: conferência visual da imagem .KEN NUNCA recebe OK automático
+        const webriAvancou = divergencias.find(
+          (d) => d.origem === 'WEBRI_AO_VIVO' && d.titulo.includes('novo ato'),
+        );
+        exigeVisual = true;
+        if (webriAvancou) {
+          statusSugerido = 'IMPEDITIVO';
+          observacao = webriAvancou.titulo;
+          evidencia = webriAvancou.referencia ?? 'WebRI ao vivo';
+        } else if (exigeConferenciaVisual) {
+          statusSugerido = 'PENDENTE';
+          observacao = 'Conferência visual obrigatória na imagem .KEN e no PDF original.';
+          evidencia = 'Imagem .KEN (LV2)';
+        } else {
+          statusSugerido = 'PENDENTE';
+          observacao = 'Confirme visualmente os últimos atos na imagem .KEN antes de aprovar.';
+          evidencia = 'Imagem .KEN (LV2)';
+        }
+        break;
+      }
+
+      case 'cadeia_continuidade': {
+        const crit = hasCrit((d) => d.fator === 'CONTINUIDADE');
+        const warn = hasWarn((d) => d.fator === 'CONTINUIDADE');
+        const okItem = hasOk((d) => d.fator === 'CONTINUIDADE');
+        if (crit) {
+          statusSugerido = 'IMPEDITIVO';
+          observacao = crit.titulo;
+          evidencia = crit.referencia ?? crit.origemLabel;
+        } else if (warn) {
+          statusSugerido = 'PENDENTE';
+          observacao = warn.titulo;
+          evidencia = warn.referencia ?? warn.origemLabel;
+        } else if (okItem && temTransmitentesETitulares) {
+          statusSugerido = 'OK';
+          observacao = okItem.detalhe;
+          evidencia = okItem.origemLabel;
+        }
+        break;
+      }
+
+      case 'especialidade_obj_subj': {
+        const crit = hasCrit((d) => d.fator === 'ESPECIALIDADE');
+        const warn = hasWarn((d) => d.fator === 'ESPECIALIDADE');
+        const oks = checagensOk.filter((d) => d.fator === 'ESPECIALIDADE');
+        if (crit) {
+          statusSugerido = 'IMPEDITIVO';
+          observacao = crit.titulo;
+          evidencia = crit.referencia ?? crit.origemLabel;
+          exigeVisual = crit.titulo.includes('dígito verificador');
+        } else if (warn) {
+          statusSugerido = 'PENDENTE';
+          observacao = warn.titulo;
+          evidencia = warn.referencia ?? warn.origemLabel;
+        } else if (oks.length > 0) {
+          statusSugerido = 'OK';
+          observacao = oks.map((o) => o.titulo).join(' · ');
+          evidencia = oks[0].origemLabel;
+        }
+        break;
+      }
+
+      case 'estado_civil_representacao': {
+        const crit = hasCrit((d) => d.fator === 'QUALIFICACAO_REPRESENTACAO');
+        const warn = hasWarn((d) => d.fator === 'QUALIFICACAO_REPRESENTACAO');
+        if (crit) {
+          statusSugerido = 'IMPEDITIVO';
+          observacao = crit.titulo;
+          evidencia = crit.referencia ?? crit.origemLabel;
+        } else if (warn) {
+          statusSugerido = 'PENDENTE';
+          observacao = warn.titulo;
+          evidencia = warn.referencia ?? warn.origemLabel;
+        } else if (dossie.processo.temResumoEscritura) {
+          statusSugerido = 'OK';
+          observacao = 'Sem pendências automáticas de estado civil, outorga ou representação. Confirme no PDF original.';
+          evidencia = 'Extrato do título';
+        }
+        break;
+      }
+
+      case 'onus_cnib_constrijud': {
+        const crit = hasCrit((d) => d.fator === 'DISPONIBILIDADE');
+        const warn = hasWarn((d) => d.fator === 'DISPONIBILIDADE');
+        const okItem = hasOk((d) => d.fator === 'DISPONIBILIDADE');
+        if (crit) {
+          statusSugerido = 'IMPEDITIVO';
+          observacao = crit.titulo;
+          evidencia = crit.referencia ?? crit.origemLabel;
+        } else if (warn || !contraditorioWebri?.webriOk) {
+          statusSugerido = 'PENDENTE';
+          observacao = warn?.titulo ?? 'Revalide o contraditório ao vivo no WebRI (prioridade, bloqueios e CNIB).';
+          evidencia = 'WebRI ao vivo';
+        } else if (okItem) {
+          statusSugerido = 'OK';
+          observacao = okItem.detalhe;
+          evidencia = 'WebRI ao vivo';
+        }
+        break;
+      }
+
+      case 'fiscal_emolumentos': {
+        const crit = hasCrit((d) => d.fator === 'FISCAL_TRIBUTARIO');
+        const warn = hasWarn((d) => d.fator === 'FISCAL_TRIBUTARIO');
+        const okItem = hasOk((d) => d.fator === 'FISCAL_TRIBUTARIO');
+        if (crit) {
+          statusSugerido = 'IMPEDITIVO';
+          observacao = crit.titulo;
+          evidencia = crit.referencia ?? crit.origemLabel;
+        } else if (warn) {
+          statusSugerido = 'PENDENTE';
+          observacao = warn.titulo;
+          evidencia = warn.referencia ?? warn.origemLabel;
+        } else if (okItem) {
+          statusSugerido = 'OK';
+          observacao = okItem.detalhe;
+          evidencia = okItem.origemLabel;
+        }
+        break;
+      }
+
+      default:
+        break;
+    }
+
+    return {
+      codigo: def.codigo,
+      titulo: def.titulo,
+      baseLegal: def.baseLegal,
+      statusSugerido,
+      observacao,
+      evidencia,
+      exigeConferenciaVisual: exigeVisual,
+    };
+  });
+}
+
+function calcularNivelConfianca(params: {
+  dossie: QualificacaoDossieDTO;
+  contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
+  exigeConferenciaVisual: boolean;
+}): PreAnaliseConfiancaDTO {
+  const { dossie, contraditorioWebri, exigeConferenciaVisual } = params;
+  let score = 0;
+  const itensTotal = 5;
+  let itensVerificadosAuto = 0;
+  const motivosReducao: string[] = [];
+
+  if (contraditorioWebri?.webriOk) {
+    score += 25;
+    itensVerificadosAuto += 1;
+  } else {
+    motivosReducao.push('Contraditório ao vivo no WebRI ainda não consultado.');
+  }
+
+  if (dossie.processo.temResumoEscritura || dossie.atos.length > 0) {
+    score += 20;
+    itensVerificadosAuto += 1;
+  } else {
+    motivosReducao.push('Extrato estruturado do título ainda indisponível.');
+  }
+
+  if (dossie.matriculas.some((m) => (m.titulares || []).length > 0)) {
+    score += 20;
+    itensVerificadosAuto += 1;
+  } else {
+    motivosReducao.push('Titulares da matrícula LV2 ainda não carregados.');
+  }
+
+  if (dossie.documentos.length > 0) {
+    score += 15;
+    itensVerificadosAuto += 1;
+  } else {
+    motivosReducao.push('Lista de anexos do ingresso ainda não foi lida.');
+  }
+
+  if (dossie.exameMaisRecente && !dossie.processo.roboFalha) {
+    score += 20;
+    itensVerificadosAuto += 1;
+  } else if (dossie.processo.roboFalha) {
+    motivosReducao.push('Processamento do robô SiplanIA foi interrompido.');
+  } else {
+    motivosReducao.push('Exame prévio automático ainda não foi concluído.');
+  }
+
+  if (exigeConferenciaVisual) {
+    score = Math.min(score, 65);
+    motivosReducao.push('Há alerta que exige conferência visual direta no PDF ou .KEN.');
+  }
+
+  const percentual = Math.max(0, Math.min(100, Math.round(score)));
+  const faixa: 'ALTA' | 'MEDIA' | 'BAIXA' =
+    percentual >= 80 ? 'ALTA' : percentual >= 55 ? 'MEDIA' : 'BAIXA';
+  const label = `Cobertura ${percentual}% (${faixa === 'ALTA' ? 'Alta' : faixa === 'MEDIA' ? 'Média' : 'Baixa'})`;
+
+  return {
+    percentual,
+    faixa,
+    label,
+    itensVerificadosAuto,
+    itensTotal,
+    motivosReducao,
+  };
+}
+
+/**
+ * Mescla sugestões de checklist sem jamais sobrescrever itens já marcados manualmente pelo escrevente.
+ */
+export function mesclarChecklistSugerido(
+  atual: readonly ChecklistItemQualificacao[],
+  sugerido: readonly PreAnaliseChecklistSugestaoDTO[],
+): { merged: ChecklistItemQualificacao[]; atualizados: number; preservados: number } {
+  const byCode = new Map(sugerido.map((s) => [s.codigo, s]));
+  let atualizados = 0;
+  let preservados = 0;
+
+  const merged = atual.map((item) => {
+    const sug = byCode.get(item.codigo);
+    if (!sug) {
+      preservados += 1;
+      return item;
+    }
+
+    // Se o escrevente já mudou manualmente de PENDENTE para OK/IMPEDITIVO/N_A, preserva!
+    if (item.status !== 'PENDENTE') {
+      preservados += 1;
+      return item;
+    }
+
+    const novaObs = item.observacao.trim()
+      ? item.observacao
+      : sug.observacao.slice(0, 1000);
+    const mudou = sug.statusSugerido !== item.status || novaObs !== item.observacao;
+    if (mudou) {
+      atualizados += 1;
+      return {
+        ...item,
+        status: sug.statusSugerido,
+        observacao: novaObs,
+      };
+    }
+
+    preservados += 1;
+    return item;
+  });
+
+  return { merged, atualizados, preservados };
 }
 
 export function mesclarExigenciasSemDuplicar(
@@ -667,14 +1692,20 @@ export function formatarResumoParecerParaTrilha(
 ): string {
   const lines: string[] = [
     `Pré-análise Título × Matrícula — ${resultado.vereditoLabel}`,
+    `Cobertura automática: ${resultado.nivelConfianca.label} (${resultado.nivelConfianca.itensVerificadosAuto}/${resultado.nivelConfianca.itensTotal} fontes)`,
     `Resumo: ${resultado.sinteseExecutiva}`,
     `Indicadores: ${resultado.contadores.criticos} crítico(s), ${resultado.contadores.atencao} atenção, ${resultado.contadores.ok} OK, ${resultado.contadores.atos} ato(s) previsto(s).`,
   ];
 
+  if (resultado.modelos7RiVinculados.length > 0) {
+    lines.push(`Modelos 7º RI vinculados: ${resultado.modelos7RiVinculados.join(', ')}`);
+  }
+
   if (resultado.divergencias.length > 0) {
     lines.push('Principais pontos:');
     for (const d of resultado.divergencias.slice(0, 5)) {
-      lines.push(`- [${d.severidade}] ${FATORES_EXIGENCIA_META[d.fator].label}: ${d.titulo}`);
+      const modTag = d.codigoModelo7Ri ? ` [${d.codigoModelo7Ri}]` : '';
+      lines.push(`- [${d.severidade}] ${FATORES_EXIGENCIA_META[d.fator].label}${modTag}: ${d.titulo}`);
     }
   }
 
@@ -684,6 +1715,11 @@ export function formatarResumoParecerParaTrilha(
       lines.push(`- ${a.codigoPrevisto}${a.matricula ? ` (Mat. ${a.matricula})` : ''}: ${a.descricao}`);
     }
   }
+
+  const chkOk = resultado.checklistSugerido.filter((c) => c.statusSugerido === 'OK').length;
+  const chkImp = resultado.checklistSugerido.filter((c) => c.statusSugerido === 'IMPEDITIVO').length;
+  const chkPend = resultado.checklistSugerido.filter((c) => c.statusSugerido === 'PENDENTE').length;
+  lines.push(`Checklist sugerido: ${chkOk} OK · ${chkPend} pendente(s) · ${chkImp} impeditivo(s).`);
 
   lines.push('Observação: análise de apoio revisável. Decisão final depende da conferência do escrevente qualificador.');
   return lines.join('\n').slice(0, 2800);

@@ -5,15 +5,29 @@ import type {
   QualificacaoContraditorioWebriDTO,
   QualificacaoDossieDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
+import type { FatorExigenciaNota } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
   validarCitacoesClosedBook,
   type FiorixIaChunkCitacaoDTO,
 } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import { buscarBaseVetorialHibrida } from '@/lib/qualificacao-registral/fiorix-ia-engine';
+import { listarModelosNotaTenant } from '@/lib/qualificacao-registral/modelos-nota-server';
+import { extrairExtratoContraditorio } from '@/lib/qualificacao-registral/partes-extrato-parser';
 import {
   executarPreAnaliseTituloMatricula,
+  vincularModeloBiblioteca7Ri,
+  type PreAnaliseDivergenciaDTO,
   type PreAnaliseResultadoDTO,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
+
+const FATORES_VALIDOS = new Set<FatorExigenciaNota>([
+  'DISPONIBILIDADE',
+  'CONTINUIDADE',
+  'ESPECIALIDADE',
+  'QUALIFICACAO_REPRESENTACAO',
+  'FISCAL_TRIBUTARIO',
+  'FORMALIDADE',
+]);
 
 function getGeminiKey(): string {
   return (
@@ -22,6 +36,16 @@ function getGeminiKey(): string {
     process.env.GOOGLE_API_KEY ||
     ''
   ).trim();
+}
+
+function normalizeDedup(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .slice(0, 80);
 }
 
 function buildFallbackSintese(base: ReturnType<typeof executarPreAnaliseTituloMatricula>): {
@@ -34,7 +58,7 @@ function buildFallbackSintese(base: ReturnType<typeof executarPreAnaliseTituloMa
     passos.push('Conferir visualmente todas as páginas do PDF original e da matrícula (.KEN).');
   }
   if (base.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS') {
-    passos.push('Analisar os protocolos anteriores prioritários, bloqueios ou indisponibilidades ativas antes de lavrar qualquer ato.');
+    passos.push('Analisar os protocolos anteriores prioritários, bloqueios, frações ou indisponibilidades ativas antes de lavrar qualquer ato.');
   }
   if (base.exigenciasSugeridas.length > 0) {
     passos.push(
@@ -56,6 +80,15 @@ function buildFallbackSintese(base: ReturnType<typeof executarPreAnaliseTituloMa
   };
 }
 
+interface AchadoIaRaw {
+  fator?: string;
+  severidade?: string;
+  titulo?: string;
+  detalhe?: string;
+  citacaoId?: string;
+  incluirNaNota?: boolean;
+}
+
 export async function executarPreAnaliseAssistida(params: {
   tenantId: string;
   usuarioId: string;
@@ -64,18 +97,23 @@ export async function executarPreAnaliseAssistida(params: {
   contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
 }): Promise<PreAnaliseResultadoDTO> {
   const startedAt = Date.now();
+
+  // 1) Carrega Biblioteca de Modelos do 7º RI para vincular cláusulas vigentes
+  const modelosBiblioteca = await listarModelosNotaTenant(params.tenantId).catch(() => []);
+
   const base = executarPreAnaliseTituloMatricula({
     dossie: params.dossie,
     contraditorioWebri: params.contraditorioWebri ?? null,
+    modelosBiblioteca,
   });
 
-  // 1) Busca híbrida na Base Jurídica IA (resiliente)
+  // 2) Busca híbrida na Base Jurídica IA (inclui Entendimentos 7º RI / 1ª VRP-SP / CSM-SP)
   let modoBuscaBaseIa: 'HIBRIDO_PGVECTOR_RRF' | 'FTS_DETERMINISTICO' = 'FTS_DETERMINISTICO';
   let chunks: FiorixIaChunkCitacaoDTO[] = [];
   try {
     const search = await buscarBaseVetorialHibrida({
       consulta: base.consultaBaseIaSugerida,
-      limite: 5,
+      limite: 8,
     });
     modoBuscaBaseIa = search.modoBusca;
     chunks = search.chunks;
@@ -83,7 +121,7 @@ export async function executarPreAnaliseAssistida(params: {
     chunks = [];
   }
 
-  // 2) Síntese determinística padrão
+  // 3) Síntese determinística padrão
   const fallback = buildFallbackSintese(base);
   let modoAnalise: 'IA_CLOSED_BOOK' | 'DETERMINISTICO' = 'DETERMINISTICO';
   let modeloLlm = 'deterministico-7ri';
@@ -91,52 +129,100 @@ export async function executarPreAnaliseAssistida(params: {
   let proximosPassos = fallback.proximosPassos;
   let fontesVerificadas: FiorixIaChunkCitacaoDTO[] = chunks.slice(0, 4);
 
-  // 3) Enriquecimento opcional com Gemini Closed-Book quando chave estiver presente
+  const divergencias = [...base.divergencias];
+  const exigenciasSugeridas = [...base.exigenciasSugeridas];
+  const modelos7RiVinculados = new Set(base.modelos7RiVinculados);
+  let veredito = base.veredito;
+  let vereditoLabel = base.vereditoLabel;
+  let vereditoResumo = base.vereditoResumo;
+
+  // 4) Segunda camada opcional com Gemini Closed-Book (auditoria jurídica nos 7 princípios)
   const geminiKey = getGeminiKey();
   if (geminiKey && chunks.length > 0) {
+    const extrato = extrairExtratoContraditorio(
+      params.dossie.processo.resumoEscrituraJson,
+      params.dossie.atos,
+    );
+
     const contextBlock = chunks
       .map(
         (c) =>
-          `[ID=${c.id}] ${c.identificacao} (${c.codigoDispositivo}): ${c.resumoPratico || c.textoIntegral.slice(0, 320)}`,
+          `[ID=${c.id}] ${c.identificacao} (${c.codigoDispositivo}): ${c.resumoPratico || c.textoIntegral.slice(0, 360)}`,
+      )
+      .join('\n');
+
+    const resumoPartes = extrato.partes
+      .filter((p) => p.polo !== 'ato')
+      .slice(0, 10)
+      .map(
+        (p) =>
+          `- ${p.tipoParticipacao}: ${p.nome}${p.estadoCivil ? ` (${p.estadoCivil}${p.regimeBens ? `, ${p.regimeBens}` : ''})` : ''}${p.percentual ? ` · ${p.percentual}` : ''}`,
       )
       .join('\n');
 
     const resumoDivergencias =
-      base.divergencias.length > 0
-        ? base.divergencias
-            .slice(0, 8)
+      divergencias.length > 0
+        ? divergencias
+            .slice(0, 10)
             .map((d) => `- [${d.severidade}] ${d.titulo}: ${d.detalhe}`)
             .join('\n')
-        : 'Nenhuma divergência crítica encontrada.';
+        : 'Nenhuma divergência determinística crítica encontrada.';
 
-    const systemInstruction = `Você é assistente técnico de pré-qualificação do 7º Registro de Imóveis de São Paulo.
+    const resumoAnexos =
+      params.dossie.documentos.length > 0
+        ? params.dossie.documentos
+            .slice(0, 10)
+            .map((d) => `- ${d.nomeArquivo || 'arquivo'}${d.isTitulo ? ' (Título)' : ''} (${d.qtdPaginasOcr} págs OCR)`)
+            .join('\n')
+        : 'Nenhum anexo listado.';
+
+    const codigosBiblioteca = modelosBiblioteca
+      .slice(0, 14)
+      .map((m) => `${m.codigo} (${m.fator})`)
+      .join(', ');
+
+    const systemInstruction = `Você é auditor jurídico sênior de apoio do 7º Registro de Imóveis de São Paulo.
 Regras rígidas:
-- Use APENAS os dados do resumo e os trechos oficiais listados em [ID=...]. Nunca invente fatos, datas, nomes ou artigos.
-- Escreva em português simples e objetivo, sem usar as palavras "gate" ou "WORM".
+- Use APENAS os fatos informados abaixo e os trechos oficiais listados em [ID=...]. Nunca invente fatos, datas, nomes ou artigos.
+- Não repita divergências já listadas pelo motor determinístico.
+- Escreva em português claro e objetivo, sem usar as palavras "gate" ou "WORM".
 - Retorne exclusivamente JSON válido com:
   - sinteseExecutiva: string (até 3 frases diretas)
   - proximosPassos: string[] (máximo 4 ações práticas)
-  - citacoesIds: string[] (somente IDs exatos presentes em [ID=...])`;
+  - citacoesIds: string[] (somente IDs exatos presentes em [ID=...])
+  - achadosJuridicosAdicionais: array (máximo 3 itens) apenas para riscos jurídicos reais NÃO detectados pelo motor determinístico (ex.: cláusula restritiva, usufruto, Reforma Tributária 2027, entendimento da 1ª VRP-SP/CSM-SP), onde cada item tem:
+      { fator: "DISPONIBILIDADE"|"CONTINUIDADE"|"ESPECIALIDADE"|"QUALIFICACAO_REPRESENTACAO"|"FISCAL_TRIBUTARIO"|"FORMALIDADE", severidade: "CRITICO"|"ATENCAO", titulo: string, detalhe: string, citacaoId: string (OBRIGATÓRIO estar em [ID=...]), incluirNaNota: boolean }`;
 
     const userPrompt = `Protocolo: ${params.dossie.processo.numeroProtocoloExterno || params.dossie.processo.protocoloLocal || params.dossie.processo.id}
 Natureza: ${params.dossie.processo.naturezaDescricao || 'Não informada'}
+Valor do negócio: ${extrato.valorNegocio || 'Não informado'}
 Veredito determinístico: ${base.vereditoLabel}
-Divergências encontradas:
+Cobertura automática: ${base.nivelConfianca.label}
+
+PARTES EXTRAÍDAS:
+${resumoPartes || 'Nenhuma parte estruturada.'}
+
+ANEXOS DO INGRESSO:
+${resumoAnexos}
+
+DIVERGÊNCIAS DETERMINÍSTICAS JÁ DETECTADAS:
 ${resumoDivergencias}
 
-TRECHOS OFICIAIS RECUPERADOS:
+CÓDIGOS DA BIBLIOTECA DO 7º RI: ${codigosBiblioteca || 'Padrão seed'}
+
+TRECHOS OFICIAIS RECUPERADOS (fiorix_ia):
 ${contextBlock}`;
 
     try {
       const genAI = new GoogleGenerativeAI(geminiKey);
-      for (const modelName of ['gemini-2.5-flash-lite', 'gemini-2.0-flash']) {
+      for (const modelName of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']) {
         try {
           const model = genAI.getGenerativeModel({
             model: modelName,
             systemInstruction,
             generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 550,
+              temperature: 0.05,
+              maxOutputTokens: 1100,
               responseMimeType: 'application/json',
             },
           });
@@ -145,7 +231,7 @@ ${contextBlock}`;
               contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
             }),
             new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('Timeout LLM (8s)')), 8000),
+              setTimeout(() => reject(new Error('Timeout LLM (10s)')), 10000),
             ),
           ]);
           const rawText = res.response.text()?.trim();
@@ -155,6 +241,7 @@ ${contextBlock}`;
             sinteseExecutiva?: string;
             proximosPassos?: string[];
             citacoesIds?: string[];
+            achadosJuridicosAdicionais?: AchadoIaRaw[];
           };
           if (parsed.sinteseExecutiva && typeof parsed.sinteseExecutiva === 'string') {
             const citadas = validarCitacoesClosedBook(
@@ -168,6 +255,86 @@ ${contextBlock}`;
               ? parsed.proximosPassos.slice(0, 4).map((p) => String(p).slice(0, 300))
               : fallback.proximosPassos;
             fontesVerificadas = citadas.length > 0 ? citadas : chunks.slice(0, 3);
+
+            // Filtro anti-alucinação rígido para achados adicionais da IA
+            const existingTitles = new Set(divergencias.map((d) => normalizeDedup(d.titulo)));
+            const achadosRaw = Array.isArray(parsed.achadosJuridicosAdicionais)
+              ? parsed.achadosJuridicosAdicionais.slice(0, 3)
+              : [];
+
+            let adicionouCriticoIa = false;
+            for (let i = 0; i < achadosRaw.length; i += 1) {
+              const ach = achadosRaw[i];
+              if (!ach || typeof ach !== 'object') continue;
+              const titulo = String(ach.titulo || '').trim();
+              const detalhe = String(ach.detalhe || '').trim();
+              const citacaoId = String(ach.citacaoId || '').trim();
+              if (!titulo || !detalhe || !citacaoId) continue;
+
+              // Só aceita achado se citar exatamente um chunk oficial de fiorix_ia
+              const citacaoValida = validarCitacoesClosedBook([citacaoId], chunks)[0];
+              if (!citacaoValida) continue;
+
+              const key = normalizeDedup(titulo);
+              if (!key || existingTitles.has(key)) continue;
+              existingTitles.add(key);
+
+              const fatorRaw = String(ach.fator || 'FORMALIDADE').toUpperCase() as FatorExigenciaNota;
+              const fator: FatorExigenciaNota = FATORES_VALIDOS.has(fatorRaw)
+                ? fatorRaw
+                : 'FORMALIDADE';
+              const severidade: 'CRITICO' | 'ATENCAO' =
+                String(ach.severidade || '').toUpperCase() === 'CRITICO' ? 'CRITICO' : 'ATENCAO';
+
+              const modelo = vincularModeloBiblioteca7Ri({
+                fator,
+                titulo,
+                detalhe,
+                modelos: modelosBiblioteca,
+              });
+              if (modelo) modelos7RiVinculados.add(modelo.codigo);
+
+              const novoAchado: PreAnaliseDivergenciaDTO = {
+                id: `ia-jur-${i + 1}`,
+                fator,
+                severidade,
+                origem: 'AUDITORIA_IA_JURIDICA',
+                origemLabel: 'Auditoria IA 7º RI',
+                titulo: titulo.slice(0, 180),
+                detalhe: detalhe.slice(0, 600),
+                baseLegalSugerida: `${citacaoValida.identificacao} — ${citacaoValida.codigoDispositivo}`,
+                referencia: citacaoValida.identificacao,
+                incluirNaNota: Boolean(ach.incluirNaNota),
+                codigoModelo7Ri: modelo?.codigo ?? null,
+                vigenciaModelo: modelo?.vigenciaEfetiva ?? null,
+              };
+              divergencias.push(novoAchado);
+
+              if (novoAchado.incluirNaNota) {
+                exigenciasSugeridas.push({
+                  id: `ia-ex-${exigenciasSugeridas.length + 1}`,
+                  fator,
+                  titulo: novoAchado.titulo,
+                  descricao: novoAchado.detalhe,
+                  baseLegal: novoAchado.baseLegalSugerida,
+                  conferirVigencia: true,
+                  referenciaPaginaOuAto: novoAchado.referencia,
+                });
+              }
+
+              if (severidade === 'CRITICO') {
+                adicionouCriticoIa = true;
+              }
+            }
+
+            // Nunca rebaixa bloqueio/crítico determinístico; só eleva de APTO para EXIGENCIAS se IA achar crítico com fonte oficial
+            if (adicionouCriticoIa && veredito === 'APTO_PARA_REVISAO') {
+              veredito = 'EXIGENCIAS_DETECTADAS';
+              vereditoLabel = 'Exigências detectadas';
+              vereditoResumo =
+                'A auditoria jurídica identificou ponto crítico fundamentado na Base Jurídica IA. Revise antes de aprovar.';
+            }
+
             break;
           }
         } catch {
@@ -212,6 +379,18 @@ ${contextBlock}`;
 
   return {
     ...base,
+    veredito,
+    vereditoLabel,
+    vereditoResumo,
+    divergencias,
+    exigenciasSugeridas,
+    modelos7RiVinculados: Array.from(modelos7RiVinculados),
+    contadores: {
+      criticos: divergencias.filter((d) => d.severidade === 'CRITICO').length,
+      atencao: divergencias.filter((d) => d.severidade === 'ATENCAO').length,
+      ok: base.checagensOk.length,
+      atos: base.atosSugeridos.length,
+    },
     modoAnalise,
     modoBuscaBaseIa,
     modeloLlm,
