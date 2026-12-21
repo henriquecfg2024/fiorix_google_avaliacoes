@@ -60,6 +60,11 @@ import {
   ordenarFilaGatePrioritaria,
   type PainelOficialDossieItemDTO,
 } from '@/lib/qualificacao-registral/painel-oficial-engine';
+import {
+  avaliarProntidaoProducao,
+  canGerenciarOutorgasRegistrais,
+  podePapelRegistralAprovarWebri,
+} from '@/lib/qualificacao-registral/outorgas-engine';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -112,6 +117,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'app/api/qualificacao-registral/assistente-ia/route.ts',
       'app/api/qualificacao-registral/painel-oficial/route.ts',
       'app/api/qualificacao-registral/painel-oficial/export-csv/route.ts',
+      'app/api/qualificacao-registral/outorgas/route.ts',
     ]) {
       expect(ROUTE_ACCESS_INVENTORY[key]).toBeDefined();
     }
@@ -1050,5 +1056,75 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(csvHeader).toContain('Registros de Auditoria');
     expect(csvHeader).not.toMatch(/gate/i);
     expect(csvHeader).not.toMatch(/worm/i);
+  });
+
+  it('Passo 6 — Outorgas nominais e checklist de prontidão em produção', () => {
+    expect(podePapelRegistralAprovarWebri('OFICIAL', true)).toBe(true);
+    expect(podePapelRegistralAprovarWebri('OFICIAL_SUBSTITUTO', true)).toBe(true);
+    expect(podePapelRegistralAprovarWebri('ESCREVENTE_AUTORIZADO', true)).toBe(true);
+    expect(podePapelRegistralAprovarWebri('CONFERENTE', true)).toBe(false);
+    expect(podePapelRegistralAprovarWebri('OFICIAL', false)).toBe(false);
+
+    expect(canGerenciarOutorgasRegistrais({ papelSistema: 'MASTER' })).toBe(true);
+    expect(canGerenciarOutorgasRegistrais({ papelSistema: 'ADMIN' })).toBe(true);
+    expect(canGerenciarOutorgasRegistrais({ papelSistema: 'SUBSTITUTO' })).toBe(true);
+    expect(
+      canGerenciarOutorgasRegistrais({
+        papelSistema: 'COLABORADOR',
+        papelRegistral: 'OFICIAL_SUBSTITUTO',
+      }),
+    ).toBe(true);
+    expect(
+      canGerenciarOutorgasRegistrais({
+        papelSistema: 'COLABORADOR',
+        papelRegistral: 'ESCREVENTE_AUTORIZADO',
+      }),
+    ).toBe(false);
+    expect(canGerenciarOutorgasRegistrais({ papelSistema: 'RH' })).toBe(false);
+    expect(canGerenciarOutorgasRegistrais({ papelSistema: 'VISITANTE' })).toBe(false);
+
+    const inicial = avaliarProntidaoProducao({
+      outorgasAprovadores: 0,
+      modelosNotaAtivos: 12,
+      normasRadarCount: 4,
+      iaNormasCount: 10,
+      iaChunksTotal: 23,
+      iaChunksComVetor: 0,
+      iaProvedorConfigurado: null,
+      dossiesTotal: 1,
+      dossiesComContraditorioConfirmado: 0,
+      dossiesFinalizados: 0,
+    });
+    expect(inicial.concluidos).toBe(1);
+    expect(inicial.percentualProntidao).toBe(25);
+    expect(inicial.marcos.find((m) => m.codigo === 'outorgas')?.status).toBe('PENDENTE');
+    expect(inicial.marcos.find((m) => m.codigo === 'base_ia')?.status).toBe('ATENCAO');
+    expect(inicial.marcos.find((m) => m.codigo === 'ciclo_real')?.status).toBe('ATENCAO');
+
+    const pronto = avaliarProntidaoProducao({
+      outorgasAprovadores: 3,
+      modelosNotaAtivos: 12,
+      normasRadarCount: 4,
+      iaNormasCount: 10,
+      iaChunksTotal: 23,
+      iaChunksComVetor: 23,
+      iaProvedorConfigurado: 'GEMINI',
+      dossiesTotal: 2,
+      dossiesComContraditorioConfirmado: 1,
+      dossiesFinalizados: 1,
+    });
+    expect(pronto.concluidos).toBe(4);
+    expect(pronto.percentualProntidao).toBe(100);
+
+    const painelClientSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/PainelOficialClient.tsx'),
+      'utf8',
+    );
+    expect(painelClientSrc).toContain('Outorgas & Prontidão');
+    expect(painelClientSrc).toContain('/api/qualificacao-registral/outorgas');
+    expect(painelClientSrc).not.toMatch(/<header[\s>]/i);
+    expect(painelClientSrc).not.toMatch(/<nav[\s>]/i);
+    expect(painelClientSrc).not.toContain('WORM');
+    expect(painelClientSrc).not.toContain('Gate Nominal');
   });
 });

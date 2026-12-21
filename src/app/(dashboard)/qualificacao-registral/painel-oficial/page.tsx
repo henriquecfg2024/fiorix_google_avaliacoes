@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation';
 import { PainelOficialClient } from '@/components/qualificacao-registral/PainelOficialClient';
+import { canGerenciarOutorgasRegistrais } from '@/lib/qualificacao-registral/outorgas-engine';
+import { carregarOutorgasEProntidao } from '@/lib/qualificacao-registral/outorgas-server';
 import { carregarPainelOficial } from '@/lib/qualificacao-registral/painel-oficial-server';
 import {
   QualificacaoAccessError,
@@ -46,14 +48,19 @@ export default async function PainelOficialPage() {
     );
   }
 
-  const painelInicial = await carregarPainelOficial({
-    tenantId: ctx.tenantId,
-    periodo: '30d',
-  });
+  const [painelInicial, outorgasInicial] = await Promise.all([
+    carregarPainelOficial({
+      tenantId: ctx.tenantId,
+      periodo: '30d',
+    }),
+    carregarOutorgasEProntidao(ctx.tenantId),
+  ]);
 
   return (
     <PainelOficialClient
       painelInicial={painelInicial}
+      outorgasInicial={outorgasInicial}
+      podeGerenciarOutorgas={canGerenciarOutorgasRegistrais(ctx)}
       papelSistema={ctx.papelSistema}
       papelRegistral={ctx.papelRegistral}
       canHomologarGate={ctx.canHomologarGate}

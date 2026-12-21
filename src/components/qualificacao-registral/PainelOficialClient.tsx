@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -16,21 +16,33 @@ import {
   FileCheck2,
   Filter,
   Loader2,
+  Lock,
   Printer,
   RefreshCw,
+  Save,
   Scale,
   Search,
   ShieldCheck,
   Sparkles,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
+import {
+  PAPEIS_REGISTRAIS_LABELS,
+  type PapelRegistral,
+} from '@/lib/cartorio-virtual/types';
 import {
   FATORES_EXIGENCIA_META,
   STATUS_CANONICOS_QUALIFICACAO,
   statusCanonicoMeta,
   type StatusCanonicoQualificacao,
 } from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  PAPEIS_GESTAO_OUTORGA,
+  PAPEIS_REGISTRAIS_VALIDOS,
+  type OutorgasPayloadDTO,
+} from '@/lib/qualificacao-registral/outorgas-engine';
 import {
   PAINEL_OFICIAL_PERIODOS,
   type PainelOficialDossieItemDTO,
@@ -40,12 +52,15 @@ import {
 
 interface PainelOficialClientProps {
   painelInicial: PainelOficialPayloadDTO;
+  outorgasInicial: OutorgasPayloadDTO;
+  podeGerenciarOutorgas: boolean;
   papelSistema: string;
   papelRegistral: string;
   canHomologarGate: boolean;
 }
 
-type AbaPainelOficial = 'fila' | 'indicadores' | 'correicao';
+type AbaPainelOficial = 'fila' | 'indicadores' | 'correicao' | 'outorgas';
+type FiltroGrupoOutorga = 'lideranca' | 'ativas' | 'todos';
 
 function formatarDataCurta(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -76,11 +91,14 @@ function truncarHash(hash: string | null | undefined): string {
 
 export function PainelOficialClient({
   painelInicial,
+  outorgasInicial,
+  podeGerenciarOutorgas,
   papelSistema,
   papelRegistral,
   canHomologarGate,
 }: PainelOficialClientProps) {
   const [painel, setPainel] = useState<PainelOficialPayloadDTO>(painelInicial);
+  const [outorgas, setOutorgas] = useState<OutorgasPayloadDTO>(outorgasInicial);
   const [aba, setAba] = useState<AbaPainelOficial>('fila');
   const [periodo, setPeriodo] = useState<PainelOficialPeriodo>(painelInicial.periodo);
   const [statusFiltro, setStatusFiltro] = useState<string>('TODOS');
@@ -89,6 +107,175 @@ export function PainelOficialClient({
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [hashCopiado, setHashCopiado] = useState<string | null>(null);
+
+  // Estado da aba Outorgas & Prontidão
+  const [filtroOutorga, setFiltroOutorga] = useState<FiltroGrupoOutorga>(
+    outorgasInicial.resumo.aptosAprovarWebri === 0 ? 'lideranca' : 'ativas',
+  );
+  const [buscaOutorga, setBuscaOutorga] = useState('');
+  const [draftsPapel, setDraftsPapel] = useState<Record<string, PapelRegistral>>({});
+  const [draftsObs, setDraftsObs] = useState<Record<string, string>>({});
+  const [salvandoUsuarioId, setSalvandoUsuarioId] = useState<string | null>(null);
+  const [sincronizandoIa, setSincronizandoIa] = useState(false);
+  const [feedbackOutorga, setFeedbackOutorga] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const raw = new URLSearchParams(window.location.search).get('aba');
+    if (
+      raw === 'fila' ||
+      raw === 'indicadores' ||
+      raw === 'correicao' ||
+      raw === 'outorgas'
+    ) {
+      setAba(raw);
+    }
+  }, []);
+
+  const recarregarOutorgas = useCallback(async () => {
+    try {
+      const res = await fetch('/api/qualificacao-registral/outorgas', {
+        cache: 'no-store',
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok && body?.ok) {
+        setOutorgas({
+          usuarios: body.usuarios ?? [],
+          resumo: body.resumo,
+          prontidao: body.prontidao,
+          avisos: Array.isArray(body.avisos) ? body.avisos : [],
+        });
+      }
+    } catch {
+      // Silencioso: mantém último estado exibido
+    }
+  }, []);
+
+  const salvarOutorga = useCallback(
+    async (usuarioId: string, usuarioNome: string) => {
+      const userObj = outorgas.usuarios.find((u) => u.id === usuarioId);
+      if (!userObj) return;
+      const papelEscolhido = draftsPapel[usuarioId] ?? userObj.papelRegistralAtual;
+      const obsEscolhida =
+        draftsObs[usuarioId] !== undefined
+          ? draftsObs[usuarioId]
+          : (userObj.observacoes ?? '');
+
+      setSalvandoUsuarioId(usuarioId);
+      setFeedbackOutorga(null);
+      try {
+        const res = await fetch('/api/qualificacao-registral/outorgas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            usuarioId,
+            papelRegistral: papelEscolhido,
+            observacoes: obsEscolhida.trim() || null,
+          }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body?.ok) {
+          setFeedbackOutorga({
+            kind: 'err',
+            text: body?.error || 'Não foi possível salvar a outorga registral.',
+          });
+          return;
+        }
+        setOutorgas({
+          usuarios: body.usuarios ?? [],
+          resumo: body.resumo,
+          prontidao: body.prontidao,
+          avisos: Array.isArray(body.avisos) ? body.avisos : [],
+        });
+        setFeedbackOutorga({
+          kind: 'ok',
+          text: `Outorga atualizada para ${usuarioNome} (${PAPEIS_REGISTRAIS_LABELS[papelEscolhido]}).`,
+        });
+      } catch {
+        setFeedbackOutorga({
+          kind: 'err',
+          text: 'Erro de comunicação ao salvar a outorga registral.',
+        });
+      } finally {
+        setSalvandoUsuarioId(null);
+      }
+    },
+    [draftsObs, draftsPapel, outorgas.usuarios],
+  );
+
+  const sincronizarBaseIa = useCallback(async () => {
+    if (sincronizandoIa) return;
+    setSincronizandoIa(true);
+    setFeedbackOutorga(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/assistente-ia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sincronizar' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.ok) {
+        setFeedbackOutorga({
+          kind: 'err',
+          text: body?.error || 'Não foi possível sincronizar a Base Jurídica IA.',
+        });
+        return;
+      }
+      const sync = (body.sync ?? {}) as {
+        normasSincronizadas?: number;
+        embeddingsGerados?: number;
+        avisoSemChave?: string | null;
+      };
+      await recarregarOutorgas();
+      if (sync.avisoSemChave) {
+        setFeedbackOutorga({
+          kind: 'ok',
+          text: `Sincronização concluída (${sync.normasSincronizadas ?? 0} norma(s)). ${sync.avisoSemChave}`,
+        });
+      } else {
+        setFeedbackOutorga({
+          kind: 'ok',
+          text: `Base Jurídica IA atualizada: ${sync.normasSincronizadas ?? 0} norma(s) sincronizada(s) e ${sync.embeddingsGerados ?? 0} vetor(es) semântico(s) gerado(s).`,
+        });
+      }
+    } catch {
+      setFeedbackOutorga({
+        kind: 'err',
+        text: 'Erro de comunicação ao sincronizar a Base Jurídica IA.',
+      });
+    } finally {
+      setSincronizandoIa(false);
+    }
+  }, [recarregarOutorgas, sincronizandoIa]);
+
+  const usuariosOutorgaFiltrados = useMemo(() => {
+    const q = buscaOutorga.trim().toLowerCase();
+    return outorgas.usuarios.filter((u) => {
+      if (filtroOutorga === 'lideranca') {
+        if (!PAPEIS_GESTAO_OUTORGA.has(u.papelSistema) && !u.ativoRegistral) {
+          return false;
+        }
+      } else if (filtroOutorga === 'ativas') {
+        if (!u.ativoRegistral) return false;
+      }
+      if (q) {
+        const hay = [
+          u.nome,
+          u.email,
+          u.cargo ?? '',
+          u.departamento ?? '',
+          u.papelSistema,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [buscaOutorga, filtroOutorga, outorgas.usuarios]);
 
   const carregarDados = useCallback(
     async (opts?: {
@@ -423,6 +610,33 @@ export function PainelOficialClient({
           </div>
         </div>
 
+        {/* Banner discreto quando ainda não há aprovadores configurados */}
+        {outorgas.resumo.aptosAprovarWebri === 0 && aba !== 'outorgas' && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between print:hidden">
+            <div className="flex items-start gap-2.5">
+              <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+              <div>
+                <p className="font-bold">
+                  Nenhum colaborador habilitado ainda para aprovação final no WebRI
+                </p>
+                <p className="mt-0.5 opacity-90">
+                  Por segurança jurídica (Lei nº 8.935/1994, art. 20), contas técnicas ficam em
+                  Modo Apoio até que o Oficial, Substituto ou Escrevente Autorizado receba a
+                  outorga nominal.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAba('outorgas')}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-700"
+            >
+              Configurar Outorgas Agora
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Abas do Cockpit */}
         <div
           role="tablist"
@@ -448,6 +662,12 @@ export function PainelOficialClient({
                 label: 'Auditoria (Correição)',
                 count: itensFiltrados.length,
                 icon: ShieldCheck,
+              },
+              {
+                id: 'outorgas' as const,
+                label: 'Outorgas & Prontidão',
+                count: outorgas.resumo.aptosAprovarWebri,
+                icon: UserCheck,
               },
             ] as const
           ).map((t) => {
@@ -999,6 +1219,400 @@ export function PainelOficialClient({
                     </tbody>
                   </table>
                 </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ABA 4: OUTORGAS & PRONTIDÃO EM PRODUÇÃO */}
+        {aba === 'outorgas' && (
+          <div className="space-y-5">
+            {feedbackOutorga && (
+              <div
+                className={
+                  feedbackOutorga.kind === 'ok'
+                    ? 'flex items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                    : 'flex items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200'
+                }
+              >
+                <span>{feedbackOutorga.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setFeedbackOutorga(null)}
+                  className="rounded p-0.5 hover:opacity-80"
+                  aria-label="Fechar aviso"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Seção 1: Checklist de Prontidão em Produção */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Prontidão em Produção — {painel.tenantNome}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    {outorgas.prontidao.concluidos} de {outorgas.prontidao.totalMarcos} etapa(s)
+                    concluída(s) ({outorgas.prontidao.percentualProntidao}% pronto para operação
+                    plena).
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void sincronizarBaseIa()}
+                  disabled={sincronizandoIa || !podeGerenciarOutorgas}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {sincronizandoIa ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  Gerar Vetores e Sincronizar Radar
+                </button>
+              </div>
+
+              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all dark:bg-emerald-400"
+                  style={{ width: `${outorgas.prontidao.percentualProntidao}%` }}
+                />
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                {outorgas.prontidao.marcos.map((marco) => {
+                  const isOk = marco.status === 'CONCLUIDO';
+                  const isWarn = marco.status === 'ATENCAO';
+                  return (
+                    <div
+                      key={marco.codigo}
+                      className={
+                        isOk
+                          ? 'rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 dark:border-emerald-500/30 dark:bg-emerald-500/10'
+                          : isWarn
+                            ? 'rounded-xl border border-amber-200 bg-amber-50 p-3.5 dark:border-amber-500/30 dark:bg-amber-500/10'
+                            : 'rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/5'
+                      }
+                    >
+                      <div className="flex items-start gap-2.5">
+                        {isOk ? (
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        ) : isWarn ? (
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        ) : (
+                          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white">
+                            {marco.titulo}
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
+                            {marco.resumo}
+                          </p>
+                          {marco.acaoSugerida && (
+                            <p className="mt-1 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                              Próximo passo: {marco.acaoSugerida}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Seção 2: Gestão de Outorgas Registrais Nominais */}
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#111827]">
+              <div className="space-y-3 border-b border-slate-200 p-5 dark:border-white/10">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <UserCheck className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Outorgas Registrais Nominais (Lei nº 8.935/1994, art. 20)
+                      </h2>
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      Habilite quem possui fé pública para aprovar atos para o WebRI. Perfis RH e
+                      VISITANTE são bloqueados automaticamente por política LGPD.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                    <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-slate-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
+                      Total: {outorgas.resumo.totalUsuarios}
+                    </span>
+                    <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
+                      Com outorga: {outorgas.resumo.comOutorgaAtiva}
+                    </span>
+                    <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                      Aprovadores WebRI: {outorgas.resumo.aptosAprovarWebri}
+                    </span>
+                  </div>
+                </div>
+
+                {!podeGerenciarOutorgas && (
+                  <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Modo leitura: somente Oficial, Oficial Substituto ou Administrador podem
+                      alterar outorgas registrais.
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-3 md:flex-row md:items-center">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={buscaOutorga}
+                      onChange={(e) => setBuscaOutorga(e.target.value)}
+                      placeholder="Buscar colaborador por nome, cargo ou departamento..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
+                    />
+                  </div>
+                  <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/10 dark:bg-white/5">
+                    {(
+                      [
+                        { id: 'lideranca' as const, label: 'Liderança e Substitutos' },
+                        { id: 'ativas' as const, label: 'Com Outorga Ativa' },
+                        { id: 'todos' as const, label: 'Todos' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setFiltroOutorga(opt.id)}
+                        className={
+                          filtroOutorga === opt.id
+                            ? 'rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm'
+                            : 'rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-white dark:text-slate-300 dark:hover:bg-white/10'
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {usuariosOutorgaFiltrados.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Nenhum colaborador encontrado com este filtro. Tente selecionar{' '}
+                  <strong>Todos</strong>.
+                </div>
+              ) : (
+                <>
+                  {/* Desktop */}
+                  <div className="hidden overflow-x-auto lg:block">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                          <th className="px-4 py-3">Colaborador</th>
+                          <th className="px-4 py-3">Perfil Sistema</th>
+                          <th className="px-4 py-3">Poder Atual</th>
+                          <th className="px-4 py-3">Papel Registral</th>
+                          <th className="px-4 py-3">Portaria / Observação</th>
+                          <th className="px-4 py-3 text-right">Ação</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                        {usuariosOutorgaFiltrados.map((u) => {
+                          const papelDraft = draftsPapel[u.id] ?? u.papelRegistralAtual;
+                          const obsDraft =
+                            draftsObs[u.id] !== undefined
+                              ? draftsObs[u.id]
+                              : (u.observacoes ?? '');
+                          const salvando = salvandoUsuarioId === u.id;
+                          return (
+                            <tr
+                              key={u.id}
+                              className="transition hover:bg-slate-50 dark:hover:bg-white/5"
+                            >
+                              <td className="px-4 py-3 align-top">
+                                <div className="font-semibold text-slate-900 dark:text-white">
+                                  {u.nome}
+                                </div>
+                                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                  {[u.cargo, u.departamento].filter(Boolean).join(' · ') || u.email}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 align-top">
+                                <span className="inline-flex rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
+                                  {u.papelSistema}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 align-top">
+                                {u.bloqueadoLgpd ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                                    <Lock className="h-3 w-3" />
+                                    Bloqueado LGPD
+                                  </span>
+                                ) : u.podeAprovarWebri ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    Aprova no WebRI
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                                    Apenas Apoio
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 align-top">
+                                <select
+                                  aria-label={`Papel registral de ${u.nome}`}
+                                  disabled={!podeGerenciarOutorgas || u.bloqueadoLgpd || salvando}
+                                  value={papelDraft}
+                                  onChange={(e) =>
+                                    setDraftsPapel((prev) => ({
+                                      ...prev,
+                                      [u.id]: e.target.value as PapelRegistral,
+                                    }))
+                                  }
+                                  className="w-full max-w-[230px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 disabled:opacity-60 dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-200"
+                                >
+                                  {PAPEIS_REGISTRAIS_VALIDOS.map((p) => (
+                                    <option key={p} value={p}>
+                                      {PAPEIS_REGISTRAIS_LABELS[p]}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="px-4 py-3 align-top">
+                                <input
+                                  type="text"
+                                  disabled={!podeGerenciarOutorgas || u.bloqueadoLgpd || salvando}
+                                  value={obsDraft}
+                                  onChange={(e) =>
+                                    setDraftsObs((prev) => ({ ...prev, [u.id]: e.target.value }))
+                                  }
+                                  placeholder="Ex.: Portaria nº 01/2026"
+                                  className="w-full max-w-[200px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                />
+                                {u.atribuidoPorNome && (
+                                  <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                    Por {u.atribuidoPorNome} · {formatarDataHora(u.atualizadoEm)}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right align-top">
+                                <button
+                                  type="button"
+                                  disabled={!podeGerenciarOutorgas || u.bloqueadoLgpd || salvando}
+                                  onClick={() => void salvarOutorga(u.id, u.nome)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {salvando ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Save className="h-3.5 w-3.5" />
+                                  )}
+                                  Salvar
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile */}
+                  <div className="divide-y divide-slate-100 dark:divide-white/5 lg:hidden">
+                    {usuariosOutorgaFiltrados.map((u) => {
+                      const papelDraft = draftsPapel[u.id] ?? u.papelRegistralAtual;
+                      const obsDraft =
+                        draftsObs[u.id] !== undefined
+                          ? draftsObs[u.id]
+                          : (u.observacoes ?? '');
+                      const salvando = salvandoUsuarioId === u.id;
+                      return (
+                        <div key={u.id} className="space-y-2.5 p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                                {u.nome}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400">
+                                {[u.cargo, u.departamento].filter(Boolean).join(' · ') || u.email}
+                              </p>
+                            </div>
+                            <span className="inline-flex rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
+                              {u.papelSistema}
+                            </span>
+                          </div>
+                          <div>
+                            {u.bloqueadoLgpd ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                                <Lock className="h-3 w-3" />
+                                Bloqueado LGPD
+                              </span>
+                            ) : u.podeAprovarWebri ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                <CheckCircle2 className="h-3 w-3" />
+                                Aprova no WebRI
+                              </span>
+                            ) : (
+                              <span className="inline-flex rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                                Apenas Apoio
+                              </span>
+                            )}
+                          </div>
+                          <select
+                            aria-label={`Papel registral de ${u.nome}`}
+                            disabled={!podeGerenciarOutorgas || u.bloqueadoLgpd || salvando}
+                            value={papelDraft}
+                            onChange={(e) =>
+                              setDraftsPapel((prev) => ({
+                                ...prev,
+                                [u.id]: e.target.value as PapelRegistral,
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 disabled:opacity-60 dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-200"
+                          >
+                            {PAPEIS_REGISTRAIS_VALIDOS.map((p) => (
+                              <option key={p} value={p}>
+                                {PAPEIS_REGISTRAIS_LABELS[p]}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              disabled={!podeGerenciarOutorgas || u.bloqueadoLgpd || salvando}
+                              value={obsDraft}
+                              onChange={(e) =>
+                                setDraftsObs((prev) => ({ ...prev, [u.id]: e.target.value }))
+                              }
+                              placeholder="Portaria / observação..."
+                              className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                            />
+                            <button
+                              type="button"
+                              disabled={!podeGerenciarOutorgas || u.bloqueadoLgpd || salvando}
+                              onClick={() => void salvarOutorga(u.id, u.nome)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              {salvando ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Save className="h-3.5 w-3.5" />
+                              )}
+                              Salvar
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </div>
           </div>

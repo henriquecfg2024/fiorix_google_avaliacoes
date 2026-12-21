@@ -4818,6 +4818,17 @@ export function MesaQualificacaoClient({
                               {!canHomologarGate && (
                                 <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
                                   Seu perfil ({papelSistema}) não possui outorga registral nominal para homologar.
+                                  {['MASTER', 'ADMIN', 'SUBSTITUTO'].includes(papelSistema) && (
+                                    <>
+                                      {' '}
+                                      <Link
+                                        href="/qualificacao-registral/painel-oficial?aba=outorgas"
+                                        className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                                      >
+                                        Configurar outorgas no Painel do Oficial →
+                                      </Link>
+                                    </>
+                                  )}
                                 </p>
                               )}
                               {checklistImpeditivos > 0 && (
