@@ -411,7 +411,7 @@ export function PainelOficialClient({
               </div>
               <p className="max-w-3xl text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
                 Fila prioritária de aprovação (Lei nº 8.935/1994, art. 20), indicadores reais de
-                devolução por fator legal, produtividade da equipe e relatório consolidado de
+                motivos de devolução, produtividade da equipe e relatório consolidado de
                 auditoria pronto para correição da CGJ-SP.
               </p>
 
@@ -877,10 +877,10 @@ export function PainelOficialClient({
             {/* Devoluções por Fator */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Devoluções por Fator Legal
+                Principais Motivos de Devolução
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Distribuição real das exigências registradas nas Notas Devolutivas do período.
+                Resumo das exigências mais frequentes nas Notas Devolutivas do período.
               </p>
               <div className="mt-4 space-y-3">
                 {painel.devolucoesPorFator.map((row) => {
