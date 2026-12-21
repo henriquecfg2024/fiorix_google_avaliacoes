@@ -21,6 +21,15 @@ import {
   formatAtoMetadata,
   parseAtoRichText,
 } from '@/lib/qualificacao-registral/ato-rtf-parser';
+import {
+  classificarAbaOperacional,
+  montarTextoNotaDevolutivaLimpa,
+  normalizarChecklist,
+} from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  gerarDocxMinutaQualificacao,
+  gerarDocxNotaDevolutiva,
+} from '@/lib/qualificacao-registral/generate-qualificacao-docx';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -54,6 +63,10 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'app/api/qualificacao-registral/fila/route.ts',
       'app/api/qualificacao-registral/dossie/route.ts',
       'app/api/qualificacao-registral/documento-ocr/route.ts',
+      'app/api/qualificacao-registral/dossie-fiorix/route.ts',
+      'app/api/qualificacao-registral/anotacoes/route.ts',
+      'app/api/qualificacao-registral/gate/route.ts',
+      'app/api/qualificacao-registral/exportar-docx/route.ts',
     ]) {
       expect(ROUTE_ACCESS_INVENTORY[key]).toBeDefined();
     }
@@ -358,6 +371,90 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       matriculaNumero: '156269',
       matriculaFormatada: '156.269',
     });
+  });
+
+  it('gera .docx OOXML válidos (minuta e nota) sem vazar anotações internas e valida migration WORM/RLS', () => {
+    expect(classificarAbaOperacional('EM_QUALIFICACAO')).toBe('sem_qualificacao');
+    expect(classificarAbaOperacional('HOMOLOGADO_PARA_WEBRI')).toBe('aptos');
+    expect(classificarAbaOperacional('DEVOLVIDO_NOTA')).toBe('exigencias');
+    expect(classificarAbaOperacional(null)).toBe('sem_qualificacao');
+
+    const checklist = normalizarChecklist([{ codigo: 'titulo_integridade', status: 'OK', observacao: 'ok' }]);
+    expect(checklist).toHaveLength(7);
+    expect(checklist.find((i) => i.codigo === 'titulo_integridade')?.status).toBe('OK');
+
+    const textoNota = montarTextoNotaDevolutivaLimpa({
+      numeroProtocolo: '654141',
+      matriculas: ['6223'],
+      naturezaTitulo: 'Escritura',
+      exigencias: [
+        {
+          id: 'ex-1',
+          fator: 'CONTINUIDADE',
+          titulo: 'Apresentar certidão de casamento atualizada',
+          descricao: 'Necessária para averbação prévia de estado civil.',
+          baseLegal: 'LRP art. 195',
+          conferirVigencia: true,
+        },
+      ],
+    });
+    expect(textoNota).toContain('[CONTINUIDADE]');
+    expect(textoNota).toContain('conferir vigência normativa atual');
+
+    const minutaDocx = gerarDocxMinutaQualificacao({
+      tenantNome: '7º RI-SP',
+      numeroProtocolo: '654141',
+      matriculas: ['6223'],
+      codigoAto: 'R.04',
+      tipoAto: 'Registro',
+      statusGateLabel: 'MINUTA / AGUARDANDO_QUALIFICADOR',
+      hashSha256Conteudo: 'abc123',
+      emitidoEm: new Date('2026-12-21T15:00:00Z'),
+      textoOuRtf: 'Pelo presente instrumento, fica registrado o ato.',
+    });
+    expect(minutaDocx[0]).toBe(0x50); // P
+    expect(minutaDocx[1]).toBe(0x4b); // K
+    const minutaStr = new TextDecoder().decode(minutaDocx);
+    expect(minutaStr).toContain('[MINUTA / AGUARDANDO_QUALIFICADOR]');
+    expect(minutaStr).toContain('fica registrado o ato');
+    expect(minutaStr).not.toContain('BLOCO INTERNO');
+
+    const notaDocx = gerarDocxNotaDevolutiva({
+      tenantNome: '7º RI-SP',
+      numeroProtocolo: '654141',
+      matriculas: ['6223'],
+      exigencias: [
+        {
+          id: 'ex-1',
+          fator: 'CONTINUIDADE',
+          titulo: 'Certidão atualizada',
+          descricao: 'Apresentar certidão.',
+          baseLegal: 'LRP art. 195',
+          conferirVigencia: true,
+        },
+      ],
+      hashSha256Conteudo: 'def456',
+      emitidoEm: new Date('2026-12-21T15:00:00Z'),
+    });
+    expect(notaDocx[0]).toBe(0x50);
+    expect(notaDocx[1]).toBe(0x4b);
+    const notaStr = new TextDecoder().decode(notaDocx);
+    expect(notaStr).toContain('NOTA DEVOLUTIVA');
+    expect(notaStr).toContain('Certidão atualizada');
+
+    const migPath = path.join(
+      process.cwd(),
+      'supabase/migrations/20261221160000_create_fiorix_qualificacao_registral_dossies.sql',
+    );
+    const migSql = fs.readFileSync(migPath, 'utf8');
+    const migSqlCode = migSql
+      .split(/\r?\n/)
+      .map((l) => l.replace(/--.*$/, ''))
+      .join('\n');
+    expect(migSqlCode).toContain('REVOKE ALL ON TABLE public.fiorix_qualificacao_dossies FROM PUBLIC, anon, authenticated;');
+    expect(migSqlCode).toContain('ENABLE ROW LEVEL SECURITY;');
+    expect(migSqlCode).not.toMatch(/FORCE\s+ROW\s+LEVEL\s+SECURITY/i);
+    expect(migSqlCode).toContain('BEFORE UPDATE OR DELETE ON public.fiorix_qualificacao_anotacoes');
   });
 
   it('MesaQualificacaoClient mantém tema claro/escuro e bloqueia escrita em .KEN', () => {

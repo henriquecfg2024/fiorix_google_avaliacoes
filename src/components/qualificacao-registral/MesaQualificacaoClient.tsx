@@ -14,25 +14,31 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Columns2,
   Contrast,
   Copy,
   Download,
   ExternalLink,
   Eye,
+  FileDown,
   FileText,
   Filter,
   Layers,
   Loader2,
+  Lock,
   Maximize2,
   Minimize2,
   PanelRightClose,
   PanelRightOpen,
+  Plus,
   RefreshCw,
   RotateCw,
+  Save,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   Users,
   X,
   ZoomIn,
@@ -50,6 +56,26 @@ import {
   parseAtoRichText,
   type RtfBlock,
 } from '@/lib/qualificacao-registral/ato-rtf-parser';
+import {
+  CHECKLIST_REGISTRAL_PADRAO,
+  FATORES_EXIGENCIA_META,
+  STATUS_EDITAVEIS_SEM_GATE,
+  TIPO_ANOTACAO_META,
+  classificarAbaOperacional,
+  criarChecklistPadrao,
+  montarTextoNotaDevolutivaLimpa,
+  statusCanonicoMeta,
+  type AbaOperacionalFila,
+  type AnotacaoQualificacaoDTO,
+  type ChecklistItemQualificacao,
+  type ChecklistStatus,
+  type DossieFiorixCompletoDTO,
+  type DossieFiorixResumoFilaDTO,
+  type ExigenciaNotaDTO,
+  type ExportacaoQualificacaoDTO,
+  type FatorExigenciaNota,
+  type StatusCanonicoQualificacao,
+} from '@/lib/qualificacao-registral/dossie-workspace';
 import type {
   QualificacaoDocumentoDTO,
   QualificacaoDossieDTO,
@@ -89,7 +115,8 @@ interface MesaQualificacaoClientProps {
 }
 
 type ViewTab = 'fila' | 'estudio' | 'radar';
-type CopilotTab = 'contraditorio' | 'exame' | 'atos' | 'avisos';
+type CopilotTab = 'contraditorio' | 'dossie' | 'exame' | 'atos' | 'nota' | 'avisos';
+type NoteWriteType = 'CONFERENCIA' | 'DUVIDA' | 'EXIGENCIA' | 'PARECER' | 'LIBERACAO';
 type RoboBucket = RoboSortBucket;
 type PageSize = 12 | 20 | 40;
 type StudioFocus = 'split3' | 'split2' | 'painel1' | 'painel2' | 'painel3';
@@ -227,6 +254,8 @@ export function MesaQualificacaoClient({
 
   // Fila
   const [fila, setFila] = useState<QualificacaoProcessoFilaDTO[]>([]);
+  const [dossiesPorProcesso, setDossiesPorProcesso] = useState<Record<number, DossieFiorixResumoFilaDTO>>({});
+  const [abaOperacional, setAbaOperacional] = useState<AbaOperacionalFila>('todos');
   const [normas, setNormas] = useState<QualificacaoRadarNormaDTO[]>(normasIniciais);
   const [loadingFila, setLoadingFila] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -289,6 +318,97 @@ export function MesaQualificacaoClient({
   const [copiedAtoId, setCopiedAtoId] = useState<number | null>(null);
   const [atoTextoModo, setAtoTextoModo] = useState<Record<number, 'minuta' | 'nota'>>({});
 
+  // Dossiê persistido FIORIX (WORM append-only, Checklist, Nota Devolutiva e Gate Nominal)
+  const [dossieFiorix, setDossieFiorix] = useState<DossieFiorixCompletoDTO | null>(null);
+  const [anotacoes, setAnotacoes] = useState<AnotacaoQualificacaoDTO[]>([]);
+  const [exportacoes, setExportacoes] = useState<ExportacaoQualificacaoDTO[]>([]);
+  const [avisoConcorrencia, setAvisoConcorrencia] = useState<string | null>(null);
+  const [loadingFiorixDossie, setLoadingFiorixDossie] = useState(false);
+  const [savingFiorix, setSavingFiorix] = useState(false);
+  const [exportingDocxKey, setExportingDocxKey] = useState<string | null>(null);
+  const [feedbackFiorix, setFeedbackFiorix] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const [statusDraft, setStatusDraft] = useState<StatusCanonicoQualificacao>('EM_QUALIFICACAO');
+  const [checklistDraft, setChecklistDraft] = useState<ChecklistItemQualificacao[]>(() => criarChecklistPadrao());
+  const [exigenciasDraft, setExigenciasDraft] = useState<ExigenciaNotaDTO[]>([]);
+  const [notaTextoDraft, setNotaTextoDraft] = useState('');
+
+  // Formulário de anotação append-only
+  const [noteTipoDraft, setNoteTipoDraft] = useState<NoteWriteType>('CONFERENCIA');
+  const [noteEtapaDraft, setNoteEtapaDraft] = useState('');
+  const [noteRefDraft, setNoteRefDraft] = useState('');
+  const [noteTextoDraft, setNoteTextoDraft] = useState('');
+  const [noteRetificaId, setNoteRetificaId] = useState<string | null>(null);
+
+  // Formulário de nova exigência (Nota Devolutiva)
+  const [newExFator, setNewExFator] = useState<FatorExigenciaNota>('FORMALIDADE');
+  const [newExTitulo, setNewExTitulo] = useState('');
+  const [newExDesc, setNewExDesc] = useState('');
+  const [newExBase, setNewExBase] = useState('');
+  const [newExRef, setNewExRef] = useState('');
+  const [newExVigencia, setNewExVigencia] = useState(true);
+
+  // Gate Humano Nominal
+  const [gateKenConfirmado, setGateKenConfirmado] = useState(false);
+  const [gateJustificativa, setGateJustificativa] = useState('');
+
+  const showFiorixFeedback = useCallback((kind: 'ok' | 'err', text: string) => {
+    setFeedbackFiorix({ kind, text });
+    if (kind === 'ok') {
+      setTimeout(() => {
+        setFeedbackFiorix((prev) => (prev?.text === text ? null : prev));
+      }, 4000);
+    }
+  }, []);
+
+  const syncFiorixState = useCallback(
+    (payload: {
+      dossie: DossieFiorixCompletoDTO | null;
+      anotacoes?: AnotacaoQualificacaoDTO[];
+      exportacoes?: ExportacaoQualificacaoDTO[];
+      avisoConcorrencia?: string | null;
+    }) => {
+      setDossieFiorix(payload.dossie);
+      if (payload.anotacoes) setAnotacoes(payload.anotacoes);
+      if (payload.exportacoes) setExportacoes(payload.exportacoes);
+      if (payload.avisoConcorrencia !== undefined) {
+        setAvisoConcorrencia(payload.avisoConcorrencia ?? null);
+      }
+      if (payload.dossie) {
+        const d = payload.dossie;
+        setStatusDraft(
+          d.statusCanonico === 'HOMOLOGADO_PARA_WEBRI'
+            ? 'EM_QUALIFICACAO'
+            : d.statusCanonico,
+        );
+        setChecklistDraft(d.checklist);
+        setExigenciasDraft(d.exigencias);
+        setNotaTextoDraft(d.notaDevolutivaTexto || '');
+        setContraditorioLiveOk(Boolean(d.contraditorioAoVivoConfirmado));
+        setDossiesPorProcesso((prev) => ({
+          ...prev,
+          [d.recepcaoProcessoId]: {
+            id: d.id,
+            recepcaoProcessoId: d.recepcaoProcessoId,
+            statusCanonico: d.statusCanonico,
+            qualificadorAtualNome: d.qualificadorAtualNome,
+            ultimaAtividadeEm: d.ultimaAtividadeEm,
+            contraditorioAoVivoConfirmado: d.contraditorioAoVivoConfirmado,
+            gateDecisao: d.gateDecisao,
+            qtdExigencias: d.exigencias.length,
+          },
+        }));
+      } else {
+        setStatusDraft('EM_QUALIFICACAO');
+        setChecklistDraft(criarChecklistPadrao());
+        setExigenciasDraft([]);
+        setNotaTextoDraft('');
+        setContraditorioLiveOk(false);
+      }
+    },
+    [],
+  );
+
   const copiarTextoAto = useCallback(async (atoId: number, texto: string) => {
     if (!texto) return;
     const ok = await copiarTextoSeguro(texto);
@@ -343,6 +463,9 @@ export function MesaQualificacaoClient({
       const items = Array.isArray(body.fila) ? (body.fila as QualificacaoProcessoFilaDTO[]) : [];
       setConnectorOnline(Boolean(body.connectorOnline));
       setFila(items);
+      if (body.dossiesPorProcesso && typeof body.dossiesPorProcesso === 'object') {
+        setDossiesPorProcesso(body.dossiesPorProcesso as Record<number, DossieFiorixResumoFilaDTO>);
+      }
       setRemoteSearchTerm(term);
       setCurrentPage(1);
       setHasMoreRemote(!term && items.length >= 40);
@@ -617,7 +740,35 @@ export function MesaQualificacaoClient({
       setPainel1Mode('original');
       setPainel2Mode('ken');
       setContraditorioLiveOk(false);
+      setDossieFiorix(null);
+      setAnotacoes([]);
+      setExportacoes([]);
+      setAvisoConcorrencia(null);
+      setFeedbackFiorix(null);
+      setGateKenConfirmado(false);
+      setGateJustificativa('');
+      setNoteRetificaId(null);
+      setLoadingFiorixDossie(true);
       setLoadingDossie(true);
+
+      const fiorixPromise = fetch(
+        `/api/qualificacao-registral/dossie-fiorix?recepcaoProcessoId=${item.id}`,
+        { cache: 'no-store' },
+      )
+        .then(async (r) => {
+          const j = await r.json();
+          if (r.ok && j.ok) {
+            syncFiorixState({
+              dossie: j.dossie ?? null,
+              anotacoes: Array.isArray(j.anotacoes) ? j.anotacoes : [],
+              exportacoes: Array.isArray(j.exportacoes) ? j.exportacoes : [],
+              avisoConcorrencia: j.avisoConcorrencia ?? null,
+            });
+          }
+        })
+        .catch(() => {})
+        .finally(() => setLoadingFiorixDossie(false));
+
       try {
         const res = await fetch(
           `/api/qualificacao-registral/dossie?recepcaoProcessoId=${item.id}`,
@@ -638,13 +789,314 @@ export function MesaQualificacaoClient({
         if (loaded.matriculas.length > 0) {
           void carregarMatriculaKen(loaded.matriculas[0].numeroMatricula, false);
         }
+        await fiorixPromise;
       } catch {
         setErroDossie('Erro de comunicação ao buscar dossiê no SiplanIA.');
       } finally {
         setLoadingDossie(false);
       }
     },
-    [carregarMatriculaKen, revokeDocBlobUrl, selecionarDocumento],
+    [carregarMatriculaKen, revokeDocBlobUrl, selecionarDocumento, syncFiorixState],
+  );
+
+  const obterMinutaPrincipalTexto = useCallback((): string => {
+    if (!dossie || dossie.atos.length === 0) return dossieFiorix?.minutaTexto || '';
+    const first = dossie.atos[0];
+    const raw = first.ultimaVersaoTexto || first.notaRegistroTexto || '';
+    return parseAtoRichText(raw).plainText || raw;
+  }, [dossie, dossieFiorix?.minutaTexto]);
+
+  const iniciarOuRetomarDossie = useCallback(async () => {
+    if (!dossie || savingFiorix) return;
+    setSavingFiorix(true);
+    setFeedbackFiorix(null);
+    try {
+      const proto = String(
+        dossie.processo.numeroProtocoloExterno ||
+          dossie.processo.protocoloLocal ||
+          dossie.processo.id,
+      );
+      const res = await fetch('/api/qualificacao-registral/dossie-fiorix', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recepcaoProcessoId: dossie.processo.id,
+          numeroProtocolo: proto,
+          matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+          naturezaTitulo: dossie.processo.naturezaDescricao ?? null,
+          dataLimiteValidade: dossie.processo.dataLimiteValidade ?? null,
+          minutaInicial: obterMinutaPrincipalTexto() || null,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) {
+        showFiorixFeedback('err', body?.error || 'Falha ao iniciar dossiê.');
+        return;
+      }
+      syncFiorixState({
+        dossie: body.dossie,
+        anotacoes: body.anotacoes,
+        exportacoes: body.exportacoes,
+        avisoConcorrencia: body.avisoConcorrencia ?? null,
+      });
+      showFiorixFeedback('ok', 'Qualificação registrada na trilha append-only.');
+      setCopilotTab('dossie');
+    } catch {
+      showFiorixFeedback('err', 'Erro de rede ao iniciar dossiê.');
+    } finally {
+      setSavingFiorix(false);
+    }
+  }, [dossie, obterMinutaPrincipalTexto, savingFiorix, showFiorixFeedback, syncFiorixState]);
+
+  const patchDossieFiorix = useCallback(
+    async (
+      updates: {
+        statusCanonico?: StatusCanonicoQualificacao;
+        checklist?: ChecklistItemQualificacao[];
+        exigencias?: ExigenciaNotaDTO[];
+        notaDevolutivaTexto?: string | null;
+        minutaTexto?: string | null;
+        contraditorioAoVivoConfirmado?: boolean;
+      },
+      successMsg: string,
+    ) => {
+      if (!dossie) return;
+      setSavingFiorix(true);
+      setFeedbackFiorix(null);
+      try {
+        // Garante que o dossiê exista antes do primeiro PATCH (ex.: confirmar contraditório)
+        if (!dossieFiorix) {
+          const proto = String(
+            dossie.processo.numeroProtocoloExterno ||
+              dossie.processo.protocoloLocal ||
+              dossie.processo.id,
+          );
+          const initRes = await fetch('/api/qualificacao-registral/dossie-fiorix', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              recepcaoProcessoId: dossie.processo.id,
+              numeroProtocolo: proto,
+              matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+              naturezaTitulo: dossie.processo.naturezaDescricao ?? null,
+              dataLimiteValidade: dossie.processo.dataLimiteValidade ?? null,
+              minutaInicial: obterMinutaPrincipalTexto() || null,
+            }),
+          });
+          if (!initRes.ok) {
+            const initErr = await initRes.json().catch(() => null);
+            showFiorixFeedback('err', initErr?.error || 'Inicie o dossiê antes de salvar.');
+            return;
+          }
+        }
+
+        const res = await fetch('/api/qualificacao-registral/dossie-fiorix', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: dossie.processo.id,
+            ...updates,
+          }),
+        });
+        const body = await res.json();
+        if (!res.ok || !body.ok) {
+          showFiorixFeedback('err', body?.error || 'Falha ao salvar alterações no dossiê.');
+          return;
+        }
+        syncFiorixState({
+          dossie: body.dossie,
+          anotacoes: body.anotacoes,
+          exportacoes: body.exportacoes,
+          avisoConcorrencia: body.avisoConcorrencia ?? null,
+        });
+        showFiorixFeedback('ok', successMsg);
+      } catch {
+        showFiorixFeedback('err', 'Erro de comunicação ao salvar dossiê.');
+      } finally {
+        setSavingFiorix(false);
+      }
+    },
+    [dossie, dossieFiorix, obterMinutaPrincipalTexto, showFiorixFeedback, syncFiorixState],
+  );
+
+  const registrarAnotacao = useCallback(async () => {
+    if (!dossie || !noteTextoDraft.trim() || savingFiorix) return;
+    setSavingFiorix(true);
+    setFeedbackFiorix(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/anotacoes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recepcaoProcessoId: dossie.processo.id,
+          tipoAnotacao: noteTipoDraft,
+          texto: noteTextoDraft.trim(),
+          etapaDocumento: noteEtapaDraft.trim() || undefined,
+          referenciaPaginaOuAto: noteRefDraft.trim() || undefined,
+          retificaAnotacaoId: noteRetificaId || undefined,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok || !body.anotacao) {
+        showFiorixFeedback('err', body?.error || 'Falha ao gravar anotação.');
+        return;
+      }
+      setAnotacoes((prev) => [...prev, body.anotacao as AnotacaoQualificacaoDTO]);
+      setNoteTextoDraft('');
+      setNoteEtapaDraft('');
+      setNoteRefDraft('');
+      setNoteRetificaId(null);
+      showFiorixFeedback('ok', 'Anotação adicionada à trilha imutável (append-only).');
+    } catch {
+      showFiorixFeedback('err', 'Erro de comunicação ao registrar anotação.');
+    } finally {
+      setSavingFiorix(false);
+    }
+  }, [
+    dossie,
+    noteEtapaDraft,
+    noteRefDraft,
+    noteRetificaId,
+    noteTextoDraft,
+    noteTipoDraft,
+    savingFiorix,
+    showFiorixFeedback,
+  ]);
+
+  const decidirGateHumano = useCallback(
+    async (decisao: 'HOMOLOGADO_PARA_WEBRI' | 'BLOQUEADO') => {
+      if (!dossie || savingFiorix) return;
+      setSavingFiorix(true);
+      setFeedbackFiorix(null);
+      try {
+        const res = await fetch('/api/qualificacao-registral/gate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: dossie.processo.id,
+            decisao,
+            minutaTexto: obterMinutaPrincipalTexto() || undefined,
+            justificativa: gateJustificativa.trim() || undefined,
+            conferenciaVisualKenConfirmada: gateKenConfirmado,
+          }),
+        });
+        const body = await res.json();
+        if (!res.ok || !body.ok) {
+          showFiorixFeedback('err', body?.error || 'Decisão bloqueada pelas regras do Gate.');
+          return;
+        }
+        syncFiorixState({
+          dossie: body.dossie,
+          anotacoes: body.anotacoes,
+          exportacoes: body.exportacoes,
+        });
+        setGateJustificativa('');
+        showFiorixFeedback(
+          'ok',
+          decisao === 'HOMOLOGADO_PARA_WEBRI'
+            ? 'Homologado para lavratura no WebRI (hash SHA-256 registrado).'
+            : 'Dossiê bloqueado no Gate, aguardando qualificador.',
+        );
+      } catch {
+        showFiorixFeedback('err', 'Erro de comunicação ao acionar o Gate.');
+      } finally {
+        setSavingFiorix(false);
+      }
+    },
+    [
+      dossie,
+      gateJustificativa,
+      gateKenConfirmado,
+      obterMinutaPrincipalTexto,
+      savingFiorix,
+      showFiorixFeedback,
+      syncFiorixState,
+    ],
+  );
+
+  const exportarDocx = useCallback(
+    async (params: {
+      key: string;
+      tipoDocumento: 'MINUTA_ATO' | 'NOTA_DEVOLUTIVA';
+      codigoAto?: string;
+      tipoAto?: string;
+      textoOverride?: string;
+      partesAto?: Array<{ nome: string; tipoParticipacao: string; documento?: string | null }>;
+    }) => {
+      if (!dossie || exportingDocxKey) return;
+      setExportingDocxKey(params.key);
+      setFeedbackFiorix(null);
+      try {
+        const proto = String(
+          dossie.processo.numeroProtocoloExterno ||
+            dossie.processo.protocoloLocal ||
+            dossie.processo.id,
+        );
+        const res = await fetch('/api/qualificacao-registral/exportar-docx', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: dossie.processo.id,
+            tipoDocumento: params.tipoDocumento,
+            numeroProtocolo: proto,
+            matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+            naturezaTitulo: dossie.processo.naturezaDescricao ?? null,
+            dataLimiteValidade: dossie.processo.dataLimiteValidade ?? null,
+            codigoAto: params.codigoAto,
+            tipoAto: params.tipoAto,
+            textoOverride: params.textoOverride,
+            partesAto: params.partesAto,
+          }),
+        });
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => null);
+          showFiorixFeedback('err', errBody?.error || 'Falha ao gerar arquivo .docx.');
+          return;
+        }
+        const blob = await res.blob();
+        const sha = res.headers.get('X-Fiorix-Doc-Sha256') || '';
+        const disp = res.headers.get('Content-Disposition') || '';
+        const matchName = /filename="([^"]+)"/i.exec(disp);
+        const fileName =
+          matchName?.[1] ||
+          (params.tipoDocumento === 'NOTA_DEVOLUTIVA'
+            ? `NotaDevolutiva_${proto}.docx`
+            : `Minuta_${proto}.docx`);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 15_000);
+        showFiorixFeedback(
+          'ok',
+          `Arquivo ${fileName} gerado (sem notas internas${sha ? ` · SHA ${sha.slice(0, 10)}…` : ''}).`,
+        );
+        // Atualiza histórico de exportações se houver dossiê aberto
+        if (dossieFiorix) {
+          fetch(
+            `/api/qualificacao-registral/dossie-fiorix?recepcaoProcessoId=${dossie.processo.id}`,
+            { cache: 'no-store' },
+          )
+            .then((r) => r.json())
+            .then((j) => {
+              if (j?.ok) {
+                if (Array.isArray(j.exportacoes)) setExportacoes(j.exportacoes);
+                if (Array.isArray(j.anotacoes)) setAnotacoes(j.anotacoes);
+              }
+            })
+            .catch(() => {});
+        }
+      } catch {
+        showFiorixFeedback('err', 'Erro de comunicação ao exportar .docx.');
+      } finally {
+        setExportingDocxKey(null);
+      }
+    },
+    [dossie, dossieFiorix, exportingDocxKey, showFiorixFeedback],
   );
 
   const filaStats = useMemo(() => {
@@ -664,11 +1116,37 @@ export function MesaQualificacaoClient({
     return stats;
   }, [fila]);
 
+  const abaOperacionalStats = useMemo(() => {
+    const stats = {
+      todos: fila.length,
+      sem_qualificacao: 0,
+      aptos: 0,
+      exigencias: 0,
+    };
+    for (const item of fila) {
+      const resumo = dossiesPorProcesso[item.id];
+      const bucket = classificarAbaOperacional(resumo?.statusCanonico);
+      stats[bucket] += 1;
+    }
+    return stats;
+  }, [dossiesPorProcesso, fila]);
+
+  const checklistImpeditivos = useMemo(
+    () => checklistDraft.filter((i) => i.status === 'IMPEDITIVO').length,
+    [checklistDraft],
+  );
+
   const filteredFila = useMemo(() => {
     const q = searchProtocolo.trim().toLowerCase();
     const applyLocalText = Boolean(q && q !== remoteSearchTerm.trim().toLowerCase());
 
     const list = fila.filter((item) => {
+      if (abaOperacional !== 'todos') {
+        const resumo = dossiesPorProcesso[item.id];
+        if (classificarAbaOperacional(resumo?.statusCanonico) !== abaOperacional) {
+          return false;
+        }
+      }
       if (statusFilter !== 'todos' && classifyRoboStatus(item.roboStatus) !== statusFilter) {
         return false;
       }
@@ -691,7 +1169,7 @@ export function MesaQualificacaoClient({
     });
 
     return sortFilaQualificacao(list, sortState);
-  }, [fila, ocultarCertidoes, remoteSearchTerm, searchProtocolo, sortState, statusFilter]);
+  }, [abaOperacional, dossiesPorProcesso, fila, ocultarCertidoes, remoteSearchTerm, searchProtocolo, sortState, statusFilter]);
 
   const handleSortColumn = useCallback((key: FilaSortKey) => {
     setSortState((prev) =>
@@ -995,6 +1473,46 @@ export function MesaQualificacaoClient({
       {/* ==================== VIEW 1: FILA ==================== */}
       {view === 'fila' && (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
+          {/* Abas operacionais canônicas da Fila */}
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-slate-50/70 px-3.5 py-2.5 sm:px-4 dark:border-white/10 dark:bg-white/[0.02]">
+            {(
+              [
+                { id: 'todos' as const, label: 'Todos', count: abaOperacionalStats.todos },
+                { id: 'sem_qualificacao' as const, label: 'Sem Qualificação', count: abaOperacionalStats.sem_qualificacao },
+                { id: 'aptos' as const, label: 'Qualificados / Aptos', count: abaOperacionalStats.aptos },
+                { id: 'exigencias' as const, label: 'Nota de Exigências', count: abaOperacionalStats.exigencias },
+              ]
+            ).map((tab) => {
+              const active = abaOperacional === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setAbaOperacional(tab.id);
+                    setCurrentPage(1);
+                  }}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                      active
+                        ? 'bg-indigo-500/80 text-white'
+                        : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Toolbar de filtros e busca */}
           <div className="space-y-2.5 border-b border-slate-200 p-3.5 sm:px-4 dark:border-white/10">
             {/* Linha A: Chips de Status + Toggles */}
@@ -1248,6 +1766,10 @@ export function MesaQualificacaoClient({
                       const meta = roboStatusMeta(bucket);
                       const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
                       const certidao = isCertidaoItem(item);
+                      const dossieResumo = dossiesPorProcesso[item.id];
+                      const statusFiorix = dossieResumo
+                        ? statusCanonicoMeta(dossieResumo.statusCanonico)
+                        : null;
 
                       return (
                         <tr
@@ -1255,29 +1777,45 @@ export function MesaQualificacaoClient({
                           className="transition-colors hover:bg-slate-50/90 dark:hover:bg-white/[0.03]"
                         >
                           <td className="px-3.5 py-2.5 align-middle">
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => void abrirDossie(item)}
-                                className="cursor-pointer font-mono text-[13px] font-bold text-slate-900 transition hover:text-indigo-600 dark:text-white dark:hover:text-indigo-300"
-                              >
-                                #{protoLabel}
-                              </button>
-                              {item.temResumoEscritura && (
-                                <span
-                                  title="Resumo de escritura extraído por IA"
-                                  className="rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 font-mono text-[10px] font-bold leading-none text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void abrirDossie(item)}
+                                  className="cursor-pointer font-mono text-[13px] font-bold text-slate-900 transition hover:text-indigo-600 dark:text-white dark:hover:text-indigo-300"
                                 >
-                                  IA
-                                </span>
-                              )}
-                              {item.dataLimiteTemPendencia && (
-                                <span
-                                  title="Prazo sinalizado com pendência no SiplanIA"
-                                  className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
-                                >
-                                  Pendência
-                                </span>
+                                  #{protoLabel}
+                                </button>
+                                {item.temResumoEscritura && (
+                                  <span
+                                    title="Resumo de escritura extraído por IA"
+                                    className="rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 font-mono text-[10px] font-bold leading-none text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                                  >
+                                    IA
+                                  </span>
+                                )}
+                                {item.dataLimiteTemPendencia && (
+                                  <span
+                                    title="Prazo sinalizado com pendência no SiplanIA"
+                                    className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                                  >
+                                    Pendência
+                                  </span>
+                                )}
+                              </div>
+                              {statusFiorix && (
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <span
+                                    className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${statusFiorix.badgeClass}`}
+                                  >
+                                    {statusFiorix.shortLabel}
+                                  </span>
+                                  {dossieResumo?.qualificadorAtualNome && (
+                                    <span className="max-w-[120px] truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                      {dossieResumo.qualificadorAtualNome}
+                                    </span>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </td>
@@ -1358,7 +1896,7 @@ export function MesaQualificacaoClient({
                               onClick={() => void abrirDossie(item)}
                               className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white"
                             >
-                              <span>PDF &amp; LV2</span>
+                              <span>{dossieResumo ? 'Continuar' : 'PDF & LV2'}</span>
                               <ArrowUpRight className="h-3.5 w-3.5" />
                             </button>
                           </td>
@@ -1556,6 +2094,25 @@ export function MesaQualificacaoClient({
                   <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
                     Original via SRVFILES
                   </span>
+                  {dossieFiorix ? (
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                        statusCanonicoMeta(dossieFiorix.statusCanonico).badgeClass
+                      }`}
+                    >
+                      {statusCanonicoMeta(dossieFiorix.statusCanonico).shortLabel}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={savingFiorix || loadingFiorixDossie}
+                      onClick={() => void iniciarOuRetomarDossie()}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60 dark:bg-indigo-500"
+                    >
+                      <ClipboardCheck className="h-3 w-3" />
+                      <span>Iniciar qualificação</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-[11px]">
@@ -1589,6 +2146,34 @@ export function MesaQualificacaoClient({
                   </button>
                 </div>
               </div>
+
+              {avisoConcorrencia && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <strong>Aviso de concorrência:</strong> {avisoConcorrencia}
+                  </div>
+                </div>
+              )}
+
+              {feedbackFiorix && (
+                <div
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    feedbackFiorix.kind === 'ok'
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200'
+                      : 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200'
+                  }`}
+                >
+                  <span>{feedbackFiorix.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setFeedbackFiorix(null)}
+                    className="cursor-pointer rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
               {dossie.avisosDegradacao.length > 0 && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
@@ -2420,15 +3005,20 @@ export function MesaQualificacaoClient({
                         className={
                           studioFocus === 'painel3'
                             ? 'flex flex-wrap gap-1.5'
-                            : 'grid grid-cols-2 gap-1'
+                            : 'grid grid-cols-3 gap-1'
                         }
                       >
                         {(
                           [
                             {
                               id: 'contraditorio',
-                              label: 'Contraditório',
+                              label: 'Contrad.',
                               count: extratoContraditorio?.partes.length ?? 0,
+                            },
+                            {
+                              id: 'dossie',
+                              label: 'Dossiê',
+                              count: anotacoes.length,
                             },
                             {
                               id: 'exame',
@@ -2437,13 +3027,21 @@ export function MesaQualificacaoClient({
                             },
                             {
                               id: 'atos',
-                              label: 'Atos & Gate',
+                              label: 'Atos/Gate',
                               count: dossie.atos.length,
                             },
                             {
+                              id: 'nota',
+                              label: 'Nota Dev.',
+                              count: exigenciasDraft.length,
+                            },
+                            {
                               id: 'avisos',
-                              label: 'VVR & Avisos',
-                              count: dossie.vvrResultados.length + dossie.pendencias.length,
+                              label: 'VVR/Log',
+                              count:
+                                dossie.vvrResultados.length +
+                                dossie.pendencias.length +
+                                exportacoes.length,
                             },
                           ] as const
                         ).map((ct) => {
@@ -2453,7 +3051,7 @@ export function MesaQualificacaoClient({
                               key={ct.id}
                               type="button"
                               onClick={() => setCopilotTab(ct.id)}
-                              className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                              className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[10.5px] font-semibold transition ${
                                 active
                                   ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
                                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
@@ -2462,7 +3060,7 @@ export function MesaQualificacaoClient({
                               <span className="truncate">{ct.label}</span>
                               {ct.count > 0 && (
                                 <span
-                                  className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                                  className={`shrink-0 rounded-full px-1 py-0.5 font-mono text-[9.5px] font-bold leading-none tabular-nums ${
                                     active
                                       ? 'bg-indigo-500/80 text-white'
                                       : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
@@ -2706,14 +3304,313 @@ export function MesaQualificacaoClient({
                           <label className="flex cursor-pointer items-start gap-2 font-medium">
                             <input
                               type="checkbox"
+                              disabled={savingFiorix}
                               checked={contraditorioLiveOk}
-                              onChange={(e) => setContraditorioLiveOk(e.target.checked)}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setContraditorioLiveOk(checked);
+                                void patchDossieFiorix(
+                                  { contraditorioAoVivoConfirmado: checked },
+                                  checked
+                                    ? 'Confirmação de contraditório ao vivo gravada no dossiê.'
+                                    : 'Confirmação de contraditório removida.',
+                                );
+                              }}
                               className="mt-0.5 h-3.5 w-3.5 accent-indigo-600"
                             />
                             <span>Confirmei contraditório atualizado em tempo real no WebRI</span>
                           </label>
+                          {dossieFiorix?.contraditorioConfirmadoPorNome && contraditorioLiveOk && (
+                            <div className="text-[10.5px] text-amber-800/90 dark:text-amber-300">
+                              Confirmado por <strong>{dossieFiorix.contraditorioConfirmadoPorNome}</strong>
+                              {dossieFiorix.contraditorioConfirmadoEm
+                                ? ` em ${formatDateTimeCompactBr(dossieFiorix.contraditorioConfirmadoEm)}`
+                                : ''}
+                            </div>
+                          )}
                         </div>
                       </>
+                    )}
+
+                    {copilotTab === 'dossie' && (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Lock className="h-3.5 w-3.5 shrink-0" />
+                            <span>BLOCO INTERNO — Nunca exportado no .docx</span>
+                          </span>
+                        </div>
+
+                        {!dossieFiorix ? (
+                          <div className="space-y-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center dark:border-white/15 dark:bg-white/[0.02]">
+                            <p className="text-xs text-slate-600 dark:text-slate-300">
+                              Dossiê ainda não iniciado no FIORIX para este protocolo.
+                            </p>
+                            <button
+                              type="button"
+                              disabled={savingFiorix}
+                              onClick={() => void iniciarOuRetomarDossie()}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                            >
+                              {savingFiorix && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                              <span>Iniciar Qualificação</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            {/* Status Canônico */}
+                            <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                              <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                Status do Dossiê
+                              </div>
+                              <div className="flex gap-1.5">
+                                <select
+                                  value={statusDraft}
+                                  onChange={(e) =>
+                                    setStatusDraft(e.target.value as StatusCanonicoQualificacao)
+                                  }
+                                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                >
+                                  {STATUS_EDITAVEIS_SEM_GATE.map((st) => (
+                                    <option key={st} value={st}>
+                                      {statusCanonicoMeta(st).label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={savingFiorix}
+                                  onClick={() =>
+                                    void patchDossieFiorix(
+                                      { statusCanonico: statusDraft },
+                                      'Status atualizado no dossiê.',
+                                    )
+                                  }
+                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                                >
+                                  <Save className="h-3 w-3" />
+                                  <span>Salvar</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Checklist Registral (7 itens) */}
+                            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                  Checklist Registral ({CHECKLIST_REGISTRAL_PADRAO.length})
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={savingFiorix}
+                                  onClick={() =>
+                                    void patchDossieFiorix(
+                                      { checklist: checklistDraft },
+                                      'Checklist registral salvo.',
+                                    )
+                                  }
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                >
+                                  <Save className="h-3 w-3" />
+                                  <span>Salvar checklist</span>
+                                </button>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                {checklistDraft.map((item, idx) => (
+                                  <div
+                                    key={item.codigo}
+                                    className="space-y-1 rounded-lg border border-slate-200 bg-slate-50/70 p-2 dark:border-white/10 dark:bg-white/[0.02]"
+                                  >
+                                    <div className="text-[11px] font-semibold leading-snug text-slate-800 dark:text-slate-200">
+                                      {item.titulo}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                      {item.baseLegal}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1">
+                                      {(['OK', 'PENDENTE', 'IMPEDITIVO', 'N_A'] as ChecklistStatus[]).map(
+                                        (st) => {
+                                          const active = item.status === st;
+                                          const cls =
+                                            st === 'OK'
+                                              ? active
+                                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                                : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                              : st === 'IMPEDITIVO'
+                                                ? active
+                                                  ? 'border-rose-600 bg-rose-600 text-white'
+                                                  : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                                : st === 'PENDENTE'
+                                                  ? active
+                                                    ? 'border-amber-600 bg-amber-600 text-white'
+                                                    : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                                  : active
+                                                    ? 'border-slate-700 bg-slate-700 text-white'
+                                                    : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300';
+                                          return (
+                                            <button
+                                              key={st}
+                                              type="button"
+                                              onClick={() =>
+                                                setChecklistDraft((prev) =>
+                                                  prev.map((c, cIdx) =>
+                                                    cIdx === idx ? { ...c, status: st } : c,
+                                                  ),
+                                                )
+                                              }
+                                              className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${cls}`}
+                                            >
+                                              {st === 'N_A' ? 'N/A' : st}
+                                            </button>
+                                          );
+                                        },
+                                      )}
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={item.observacao}
+                                      onChange={(e) =>
+                                        setChecklistDraft((prev) =>
+                                          prev.map((c, cIdx) =>
+                                            cIdx === idx
+                                              ? { ...c, observacao: e.target.value }
+                                              : c,
+                                          ),
+                                        )
+                                      }
+                                      placeholder="Observação interna (opcional)..."
+                                      className="w-full rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:placeholder:text-slate-500"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Anotações Append-Only (WORM) */}
+                            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                  Anotações Imutáveis ({anotacoes.length})
+                                </span>
+                                <span className="font-mono text-[9.5px] text-slate-400">
+                                  WORM append-only
+                                </span>
+                              </div>
+
+                              {noteRetificaId && (
+                                <div className="flex items-center justify-between rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[10.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                                  <span>Retificando evento #{noteRetificaId.slice(-6)}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setNoteRetificaId(null)}
+                                    className="cursor-pointer font-bold underline"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              )}
+
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <select
+                                  value={noteTipoDraft}
+                                  onChange={(e) =>
+                                    setNoteTipoDraft(e.target.value as NoteWriteType)
+                                  }
+                                  className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-[11px] text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                >
+                                  <option value="CONFERENCIA">Conferência</option>
+                                  <option value="DUVIDA">Dúvida</option>
+                                  <option value="EXIGENCIA">Exigência</option>
+                                  <option value="PARECER">Parecer</option>
+                                  <option value="LIBERACAO">Liberação</option>
+                                </select>
+                                <input
+                                  type="text"
+                                  value={noteRefDraft}
+                                  onChange={(e) => setNoteRefDraft(e.target.value)}
+                                  placeholder="Pág. ou ato (ex: R.03)"
+                                  className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                />
+                              </div>
+                              <input
+                                type="text"
+                                value={noteEtapaDraft}
+                                onChange={(e) => setNoteEtapaDraft(e.target.value)}
+                                placeholder="Etapa/documento (opcional)..."
+                                className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                              />
+                              <textarea
+                                rows={2}
+                                value={noteTextoDraft}
+                                onChange={(e) => setNoteTextoDraft(e.target.value)}
+                                placeholder="Registre anotação interna (não editável/apagável após salvar)..."
+                                className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingFiorix || !noteTextoDraft.trim()}
+                                onClick={() => void registrarAnotacao()}
+                                className="inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>Registrar anotação</span>
+                              </button>
+
+                              <div className="space-y-1.5 pt-1">
+                                {anotacoes.map((an) => {
+                                  const metaTipo = TIPO_ANOTACAO_META[an.tipoAnotacao] ?? {
+                                    label: an.tipoAnotacao,
+                                    badgeClass:
+                                      'border-slate-200 bg-slate-100 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300',
+                                  };
+                                  return (
+                                    <div
+                                      key={an.id}
+                                      className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-[11px] dark:border-white/10 dark:bg-white/[0.02]"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-1">
+                                        <span
+                                          className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${metaTipo.badgeClass}`}
+                                        >
+                                          {metaTipo.label}
+                                        </span>
+                                        <span className="font-mono text-[9.5px] text-slate-500 dark:text-slate-400">
+                                          {formatDateTimeCompactBr(an.createdAt)}
+                                        </span>
+                                      </div>
+                                      <p className="whitespace-pre-wrap text-slate-800 dark:text-slate-200">
+                                        {an.texto}
+                                      </p>
+                                      <div className="flex flex-wrap items-center justify-between gap-1 text-[9.5px] text-slate-500 dark:text-slate-400">
+                                        <span>
+                                          {an.usuarioNome}
+                                          {an.referenciaPaginaOuAto
+                                            ? ` · Ref.: ${an.referenciaPaginaOuAto}`
+                                            : ''}
+                                          {an.retificaAnotacaoId
+                                            ? ` · Retifica #${an.retificaAnotacaoId.slice(-6)}`
+                                            : ''}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setNoteRetificaId(an.id);
+                                            setNoteTipoDraft('CONFERENCIA');
+                                          }}
+                                          className="cursor-pointer font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                                        >
+                                          Retificar
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </div>
                     )}
 
                     {copilotTab === 'exame' && (
@@ -2897,24 +3794,58 @@ export function MesaQualificacaoClient({
                                       )}
                                     </div>
 
-                                    {parsed.plainText && (
-                                      <button
-                                        type="button"
-                                        onClick={() => void copiarTextoAto(ato.id, parsed.plainText)}
-                                        className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                                          isCopied
-                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
-                                        }`}
-                                      >
-                                        {isCopied ? (
-                                          <Check className="h-3.5 w-3.5" />
-                                        ) : (
-                                          <Copy className="h-3.5 w-3.5" />
-                                        )}
-                                        <span>{isCopied ? 'Copiado!' : 'Copiar texto'}</span>
-                                      </button>
-                                    )}
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      {parsed.plainText && (
+                                        <button
+                                          type="button"
+                                          disabled={exportingDocxKey === `ato-${ato.id}`}
+                                          onClick={() =>
+                                            void exportarDocx({
+                                              key: `ato-${ato.id}`,
+                                              tipoDocumento: 'MINUTA_ATO',
+                                              codigoAto: meta.codigoAto,
+                                              tipoAto: meta.tipoRotulo,
+                                              textoOverride: selectedRaw,
+                                              partesAto: atoPartes.map((ap) => ({
+                                                nome: ap.nome,
+                                                tipoParticipacao: ap.tipoParticipacao,
+                                                documento: formatarDocumentoPessoa(
+                                                  ap.documentoTipo,
+                                                  ap.documentoNumero,
+                                                ),
+                                              })),
+                                            })
+                                          }
+                                          title="Exportar minuta limpa em .docx (sem notas internas)"
+                                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-600 hover:text-white disabled:opacity-50 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                        >
+                                          {exportingDocxKey === `ato-${ato.id}` ? (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                          ) : (
+                                            <FileDown className="h-3.5 w-3.5" />
+                                          )}
+                                          <span>.docx</span>
+                                        </button>
+                                      )}
+                                      {parsed.plainText && (
+                                        <button
+                                          type="button"
+                                          onClick={() => void copiarTextoAto(ato.id, parsed.plainText)}
+                                          className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                                            isCopied
+                                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
+                                          }`}
+                                        >
+                                          {isCopied ? (
+                                            <Check className="h-3.5 w-3.5" />
+                                          ) : (
+                                            <Copy className="h-3.5 w-3.5" />
+                                          )}
+                                          <span>{isCopied ? 'Copiado!' : 'Copiar texto'}</span>
+                                        </button>
+                                      )}
+                                    </div>
                                   </div>
 
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -3120,7 +4051,307 @@ export function MesaQualificacaoClient({
                             );
                           })
                         )}
+
+                        {/* Painel de Decisão do Gate Humano Nominal (Lei nº 8.935/1994, art. 20) */}
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                          <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                            Decisão no Gate Humano Nominal
+                          </div>
+
+                          {dossieFiorix?.gateDecisao === 'HOMOLOGADO_PARA_WEBRI' && (
+                            <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-[11px] text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+                              <strong>Homologado para WebRI</strong> por{' '}
+                              {dossieFiorix.gateUsuarioNome} ({dossieFiorix.gatePapelRegistral})
+                              {dossieFiorix.gateDecididoEm
+                                ? ` em ${formatDateTimeCompactBr(dossieFiorix.gateDecididoEm)}`
+                                : ''}
+                              {dossieFiorix.gateHashMinutaAprovada && (
+                                <div className="mt-0.5 font-mono text-[10px]">
+                                  SHA-256: {dossieFiorix.gateHashMinutaAprovada.slice(0, 20)}…
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {!dossieFiorix ? (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                              Inicie o dossiê na aba <strong>Dossiê</strong> (ou clique em <strong>Iniciar qualificação</strong> acima) para registrar decisões no Gate.
+                            </p>
+                          ) : (
+                            <>
+                              <label className="flex cursor-pointer items-start gap-2 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                                <input
+                                  type="checkbox"
+                                  checked={gateKenConfirmado}
+                                  onChange={(e) => setGateKenConfirmado(e.target.checked)}
+                                  className="mt-0.5 h-3.5 w-3.5 accent-indigo-600"
+                                />
+                                <span>
+                                  Confirmei visualmente a matrícula original (.KEN) e os documentos do título
+                                </span>
+                              </label>
+                              <input
+                                type="text"
+                                value={gateJustificativa}
+                                onChange={(e) => setGateJustificativa(e.target.value)}
+                                placeholder="Justificativa / observação da decisão (opcional)..."
+                                className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                              />
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={
+                                    savingFiorix ||
+                                    !canHomologarGate ||
+                                    !contraditorioLiveOk ||
+                                    !gateKenConfirmado ||
+                                    checklistImpeditivos > 0
+                                  }
+                                  onClick={() => void decidirGateHumano('HOMOLOGADO_PARA_WEBRI')}
+                                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  <span>Homologar para WebRI</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingFiorix}
+                                  onClick={() => void decidirGateHumano('BLOQUEADO')}
+                                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-800 hover:bg-rose-600 hover:text-white disabled:opacity-50 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+                                >
+                                  <ShieldAlert className="h-3.5 w-3.5" />
+                                  <span>Bloquear</span>
+                                </button>
+                              </div>
+                              {!canHomologarGate && (
+                                <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                                  Seu perfil ({papelSistema}) não possui outorga registral nominal para homologar.
+                                </p>
+                              )}
+                              {checklistImpeditivos > 0 && (
+                                <p className="text-[10.5px] text-rose-700 dark:text-rose-300">
+                                  Existem {checklistImpeditivos} item(ns) IMPEDITIVO(s) no checklist.
+                                </p>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </>
+                    )}
+
+                    {copilotTab === 'nota' && (
+                      <div className="space-y-3">
+                        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+                          BLOCO EXTERNO — Nota Devolutiva à Parte (sem anotações internas)
+                        </div>
+
+                        {/* Construtor de Exigências por Fator */}
+                        <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                          <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                            Adicionar Exigência
+                          </div>
+                          <select
+                            value={newExFator}
+                            onChange={(e) => setNewExFator(e.target.value as FatorExigenciaNota)}
+                            className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                          >
+                            {(Object.keys(FATORES_EXIGENCIA_META) as FatorExigenciaNota[]).map(
+                              (f) => (
+                                <option key={f} value={f}>
+                                  {FATORES_EXIGENCIA_META[f].label}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                          <input
+                            type="text"
+                            value={newExTitulo}
+                            onChange={(e) => setNewExTitulo(e.target.value)}
+                            placeholder="Título objetivo da exigência..."
+                            className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                          />
+                          <textarea
+                            rows={2}
+                            value={newExDesc}
+                            onChange={(e) => setNewExDesc(e.target.value)}
+                            placeholder="Descrição clara do que apresentar para reexame..."
+                            className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                          />
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <input
+                              type="text"
+                              value={newExBase}
+                              onChange={(e) => setNewExBase(e.target.value)}
+                              placeholder="Base legal (ex: LRP art. 195)"
+                              className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                            />
+                            <input
+                              type="text"
+                              value={newExRef}
+                              onChange={(e) => setNewExRef(e.target.value)}
+                              placeholder="Ref. pág./ato"
+                              className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                            />
+                          </div>
+                          <label className="flex cursor-pointer items-center gap-1.5 text-[10.5px] text-slate-600 dark:text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={newExVigencia}
+                              onChange={(e) => setNewExVigencia(e.target.checked)}
+                              className="h-3 w-3 accent-indigo-600"
+                            />
+                            <span>Sinalizar conferência de vigência normativa atual</span>
+                          </label>
+                          <button
+                            type="button"
+                            disabled={!newExTitulo.trim()}
+                            onClick={() => {
+                              const next: ExigenciaNotaDTO = {
+                                id: `ex-${Date.now()}`,
+                                fator: newExFator,
+                                titulo: newExTitulo.trim(),
+                                descricao: newExDesc.trim(),
+                                baseLegal: newExBase.trim(),
+                                conferirVigencia: newExVigencia,
+                                referenciaPaginaOuAto: newExRef.trim() || undefined,
+                              };
+                              setExigenciasDraft((prev) => [...prev, next]);
+                              setNewExTitulo('');
+                              setNewExDesc('');
+                              setNewExBase('');
+                              setNewExRef('');
+                            }}
+                            className="inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>Incluir exigência</span>
+                          </button>
+                        </div>
+
+                        {/* Lista de Exigências */}
+                        {exigenciasDraft.length > 0 && (
+                          <div className="space-y-1.5">
+                            {exigenciasDraft.map((ex) => (
+                              <div
+                                key={ex.id}
+                                className="space-y-1 rounded-lg border border-slate-200 bg-white p-2 text-[11px] dark:border-white/10 dark:bg-white/[0.03]"
+                              >
+                                <div className="flex items-start justify-between gap-1.5">
+                                  <span
+                                    className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${FATORES_EXIGENCIA_META[ex.fator].badgeClass}`}
+                                  >
+                                    {FATORES_EXIGENCIA_META[ex.fator].label}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    title="Remover exigência"
+                                    onClick={() =>
+                                      setExigenciasDraft((prev) =>
+                                        prev.filter((i) => i.id !== ex.id),
+                                      )
+                                    }
+                                    className="cursor-pointer rounded p-0.5 text-slate-400 hover:text-rose-600"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                                <div className="font-semibold text-slate-900 dark:text-white">
+                                  {ex.titulo}
+                                </div>
+                                {ex.descricao && (
+                                  <p className="text-slate-600 dark:text-slate-400">{ex.descricao}</p>
+                                )}
+                                {ex.baseLegal && (
+                                  <div className="text-[10px] italic text-slate-500 dark:text-slate-400">
+                                    {ex.baseLegal}
+                                    {ex.conferirVigencia ? ' [conferir vigência]' : ''}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-900 dark:text-white">
+                              Texto da Nota Devolutiva
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const proto = String(
+                                  dossie.processo.numeroProtocoloExterno ||
+                                    dossie.processo.protocoloLocal ||
+                                    dossie.processo.id,
+                                );
+                                setNotaTextoDraft(
+                                  montarTextoNotaDevolutivaLimpa({
+                                    numeroProtocolo: proto,
+                                    matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+                                    naturezaTitulo: dossie.processo.naturezaDescricao,
+                                    dataLimiteValidade: dossie.processo.dataLimiteValidade,
+                                    exigencias: exigenciasDraft,
+                                  }),
+                                );
+                              }}
+                              className="cursor-pointer rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                            >
+                              Gerar texto limpo
+                            </button>
+                          </div>
+                          <textarea
+                            rows={6}
+                            value={notaTextoDraft}
+                            onChange={(e) => setNotaTextoDraft(e.target.value)}
+                            placeholder="Clique em 'Gerar texto limpo' ou redija a Nota Devolutiva..."
+                            className="w-full rounded-lg border border-slate-200 bg-white p-2 text-[11px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            disabled={savingFiorix}
+                            onClick={() =>
+                              void patchDossieFiorix(
+                                {
+                                  exigencias: exigenciasDraft,
+                                  notaDevolutivaTexto: notaTextoDraft || null,
+                                  statusCanonico: 'DEVOLVIDO_NOTA',
+                                },
+                                'Nota Devolutiva salva e protocolo movido para Nota de Exigências.',
+                              )
+                            }
+                            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                          >
+                            <Save className="h-3.5 w-3.5" />
+                            <span>Salvar Nota (Devolvido)</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              exportingDocxKey === 'nota' ||
+                              (!notaTextoDraft.trim() && exigenciasDraft.length === 0)
+                            }
+                            onClick={() =>
+                              void exportarDocx({
+                                key: 'nota',
+                                tipoDocumento: 'NOTA_DEVOLUTIVA',
+                                textoOverride: notaTextoDraft.trim() || undefined,
+                              })
+                            }
+                            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white disabled:opacity-50 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                          >
+                            {exportingDocxKey === 'nota' ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <FileDown className="h-3.5 w-3.5" />
+                            )}
+                            <span>Exportar .docx</span>
+                          </button>
+                        </div>
+                      </div>
                     )}
 
                     {copilotTab === 'avisos' && (
@@ -3147,7 +4378,30 @@ export function MesaQualificacaoClient({
                             <div>{p.descricao || p.arquivoOrigem || '—'}</div>
                           </div>
                         ))}
-                        {dossie.vvrResultados.length === 0 && dossie.pendencias.length === 0 && (
+                        {exportacoes.length > 0 && (
+                          <div className="space-y-1.5 border-t border-slate-200 pt-2 dark:border-white/10">
+                            <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                              Exportações .docx registradas ({exportacoes.length})
+                            </div>
+                            {exportacoes.map((exp) => (
+                              <div
+                                key={exp.id}
+                                className="space-y-0.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] dark:border-white/10 dark:bg-white/[0.03]"
+                              >
+                                <div className="font-mono font-semibold text-slate-900 dark:text-white">
+                                  {exp.nomeArquivo}
+                                </div>
+                                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  {exp.usuarioNome} · {formatDateTimeCompactBr(exp.createdAt)} · SHA{' '}
+                                  <span className="font-mono">{exp.hashSha256.slice(0, 12)}…</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {dossie.vvrResultados.length === 0 &&
+                          dossie.pendencias.length === 0 &&
+                          exportacoes.length === 0 && (
                           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
                             Nenhum resultado VVR ou pendência adicional registrado.
                           </div>

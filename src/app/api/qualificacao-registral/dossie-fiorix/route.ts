@@ -1,0 +1,453 @@
+import { NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
+import { z } from 'zod';
+import { prisma } from '@/lib/prisma';
+import { isSameOriginRequest } from '@/lib/documental/origin';
+import {
+  buildEventHash,
+  evaluateConcorrencia,
+  sanitizeNomeUsuario,
+  serializeAnotacao,
+  serializeDossieCompleto,
+  serializeExportacao,
+  sha256Hex,
+} from '@/lib/qualificacao-registral/dossie-server';
+import {
+  criarChecklistPadrao,
+  normalizarChecklist,
+  normalizarExigencias,
+} from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  QualificacaoAccessError,
+  requireQualificacaoAccess,
+} from '@/lib/qualificacao-registral/permissions';
+
+export const dynamic = 'force-dynamic';
+
+const checklistItemSchema = z.object({
+  codigo: z.string().min(1).max(80),
+  status: z.enum(['OK', 'PENDENTE', 'IMPEDITIVO', 'N_A']),
+  observacao: z.string().max(1000).optional().default(''),
+});
+
+const exigenciaSchema = z.object({
+  id: z.string().min(1).max(64),
+  fator: z.enum([
+    'DISPONIBILIDADE',
+    'CONTINUIDADE',
+    'ESPECIALIDADE',
+    'QUALIFICACAO_REPRESENTACAO',
+    'FISCAL_TRIBUTARIO',
+    'FORMALIDADE',
+  ]),
+  titulo: z.string().trim().min(1).max(220),
+  descricao: z.string().trim().max(2000).optional().default(''),
+  baseLegal: z.string().trim().max(300).optional().default(''),
+  conferirVigencia: z.boolean().optional().default(true),
+  referenciaPaginaOuAto: z.string().trim().max(120).optional(),
+});
+
+const initSchema = z.object({
+  recepcaoProcessoId: z.number().int().positive(),
+  numeroProtocolo: z.string().trim().min(1).max(64),
+  matriculas: z.array(z.string().trim().max(40)).max(50).optional().default([]),
+  naturezaTitulo: z.string().trim().max(300).nullable().optional(),
+  dataLimiteValidade: z.string().trim().max(64).nullable().optional(),
+  minutaInicial: z.string().max(200_000).nullable().optional(),
+});
+
+const patchSchema = z.object({
+  recepcaoProcessoId: z.number().int().positive(),
+  statusCanonico: z
+    .enum([
+      'EM_QUALIFICACAO',
+      'PENDENTE_CONFERENCIA_VISUAL',
+      'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
+      'HOMOLOGADO_PARA_WEBRI',
+      'DEVOLVIDO_NOTA',
+      'CONCLUIDO_WEBRI',
+    ])
+    .optional(),
+  checklist: z.array(checklistItemSchema).max(20).optional(),
+  exigencias: z.array(exigenciaSchema).max(50).optional(),
+  notaDevolutivaTexto: z.string().max(120_000).nullable().optional(),
+  minutaTexto: z.string().max(200_000).nullable().optional(),
+  contraditorioAoVivoConfirmado: z.boolean().optional(),
+});
+
+function parseOptionalDate(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export async function GET(req: Request) {
+  try {
+    const ctx = await requireQualificacaoAccess();
+    const rawId = Number(new URL(req.url).searchParams.get('recepcaoProcessoId'));
+    if (!Number.isInteger(rawId) || rawId <= 0) {
+      return NextResponse.json(
+        { ok: false, error: 'Parâmetro recepcaoProcessoId inválido.' },
+        { status: 400 },
+      );
+    }
+
+    const dossie = await prisma.fiorixQualificacaoDossie.findUnique({
+      where: {
+        tenantId_recepcaoProcessoId: {
+          tenantId: ctx.tenantId,
+          recepcaoProcessoId: rawId,
+        },
+      },
+      include: {
+        anotacoes: { orderBy: { createdAt: 'asc' }, take: 200 },
+        exportacoes: { orderBy: { createdAt: 'desc' }, take: 30 },
+      },
+    });
+
+    if (!dossie) {
+      return NextResponse.json({
+        ok: true,
+        dossie: null,
+        anotacoes: [],
+        exportacoes: [],
+        outroQualificadorAtivo: false,
+        avisoConcorrencia: null,
+      });
+    }
+
+    const conc = evaluateConcorrencia(dossie, ctx.user.id);
+    return NextResponse.json({
+      ok: true,
+      dossie: serializeDossieCompleto(dossie),
+      anotacoes: dossie.anotacoes.map(serializeAnotacao),
+      exportacoes: dossie.exportacoes.map(serializeExportacao),
+      outroQualificadorAtivo: conc.outroQualificadorAtivo,
+      avisoConcorrencia: conc.avisoConcorrencia,
+    });
+  } catch (err) {
+    if (err instanceof QualificacaoAccessError) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: err.status });
+    }
+    return NextResponse.json(
+      { ok: false, error: 'Erro ao carregar dossiê FIORIX.' },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    if (!isSameOriginRequest(req)) {
+      return NextResponse.json({ ok: false, error: 'Origem inválida.' }, { status: 403 });
+    }
+    const ctx = await requireQualificacaoAccess();
+    const rawBody = await req.json().catch(() => null);
+    const parsed = initSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { ok: false, error: 'Dados inválidos para iniciar qualificação.' },
+        { status: 400 },
+      );
+    }
+
+    const data = parsed.data;
+    const userNome = sanitizeNomeUsuario(ctx.user);
+    const now = new Date();
+
+    const existing = await prisma.fiorixQualificacaoDossie.findUnique({
+      where: {
+        tenantId_recepcaoProcessoId: {
+          tenantId: ctx.tenantId,
+          recepcaoProcessoId: data.recepcaoProcessoId,
+        },
+      },
+    });
+
+    const conc = existing
+      ? evaluateConcorrencia(existing, ctx.user.id)
+      : { outroQualificadorAtivo: false, avisoConcorrencia: null };
+
+    const minutaInicialClean = data.minutaInicial?.trim() || null;
+
+    const dossie = await prisma.$transaction(async (tx) => {
+      let row;
+      if (existing) {
+        row = await tx.fiorixQualificacaoDossie.update({
+          where: { id: existing.id },
+          data: {
+            ultimaAtividadeEm: now,
+            ...(existing.qualificadorAtualId ? {} : { qualificadorAtualId: ctx.user.id, qualificadorAtualNome: userNome }),
+            ...(data.matriculas.length > 0 && Array.isArray(existing.matriculasJson) && existing.matriculasJson.length === 0
+              ? { matriculasJson: data.matriculas }
+              : {}),
+            ...(!existing.naturezaTitulo && data.naturezaTitulo
+              ? { naturezaTitulo: data.naturezaTitulo }
+              : {}),
+            ...(!existing.minutaTexto && minutaInicialClean
+              ? {
+                  minutaTexto: minutaInicialClean,
+                  minutaHashSha256: sha256Hex(minutaInicialClean),
+                }
+              : {}),
+          },
+        });
+      } else {
+        row = await tx.fiorixQualificacaoDossie.create({
+          data: {
+            tenantId: ctx.tenantId,
+            recepcaoProcessoId: data.recepcaoProcessoId,
+            numeroProtocolo: data.numeroProtocolo,
+            matriculasJson: data.matriculas,
+            naturezaTitulo: data.naturezaTitulo ?? null,
+            dataLimiteValidade: parseOptionalDate(data.dataLimiteValidade),
+            statusCanonico: 'EM_QUALIFICACAO',
+            qualificadorAtualId: ctx.user.id,
+            qualificadorAtualNome: userNome,
+            iniciadoEm: now,
+            ultimaAtividadeEm: now,
+            checklistJson: criarChecklistPadrao() as unknown as Prisma.InputJsonValue,
+            exigenciasJson: [] as unknown as Prisma.InputJsonValue,
+            minutaTexto: minutaInicialClean,
+            minutaHashSha256: minutaInicialClean ? sha256Hex(minutaInicialClean) : null,
+          },
+        });
+      }
+
+      const textoEvento = existing
+        ? `Dossiê reaberto para continuidade de análise por ${userNome}.`
+        : `Qualificação iniciada para o protocolo #${data.numeroProtocolo} por ${userNome}.`;
+
+      await tx.fiorixQualificacaoAnotacao.create({
+        data: {
+          tenantId: ctx.tenantId,
+          dossieId: row.id,
+          usuarioId: ctx.user.id,
+          usuarioNome: userNome,
+          papelRegistral: ctx.papelRegistral,
+          etapaDocumento: 'Abertura',
+          tipoAnotacao: 'ABERTURA',
+          texto: textoEvento,
+          hashEventoSha256: buildEventHash({
+            tenantId: ctx.tenantId,
+            dossieId: row.id,
+            usuarioId: ctx.user.id,
+            tipoAnotacao: 'ABERTURA',
+            texto: textoEvento,
+            timestampIso: now.toISOString(),
+          }),
+        },
+      });
+
+      return tx.fiorixQualificacaoDossie.findUniqueOrThrow({
+        where: { id: row.id },
+        include: {
+          anotacoes: { orderBy: { createdAt: 'asc' }, take: 200 },
+          exportacoes: { orderBy: { createdAt: 'desc' }, take: 30 },
+        },
+      });
+    });
+
+    return NextResponse.json({
+      ok: true,
+      dossie: serializeDossieCompleto(dossie),
+      anotacoes: dossie.anotacoes.map(serializeAnotacao),
+      exportacoes: dossie.exportacoes.map(serializeExportacao),
+      outroQualificadorAtivo: conc.outroQualificadorAtivo,
+      avisoConcorrencia: conc.avisoConcorrencia,
+    });
+  } catch (err) {
+    if (err instanceof QualificacaoAccessError) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: err.status });
+    }
+    return NextResponse.json(
+      { ok: false, error: 'Erro ao iniciar dossiê de qualificação.' },
+      { status: 500 },
+    );
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    if (!isSameOriginRequest(req)) {
+      return NextResponse.json({ ok: false, error: 'Origem inválida.' }, { status: 403 });
+    }
+    const ctx = await requireQualificacaoAccess();
+    const rawBody = await req.json().catch(() => null);
+    const parsed = patchSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { ok: false, error: 'Payload inválido para atualização do dossiê.' },
+        { status: 400 },
+      );
+    }
+
+    const data = parsed.data;
+    if (data.statusCanonico === 'HOMOLOGADO_PARA_WEBRI') {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            'A homologação exige validação no endpoint do Gate Nominal (/api/qualificacao-registral/gate).',
+        },
+        { status: 403 },
+      );
+    }
+
+    const existing = await prisma.fiorixQualificacaoDossie.findUnique({
+      where: {
+        tenantId_recepcaoProcessoId: {
+          tenantId: ctx.tenantId,
+          recepcaoProcessoId: data.recepcaoProcessoId,
+        },
+      },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { ok: false, error: 'Dossiê ainda não iniciado para este protocolo.' },
+        { status: 404 },
+      );
+    }
+
+    const userNome = sanitizeNomeUsuario(ctx.user);
+    const now = new Date();
+    const updateData: Prisma.FiorixQualificacaoDossieUpdateInput = {
+      ultimaAtividadeEm: now,
+    };
+
+    const autoNotes: Array<{ tipo: string; etapa: string; texto: string }> = [];
+
+    if (data.statusCanonico && data.statusCanonico !== existing.statusCanonico) {
+      updateData.statusCanonico = data.statusCanonico;
+      // Alterar status a partir de HOMOLOGADO_PARA_WEBRI revoga a decisão anterior
+      if (existing.statusCanonico === 'HOMOLOGADO_PARA_WEBRI') {
+        updateData.gateDecisao = null;
+        updateData.gateHashMinutaAprovada = null;
+      }
+      autoNotes.push({
+        tipo: data.statusCanonico === 'DEVOLVIDO_NOTA' ? 'EXIGENCIA' : 'CONFERENCIA',
+        etapa: 'Status do Dossiê',
+        texto: `Status atualizado de ${existing.statusCanonico} para ${data.statusCanonico}.`,
+      });
+    }
+
+    if (data.checklist !== undefined) {
+      const normalized = normalizarChecklist(data.checklist);
+      updateData.checklistJson = normalized as unknown as Prisma.InputJsonValue;
+    }
+
+    if (data.exigencias !== undefined) {
+      const normalized = normalizarExigencias(data.exigencias);
+      updateData.exigenciasJson = normalized as unknown as Prisma.InputJsonValue;
+    }
+
+    if (data.notaDevolutivaTexto !== undefined) {
+      const clean = data.notaDevolutivaTexto?.trim() || null;
+      updateData.notaDevolutivaTexto = clean;
+      updateData.notaDevolutivaHashSha256 = clean ? sha256Hex(clean) : null;
+    }
+
+    if (data.minutaTexto !== undefined) {
+      const clean = data.minutaTexto?.trim() || null;
+      updateData.minutaTexto = clean;
+      updateData.minutaHashSha256 = clean ? sha256Hex(clean) : null;
+      if (
+        existing.gateHashMinutaAprovada &&
+        clean &&
+        sha256Hex(clean) !== existing.gateHashMinutaAprovada
+      ) {
+        updateData.gateDecisao = null;
+        updateData.gateHashMinutaAprovada = null;
+        updateData.statusCanonico = 'BLOQUEADO_AGUARDANDO_QUALIFICADOR';
+        autoNotes.push({
+          tipo: 'BLOQUEIO',
+          etapa: 'Integridade da Minuta',
+          texto: 'Minuta alterada após homologação anterior; gate reaberto automaticamente.',
+        });
+      }
+    }
+
+    if (
+      data.contraditorioAoVivoConfirmado !== undefined &&
+      data.contraditorioAoVivoConfirmado !== existing.contraditorioAoVivoConfirmado
+    ) {
+      updateData.contraditorioAoVivoConfirmado = data.contraditorioAoVivoConfirmado;
+      if (data.contraditorioAoVivoConfirmado) {
+        updateData.contraditorioConfirmadoPorId = ctx.user.id;
+        updateData.contraditorioConfirmadoPorNome = userNome;
+        updateData.contraditorioConfirmadoEm = now;
+        autoNotes.push({
+          tipo: 'CONFERENCIA',
+          etapa: 'Contraditório WebRI',
+          texto: `Contraditório, CNIB e Constrijud confirmados ao vivo no WebRI por ${userNome}.`,
+        });
+      } else {
+        updateData.contraditorioConfirmadoPorId = null;
+        updateData.contraditorioConfirmadoPorNome = null;
+        updateData.contraditorioConfirmadoEm = null;
+        autoNotes.push({
+          tipo: 'BLOQUEIO',
+          etapa: 'Contraditório WebRI',
+          texto: `Confirmação de contraditório ao vivo desmarcada por ${userNome}.`,
+        });
+      }
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.fiorixQualificacaoDossie.update({
+        where: { id: existing.id },
+        data: updateData,
+      });
+
+      for (const note of autoNotes) {
+        await tx.fiorixQualificacaoAnotacao.create({
+          data: {
+            tenantId: ctx.tenantId,
+            dossieId: existing.id,
+            usuarioId: ctx.user.id,
+            usuarioNome: userNome,
+            papelRegistral: ctx.papelRegistral,
+            etapaDocumento: note.etapa,
+            tipoAnotacao: note.tipo,
+            texto: note.texto,
+            hashEventoSha256: buildEventHash({
+              tenantId: ctx.tenantId,
+              dossieId: existing.id,
+              usuarioId: ctx.user.id,
+              tipoAnotacao: note.tipo,
+              texto: note.texto,
+              timestampIso: now.toISOString(),
+            }),
+          },
+        });
+      }
+
+      return tx.fiorixQualificacaoDossie.findUniqueOrThrow({
+        where: { id: existing.id },
+        include: {
+          anotacoes: { orderBy: { createdAt: 'asc' }, take: 200 },
+          exportacoes: { orderBy: { createdAt: 'desc' }, take: 30 },
+        },
+      });
+    });
+
+    const conc = evaluateConcorrencia(updated, ctx.user.id);
+    return NextResponse.json({
+      ok: true,
+      dossie: serializeDossieCompleto(updated),
+      anotacoes: updated.anotacoes.map(serializeAnotacao),
+      exportacoes: updated.exportacoes.map(serializeExportacao),
+      outroQualificadorAtivo: conc.outroQualificadorAtivo,
+      avisoConcorrencia: conc.avisoConcorrencia,
+    });
+  } catch (err) {
+    if (err instanceof QualificacaoAccessError) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: err.status });
+    }
+    return NextResponse.json(
+      { ok: false, error: 'Erro ao atualizar dossiê de qualificação.' },
+      { status: 500 },
+    );
+  }
+}

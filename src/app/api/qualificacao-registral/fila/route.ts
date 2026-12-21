@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
 import { buscarFilaQualificacaoViaConnector } from '@/lib/qualificacao-registral/connector-bridge';
+import { serializeDossieResumoFila } from '@/lib/qualificacao-registral/dossie-server';
+import type { DossieFiorixResumoFilaDTO } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
@@ -31,12 +34,45 @@ export async function GET(req: Request) {
       listarNormasRadarQualificacao(),
     ]);
 
+    const filaItems = filaRes.data?.items ?? [];
+    const dossiesPorProcesso: Record<number, DossieFiorixResumoFilaDTO> = {};
+    const resumoDossiesTenant: Record<string, number> = {};
+
+    try {
+      const ids = filaItems.map((i) => i.id).filter((n) => Number.isInteger(n) && n > 0);
+      const [rows, grouped] = await Promise.all([
+        ids.length > 0
+          ? prisma.fiorixQualificacaoDossie.findMany({
+              where: {
+                tenantId: ctx.tenantId,
+                recepcaoProcessoId: { in: ids },
+              },
+            })
+          : Promise.resolve([]),
+        prisma.fiorixQualificacaoDossie.groupBy({
+          by: ['statusCanonico'],
+          where: { tenantId: ctx.tenantId },
+          _count: { _all: true },
+        }),
+      ]);
+      for (const row of rows) {
+        dossiesPorProcesso[row.recepcaoProcessoId] = serializeDossieResumoFila(row);
+      }
+      for (const g of grouped) {
+        resumoDossiesTenant[g.statusCanonico] = g._count._all;
+      }
+    } catch {
+      // Fallback resiliente caso a migration ainda não esteja aplicada no ambiente
+    }
+
     return NextResponse.json(
       {
         ok: filaRes.ok,
         connectorOnline: filaRes.ok,
         connectorId: filaRes.connectorId,
-        fila: filaRes.data?.items ?? [],
+        fila: filaItems,
+        dossiesPorProcesso,
+        resumoDossiesTenant,
         coletadoEm: filaRes.data?.coletadoEm ?? null,
         normas,
         acesso: {

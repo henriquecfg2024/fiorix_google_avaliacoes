@@ -1,0 +1,488 @@
+/**
+ * Contratos e helpers puros do Dossiê de Qualificação Registral (browser + server safe).
+ * Não importa módulos exclusivos de Node (`node:crypto`, `prisma`, etc.).
+ */
+
+export type StatusCanonicoQualificacao =
+  | 'EM_QUALIFICACAO'
+  | 'PENDENTE_CONFERENCIA_VISUAL'
+  | 'BLOQUEADO_AGUARDANDO_QUALIFICADOR'
+  | 'HOMOLOGADO_PARA_WEBRI'
+  | 'DEVOLVIDO_NOTA'
+  | 'CONCLUIDO_WEBRI';
+
+export const STATUS_CANONICOS_QUALIFICACAO: readonly StatusCanonicoQualificacao[] = [
+  'EM_QUALIFICACAO',
+  'PENDENTE_CONFERENCIA_VISUAL',
+  'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
+  'HOMOLOGADO_PARA_WEBRI',
+  'DEVOLVIDO_NOTA',
+  'CONCLUIDO_WEBRI',
+] as const;
+
+export const STATUS_EDITAVEIS_SEM_GATE: readonly StatusCanonicoQualificacao[] = [
+  'EM_QUALIFICACAO',
+  'PENDENTE_CONFERENCIA_VISUAL',
+  'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
+  'DEVOLVIDO_NOTA',
+  'CONCLUIDO_WEBRI',
+] as const;
+
+export type AbaOperacionalFila =
+  | 'todos'
+  | 'sem_qualificacao'
+  | 'aptos'
+  | 'exigencias';
+
+export type ChecklistStatus = 'OK' | 'PENDENTE' | 'IMPEDITIVO' | 'N_A';
+
+export interface ChecklistItemQualificacao {
+  codigo: string;
+  titulo: string;
+  baseLegal: string;
+  status: ChecklistStatus;
+  observacao: string;
+}
+
+export const CHECKLIST_REGISTRAL_PADRAO: readonly Omit<
+  ChecklistItemQualificacao,
+  'status' | 'observacao'
+>[] = [
+  {
+    codigo: 'titulo_integridade',
+    titulo: 'Título original/digital e integridade das páginas e anexos',
+    baseLegal: 'LRP art. 194 e art. 221; NSCGJ-SP Cap. XX',
+  },
+  {
+    codigo: 'conferencia_ken_ocr',
+    titulo: 'Correspondência visual entre imagem .KEN (LV2) e OCR do SiplanIA',
+    baseLegal: 'Prevalência da fonte primária registral',
+  },
+  {
+    codigo: 'cadeia_continuidade',
+    titulo: 'Cadeia dominial, continuidade e disponibilidade',
+    baseLegal: 'LRP arts. 195 e 237 (conferir vigência)',
+  },
+  {
+    codigo: 'especialidade_obj_subj',
+    titulo: 'Especialidade objetiva (imóvel/SQL) e subjetiva (partes/CPF/CNPJ)',
+    baseLegal: 'LRP arts. 176 e 225 (conferir vigência)',
+  },
+  {
+    codigo: 'estado_civil_representacao',
+    titulo: 'Estado civil, regime de bens, outorga/vênia e representação/procuração',
+    baseLegal: 'CC arts. 1.647 e 653; NSCGJ-SP Cap. XX',
+  },
+  {
+    codigo: 'onus_cnib_constrijud',
+    titulo: 'Ônus, gravames, ações, CNIB e Constrijud em tempo real',
+    baseLegal: 'Prov. CNJ 149/2023 e 224/2026 (conferir vigência)',
+  },
+  {
+    codigo: 'fiscal_emolumentos',
+    titulo: 'Recolhimentos fiscais (ITBI-SP/ITCMD/isenções) e emolumentos estaduais',
+    baseLegal: 'LRP art. 289; Lei SP 11.331/2002 (conferir vigência)',
+  },
+] as const;
+
+export type FatorExigenciaNota =
+  | 'DISPONIBILIDADE'
+  | 'CONTINUIDADE'
+  | 'ESPECIALIDADE'
+  | 'QUALIFICACAO_REPRESENTACAO'
+  | 'FISCAL_TRIBUTARIO'
+  | 'FORMALIDADE';
+
+export const FATORES_EXIGENCIA_META: Record<
+  FatorExigenciaNota,
+  { label: string; badgeClass: string; order: number }
+> = {
+  DISPONIBILIDADE: {
+    label: 'Disponibilidade',
+    badgeClass:
+      'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
+    order: 1,
+  },
+  CONTINUIDADE: {
+    label: 'Continuidade',
+    badgeClass:
+      'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    order: 2,
+  },
+  ESPECIALIDADE: {
+    label: 'Especialidade',
+    badgeClass:
+      'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200',
+    order: 3,
+  },
+  QUALIFICACAO_REPRESENTACAO: {
+    label: 'Qualificação / Representação',
+    badgeClass:
+      'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
+    order: 4,
+  },
+  FISCAL_TRIBUTARIO: {
+    label: 'Fiscal / Tributário',
+    badgeClass:
+      'border-purple-300 bg-purple-50 text-purple-800 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-300',
+    order: 5,
+  },
+  FORMALIDADE: {
+    label: 'Formalidade',
+    badgeClass:
+      'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-300',
+    order: 6,
+  },
+};
+
+export interface ExigenciaNotaDTO {
+  id: string;
+  fator: FatorExigenciaNota;
+  titulo: string;
+  descricao: string;
+  baseLegal: string;
+  conferirVigencia: boolean;
+  referenciaPaginaOuAto?: string;
+}
+
+export type TipoAnotacaoQualificacao =
+  | 'ABERTURA'
+  | 'CONFERENCIA'
+  | 'DUVIDA'
+  | 'EXIGENCIA'
+  | 'PARECER'
+  | 'LIBERACAO'
+  | 'BLOQUEIO'
+  | 'EXPORTACAO_DOCX';
+
+export const TIPO_ANOTACAO_META: Record<
+  TipoAnotacaoQualificacao,
+  { label: string; badgeClass: string }
+> = {
+  ABERTURA: {
+    label: 'Abertura',
+    badgeClass:
+      'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200',
+  },
+  CONFERENCIA: {
+    label: 'Conferência',
+    badgeClass:
+      'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
+  },
+  DUVIDA: {
+    label: 'Dúvida',
+    badgeClass:
+      'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+  },
+  EXIGENCIA: {
+    label: 'Exigência',
+    badgeClass:
+      'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
+  },
+  PARECER: {
+    label: 'Parecer',
+    badgeClass:
+      'border-purple-300 bg-purple-50 text-purple-800 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-300',
+  },
+  LIBERACAO: {
+    label: 'Homologação',
+    badgeClass:
+      'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+  },
+  BLOQUEIO: {
+    label: 'Bloqueio',
+    badgeClass:
+      'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
+  },
+  EXPORTACAO_DOCX: {
+    label: 'Export. DOCX',
+    badgeClass:
+      'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-300',
+  },
+};
+
+export interface DossieFiorixResumoFilaDTO {
+  id: string;
+  recepcaoProcessoId: number;
+  statusCanonico: StatusCanonicoQualificacao;
+  qualificadorAtualNome: string | null;
+  ultimaAtividadeEm: string;
+  contraditorioAoVivoConfirmado: boolean;
+  gateDecisao: string | null;
+  qtdExigencias: number;
+}
+
+export interface DossieFiorixCompletoDTO {
+  id: string;
+  recepcaoProcessoId: number;
+  numeroProtocolo: string;
+  matriculas: string[];
+  naturezaTitulo: string | null;
+  dataLimiteValidade: string | null;
+  statusCanonico: StatusCanonicoQualificacao;
+  qualificadorAtualId: string | null;
+  qualificadorAtualNome: string | null;
+  iniciadoEm: string;
+  ultimaAtividadeEm: string;
+  checklist: ChecklistItemQualificacao[];
+  exigencias: ExigenciaNotaDTO[];
+  notaDevolutivaTexto: string | null;
+  notaDevolutivaHashSha256: string | null;
+  minutaTexto: string | null;
+  minutaHashSha256: string | null;
+  contraditorioAoVivoConfirmado: boolean;
+  contraditorioConfirmadoPorNome: string | null;
+  contraditorioConfirmadoEm: string | null;
+  gateDecisao: string | null;
+  gateUsuarioNome: string | null;
+  gatePapelRegistral: string | null;
+  gateHashMinutaAprovada: string | null;
+  gateJustificativa: string | null;
+  gateDecididoEm: string | null;
+}
+
+export interface AnotacaoQualificacaoDTO {
+  id: string;
+  usuarioId: string;
+  usuarioNome: string;
+  papelRegistral: string;
+  etapaDocumento: string | null;
+  tipoAnotacao: TipoAnotacaoQualificacao;
+  texto: string;
+  referenciaPaginaOuAto: string | null;
+  retificaAnotacaoId: string | null;
+  hashEventoSha256: string;
+  createdAt: string;
+}
+
+export interface ExportacaoQualificacaoDTO {
+  id: string;
+  tipoDocumento: 'MINUTA_ATO' | 'NOTA_DEVOLUTIVA';
+  formato: string;
+  statusNoMomento: string;
+  nomeArquivo: string;
+  hashSha256: string;
+  usuarioNome: string;
+  createdAt: string;
+}
+
+export function classificarAbaOperacional(
+  statusCanonico: string | null | undefined,
+): Exclude<AbaOperacionalFila, 'todos'> {
+  const s = String(statusCanonico || '').trim().toUpperCase();
+  if (s === 'HOMOLOGADO_PARA_WEBRI' || s === 'CONCLUIDO_WEBRI') {
+    return 'aptos';
+  }
+  if (s === 'DEVOLVIDO_NOTA') {
+    return 'exigencias';
+  }
+  return 'sem_qualificacao';
+}
+
+export function statusCanonicoMeta(
+  status: string | null | undefined,
+): { label: string; shortLabel: string; badgeClass: string } {
+  switch (String(status || '').toUpperCase()) {
+    case 'EM_QUALIFICACAO':
+      return {
+        label: 'Em qualificação',
+        shortLabel: 'Em análise',
+        badgeClass:
+          'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
+      };
+    case 'PENDENTE_CONFERENCIA_VISUAL':
+      return {
+        label: 'Pendente conferência visual (.KEN)',
+        shortLabel: 'Conf. visual',
+        badgeClass:
+          'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+      };
+    case 'BLOQUEADO_AGUARDANDO_QUALIFICADOR':
+      return {
+        label: 'Bloqueado — aguardando qualificador',
+        shortLabel: 'Aguard. gate',
+        badgeClass:
+          'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+      };
+    case 'HOMOLOGADO_PARA_WEBRI':
+      return {
+        label: 'Homologado para lavratura no WebRI',
+        shortLabel: 'Homologado',
+        badgeClass:
+          'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+      };
+    case 'DEVOLVIDO_NOTA':
+      return {
+        label: 'Devolvido — Nota de Exigências',
+        shortLabel: 'Nota devolutiva',
+        badgeClass:
+          'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
+      };
+    case 'CONCLUIDO_WEBRI':
+      return {
+        label: 'Concluído no WebRI',
+        shortLabel: 'Concluído',
+        badgeClass:
+          'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+      };
+    default:
+      return {
+        label: 'Sem qualificação iniciada',
+        shortLabel: 'Não iniciado',
+        badgeClass:
+          'border-slate-200 bg-slate-100 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400',
+      };
+  }
+}
+
+export function criarChecklistPadrao(): ChecklistItemQualificacao[] {
+  return CHECKLIST_REGISTRAL_PADRAO.map((item) => ({
+    ...item,
+    status: 'PENDENTE',
+    observacao: '',
+  }));
+}
+
+export function normalizarChecklist(raw: unknown): ChecklistItemQualificacao[] {
+  const arr = Array.isArray(raw) ? raw : [];
+  const byCode = new Map<string, { status: ChecklistStatus; observacao: string }>();
+
+  for (const entry of arr) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const codigo = typeof obj.codigo === 'string' ? obj.codigo.trim() : '';
+    if (!codigo) continue;
+    const statusRaw = String(obj.status || 'PENDENTE').toUpperCase();
+    const status: ChecklistStatus =
+      statusRaw === 'OK' ||
+      statusRaw === 'PENDENTE' ||
+      statusRaw === 'IMPEDITIVO' ||
+      statusRaw === 'N_A'
+        ? statusRaw
+        : 'PENDENTE';
+    const observacao =
+      typeof obj.observacao === 'string' ? obj.observacao.slice(0, 1000) : '';
+    byCode.set(codigo, { status, observacao });
+  }
+
+  return CHECKLIST_REGISTRAL_PADRAO.map((def) => {
+    const saved = byCode.get(def.codigo);
+    return {
+      ...def,
+      status: saved?.status ?? 'PENDENTE',
+      observacao: saved?.observacao ?? '',
+    };
+  });
+}
+
+const FATORES_VALIDOS = new Set<string>(Object.keys(FATORES_EXIGENCIA_META));
+
+export function normalizarExigencias(raw: unknown): ExigenciaNotaDTO[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ExigenciaNotaDTO[] = [];
+
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const titulo = String(obj.titulo || '').trim();
+    const descricao = String(obj.descricao || '').trim();
+    if (!titulo && !descricao) continue;
+
+    const fatorRaw = String(obj.fator || 'FORMALIDADE').toUpperCase();
+    const fator: FatorExigenciaNota = FATORES_VALIDOS.has(fatorRaw)
+      ? (fatorRaw as FatorExigenciaNota)
+      : 'FORMALIDADE';
+
+    out.push({
+      id:
+        typeof obj.id === 'string' && obj.id.trim()
+          ? obj.id.trim().slice(0, 64)
+          : `ex-${i + 1}`,
+      fator,
+      titulo: (titulo || 'Exigência registral').slice(0, 220),
+      descricao: descricao.slice(0, 2000),
+      baseLegal: String(obj.baseLegal || '').trim().slice(0, 300),
+      conferirVigencia: obj.conferirVigencia !== false,
+      referenciaPaginaOuAto:
+        typeof obj.referenciaPaginaOuAto === 'string' && obj.referenciaPaginaOuAto.trim()
+          ? obj.referenciaPaginaOuAto.trim().slice(0, 120)
+          : undefined,
+    });
+  }
+
+  return out;
+}
+
+/**
+ * Monta o texto limpo do BLOCO EXTERNO da Nota Devolutiva, agrupado por fator legal.
+ * Jamais inclui anotações internas do escrevente.
+ */
+export function montarTextoNotaDevolutivaLimpa(params: {
+  numeroProtocolo: string;
+  matriculas: string[];
+  naturezaTitulo?: string | null;
+  dataLimiteValidade?: string | null;
+  exigencias: ExigenciaNotaDTO[];
+}): string {
+  const matLabel =
+    params.matriculas.length > 0
+      ? params.matriculas.join(', ')
+      : 'a conferir no ingresso';
+  const prazoLabel = params.dataLimiteValidade
+    ? params.dataLimiteValidade.slice(0, 10)
+    : 'conforme prazo legal da prenotação';
+
+  const lines: string[] = [
+    `NOTA DEVOLUTIVA — EXIGÊNCIAS REGISTRAIS`,
+    `Protocolo / Prenotação: ${params.numeroProtocolo}`,
+    `Matrícula(s): ${matLabel}`,
+    ...(params.naturezaTitulo ? [`Natureza do título: ${params.naturezaTitulo}`] : []),
+    `Prazo de prenotação (referência): ${prazoLabel}`,
+    '',
+    'Prezado(a) apresentante,',
+    '',
+    'Submetido o título à qualificação registral nos termos da Lei nº 6.015/1973 e das Normas de Serviço da Corregedoria Geral da Justiça de São Paulo (NSCGJ-SP), para prosseguimento do registro ou averbação solicitamos o atendimento das seguintes exigências:',
+    '',
+  ];
+
+  if (params.exigencias.length === 0) {
+    lines.push('1. [Inserir exigência objetiva para atendimento pelo apresentante]');
+  } else {
+    const grouped = new Map<FatorExigenciaNota, ExigenciaNotaDTO[]>();
+    for (const ex of params.exigencias) {
+      const list = grouped.get(ex.fator) ?? [];
+      list.push(ex);
+      grouped.set(ex.fator, list);
+    }
+
+    const orderedKeys = Array.from(grouped.keys()).sort(
+      (a, b) => FATORES_EXIGENCIA_META[a].order - FATORES_EXIGENCIA_META[b].order,
+    );
+
+    let counter = 1;
+    for (const fator of orderedKeys) {
+      lines.push(`[${FATORES_EXIGENCIA_META[fator].label.toUpperCase()}]`);
+      for (const ex of grouped.get(fator) ?? []) {
+        const refPart = ex.referenciaPaginaOuAto ? ` (${ex.referenciaPaginaOuAto})` : '';
+        lines.push(`${counter}. ${ex.titulo}${refPart}`);
+        if (ex.descricao) lines.push(`   ${ex.descricao}`);
+        if (ex.baseLegal) {
+          const vigenciaNote = ex.conferirVigencia
+            ? ' [conferir vigência normativa atual]'
+            : '';
+          lines.push(`   Fundamento legal: ${ex.baseLegal}${vigenciaNote}`);
+        }
+        counter += 1;
+      }
+      lines.push('');
+    }
+  }
+
+  lines.push(
+    'Para reexame, reapresente o título acompanhado dos documentos comprobatórios acima indicados.',
+    'Observação: a presente devolução não altera a matrícula nem implica deferimento automático; os efeitos e o prazo da prenotação observam a legislação vigente (Lei nº 6.015/1973, art. 205 — conferir vigência atual). Caso discorde das exigências, é assegurado o direito de requerer suscitação de dúvida (Lei nº 6.015/1973, art. 198).',
+  );
+
+  return lines.join('\n').trim();
+}

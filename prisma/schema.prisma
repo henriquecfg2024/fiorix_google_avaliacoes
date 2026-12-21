@@ -119,6 +119,11 @@ model Tenant {
   // CARTÓRIO VIRTUAL (PILOTO 7º RI-SP • MULTI-SERVENTIA)
   cvAutorizacoes       FiorixCvAutorizacao[]
   cvRegrasVersoes      FiorixCvRegraVersao[]
+
+  // MESA DE QUALIFICAÇÃO REGISTRAL (DOSSIÊ WORM • GATE • NOTA DEVOLUTIVA)
+  qualificacaoDossies     FiorixQualificacaoDossie[]
+  qualificacaoAnotacoes   FiorixQualificacaoAnotacao[]
+  qualificacaoExportacoes FiorixQualificacaoExportacao[]
   cvPedidos            FiorixCvPedido[]
   cvPedidoItens        FiorixCvPedidoItem[]
   cvConferencias       FiorixCvConferencia[]
@@ -2424,4 +2429,91 @@ model AprendaMaisAgendaVinculo {
   @@unique([temaId, temaVersao, departamentoNome])
   @@index([tenantId, status])
   @@map("fiorix_aprenda_mais_agenda_vinculos")
+}
+
+// ============================================================================
+// MESA DE QUALIFICAÇÃO REGISTRAL — Dossiê WORM, Nota Devolutiva & Gate Nominal
+// ============================================================================
+
+model FiorixQualificacaoDossie {
+  id                             String    @id @default(cuid())
+  tenantId                       String    @map("tenant_id")
+  tenant                         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recepcaoProcessoId             Int       @map("recepcao_processo_id")
+  numeroProtocolo                String    @map("numero_protocolo")
+  matriculasJson                 Json      @default("[]") @map("matriculas_json")
+  naturezaTitulo                 String?   @map("natureza_titulo")
+  dataLimiteValidade             DateTime? @map("data_limite_validade")
+  statusCanonico                 String    @default("EM_QUALIFICACAO") @map("status_canonico")
+  qualificadorAtualId            String?   @map("qualificador_atual_id")
+  qualificadorAtualNome          String?   @map("qualificador_atual_nome")
+  iniciadoEm                     DateTime  @default(now()) @map("iniciado_em")
+  ultimaAtividadeEm              DateTime  @default(now()) @map("ultima_atividade_em")
+  checklistJson                  Json      @default("[]") @map("checklist_json")
+  exigenciasJson                 Json      @default("[]") @map("exigencias_json")
+  notaDevolutivaTexto            String?   @map("nota_devolutiva_texto") @db.Text
+  notaDevolutivaHashSha256       String?   @map("nota_devolutiva_hash_sha256")
+  minutaTexto                    String?   @map("minuta_texto") @db.Text
+  minutaHashSha256               String?   @map("minuta_hash_sha256")
+  contraditorioAoVivoConfirmado  Boolean   @default(false) @map("contraditorio_ao_vivo_confirmado")
+  contraditorioConfirmadoPorId   String?   @map("contraditorio_confirmado_por_id")
+  contraditorioConfirmadoPorNome String?   @map("contraditorio_confirmado_por_nome")
+  contraditorioConfirmadoEm      DateTime? @map("contraditorio_confirmado_em")
+  gateDecisao                    String?   @map("gate_decisao")
+  gateUsuarioId                  String?   @map("gate_usuario_id")
+  gateUsuarioNome                String?   @map("gate_usuario_nome")
+  gatePapelRegistral             String?   @map("gate_papel_registral")
+  gateHashMinutaAprovada         String?   @map("gate_hash_minuta_aprovada")
+  gateJustificativa              String?   @map("gate_justificativa") @db.Text
+  gateDecididoEm                 DateTime? @map("gate_decidido_em")
+  createdAt                      DateTime  @default(now()) @map("created_at")
+  updatedAt                      DateTime  @updatedAt @map("updated_at")
+
+  anotacoes   FiorixQualificacaoAnotacao[]
+  exportacoes FiorixQualificacaoExportacao[]
+
+  @@unique([tenantId, recepcaoProcessoId])
+  @@index([tenantId, statusCanonico])
+  @@index([tenantId, numeroProtocolo])
+  @@map("fiorix_qualificacao_dossies")
+}
+
+model FiorixQualificacaoAnotacao {
+  id                    String                  @id @default(cuid())
+  tenantId              String                  @map("tenant_id")
+  tenant                Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dossieId              String                  @map("dossie_id")
+  dossie                FiorixQualificacaoDossie @relation(fields: [dossieId], references: [id], onDelete: Cascade)
+  usuarioId             String                  @map("usuario_id")
+  usuarioNome           String                  @map("usuario_nome")
+  papelRegistral        String                  @default("SEM_OUTORGA") @map("papel_registral")
+  etapaDocumento        String?                 @map("etapa_documento")
+  tipoAnotacao          String                  @map("tipo_anotacao")
+  texto                 String                  @db.Text
+  referenciaPaginaOuAto String?                 @map("referencia_pagina_ou_ato")
+  retificaAnotacaoId    String?                 @map("retifica_anotacao_id")
+  hashEventoSha256      String                  @map("hash_evento_sha256")
+  createdAt             DateTime                @default(now()) @map("created_at")
+
+  @@index([tenantId, dossieId, createdAt])
+  @@map("fiorix_qualificacao_anotacoes")
+}
+
+model FiorixQualificacaoExportacao {
+  id              String                  @id @default(cuid())
+  tenantId        String                  @map("tenant_id")
+  tenant          Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dossieId        String                  @map("dossie_id")
+  dossie          FiorixQualificacaoDossie @relation(fields: [dossieId], references: [id], onDelete: Cascade)
+  tipoDocumento   String                  @map("tipo_documento")
+  formato         String                  @default("docx")
+  statusNoMomento String                  @map("status_no_momento")
+  nomeArquivo     String                  @map("nome_arquivo")
+  hashSha256      String                  @map("hash_sha256")
+  usuarioId       String                  @map("usuario_id")
+  usuarioNome     String                  @map("usuario_nome")
+  createdAt       DateTime                @default(now()) @map("created_at")
+
+  @@index([tenantId, dossieId, createdAt(sort: Desc)])
+  @@map("fiorix_qualificacao_exportacoes")
 }
