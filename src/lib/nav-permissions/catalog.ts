@@ -68,6 +68,17 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         description: 'Construtor de relatórios personalizados integrados ao Webri',
         keywords: ['relatório', 'construtor', 'webri', 'exportar', 'personalizado'],
       },
+      {
+        id: 'qualificacao_registral_mesa',
+        label: 'Qualificação Registral',
+        href: '/qualificacao-registral',
+        groupId: 'cartorioVirtual',
+        groupLabel: 'Cartório Virtual',
+        iconName: 'FileText',
+        description: 'Mesa de Qualificação Registral: fila e pré-análise SiplanIA (somente leitura), PDF/OCR, LV2 e Radar Normativo',
+        keywords: ['qualificação', 'qualificacao', 'nota devolutiva', 'contraditório', 'siplania', 'itn', 'reforma 2027'],
+        structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
+      },
     ],
   },
   {

@@ -1,0 +1,354 @@
+import { resolveEffectiveDocumentConnector } from '@/lib/connector/ha-manager';
+import { createJob, readSearch } from '@/lib/documental/store';
+
+export interface QualificacaoJobOutcome<T> {
+  ok: boolean;
+  statusHttp: number;
+  connectorId: string | null;
+  data: T | null;
+  error: string | null;
+}
+
+export interface QualificacaoProcessoFilaDTO {
+  id: number;
+  webriIdentificador: string | null;
+  protocoloLocal: number | null;
+  numeroProtocoloExterno: string | null;
+  naturezaDescricao: string | null;
+  roboStatus: string | null;
+  roboAtualizadoEm: string | null;
+  dataBaseProtocolo: string | null;
+  dataLimiteValidade: string | null;
+  dataLimiteTemPendencia: boolean;
+  encerradoEm: string | null;
+  temResumoEscritura: boolean;
+  matriculas: string[];
+}
+
+export interface QualificacaoDocumentoDTO {
+  id: number;
+  recepcaoProcessosId: number;
+  nomeArquivo: string | null;
+  caminhoArquivo: string | null;
+  origemArmazenamento: string | null;
+  isTitulo: boolean;
+  isReurb: boolean;
+  entrada: number | null;
+  qtdPaginasOcr: number;
+}
+
+export interface QualificacaoPaginaOcrDTO {
+  id: number;
+  recepcaoDocumentosId: number;
+  numeroPagina: number;
+  textoPagina: string | null;
+  palavras: Array<[string, number, number, number, number]>;
+}
+
+export interface QualificacaoMatriculaUpstreamDTO {
+  numeroMatricula: string;
+  matriculaId: number | null;
+  ordem: number | null;
+  origem: string | null;
+  ultimoAtoSequencia: number | null;
+  ultimoAtoNumeroTipo: string | null;
+  totalAtos: number | null;
+  ultimoAtoSequenciaWebri: number | null;
+  dataConsultaWebri: string | null;
+  titulares: Array<{
+    nome: string | null;
+    documento: string | null;
+    tipoDocumento: string | null;
+    percentual: string | null;
+    dataAtualizacao: string | null;
+  }>;
+  indisponibilidadesAtivas: Array<{
+    tipo: string | null;
+    categoria: string | null;
+    nomeTitular: string | null;
+    descricao: string | null;
+    atoReferencia: string | null;
+    textoAtoCompleto: string | null;
+    ativa: boolean;
+    dataAtualizacao: string | null;
+  }>;
+  indisponibilidadesBaixadas: Array<{
+    tipo: string | null;
+    categoria: string | null;
+    nomeTitular: string | null;
+    descricao: string | null;
+    atoReferencia: string | null;
+    textoAtoCompleto: string | null;
+    ativa: boolean;
+    dataAtualizacao: string | null;
+  }>;
+  filiacoes: Array<{
+    tipo: string | null;
+    origem: string | null;
+    matriculaVinculoNumero: string | null;
+    ehMatricula: boolean;
+    descricao: string | null;
+  }>;
+}
+
+export interface QualificacaoDossieDTO {
+  processo: QualificacaoProcessoFilaDTO & {
+    resumoEscrituraJson: unknown;
+    verificacoesRoboJson: unknown;
+    resumoEscrituraExtraidoEm: string | null;
+  };
+  documentos: QualificacaoDocumentoDTO[];
+  matriculas: QualificacaoMatriculaUpstreamDTO[];
+  contraditorios: Array<{
+    id: number;
+    situacao: string | null;
+    resumo: string | null;
+    origem: string | null;
+    gravadoEm: string | null;
+    atualizadoEm: string | null;
+    conteudoEm: string | null;
+  }>;
+  exameMaisRecente: {
+    id: number;
+    naturezaNome: string | null;
+    statusGeral: string | null;
+    resumoTexto: string | null;
+    geradoNotaDevolutiva: boolean;
+    geradoNotaRegistro: boolean;
+    totalPerguntas: number | null;
+    perguntasCorretas: number | null;
+    perguntasIncorretas: number | null;
+    perguntasAtencao: number | null;
+    resumoDesatualizado: boolean;
+    resumoGeradoEm: string | null;
+    perguntas: Array<{
+      id: number;
+      ordem: number | null;
+      perguntaTitulo: string | null;
+      perguntaTexto: string | null;
+      perguntaObrigatoria: boolean;
+      cor: string | null;
+      respostaIa: string | null;
+      documentoEncontrado: string | null;
+      paginaEncontrado: number | null;
+      trechoDocumento: string | null;
+      gerarAverbacao: boolean;
+    }>;
+  } | null;
+  pendencias: Array<{
+    id: number;
+    arquivoOrigem: string | null;
+    tipo: string | null;
+    descricao: string | null;
+    status: string | null;
+    documentoPessoa: string | null;
+    criadoEm: string | null;
+    atualizadoEm: string | null;
+  }>;
+  atos: Array<{
+    id: number;
+    tipoAto: string | null;
+    livro: string | null;
+    sequencia: string | null;
+    origemRegistro: string | null;
+    sreiAtoCatalogoId: number | null;
+    dataRegistro: string | null;
+    registradoEm: string | null;
+    custas: unknown;
+    notaRegistroTexto: string | null;
+    ultimaVersaoTexto: string | null;
+    ultimaVersaoOrigem: string | null;
+    ultimaVersaoEm: string | null;
+  }>;
+  vvrResultados: Array<{
+    id: number;
+    recepcaoDocumentosId: number;
+    matricula: string | null;
+    numeroContribuinte: string | null;
+    valorVenalReferencia: string | null;
+    endereco: string | null;
+    possuiErro: boolean;
+    mensagemErro: string | null;
+    dataConsulta: string | null;
+  }>;
+  avisosDegradacao: string[];
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function executarJobQualificacaoViaConnector<T>(params: {
+  tenantId: string;
+  userId: string;
+  type: 'qualificacao_fila' | 'qualificacao_dossie' | 'qualificacao_documento_ocr';
+  payload: Record<string, unknown>;
+  maxWaitMs?: number;
+  pollIntervalMs?: number;
+}): Promise<QualificacaoJobOutcome<T>> {
+  const effective = await resolveEffectiveDocumentConnector(params.tenantId);
+  if (!effective) {
+    return {
+      ok: false,
+      statusHttp: 503,
+      connectorId: null,
+      data: null,
+      error:
+        'Nenhum Connector ATIVO online disponível para consultar SRVSIPLANIA\\SiplanIA em modo somente leitura.',
+    };
+  }
+
+  const created = await createJob(params.tenantId, params.userId, effective.connectorId, {
+    type: params.type,
+    query: JSON.stringify(params.payload),
+    forceFresh: true,
+  });
+
+  if (!created) {
+    return {
+      ok: false,
+      statusHttp: 503,
+      connectorId: effective.connectorId,
+      data: null,
+      error: 'Não foi possível enfileirar a consulta no Connector (fila ocupada ou rate-limit).',
+    };
+  }
+
+  const jobId = typeof created === 'string' ? created : created.id;
+  if (!jobId) {
+    return {
+      ok: false,
+      statusHttp: 503,
+      connectorId: effective.connectorId,
+      data: null,
+      error: 'Identificador da consulta não retornado pelo servidor.',
+    };
+  }
+
+  const maxWaitMs = params.maxWaitMs ?? 25_000;
+  const pollIntervalMs = params.pollIntervalMs ?? 350;
+  const startedAt = Date.now();
+
+  let status: 'queued' | 'running' | 'complete' | 'failed' =
+    typeof created === 'string' ? 'queued' : created.status;
+  let result: unknown = typeof created === 'string' ? null : (created.result ?? null);
+
+  while (status !== 'complete' && status !== 'failed') {
+    if (Date.now() - startedAt >= maxWaitMs) {
+      return {
+        ok: false,
+        statusHttp: 504,
+        connectorId: effective.connectorId,
+        data: null,
+        error:
+          'Tempo limite aguardando o Connector. Verifique se o FIORIX Connector está atualizado com suporte aos jobs de Qualificação Registral.',
+      };
+    }
+    await sleep(pollIntervalMs);
+    const fetched = await readSearch(jobId, params.tenantId, params.userId);
+    if (!fetched) {
+      return {
+        ok: false,
+        statusHttp: 503,
+        connectorId: effective.connectorId,
+        data: null,
+        error: 'A tarefa expirou antes de concluir no Connector.',
+      };
+    }
+    status = fetched.status;
+    result = fetched.result;
+  }
+
+  if (status === 'failed') {
+    const errText =
+      result && typeof result === 'object' && 'error' in (result as Record<string, unknown>)
+        ? String((result as Record<string, unknown>).error ?? 'Falha na consulta ao SiplanIA.')
+        : 'Falha na consulta somente leitura ao SRVSIPLANIA\\SiplanIA.';
+    return {
+      ok: false,
+      statusHttp: 503,
+      connectorId: effective.connectorId,
+      data: null,
+      error: errText,
+    };
+  }
+
+  return {
+    ok: true,
+    statusHttp: 200,
+    connectorId: effective.connectorId,
+    data: result as T,
+    error: null,
+  };
+}
+
+export function buscarFilaQualificacaoViaConnector(params: {
+  tenantId: string;
+  userId: string;
+  limit?: number;
+  cursorId?: number | null;
+  apenasAbertos?: boolean;
+  roboStatus?: string | null;
+  searchProtocolo?: string | null;
+}) {
+  return executarJobQualificacaoViaConnector<{
+    ok: boolean;
+    items: QualificacaoProcessoFilaDTO[];
+    coletadoEm: string;
+  }>({
+    tenantId: params.tenantId,
+    userId: params.userId,
+    type: 'qualificacao_fila',
+    payload: {
+      limit: params.limit ?? 30,
+      cursorId: params.cursorId ?? null,
+      apenasAbertos: Boolean(params.apenasAbertos),
+      roboStatus: params.roboStatus ?? null,
+      searchProtocolo: params.searchProtocolo ?? null,
+    },
+  });
+}
+
+export function buscarDossieQualificacaoViaConnector(params: {
+  tenantId: string;
+  userId: string;
+  recepcaoProcessoId?: number;
+  numeroProtocolo?: string;
+}) {
+  return executarJobQualificacaoViaConnector<{
+    ok: boolean;
+    dossie: QualificacaoDossieDTO | null;
+    coletadoEm: string;
+  }>({
+    tenantId: params.tenantId,
+    userId: params.userId,
+    type: 'qualificacao_dossie',
+    payload: {
+      recepcaoProcessoId: params.recepcaoProcessoId,
+      numeroProtocolo: params.numeroProtocolo,
+    },
+  });
+}
+
+export function buscarPaginasOcrDocumentoViaConnector(params: {
+  tenantId: string;
+  userId: string;
+  recepcaoDocumentoId: number;
+  paginaInicial?: number;
+  limitePaginas?: number;
+}) {
+  return executarJobQualificacaoViaConnector<{
+    ok: boolean;
+    paginas: QualificacaoPaginaOcrDTO[];
+    coletadoEm: string;
+  }>({
+    tenantId: params.tenantId,
+    userId: params.userId,
+    type: 'qualificacao_documento_ocr',
+    payload: {
+      recepcaoDocumentoId: params.recepcaoDocumentoId,
+      paginaInicial: params.paginaInicial ?? 1,
+      limitePaginas: params.limitePaginas ?? 10,
+    },
+  });
+}

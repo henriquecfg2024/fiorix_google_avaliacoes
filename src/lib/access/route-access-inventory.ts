@@ -133,6 +133,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/(dashboard)/relatorios/personalizado/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'google.relatorios', note: 'Construtor de relatórios personalizados.' }),
   'app/(dashboard)/reurb/page.tsx': page('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'reurb.central', note: 'Central REURB (Regularização Fundiária Urbana • ONR v1.4).' }),
   'app/(dashboard)/mapa-registral/page.tsx': page('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Central Mapa Registral (Prov. CNJ 195/2025 • ITN 003 v1.3.0).' }),
+  'app/(dashboard)/qualificacao-registral/page.tsx': page('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Mesa de Qualificação Registral (leitura SiplanIA + Radar Normativo + Gate Nominal).' }),
   'app/(dashboard)/sistema/briefing-matinal/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes', note: 'Briefing Matinal consolidado da infraestrutura (SRVSQL, SRVFILES e SRVSIPLANIA).' }),
   'app/(dashboard)/sistema/infraestrutura/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes', note: 'Hub unificado Central de Infraestrutura (Fase 4A) com redirecionamento RBAC para Briefing, Operações, SRVSQL e Memorial (MASTER).' }),
   'app/(dashboard)/sistema/operacoes/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes' }),
@@ -288,6 +289,9 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/mapa-registral/sicar-base/route.ts': api('PENDING_CATALOG', 'MEDIUM', { suggestedModuleId: 'mapa_registral.central', note: 'Status consolidado da Base Oficial SICAR (.gpkg).' }),
   'app/api/mapa-registral/sicar-base/importar/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Importa e atualiza polígonos do GeoPackage oficial SICAR (.gpkg).' }),
   'app/api/mapa-registral/cruzar-sicar/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'mapa_registral.central', note: 'Executa cruzamento geodésico de CARs pendentes contra Base SICAR.' }),
+  'app/api/qualificacao-registral/fila/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Fila read-only do robô SiplanIA + Radar Normativo.' }),
+  'app/api/qualificacao-registral/dossie/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Dossiê read-only de qualificação no SiplanIA (sem base64).' }),
+  'app/api/qualificacao-registral/documento-ocr/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Leitura paginada do OCR de documentos no SiplanIA.' }),
 
   'app/api/aprenda-mais/agenda-resumo/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Resumo de normativas publicadas do departamento do usuário para card e resumo da Agenda Inteligente.' }),
   'app/api/aprenda-mais/assistente/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Tira-dúvidas determinístico via FAQ e taxEngine7RI com rate-limit e mascaramento PII.' }),

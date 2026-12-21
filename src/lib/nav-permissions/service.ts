@@ -101,6 +101,9 @@ export async function getRoleRulesFromDb(
     if (!map.has('cv_relatorios') && map.has('cv_visao_geral')) {
       map.set('cv_relatorios', map.get('cv_visao_geral')!);
     }
+    if (!map.has('qualificacao_registral_mesa') && map.has('cv_visao_geral')) {
+      map.set('qualificacao_registral_mesa', map.get('cv_visao_geral')!);
+    }
     if (!map.has('minha_central') && map.has('comunicados')) {
       map.set('minha_central', map.get('comunicados')!);
     }
@@ -155,6 +158,9 @@ export async function getDepartmentRulesFromDb(
     if (!map.has('cv_relatorios') && map.has('cv_visao_geral')) {
       map.set('cv_relatorios', map.get('cv_visao_geral')!);
     }
+    if (!map.has('qualificacao_registral_mesa') && map.has('cv_visao_geral')) {
+      map.set('qualificacao_registral_mesa', map.get('cv_visao_geral')!);
+    }
     if (!map.has('minha_central') && map.has('comunicados')) {
       map.set('minha_central', map.get('comunicados')!);
     }
@@ -199,6 +205,9 @@ export async function getUserRulesFromDb(
     }
     if (!map.has('cv_relatorios') && map.has('cv_visao_geral')) {
       map.set('cv_relatorios', map.get('cv_visao_geral')!);
+    }
+    if (!map.has('qualificacao_registral_mesa') && map.has('cv_visao_geral')) {
+      map.set('qualificacao_registral_mesa', map.get('cv_visao_geral')!);
     }
     if (!map.has('minha_central') && map.has('comunicados')) {
       map.set('minha_central', map.get('comunicados')!);

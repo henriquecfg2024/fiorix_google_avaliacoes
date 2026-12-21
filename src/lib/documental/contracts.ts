@@ -179,6 +179,24 @@ export const mapaRegistralAuditarInput = z.object({
   query: z.string().min(2).max(2000),
 }).strict();
 
+export const qualificacaoFilaInput = z.object({
+  connectorId: connectorIdSchema,
+  type: z.literal('qualificacao_fila'),
+  query: z.string().min(2).max(2000),
+}).strict();
+
+export const qualificacaoDossieInput = z.object({
+  connectorId: connectorIdSchema,
+  type: z.literal('qualificacao_dossie'),
+  query: z.string().min(2).max(2000),
+}).strict();
+
+export const qualificacaoDocumentoOcrInput = z.object({
+  connectorId: connectorIdSchema,
+  type: z.literal('qualificacao_documento_ocr'),
+  query: z.string().min(2).max(2000),
+}).strict();
+
 export const documentJobInput = z.union([
   searchInput,
   extractPetitionInput,

@@ -73,7 +73,10 @@ export async function createJob(tenantId: string, userId: string, connectorId: s
     ? (type === 'pesquisa_registral' ||
         type === 'pesquisa_registral_catalogos' ||
         type === 'reurb_revalidar' ||
-        type === 'mapa_registral_auditar'
+        type === 'mapa_registral_auditar' ||
+        type === 'qualificacao_fila' ||
+        type === 'qualificacao_dossie' ||
+        type === 'qualificacao_documento_ocr'
         ? options.query.trim()
         : normalizarTermoPesquisaDocumental(options.query))
     : null;
@@ -481,6 +484,7 @@ export async function finishSearch(id: string, tenantId: string, connectorId: st
       WHEN type = 'pesquisa_registral' THEN NOW() + INTERVAL '2 minutes'
       WHEN type = 'reurb_revalidar' THEN NOW() + INTERVAL '2 minutes'
       WHEN type = 'mapa_registral_auditar' THEN NOW() + INTERVAL '2 minutes'
+      WHEN type IN ('qualificacao_fila', 'qualificacao_dossie', 'qualificacao_documento_ocr') THEN NOW() + INTERVAL '2 minutes'
       ELSE NOW() + INTERVAL '24 hours'
     END
     WHERE id = ${id} AND "tenantId" = ${tenantId} AND "connectorId" = ${connectorId}

@@ -74,7 +74,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     mode: '100% Somente Leitura',
     protection: 'default_transaction_read_only=on · statement_timeout=10000 ms',
     notes:
-      'Leitura restrita a public.matricula e public.matricula_pagina com consultas materializadas no índice GIN (LIMIT 250). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6; a telemetria de SO usa exclusivamente Zabbix Agent 2 passivo (TCP 10050) com firewall restrito ao IP do SRVFILES (10.0.0.40) e sem credenciais Windows.',
+      'Leitura estritamente Read-Only via pg_read_all_data + pg_read_all_stats (default_transaction_read_only=on, statement_timeout=10000 ms, sem escrita). Além de public.matricula e public.matricula_pagina (índice GIN LIMIT 250), o adaptador siplania-qualificacao-readonly.ts lê de forma indexada e sem colunas base64_* as tabelas de pré-qualificação do robô (recepcao_processos, recepcao_documentos, pagina_documento_ocr, contraditorio_gravacao_webri, historico_exames/perguntas, ato_processo*, titularidade/indisponibilidade/filiacao_matricula_json, exame_matricula_referencia e vvr_resultados). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6; a telemetria de SO usa exclusivamente Zabbix Agent 2 passivo (TCP 10050) restrito ao IP do SRVFILES (10.0.0.40).',
   },
   {
     id: 'gov-srvfiles-connector',
@@ -123,6 +123,39 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-21-srvsiplania-adaptador-qualificacao-ro',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSIPLANIA',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Mapeamento do Schema SiplanIA (482 tabelas) e Adaptador Read-Only de Qualificação Registral no fiorix-connector',
+    implementedAt: '2026-12-21',
+    connectorVersion: 'v2.6.46',
+    summarySimple:
+      'Mapeamos em modo 100% somente leitura as tabelas reais do robô horário do SiplanIA (OCR dos títulos, contraditório, extrato, exames IA, titularidade, indisponibilidades, atos e VVR) e criamos um adaptador blindado no fiorix-connector para alimentar a futura Mesa de Qualificação Registral sem duplicar OCR nem exigir novo GRANT do DBA.',
+    problemBefore:
+      'O FIORIX lia apenas public.matricula e public.matricula_pagina (LV2) no SRVSIPLANIA, sem reaproveitar o OCR dos títulos escaneados/ONR nem as saídas do robô horário (contraditório, extrato, pré-qualificação, titularidade e indisponibilidades já estruturadas).',
+    solutionApplied:
+      '1) Diagnóstico read-only via catálogos do PostgreSQL 18 (10.0.0.6/SiplanIA) confirmou que a role fiorix_reader já integra pg_read_all_data e pg_read_all_stats (zero DDL/GRANT necessário) e identificou 22 tabelas indexadas principais (incluindo pagina_documento_ocr com posicoes_json, recepcao_processos, contraditorio_gravacao_webri, historico_exames, titularidade/indisponibilidade/filiacao_matricula_json e vvr_resultados). 2) Criado fiorix-connector/src/db/siplania-qualificacao-readonly.ts com validação zod, paginação indexada, cursor incremental (OK/OK_EMPTY), degradação graciosa por subconsulta e exclusão explícita de colunas base64_* pesadas, plugado ao document-worker.ts pelos 3 jobs read-only qualificacao_fila, qualificacao_dossie e qualificacao_documento_ocr. 3) Publicada a fatia vertical /qualificacao-registral no FIORIX (APIs GET protegidas com bloqueio LGPD para RH/VISITANTE, Radar Normativo real, leitores PDF/OCR + LV2 e trava de outorga registral separada de ADMIN/MASTER) junto ao schema DDL isolado fiorix_ia (PostgreSQL + pgvector).',
+    metricBefore:
+      'Acesso limitado a 2 tabelas LV2 · Sem reaproveitamento do OCR de títulos, contraditório ou pré-qualificação horária',
+    metricAfter:
+      '22 tabelas mapeadas com leitura indexada, zero base64, zero escrita e degradação graciosa validada por 6 testes unitários',
+    impactBadge: 'Read-Only · Zero Retrabalho OCR',
+    technicalDetails:
+      'O adaptador reutiliza getSiplaniaReadOnlyPool() (max=3, default_transaction_read_only=on, statement_timeout=10000 ms, lock_timeout=2000 ms) e parseSiplaniaOcrPosicoesJson(). Nenhum dado pessoal ou credencial é gravado em código ou logs. Nenhuma extensão vetorial (pgvector) foi instalada no SRVSIPLANIA; a base vetorial viverá exclusivamente no banco dedicado fiorix_ia.',
+    commandsSnippet: `-- Pool read-only existente no fiorix-connector (sem credenciais no código):
+-- host=10.0.0.6 port=5432 db=SiplanIA user=fiorix_reader
+-- options='-c default_transaction_read_only=on' statement_timeout=10000ms lock_timeout=2000ms
+-- Diagnóstico: fiorix-connector/sql/diagnostico_siplania_robo_readonly.sql
+-- Adaptador:   fiorix-connector/src/db/siplania-qualificacao-readonly.ts`,
+    rollbackPlan:
+      'Remover fiorix-connector/src/db/siplania-qualificacao-readonly.ts e seu teste unitário; nenhuma alteração de banco, serviço Windows, firewall ou GRANT foi realizada no SRVSIPLANIA.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-21T16:22:00.000Z',
+  },
   {
     id: 'imp-2026-12-19-srvfiles-disco-d-limiar-50gb',
     source: 'OFICIAL_CODIGO',
