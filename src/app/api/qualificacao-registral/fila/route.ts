@@ -76,6 +76,7 @@ export async function GET(req: Request) {
         coletadoEm: filaRes.data?.coletadoEm ?? null,
         normas,
         acesso: {
+          usuarioId: ctx.user.id,
           papelSistema: ctx.papelSistema,
           papelRegistral: ctx.papelRegistral,
           canHomologarGate: ctx.canHomologarGate,

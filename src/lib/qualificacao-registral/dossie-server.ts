@@ -92,6 +92,7 @@ export function serializeDossieResumoFila(
     id: row.id,
     recepcaoProcessoId: row.recepcaoProcessoId,
     statusCanonico: row.statusCanonico as StatusCanonicoQualificacao,
+    qualificadorAtualId: row.qualificadorAtualId ?? null,
     qualificadorAtualNome: row.qualificadorAtualNome ?? null,
     ultimaAtividadeEm: row.ultimaAtividadeEm.toISOString(),
     contraditorioAoVivoConfirmado: row.contraditorioAoVivoConfirmado,

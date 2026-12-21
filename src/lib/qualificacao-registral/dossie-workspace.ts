@@ -4,6 +4,7 @@
  */
 
 export type StatusCanonicoQualificacao =
+  | 'AGUARDANDO_QUALIFICACAO'
   | 'EM_QUALIFICACAO'
   | 'PENDENTE_CONFERENCIA_VISUAL'
   | 'BLOQUEADO_AGUARDANDO_QUALIFICADOR'
@@ -12,12 +13,19 @@ export type StatusCanonicoQualificacao =
   | 'CONCLUIDO_WEBRI';
 
 export const STATUS_CANONICOS_QUALIFICACAO: readonly StatusCanonicoQualificacao[] = [
+  'AGUARDANDO_QUALIFICACAO',
   'EM_QUALIFICACAO',
   'PENDENTE_CONFERENCIA_VISUAL',
   'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
   'HOMOLOGADO_PARA_WEBRI',
   'DEVOLVIDO_NOTA',
   'CONCLUIDO_WEBRI',
+] as const;
+
+export const STATUS_PERMITIDOS_DESISTENCIA: readonly StatusCanonicoQualificacao[] = [
+  'EM_QUALIFICACAO',
+  'PENDENTE_CONFERENCIA_VISUAL',
+  'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
 ] as const;
 
 export const STATUS_EDITAVEIS_SEM_GATE: readonly StatusCanonicoQualificacao[] = [
@@ -153,6 +161,7 @@ export interface ExigenciaNotaDTO {
 
 export type TipoAnotacaoQualificacao =
   | 'ABERTURA'
+  | 'DESISTENCIA'
   | 'CONFERENCIA'
   | 'DUVIDA'
   | 'EXIGENCIA'
@@ -169,6 +178,11 @@ export const TIPO_ANOTACAO_META: Record<
     label: 'Abertura',
     badgeClass:
       'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200',
+  },
+  DESISTENCIA: {
+    label: 'Desistência',
+    badgeClass:
+      'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
   },
   CONFERENCIA: {
     label: 'Conferência',
@@ -211,6 +225,7 @@ export interface DossieFiorixResumoFilaDTO {
   id: string;
   recepcaoProcessoId: number;
   statusCanonico: StatusCanonicoQualificacao;
+  qualificadorAtualId?: string | null;
   qualificadorAtualNome: string | null;
   ultimaAtividadeEm: string;
   contraditorioAoVivoConfirmado: boolean;
@@ -289,6 +304,13 @@ export function statusCanonicoMeta(
   status: string | null | undefined,
 ): { label: string; shortLabel: string; badgeClass: string } {
   switch (String(status || '').toUpperCase()) {
+    case 'AGUARDANDO_QUALIFICACAO':
+      return {
+        label: 'Aguardando conferência (liberado para fila)',
+        shortLabel: 'Aguardando',
+        badgeClass:
+          'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300',
+      };
     case 'EM_QUALIFICACAO':
       return {
         label: 'Em qualificação',
@@ -339,6 +361,76 @@ export function statusCanonicoMeta(
           'border-slate-200 bg-slate-100 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400',
       };
   }
+}
+
+export const MOTIVOS_DESISTENCIA_SUGERIDOS: readonly string[] = [
+  'Aberto por engano',
+  'Erro no robô SiplanIA',
+  'Redistribuir na equipe',
+  'Aguardando conferência posterior',
+] as const;
+
+const PAPEIS_SISTEMA_LIBERACAO_GERENCIAL = new Set(['MASTER', 'ADMIN', 'SUBSTITUTO']);
+const PAPEIS_REGISTRAIS_LIBERACAO_GERENCIAL = new Set(['OFICIAL', 'OFICIAL_SUBSTITUTO']);
+
+export function podeDesistirConferenciaDossie(params: {
+  statusCanonico: string | null | undefined;
+  qualificadorAtualId: string | null | undefined;
+  usuarioAtualId: string | null | undefined;
+  papelSistema: string | null | undefined;
+  papelRegistral?: string | null | undefined;
+}): {
+  permitido: boolean;
+  motivoBloqueio: string | null;
+  ehLiberacaoGerencial: boolean;
+} {
+  const status = String(params.statusCanonico || '').trim().toUpperCase();
+  if (status === 'AGUARDANDO_QUALIFICACAO') {
+    return {
+      permitido: false,
+      motivoBloqueio: 'Este protocolo já foi liberado e está aguardando na fila.',
+      ehLiberacaoGerencial: false,
+    };
+  }
+  if (!STATUS_PERMITIDOS_DESISTENCIA.includes(status as StatusCanonicoQualificacao)) {
+    return {
+      permitido: false,
+      motivoBloqueio:
+        'Não é possível desistir de um protocolo já homologado, devolvido com Nota Devolutiva ou concluído no WebRI.',
+      ehLiberacaoGerencial: false,
+    };
+  }
+
+  const qualificadorId = (params.qualificadorAtualId || '').trim();
+  const userId = (params.usuarioAtualId || '').trim();
+
+  if (!qualificadorId || (userId && qualificadorId === userId)) {
+    return {
+      permitido: true,
+      motivoBloqueio: null,
+      ehLiberacaoGerencial: false,
+    };
+  }
+
+  const papelSys = String(params.papelSistema || '').trim().toUpperCase();
+  const papelReg = String(params.papelRegistral || '').trim().toUpperCase();
+  if (
+    PAPEIS_SISTEMA_LIBERACAO_GERENCIAL.has(papelSys) ||
+    PAPEIS_REGISTRAIS_LIBERACAO_GERENCIAL.has(papelReg)
+  ) {
+    return {
+      permitido: true,
+      motivoBloqueio: null,
+      ehLiberacaoGerencial: true,
+    };
+  }
+
+  return {
+    permitido: false,
+    motivoBloqueio:
+      'Apenas o colaborador responsável por esta conferência (ou Oficial/Substituto/Admin) pode devolvê-la à fila.',
+    ehLiberacaoGerencial: false,
+  };
 }
 
 export function criarChecklistPadrao(): ChecklistItemQualificacao[] {

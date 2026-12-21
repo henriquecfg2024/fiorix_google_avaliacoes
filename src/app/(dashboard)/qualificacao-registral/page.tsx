@@ -47,6 +47,7 @@ export default async function QualificacaoRegistralPage() {
   return (
     <MesaQualificacaoClient
       tenantNome={tenantNome}
+      currentUserId={ctx.user.id}
       papelSistema={ctx.papelSistema}
       papelRegistral={ctx.papelRegistral}
       canHomologarGate={ctx.canHomologarGate}

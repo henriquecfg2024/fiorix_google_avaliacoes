@@ -13,9 +13,12 @@ import {
   sha256Hex,
 } from '@/lib/qualificacao-registral/dossie-server';
 import {
+  STATUS_PERMITIDOS_DESISTENCIA,
   criarChecklistPadrao,
   normalizarChecklist,
   normalizarExigencias,
+  podeDesistirConferenciaDossie,
+  type StatusCanonicoQualificacao,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
   QualificacaoAccessError,
@@ -62,6 +65,8 @@ const initSchema = z.object({
 
 const patchSchema = z.object({
   recepcaoProcessoId: z.number().int().positive(),
+  acao: z.enum(['DESISTIR_CONFERENCIA']).optional(),
+  motivoDesistencia: z.string().trim().max(500).optional(),
   statusCanonico: z
     .enum([
       'EM_QUALIFICACAO',
@@ -177,12 +182,21 @@ export async function POST(req: Request) {
 
     const dossie = await prisma.$transaction(async (tx) => {
       let row;
+      const retomandoDaFila = existing?.statusCanonico === 'AGUARDANDO_QUALIFICACAO';
       if (existing) {
         row = await tx.fiorixQualificacaoDossie.update({
           where: { id: existing.id },
           data: {
             ultimaAtividadeEm: now,
-            ...(existing.qualificadorAtualId ? {} : { qualificadorAtualId: ctx.user.id, qualificadorAtualNome: userNome }),
+            ...(retomandoDaFila
+              ? {
+                  statusCanonico: 'EM_QUALIFICACAO',
+                  qualificadorAtualId: ctx.user.id,
+                  qualificadorAtualNome: userNome,
+                }
+              : existing.qualificadorAtualId
+                ? {}
+                : { qualificadorAtualId: ctx.user.id, qualificadorAtualNome: userNome }),
             ...(data.matriculas.length > 0 && Array.isArray(existing.matriculasJson) && existing.matriculasJson.length === 0
               ? { matriculasJson: data.matriculas }
               : {}),
@@ -220,7 +234,9 @@ export async function POST(req: Request) {
       }
 
       const textoEvento = existing
-        ? `Dossiê reaberto para continuidade de análise por ${userNome}.`
+        ? retomandoDaFila
+          ? `Conferência retomada da fila para o protocolo #${data.numeroProtocolo} por ${userNome}.`
+          : `Dossiê reaberto para continuidade de análise por ${userNome}.`
         : `Qualificação iniciada para o protocolo #${data.numeroProtocolo} por ${userNome}.`;
 
       await tx.fiorixQualificacaoAnotacao.create({
@@ -317,13 +333,118 @@ export async function PATCH(req: Request) {
 
     const userNome = sanitizeNomeUsuario(ctx.user);
     const now = new Date();
+
+    if (data.acao === 'DESISTIR_CONFERENCIA') {
+      const check = podeDesistirConferenciaDossie({
+        statusCanonico: existing.statusCanonico,
+        qualificadorAtualId: existing.qualificadorAtualId,
+        usuarioAtualId: ctx.user.id,
+        papelSistema: ctx.papelSistema,
+        papelRegistral: ctx.papelRegistral,
+      });
+
+      if (!check.permitido) {
+        const statusBloqueado = !STATUS_PERMITIDOS_DESISTENCIA.includes(
+          String(existing.statusCanonico || '').toUpperCase() as StatusCanonicoQualificacao,
+        );
+        return NextResponse.json(
+          { ok: false, error: check.motivoBloqueio || 'Operação não permitida.' },
+          { status: statusBloqueado ? 409 : 403 },
+        );
+      }
+
+      const motivoLimpo = data.motivoDesistencia?.trim() || '';
+      const partesTexto = [
+        check.ehLiberacaoGerencial
+          ? `Protocolo #${existing.numeroProtocolo} liberado para a fila por ${userNome} (estava atribuído a ${existing.qualificadorAtualNome || 'outro colaborador'}).`
+          : `${userNome} desistiu da conferência registral do protocolo #${existing.numeroProtocolo} e devolveu-o para a fila.`,
+      ];
+      if (motivoLimpo) {
+        partesTexto.push(`Motivo informado: ${motivoLimpo}.`);
+      }
+      if (existing.contraditorioAoVivoConfirmado) {
+        partesTexto.push(
+          'Confirmação anterior do contraditório ao vivo foi zerada para nova verificação pelo próximo colaborador.',
+        );
+      }
+      const textoDesistencia = partesTexto.join(' ');
+
+      const updatedDesistencia = await prisma.$transaction(async (tx) => {
+        await tx.fiorixQualificacaoDossie.update({
+          where: { id: existing.id },
+          data: {
+            statusCanonico: 'AGUARDANDO_QUALIFICACAO',
+            qualificadorAtualId: null,
+            qualificadorAtualNome: null,
+            ultimaAtividadeEm: now,
+            ...(existing.contraditorioAoVivoConfirmado
+              ? {
+                  contraditorioAoVivoConfirmado: false,
+                  contraditorioConfirmadoPorId: null,
+                  contraditorioConfirmadoPorNome: null,
+                  contraditorioConfirmadoEm: null,
+                }
+              : {}),
+          },
+        });
+
+        await tx.fiorixQualificacaoAnotacao.create({
+          data: {
+            tenantId: ctx.tenantId,
+            dossieId: existing.id,
+            usuarioId: ctx.user.id,
+            usuarioNome: userNome,
+            papelRegistral: ctx.papelRegistral,
+            etapaDocumento: 'Desistência da Conferência',
+            tipoAnotacao: 'DESISTENCIA',
+            texto: textoDesistencia,
+            hashEventoSha256: buildEventHash({
+              tenantId: ctx.tenantId,
+              dossieId: existing.id,
+              usuarioId: ctx.user.id,
+              tipoAnotacao: 'DESISTENCIA',
+              texto: textoDesistencia,
+              timestampIso: now.toISOString(),
+            }),
+          },
+        });
+
+        return tx.fiorixQualificacaoDossie.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: {
+            anotacoes: { orderBy: { createdAt: 'asc' }, take: 200 },
+            exportacoes: { orderBy: { createdAt: 'desc' }, take: 30 },
+          },
+        });
+      });
+
+      return NextResponse.json({
+        ok: true,
+        dossie: serializeDossieCompleto(updatedDesistencia),
+        anotacoes: updatedDesistencia.anotacoes.map(serializeAnotacao),
+        exportacoes: updatedDesistencia.exportacoes.map(serializeExportacao),
+        outroQualificadorAtivo: false,
+        avisoConcorrencia: null,
+      });
+    }
+
     const updateData: Prisma.FiorixQualificacaoDossieUpdateInput = {
       ultimaAtividadeEm: now,
     };
 
     const autoNotes: Array<{ tipo: string; etapa: string; texto: string }> = [];
 
-    if (data.statusCanonico && data.statusCanonico !== existing.statusCanonico) {
+    if (existing.statusCanonico === 'AGUARDANDO_QUALIFICACAO') {
+      const novoStatus = data.statusCanonico ?? 'EM_QUALIFICACAO';
+      updateData.statusCanonico = novoStatus;
+      updateData.qualificadorAtualId = ctx.user.id;
+      updateData.qualificadorAtualNome = userNome;
+      autoNotes.push({
+        tipo: 'CONFERENCIA',
+        etapa: 'Status do Dossiê',
+        texto: `Conferência reassumida por ${userNome}.`,
+      });
+    } else if (data.statusCanonico && data.statusCanonico !== existing.statusCanonico) {
       updateData.statusCanonico = data.statusCanonico;
       // Alterar status a partir de HOMOLOGADO_PARA_WEBRI revoga a decisão anterior
       if (existing.statusCanonico === 'HOMOLOGADO_PARA_WEBRI') {

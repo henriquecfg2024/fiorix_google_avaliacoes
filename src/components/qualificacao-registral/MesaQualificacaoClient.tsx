@@ -40,6 +40,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Undo2,
   Users,
   X,
   ZoomIn,
@@ -60,11 +61,13 @@ import {
 import {
   CHECKLIST_REGISTRAL_PADRAO,
   FATORES_EXIGENCIA_META,
+  MOTIVOS_DESISTENCIA_SUGERIDOS,
   STATUS_EDITAVEIS_SEM_GATE,
   TIPO_ANOTACAO_META,
   classificarAbaOperacional,
   criarChecklistPadrao,
   montarTextoNotaDevolutivaLimpa,
+  podeDesistirConferenciaDossie,
   statusCanonicoMeta,
   type AbaOperacionalFila,
   type AnotacaoQualificacaoDTO,
@@ -128,6 +131,7 @@ import type { QualificacaoRadarNormaDTO } from '@/lib/qualificacao-registral/rad
 
 interface MesaQualificacaoClientProps {
   tenantNome: string;
+  currentUserId?: string;
   papelSistema: string;
   papelRegistral: string;
   canHomologarGate: boolean;
@@ -306,6 +310,7 @@ function statusPillClasses(status: string | null | undefined): string {
 
 export function MesaQualificacaoClient({
   tenantNome,
+  currentUserId = '',
   papelSistema,
   papelRegistral,
   canHomologarGate,
@@ -395,6 +400,15 @@ export function MesaQualificacaoClient({
   const [savingFiorix, setSavingFiorix] = useState(false);
   const [exportingDocxKey, setExportingDocxKey] = useState<string | null>(null);
   const [feedbackFiorix, setFeedbackFiorix] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [desistenciaAlvo, setDesistenciaAlvo] = useState<{
+    recepcaoProcessoId: number;
+    numeroProtocolo: string;
+    ehLiberacaoGerencial: boolean;
+    qualificadorAtualNome: string | null;
+    origem: 'fila' | 'estudio';
+  } | null>(null);
+  const [motivoDesistenciaDraft, setMotivoDesistenciaDraft] = useState('');
+  const [enviandoDesistencia, setEnviandoDesistencia] = useState(false);
 
   const [statusDraft, setStatusDraft] = useState<StatusCanonicoQualificacao>('EM_QUALIFICACAO');
   const [checklistDraft, setChecklistDraft] = useState<ChecklistItemQualificacao[]>(() => criarChecklistPadrao());
@@ -465,7 +479,8 @@ export function MesaQualificacaoClient({
       if (payload.dossie) {
         const d = payload.dossie;
         setStatusDraft(
-          d.statusCanonico === 'HOMOLOGADO_PARA_WEBRI'
+          d.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+            d.statusCanonico === 'AGUARDANDO_QUALIFICACAO'
             ? 'EM_QUALIFICACAO'
             : d.statusCanonico,
         );
@@ -479,6 +494,7 @@ export function MesaQualificacaoClient({
             id: d.id,
             recepcaoProcessoId: d.recepcaoProcessoId,
             statusCanonico: d.statusCanonico,
+            qualificadorAtualId: d.qualificadorAtualId,
             qualificadorAtualNome: d.qualificadorAtualNome,
             ultimaAtividadeEm: d.ultimaAtividadeEm,
             contraditorioAoVivoConfirmado: d.contraditorioAoVivoConfirmado,
@@ -1303,6 +1319,84 @@ export function MesaQualificacaoClient({
     [dossie, dossieFiorix, obterMinutaPrincipalTexto, showFiorixFeedback, syncFiorixState],
   );
 
+  const confirmarDesistenciaProtocolo = useCallback(async () => {
+    if (!desistenciaAlvo || enviandoDesistencia) return;
+    setEnviandoDesistencia(true);
+    setFeedbackFiorix(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/dossie-fiorix', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recepcaoProcessoId: desistenciaAlvo.recepcaoProcessoId,
+          acao: 'DESISTIR_CONFERENCIA',
+          motivoDesistencia: motivoDesistenciaDraft.trim() || undefined,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok || !body?.dossie) {
+        showFiorixFeedback(
+          'err',
+          body?.error || 'Não foi possível devolver o protocolo para a fila.',
+        );
+        return;
+      }
+
+      const d: DossieFiorixCompletoDTO = body.dossie;
+      setDossiesPorProcesso((prev) => ({
+        ...prev,
+        [d.recepcaoProcessoId]: {
+          id: d.id,
+          recepcaoProcessoId: d.recepcaoProcessoId,
+          statusCanonico: d.statusCanonico,
+          qualificadorAtualId: d.qualificadorAtualId,
+          qualificadorAtualNome: d.qualificadorAtualNome,
+          ultimaAtividadeEm: d.ultimaAtividadeEm,
+          contraditorioAoVivoConfirmado: d.contraditorioAoVivoConfirmado,
+          gateDecisao: d.gateDecisao,
+          qtdExigencias: d.exigencias.length,
+        },
+      }));
+
+      if (dossie && dossie.processo.id === desistenciaAlvo.recepcaoProcessoId) {
+        syncFiorixState({
+          dossie: d,
+          anotacoes: body.anotacoes,
+          exportacoes: body.exportacoes,
+          avisoConcorrencia: null,
+        });
+      }
+
+      const protoNum = desistenciaAlvo.numeroProtocolo;
+      const veioDoEstudio = desistenciaAlvo.origem === 'estudio';
+      setDesistenciaAlvo(null);
+      setMotivoDesistenciaDraft('');
+      if (veioDoEstudio) {
+        setView('fila');
+      }
+      showFiorixFeedback(
+        'ok',
+        `Conferência do protocolo #${protoNum} devolvida para a fila.`,
+      );
+    } catch {
+      showFiorixFeedback('err', 'Erro de rede ao devolver protocolo para a fila.');
+    } finally {
+      setEnviandoDesistencia(false);
+    }
+  }, [desistenciaAlvo, dossie, enviandoDesistencia, motivoDesistenciaDraft, showFiorixFeedback, syncFiorixState]);
+
+  useEffect(() => {
+    if (!desistenciaAlvo) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !enviandoDesistencia) {
+        setDesistenciaAlvo(null);
+        setMotivoDesistenciaDraft('');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [desistenciaAlvo, enviandoDesistencia]);
+
   const registrarAnotacao = useCallback(async () => {
     if (!dossie || !noteTextoDraft.trim() || savingFiorix) return;
     setSavingFiorix(true);
@@ -1854,6 +1948,26 @@ export function MesaQualificacaoClient({
         </div>
       )}
 
+      {view === 'fila' && feedbackFiorix && (
+        <div
+          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+            feedbackFiorix.kind === 'ok'
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200'
+              : 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200'
+          }`}
+        >
+          <span>{feedbackFiorix.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedbackFiorix(null)}
+            className="cursor-pointer rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
+            aria-label="Fechar aviso"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* ==================== VIEW 1: FILA ==================== */}
       {view === 'fila' && (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
@@ -2152,8 +2266,20 @@ export function MesaQualificacaoClient({
                       const certidao = isCertidaoItem(item);
                       const falhaInfo = bucket === 'erro' ? formatarResumoFalhaRobo(item.roboFalha) : null;
                       const dossieResumo = dossiesPorProcesso[item.id];
+                      const dossieAtivoNaFila =
+                        Boolean(dossieResumo) &&
+                        dossieResumo.statusCanonico !== 'AGUARDANDO_QUALIFICACAO';
                       const statusFiorix = dossieResumo
                         ? statusCanonicoMeta(dossieResumo.statusCanonico)
+                        : null;
+                      const permissaoDesistir = dossieResumo
+                        ? podeDesistirConferenciaDossie({
+                            statusCanonico: dossieResumo.statusCanonico,
+                            qualificadorAtualId: dossieResumo.qualificadorAtualId ?? null,
+                            usuarioAtualId: currentUserId,
+                            papelSistema,
+                            papelRegistral,
+                          })
                         : null;
 
                       return (
@@ -2290,14 +2416,38 @@ export function MesaQualificacaoClient({
                             </span>
                           </td>
                           <td className="px-3.5 py-2.5 text-right align-middle">
-                            <button
-                              type="button"
-                              onClick={() => void abrirDossie(item)}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white"
-                            >
-                              <span>{dossieResumo ? 'Continuar' : 'PDF & LV2'}</span>
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {dossieResumo && permissaoDesistir?.permitido && (
+                                <button
+                                  type="button"
+                                  title="Desistir da conferência e devolver protocolo para a fila"
+                                  onClick={() => {
+                                    setMotivoDesistenciaDraft('');
+                                    setDesistenciaAlvo({
+                                      recepcaoProcessoId: item.id,
+                                      numeroProtocolo: String(protoLabel),
+                                      ehLiberacaoGerencial: permissaoDesistir.ehLiberacaoGerencial,
+                                      qualificadorAtualNome: dossieResumo.qualificadorAtualNome,
+                                      origem: 'fila',
+                                    });
+                                  }}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 px-2 py-1.5 text-xs font-semibold text-rose-700 transition hover:border-rose-600 hover:bg-rose-600 hover:text-white dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:border-rose-500 dark:hover:bg-rose-500 dark:hover:text-white"
+                                >
+                                  <Undo2 className="h-3.5 w-3.5" />
+                                  <span>
+                                    {permissaoDesistir.ehLiberacaoGerencial ? 'Liberar' : 'Desistir'}
+                                  </span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void abrirDossie(item)}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white"
+                              >
+                                <span>{dossieAtivoNaFila ? 'Continuar' : 'PDF & LV2'}</span>
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -2313,6 +2463,22 @@ export function MesaQualificacaoClient({
                   const meta = roboStatusMeta(bucket);
                   const falhaInfo = bucket === 'erro' ? formatarResumoFalhaRobo(item.roboFalha) : null;
                   const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
+                  const dossieResumo = dossiesPorProcesso[item.id];
+                  const dossieAtivoNaFila =
+                    Boolean(dossieResumo) &&
+                    dossieResumo.statusCanonico !== 'AGUARDANDO_QUALIFICACAO';
+                  const statusFiorix = dossieResumo
+                    ? statusCanonicoMeta(dossieResumo.statusCanonico)
+                    : null;
+                  const permissaoDesistir = dossieResumo
+                    ? podeDesistirConferenciaDossie({
+                        statusCanonico: dossieResumo.statusCanonico,
+                        qualificadorAtualId: dossieResumo.qualificadorAtualId ?? null,
+                        usuarioAtualId: currentUserId,
+                        papelSistema,
+                        papelRegistral,
+                      })
+                    : null;
                   return (
                     <div key={item.id} className="space-y-2 p-3.5">
                       <div className="flex items-start justify-between gap-2">
@@ -2327,16 +2493,52 @@ export function MesaQualificacaoClient({
                             <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
                             <span>{meta.label}</span>
                           </span>
+                          {statusFiorix && (
+                            <span
+                              className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${statusFiorix.badgeClass}`}
+                            >
+                              {statusFiorix.shortLabel}
+                            </span>
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => void abrirDossie(item)}
-                          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300"
-                        >
-                          <span>PDF &amp; LV2</span>
-                          <ArrowUpRight className="h-3 w-3" />
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {dossieResumo && permissaoDesistir?.permitido && (
+                            <button
+                              type="button"
+                              title="Desistir da conferência e devolver protocolo para a fila"
+                              onClick={() => {
+                                setMotivoDesistenciaDraft('');
+                                setDesistenciaAlvo({
+                                  recepcaoProcessoId: item.id,
+                                  numeroProtocolo: String(protoLabel),
+                                  ehLiberacaoGerencial: permissaoDesistir.ehLiberacaoGerencial,
+                                  qualificadorAtualNome: dossieResumo.qualificadorAtualNome,
+                                  origem: 'fila',
+                                });
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 px-2 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-600 hover:text-white dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                            >
+                              <Undo2 className="h-3 w-3" />
+                              <span>
+                                {permissaoDesistir.ehLiberacaoGerencial ? 'Liberar' : 'Desistir'}
+                              </span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void abrirDossie(item)}
+                            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300"
+                          >
+                            <span>{dossieAtivoNaFila ? 'Continuar' : 'PDF & LV2'}</span>
+                            <ArrowUpRight className="h-3 w-3" />
+                          </button>
+                        </div>
                       </div>
+                      {dossieResumo?.qualificadorAtualNome && (
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Responsável: <strong>{dossieResumo.qualificadorAtualNome}</strong>
+                        </div>
+                      )}
                       {falhaInfo && (
                         <div className="rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1.5 text-[11px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
                           <div className="font-bold">Etapa: {falhaInfo.etapaLabel}</div>
@@ -2536,13 +2738,67 @@ export function MesaQualificacaoClient({
                     Original via SRVFILES
                   </span>
                   {dossieFiorix ? (
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                        statusCanonicoMeta(dossieFiorix.statusCanonico).badgeClass
-                      }`}
-                    >
-                      {statusCanonicoMeta(dossieFiorix.statusCanonico).shortLabel}
-                    </span>
+                    (() => {
+                      const permDesistirEstudio = podeDesistirConferenciaDossie({
+                        statusCanonico: dossieFiorix.statusCanonico,
+                        qualificadorAtualId: dossieFiorix.qualificadorAtualId,
+                        usuarioAtualId: currentUserId,
+                        papelSistema,
+                        papelRegistral,
+                      });
+                      const protoEstudio = String(
+                        dossie.processo.numeroProtocoloExterno ||
+                          dossie.processo.protocoloLocal ||
+                          dossie.processo.id,
+                      );
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                              statusCanonicoMeta(dossieFiorix.statusCanonico).badgeClass
+                            }`}
+                          >
+                            {statusCanonicoMeta(dossieFiorix.statusCanonico).shortLabel}
+                          </span>
+                          {dossieFiorix.statusCanonico === 'AGUARDANDO_QUALIFICACAO' && (
+                            <button
+                              type="button"
+                              disabled={savingFiorix || loadingFiorixDossie}
+                              onClick={() => void iniciarOuRetomarDossie()}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60 dark:bg-indigo-500"
+                            >
+                              <ClipboardCheck className="h-3 w-3" />
+                              <span>Assumir conferência</span>
+                            </button>
+                          )}
+                          {permDesistirEstudio.permitido && (
+                            <button
+                              type="button"
+                              disabled={savingFiorix || enviandoDesistencia}
+                              title="Desistir da conferência e devolver protocolo para a fila"
+                              onClick={() => {
+                                setMotivoDesistenciaDraft('');
+                                setDesistenciaAlvo({
+                                  recepcaoProcessoId: dossie.processo.id,
+                                  numeroProtocolo: protoEstudio,
+                                  ehLiberacaoGerencial: permDesistirEstudio.ehLiberacaoGerencial,
+                                  qualificadorAtualNome: dossieFiorix.qualificadorAtualNome,
+                                  origem: 'estudio',
+                                });
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 transition hover:border-rose-600 hover:bg-rose-600 hover:text-white disabled:opacity-60 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                            >
+                              <Undo2 className="h-3 w-3" />
+                              <span>
+                                {permDesistirEstudio.ehLiberacaoGerencial
+                                  ? 'Liberar protocolo'
+                                  : 'Desistir da conferência'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()
                   ) : (
                     <button
                       type="button"
@@ -4035,40 +4291,101 @@ export function MesaQualificacaoClient({
                         ) : (
                           <>
                             {/* Status Canônico */}
-                            <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
-                              <div className="text-[11px] font-bold text-slate-900 dark:text-white">
-                                Status do Dossiê
-                              </div>
-                              <div className="flex gap-1.5">
-                                <select
-                                  value={statusDraft}
-                                  onChange={(e) =>
-                                    setStatusDraft(e.target.value as StatusCanonicoQualificacao)
-                                  }
-                                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
-                                >
-                                  {STATUS_EDITAVEIS_SEM_GATE.map((st) => (
-                                    <option key={st} value={st}>
-                                      {statusCanonicoMeta(st).label}
-                                    </option>
-                                  ))}
-                                </select>
+                            {dossieFiorix.statusCanonico === 'AGUARDANDO_QUALIFICACAO' ? (
+                              <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+                                <div className="text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                                  Protocolo liberado para a fila
+                                </div>
+                                <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+                                  Nenhum colaborador está conferindo este protocolo agora. Todo o
+                                  histórico anterior permanece preservado abaixo.
+                                </p>
                                 <button
                                   type="button"
                                   disabled={savingFiorix}
-                                  onClick={() =>
-                                    void patchDossieFiorix(
-                                      { statusCanonico: statusDraft },
-                                      'Status atualizado no dossiê.',
-                                    )
-                                  }
-                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                                  onClick={() => void iniciarOuRetomarDossie()}
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
                                 >
-                                  <Save className="h-3 w-3" />
-                                  <span>Salvar</span>
+                                  {savingFiorix && <Loader2 className="h-3 w-3 animate-spin" />}
+                                  <ClipboardCheck className="h-3.5 w-3.5" />
+                                  <span>Assumir Conferência</span>
                                 </button>
                               </div>
-                            </div>
+                            ) : (
+                              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                                <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                  Status do Dossiê
+                                </div>
+                                <div className="flex gap-1.5">
+                                  <select
+                                    value={statusDraft}
+                                    onChange={(e) =>
+                                      setStatusDraft(e.target.value as StatusCanonicoQualificacao)
+                                    }
+                                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                  >
+                                    {STATUS_EDITAVEIS_SEM_GATE.map((st) => (
+                                      <option key={st} value={st}>
+                                        {statusCanonicoMeta(st).label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    disabled={savingFiorix}
+                                    onClick={() =>
+                                      void patchDossieFiorix(
+                                        { statusCanonico: statusDraft },
+                                        'Status atualizado no dossiê.',
+                                      )
+                                    }
+                                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                                  >
+                                    <Save className="h-3 w-3" />
+                                    <span>Salvar</span>
+                                  </button>
+                                </div>
+                                {(() => {
+                                  const permDossie = podeDesistirConferenciaDossie({
+                                    statusCanonico: dossieFiorix.statusCanonico,
+                                    qualificadorAtualId: dossieFiorix.qualificadorAtualId,
+                                    usuarioAtualId: currentUserId,
+                                    papelSistema,
+                                    papelRegistral,
+                                  });
+                                  if (!permDossie.permitido) return null;
+                                  const protoDossie = String(
+                                    dossie.processo.numeroProtocoloExterno ||
+                                      dossie.processo.protocoloLocal ||
+                                      dossie.processo.id,
+                                  );
+                                  return (
+                                    <button
+                                      type="button"
+                                      disabled={savingFiorix || enviandoDesistencia}
+                                      onClick={() => {
+                                        setMotivoDesistenciaDraft('');
+                                        setDesistenciaAlvo({
+                                          recepcaoProcessoId: dossie.processo.id,
+                                          numeroProtocolo: protoDossie,
+                                          ehLiberacaoGerencial: permDossie.ehLiberacaoGerencial,
+                                          qualificadorAtualNome: dossieFiorix.qualificadorAtualNome,
+                                          origem: 'estudio',
+                                        });
+                                      }}
+                                      className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 transition hover:border-rose-600 hover:bg-rose-600 hover:text-white disabled:opacity-60 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                                    >
+                                      <Undo2 className="h-3.5 w-3.5" />
+                                      <span>
+                                        {permDossie.ehLiberacaoGerencial
+                                          ? 'Liberar protocolo para a fila'
+                                          : 'Desistir da conferência e devolver para a fila'}
+                                      </span>
+                                    </button>
+                                  );
+                                })()}
+                              </div>
+                            )}
 
                             {/* Checklist Registral (7 itens) */}
                             <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
@@ -5880,6 +6197,150 @@ export function MesaQualificacaoClient({
             )}
           </div>
         </section>
+      )}
+
+      {/* Modal de confirmação — Desistir da conferência registral */}
+      {desistenciaAlvo && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-desistencia-titulo"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+          onClick={() => {
+            if (!enviandoDesistencia) {
+              setDesistenciaAlvo(null);
+              setMotivoDesistenciaDraft('');
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#0F172A]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                  <Undo2 className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3
+                    id="modal-desistencia-titulo"
+                    className="text-sm font-bold text-slate-900 dark:text-white"
+                  >
+                    {desistenciaAlvo.ehLiberacaoGerencial
+                      ? `Liberar protocolo para a fila — #${desistenciaAlvo.numeroProtocolo}`
+                      : `Desistir da conferência — Protocolo #${desistenciaAlvo.numeroProtocolo}`}
+                  </h3>
+                  {desistenciaAlvo.ehLiberacaoGerencial &&
+                    desistenciaAlvo.qualificadorAtualNome && (
+                      <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        Atualmente atribuído a: {desistenciaAlvo.qualificadorAtualNome}
+                      </p>
+                    )}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={enviandoDesistencia}
+                onClick={() => {
+                  setDesistenciaAlvo(null);
+                  setMotivoDesistenciaDraft('');
+                }}
+                className="cursor-pointer rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+                aria-label="Fechar janela"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Ao desistir, este protocolo volta para a fila disponível para outro colaborador
+              assumir. Todo o histórico de anotações já registrado continua preservado para
+              auditoria.
+            </p>
+
+            <div className="mt-4 space-y-2">
+              <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                Sugestões rápidas de motivo (opcional)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {MOTIVOS_DESISTENCIA_SUGERIDOS.map((sugestao) => {
+                  const selecionado = motivoDesistenciaDraft.trim() === sugestao;
+                  return (
+                    <button
+                      key={sugestao}
+                      type="button"
+                      disabled={enviandoDesistencia}
+                      onClick={() =>
+                        setMotivoDesistenciaDraft(selecionado ? '' : sugestao)
+                      }
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                        selecionado
+                          ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      {sugestao}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-1.5">
+              <label
+                htmlFor="motivo-desistencia-input"
+                className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Motivo da desistência (opcional)
+              </label>
+              <textarea
+                id="motivo-desistencia-input"
+                rows={3}
+                maxLength={500}
+                disabled={enviandoDesistencia}
+                value={motivoDesistenciaDraft}
+                onChange={(e) => setMotivoDesistenciaDraft(e.target.value)}
+                placeholder="Ex.: Protocolo aberto por engano ou encaminhado para outro escrevente."
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
+              />
+              <div className="text-right font-mono text-[10px] text-slate-400">
+                {motivoDesistenciaDraft.length}/500
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={enviandoDesistencia}
+                onClick={() => {
+                  setDesistenciaAlvo(null);
+                  setMotivoDesistenciaDraft('');
+                }}
+                className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={enviandoDesistencia}
+                onClick={() => void confirmarDesistenciaProtocolo()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {enviandoDesistencia ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Undo2 className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {desistenciaAlvo.ehLiberacaoGerencial
+                    ? 'Confirmar liberação'
+                    : 'Confirmar desistência'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

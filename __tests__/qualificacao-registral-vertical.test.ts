@@ -27,10 +27,12 @@ import {
   parseAtoRichText,
 } from '@/lib/qualificacao-registral/ato-rtf-parser';
 import {
+  TIPO_ANOTACAO_META,
   classificarAbaOperacional,
   montarTextoNotaDevolutivaLimpa,
   normalizarChecklist,
   normalizarExigencias,
+  podeDesistirConferenciaDossie,
   statusCanonicoMeta,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
@@ -1554,5 +1556,157 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(baseIaSrc).toContain('alterar_status');
     expect(baseIaSrc).not.toMatch(/<header[\s>]/i);
     expect(baseIaSrc).not.toMatch(/<nav[\s>]/i);
+  });
+
+  it('Desistência da conferência registral: regras, permissões, fila e preservação de histórico', () => {
+    // Próprio responsável pode desistir nos status em aberto
+    for (const status of [
+      'EM_QUALIFICACAO',
+      'PENDENTE_CONFERENCIA_VISUAL',
+      'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
+    ] as const) {
+      expect(
+        podeDesistirConferenciaDossie({
+          statusCanonico: status,
+          qualificadorAtualId: 'user-1',
+          usuarioAtualId: 'user-1',
+          papelSistema: 'COLABORADOR',
+          papelRegistral: 'SEM_OUTORGA',
+        }),
+      ).toEqual({
+        permitido: true,
+        motivoBloqueio: null,
+        ehLiberacaoGerencial: false,
+      });
+    }
+
+    // Outro colaborador comum é bloqueado
+    const bloqueioTerceiro = podeDesistirConferenciaDossie({
+      statusCanonico: 'EM_QUALIFICACAO',
+      qualificadorAtualId: 'user-1',
+      usuarioAtualId: 'user-2',
+      papelSistema: 'COLABORADOR',
+      papelRegistral: 'CONFERENTE',
+    });
+    expect(bloqueioTerceiro.permitido).toBe(false);
+    expect(bloqueioTerceiro.ehLiberacaoGerencial).toBe(false);
+    expect(bloqueioTerceiro.motivoBloqueio).toBeTruthy();
+
+    // Perfis gerenciais e liderança registral podem liberar protocolo de terceiro
+    for (const papelSistema of ['MASTER', 'ADMIN', 'SUBSTITUTO'] as const) {
+      expect(
+        podeDesistirConferenciaDossie({
+          statusCanonico: 'EM_QUALIFICACAO',
+          qualificadorAtualId: 'user-1',
+          usuarioAtualId: 'user-admin',
+          papelSistema,
+          papelRegistral: 'SEM_OUTORGA',
+        }),
+      ).toEqual({
+        permitido: true,
+        motivoBloqueio: null,
+        ehLiberacaoGerencial: true,
+      });
+    }
+    for (const papelRegistral of ['OFICIAL', 'OFICIAL_SUBSTITUTO'] as const) {
+      expect(
+        podeDesistirConferenciaDossie({
+          statusCanonico: 'EM_QUALIFICACAO',
+          qualificadorAtualId: 'user-1',
+          usuarioAtualId: 'user-oficial',
+          papelSistema: 'COLABORADOR',
+          papelRegistral,
+        }),
+      ).toEqual({
+        permitido: true,
+        motivoBloqueio: null,
+        ehLiberacaoGerencial: true,
+      });
+    }
+
+    // Bloqueado quando já liberado ou encerrado
+    for (const status of [
+      'AGUARDANDO_QUALIFICACAO',
+      'HOMOLOGADO_PARA_WEBRI',
+      'DEVOLVIDO_NOTA',
+      'CONCLUIDO_WEBRI',
+    ] as const) {
+      expect(
+        podeDesistirConferenciaDossie({
+          statusCanonico: status,
+          qualificadorAtualId: 'user-1',
+          usuarioAtualId: 'user-1',
+          papelSistema: 'MASTER',
+          papelRegistral: 'OFICIAL',
+        }).permitido,
+      ).toBe(false);
+    }
+
+    expect(classificarAbaOperacional('AGUARDANDO_QUALIFICACAO')).toBe('sem_qualificacao');
+    expect(statusCanonicoMeta('AGUARDANDO_QUALIFICACAO').shortLabel).toBe('Aguardando');
+    expect(TIPO_ANOTACAO_META.DESISTENCIA.label).toBe('Desistência');
+
+    // Ordenação da fila prioritária posiciona AGUARDANDO_QUALIFICACAO entre EM_QUALIFICACAO e DEVOLVIDO_NOTA
+    const makeItem = (id: string, statusCanonico: 'EM_QUALIFICACAO' | 'AGUARDANDO_QUALIFICACAO' | 'DEVOLVIDO_NOTA') => ({
+      id,
+      recepcaoProcessoId: 1,
+      numeroProtocolo: '654182',
+      matriculas: ['13552'],
+      naturezaTitulo: 'Compra e Venda',
+      dataLimiteValidade: null,
+      urgencia: { nivel: 'SEM_PRAZO' as const, diasRestantes: null, label: 'Sem prazo', badgeClass: '' },
+      statusCanonico,
+      qualificadorAtualNome: null,
+      iniciadoEm: '2026-12-21T12:00:00Z',
+      ultimaAtividadeEm: '2026-12-21T12:00:00Z',
+      contraditorioAoVivoConfirmado: false,
+      contraditorioConfirmadoPorNome: null,
+      contraditorioConfirmadoEm: null,
+      gateDecisao: null,
+      gateUsuarioNome: null,
+      gatePapelRegistral: null,
+      gateHashMinutaAprovada: null,
+      gateJustificativa: null,
+      gateDecididoEm: null,
+      minutaHashSha256: null,
+      notaDevolutivaHashSha256: null,
+      qtdExigencias: 0,
+      fatoresExigencia: [],
+      checklistOk: 0,
+      checklistTotal: 7,
+      checklistImpeditivos: 0,
+      qtdEventosWorm: 1,
+      qtdExportacoesDocx: 0,
+      ultimaExportacaoHash: null,
+      ultimaExportacaoNome: null,
+      ultimaExportacaoEm: null,
+    });
+    const ordenado = ordenarFilaGatePrioritaria([
+      makeItem('devolvido', 'DEVOLVIDO_NOTA'),
+      makeItem('aguardando', 'AGUARDANDO_QUALIFICACAO'),
+      makeItem('em', 'EM_QUALIFICACAO'),
+    ]);
+    expect(ordenado.map((i) => i.id)).toEqual(['em', 'aguardando', 'devolvido']);
+
+    // Contrato de preservação de histórico na rota backend (jamais chama delete)
+    const routeSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/app/api/qualificacao-registral/dossie-fiorix/route.ts'),
+      'utf8',
+    );
+    expect(routeSrc).toContain('DESISTIR_CONFERENCIA');
+    expect(routeSrc).toContain("tipoAnotacao: 'DESISTENCIA'");
+    expect(routeSrc).not.toMatch(/\.delete\s*\(/);
+
+    // Contrato de UI sem jargão WORM/Gate no modal de desistência
+    const mesaSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
+      'utf8',
+    );
+    expect(mesaSrc).toContain('modal-desistencia-titulo');
+    expect(mesaSrc).toContain('Desistir da conferência');
+    expect(mesaSrc).toContain('Confirmar desistência');
+    expect(mesaSrc).toContain('Assumir conferência');
+    const modalSlice = mesaSrc.slice(mesaSrc.indexOf('modal-desistencia-titulo'));
+    expect(modalSlice).not.toMatch(/\b(WORM|Gate|append-only)\b/i);
   });
 });
