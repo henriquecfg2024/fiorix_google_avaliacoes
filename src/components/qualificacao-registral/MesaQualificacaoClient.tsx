@@ -10,11 +10,13 @@ import {
   ArrowUpDown,
   ArrowUpRight,
   BookOpen,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Columns2,
   Contrast,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -37,9 +39,17 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { getFichaRotulo } from '@/components/documental/DocumentPreviewModal';
-import { baixarArquivoOriginalViaHttps } from '@/lib/documental/pdfTransfer';
+import {
+  baixarArquivoOriginalViaHttps,
+  copiarTextoSeguro,
+} from '@/lib/documental/pdfTransfer';
 import { construirUrlIframePdf } from '@/lib/documental/visualizadorHelpers';
 import { sanitizeDocumentHtml } from '@/lib/security/html-sanitizer';
+import {
+  formatAtoMetadata,
+  parseAtoRichText,
+  type RtfBlock,
+} from '@/lib/qualificacao-registral/ato-rtf-parser';
 import type {
   QualificacaoDocumentoDTO,
   QualificacaoDossieDTO,
@@ -276,6 +286,19 @@ export function MesaQualificacaoClient({
   const [downloadingKen, setDownloadingKen] = useState(false);
   const [onusTab, setOnusTab] = useState<'ativas' | 'baixadas'>('ativas');
   const [contraditorioLiveOk, setContraditorioLiveOk] = useState(false);
+  const [copiedAtoId, setCopiedAtoId] = useState<number | null>(null);
+  const [atoTextoModo, setAtoTextoModo] = useState<Record<number, 'minuta' | 'nota'>>({});
+
+  const copiarTextoAto = useCallback(async (atoId: number, texto: string) => {
+    if (!texto) return;
+    const ok = await copiarTextoSeguro(texto);
+    if (ok) {
+      setCopiedAtoId(atoId);
+      setTimeout(() => {
+        setCopiedAtoId((prev) => (prev === atoId ? null : prev));
+      }, 2000);
+    }
+  }, []);
 
   const docAbortRef = useRef<AbortController | null>(null);
   const docBlobUrlRef = useRef<string | null>(null);
@@ -2741,85 +2764,358 @@ export function MesaQualificacaoClient({
 
                     {copilotTab === 'atos' && (
                       <>
-                        <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
-                          <div className="font-bold">[PRÉVIA / NÃO ASSENTADA] — Gate Humano Obrigatório</div>
-                          <p className="mt-1">
-                            {canHomologarGate
-                              ? 'Seu perfil possui outorga registral ativa. A lavratura, selagem e assinatura final continuam sendo executadas exclusivamente no WebRI.'
-                              : 'Seu perfil técnico não possui outorga registral nominal (Lei nº 8.935/1994, art. 20) para homologar o gate.'}
-                          </p>
-                          <div className="mt-2 flex items-center gap-1.5 font-semibold">
-                            {contraditorioLiveOk ? (
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                            ) : (
-                              <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                            )}
-                            <span>
-                              {contraditorioLiveOk
-                                ? 'Contraditório ao vivo confirmado para esta sessão'
-                                : 'Pendente confirmação de contraditório ao vivo na aba Contraditório'}
+                        {/* Banner compacto e acionável de Gate Humano */}
+                        <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                              <span>[PRÉVIA / NÃO ASSENTADA] — Gate Humano Obrigatório</span>
                             </span>
+                            <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                              .KEN protegido · Somente leitura
+                            </span>
+                          </div>
+
+                          <div
+                            className={
+                              studioFocus === 'painel3'
+                                ? 'grid gap-2 md:grid-cols-3'
+                                : 'grid gap-1.5'
+                            }
+                          >
+                            <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] dark:border-white/10 dark:bg-white/5">
+                              <span className="text-slate-500 dark:text-slate-400">
+                                Outorga (Lei 8.935/94)
+                              </span>
+                              <span
+                                className={`font-semibold ${
+                                  canHomologarGate
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                {canHomologarGate
+                                  ? `Ativa (${papelRegistral})`
+                                  : `Consulta (${papelSistema})`}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] dark:border-white/10 dark:bg-white/5">
+                              <span className="text-slate-500 dark:text-slate-400">
+                                Contraditório WebRI
+                              </span>
+                              {contraditorioLiveOk ? (
+                                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Confirmado
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setCopilotTab('contraditorio')}
+                                  className="cursor-pointer font-semibold text-amber-700 underline decoration-amber-400 underline-offset-2 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+                                >
+                                  Confirmar agora →
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] dark:border-white/10 dark:bg-white/5">
+                              <span className="text-slate-500 dark:text-slate-400">
+                                Lavratura / Selo
+                              </span>
+                              <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+                                Exclusiva no WebRI
+                              </span>
+                            </div>
                           </div>
                         </div>
 
                         {dossie.atos.length === 0 ? (
-                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
+                          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
                             Nenhum ato proposto em <code>ato_processo</code> até o momento.
                           </div>
                         ) : (
                           dossie.atos.map((ato) => {
+                            const meta = formatAtoMetadata(ato);
                             const atoPartes = parseParticipantesAto(
                               ato.participantes,
-                              ato.sequencia || ato.tipoAto,
+                              meta.codigoAto,
                             );
+                            const rawMinuta = ato.ultimaVersaoTexto || '';
+                            const rawNota = ato.notaRegistroTexto || '';
+                            const hasBothDistinct =
+                              Boolean(rawMinuta.trim()) &&
+                              Boolean(rawNota.trim()) &&
+                              rawMinuta.trim() !== rawNota.trim();
+                            const activeMode =
+                              atoTextoModo[ato.id] ?? (rawMinuta.trim() ? 'minuta' : 'nota');
+                            const selectedRaw =
+                              activeMode === 'nota'
+                                ? rawNota || rawMinuta
+                                : rawMinuta || rawNota;
+                            const parsed = parseAtoRichText(selectedRaw);
+                            const isCopied = copiedAtoId === ato.id;
+
                             return (
                               <div
                                 key={ato.id}
-                                className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]"
+                                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B1020]"
                               >
-                                <div className="font-mono font-bold text-slate-900 dark:text-white">
-                                  {ato.sequencia || ato.tipoAto || `Ato #${ato.id}`} (Livro {ato.livro || '—'})
-                                </div>
-                                {atoPartes.length > 0 && (
-                                  <div className="space-y-1 rounded-lg border border-slate-200 bg-white p-2 dark:border-white/10 dark:bg-white/[0.02]">
-                                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                      Partes do Ato ({atoPartes.length})
+                                {/* Cabeçalho estruturado do Ato */}
+                                <div className="space-y-2 border-b border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="rounded-lg bg-indigo-600 px-2.5 py-1 font-mono text-xs font-bold leading-none text-white dark:bg-indigo-500">
+                                        {meta.codigoAto}
+                                      </span>
+                                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                                        {meta.tipoRotulo}
+                                      </span>
+                                      <span
+                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
+                                          meta.statusAssentamento === 'ASSENTADO'
+                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                            : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                                        }`}
+                                      >
+                                        {meta.statusAssentamento === 'ASSENTADO'
+                                          ? 'Assentado'
+                                          : 'Prévia não assentada'}
+                                      </span>
+                                      {meta.matriculaNumero && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void carregarMatriculaKen(meta.matriculaNumero!, false)
+                                          }
+                                          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-800 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                        >
+                                          <span>Mat. {meta.matriculaFormatada}</span>
+                                          <ArrowUpRight className="h-3 w-3" />
+                                        </button>
+                                      )}
                                     </div>
-                                    <div className="space-y-1">
-                                      {atoPartes.map((ap) => {
-                                        const docFmt = formatarDocumentoPessoa(
-                                          ap.documentoTipo,
-                                          ap.documentoNumero,
-                                        );
-                                        return (
-                                          <div
-                                            key={ap.id}
-                                            className="flex flex-wrap items-center gap-1.5 text-[11px]"
-                                          >
-                                            <span
-                                              className={`rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none ${poloBadgeClasses(
-                                                ap.polo,
-                                              )}`}
-                                            >
-                                              {ap.tipoParticipacao}
-                                            </span>
-                                            <span className="font-semibold text-slate-900 dark:text-white">
-                                              {ap.nome}
-                                            </span>
-                                            {docFmt && (
-                                              <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                                                {docFmt}
-                                              </span>
-                                            )}
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
+
+                                    {parsed.plainText && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void copiarTextoAto(ato.id, parsed.plainText)}
+                                        className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                          isCopied
+                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
+                                        }`}
+                                      >
+                                        {isCopied ? (
+                                          <Check className="h-3.5 w-3.5" />
+                                        ) : (
+                                          <Copy className="h-3.5 w-3.5" />
+                                        )}
+                                        <span>{isCopied ? 'Copiado!' : 'Copiar texto'}</span>
+                                      </button>
+                                    )}
                                   </div>
-                                )}
-                                <p className="whitespace-pre-wrap text-slate-700 dark:text-slate-300">
-                                  {ato.ultimaVersaoTexto || ato.notaRegistroTexto || 'Sem minuta textual.'}
-                                </p>
+
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                    <span>{meta.livroRotulo}</span>
+                                    <span>·</span>
+                                    <span>{meta.origemRotulo}</span>
+                                    {ato.ultimaVersaoEm && (
+                                      <>
+                                        <span>·</span>
+                                        <span className="font-mono">
+                                          {formatDateTimeCompactBr(ato.ultimaVersaoEm)}
+                                        </span>
+                                      </>
+                                    )}
+                                    {ato.registradoEm && (
+                                      <>
+                                        <span>·</span>
+                                        <span className="font-mono">
+                                          Registrado: {formatDateBr(ato.registradoEm)}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+
+                                  {meta.imovelResumo && (
+                                    <div
+                                      title={meta.imovelResumo}
+                                      className="truncate text-[11px] text-slate-600 dark:text-slate-300"
+                                    >
+                                      <strong>Imóvel:</strong> {meta.imovelResumo}
+                                    </div>
+                                  )}
+
+                                  {hasBothDistinct && (
+                                    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] dark:border-white/10 dark:bg-white/5">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setAtoTextoModo((prev) => ({ ...prev, [ato.id]: 'minuta' }))
+                                        }
+                                        className={`cursor-pointer rounded-md px-2 py-0.5 font-semibold transition ${
+                                          activeMode === 'minuta'
+                                            ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                                        }`}
+                                      >
+                                        Minuta do Ato
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setAtoTextoModo((prev) => ({ ...prev, [ato.id]: 'nota' }))
+                                        }
+                                        className={`cursor-pointer rounded-md px-2 py-0.5 font-semibold transition ${
+                                          activeMode === 'nota'
+                                            ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                                        }`}
+                                      >
+                                        Nota de Registro
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+
+                                <div className="space-y-3 p-3.5">
+                                  {/* Partes do Ato */}
+                                  {atoPartes.length > 0 && (
+                                    <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 dark:border-white/10 dark:bg-white/[0.02]">
+                                      <div className="flex items-center justify-between">
+                                        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                                          <Users className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
+                                          <span>Partes do Ato ({atoPartes.length})</span>
+                                        </span>
+                                      </div>
+                                      <div className="space-y-1.5">
+                                        {atoPartes.map((ap) => {
+                                          const docFmt = formatarDocumentoPessoa(
+                                            ap.documentoTipo,
+                                            ap.documentoNumero,
+                                          );
+                                          return (
+                                            <div
+                                              key={ap.id}
+                                              className="flex flex-wrap items-center gap-1.5 text-[11px]"
+                                            >
+                                              <span
+                                                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold leading-none ${poloBadgeClasses(
+                                                  ap.polo,
+                                                )}`}
+                                              >
+                                                {ap.tipoParticipacao}
+                                              </span>
+                                              <span className="font-semibold text-slate-900 dark:text-white">
+                                                {ap.nome}
+                                              </span>
+                                              {docFmt && (
+                                                <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                                  {docFmt}
+                                                </span>
+                                              )}
+                                              {ap.percentual && (
+                                                <span className="rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[10px] text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                                                  {ap.percentual}
+                                                </span>
+                                              )}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {/* Folha de Minuta Formatada (decodificada de RTF sem HTML bruto) */}
+                                  {parsed.blocks.length === 0 ? (
+                                    <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-3 text-center text-xs italic text-slate-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
+                                      Sem minuta textual disponível para este ato.
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 font-serif text-[13px] leading-relaxed text-slate-800 shadow-inner dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-100">
+                                      {parsed.blocks.map((block: RtfBlock, bIdx: number) =>
+                                        block.type === 'paragraph' ? (
+                                          <p key={bIdx} className="break-words">
+                                            {block.runs.map((run, rIdx) => {
+                                              if (run.isPlaceholder) {
+                                                return (
+                                                  <span
+                                                    key={rIdx}
+                                                    title="Campo variável pendente de preenchimento no WebRI"
+                                                    className="mx-0.5 inline-flex items-center rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200"
+                                                  >
+                                                    {run.text}
+                                                  </span>
+                                                );
+                                              }
+                                              const cls = [
+                                                run.bold ? 'font-bold text-slate-900 dark:text-white' : '',
+                                                run.italic ? 'italic' : '',
+                                                run.underline ? 'underline decoration-slate-400 underline-offset-2' : '',
+                                              ]
+                                                .filter(Boolean)
+                                                .join(' ');
+                                              return cls ? (
+                                                <span key={rIdx} className={cls}>
+                                                  {run.text}
+                                                </span>
+                                              ) : (
+                                                <React.Fragment key={rIdx}>{run.text}</React.Fragment>
+                                              );
+                                            })}
+                                          </p>
+                                        ) : (
+                                          <div
+                                            key={bIdx}
+                                            className="overflow-x-auto rounded-lg border border-slate-200 font-sans dark:border-white/10"
+                                          >
+                                            <table className="w-full border-collapse text-left text-[11px]">
+                                              <tbody>
+                                                {block.rows.map((row, rowIdx) => {
+                                                  const isHeaderRow = rowIdx === 0 && block.rows.length > 1;
+                                                  return (
+                                                    <tr
+                                                      key={rowIdx}
+                                                      className={
+                                                        isHeaderRow
+                                                          ? 'border-b border-slate-200 bg-slate-100 font-semibold text-slate-700 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200'
+                                                          : 'border-b border-slate-100 last:border-b-0 dark:border-white/[0.06]'
+                                                      }
+                                                    >
+                                                      {row.map((cell, cIdx) => (
+                                                        <td
+                                                          key={cIdx}
+                                                          className={`whitespace-nowrap px-2 py-1.5 ${
+                                                            isHeaderRow
+                                                              ? ''
+                                                              : 'font-mono tabular-nums text-slate-800 dark:text-slate-200'
+                                                          }`}
+                                                        >
+                                                          {cell || '—'}
+                                                        </td>
+                                                      ))}
+                                                    </tr>
+                                                  );
+                                                })}
+                                              </tbody>
+                                            </table>
+                                          </div>
+                                        ),
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {parsed.placeholders.length > 0 && (
+                                    <div className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                      <span>
+                                        <strong>{parsed.placeholders.length} campo(s) variável(is)</strong> destacado(s) em amarelo aguardando preenchimento no WebRI.
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
                             );
                           })

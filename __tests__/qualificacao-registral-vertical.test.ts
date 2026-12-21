@@ -17,6 +17,10 @@ import {
   extrairExtratoContraditorio,
   parseParticipantesAto,
 } from '@/lib/qualificacao-registral/partes-extrato-parser';
+import {
+  formatAtoMetadata,
+  parseAtoRichText,
+} from '@/lib/qualificacao-registral/ato-rtf-parser';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -295,6 +299,67 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(extrairExtratoContraditorio(null).partes).toEqual([]);
   });
 
+  it('decodifica RTF real do SiplanIA (acentos, negrito, placeholders e tabela de custas) sem vazar markup', () => {
+    const sampleRtf = [
+      '{\\rtf1\\ansi\\ansicpg1252\\deff3\\adeflang1025',
+      '{\\fonttbl{\\f0\\froman Times New Roman;}{\\f1\\fswiss Arial;}}',
+      '{\\colortbl;\\red0\\green0\\blue255;}',
+      '{\\stylesheet{\\s0 Normal;}{\\*\\cs15\\snext15 ListLabel 1;}}',
+      '\\pard\\plain{\\f5\\b R 03, em (\\{registro_data_extenso\\}) -}{\\f5  (PRENOTA\\u199\\\'c7\\u195\\\'c3O n\\u176\\\'b0 654143 de 21/12/2026).}\\par',
+      '\\pard\\plain{Pelo instrumento particular, com for\\u231\\\'e7a de escritura p\\u250\\\'fablica, autorizou o }{\\b\\ul cancelamento da aliena\\u231\\\'e7\\u227\\\'e3o fiduci\\u225\\\'e1ria}{ e do im\\u243\\\'f3vel (Aguardando Registro).}\\par',
+      '\\trowd\\intbl{\\b Emolumentos:}\\cell{\\b Total:}\\cell\\row',
+      '\\trowd\\intbl{\\u8195\\\'20 R$ 2.686,76}\\cell{R$ 3.450,00}\\cell\\row',
+      '}',
+    ].join('\n');
+
+    const parsed = parseAtoRichText(sampleRtf);
+    expect(parsed.isRtf).toBe(true);
+    expect(parsed.plainText).not.toMatch(/\\rtf1|fonttbl|ListLabel|stylesheet/);
+    expect(parsed.plainText).toContain('PRENOTAÇÃO n° 654143');
+    expect(parsed.plainText).toContain('força de escritura pública');
+    expect(parsed.plainText).toContain('alienação fiduciária');
+    expect(parsed.plainText).toContain('imóvel');
+    expect(parsed.placeholders).toContain('{registro_data_extenso}');
+    expect(parsed.placeholders).toContain('(Aguardando Registro)');
+
+    const tableBlock = parsed.blocks.find((b) => b.type === 'table');
+    expect(tableBlock).toBeDefined();
+    if (tableBlock && tableBlock.type === 'table') {
+      expect(tableBlock.rows[0]).toEqual(['Emolumentos:', 'Total:']);
+      expect(tableBlock.rows[1]).toEqual(['R$ 2.686,76', 'R$ 3.450,00']);
+    }
+
+    const rMeta = formatAtoMetadata({
+      id: 2555,
+      tipoAto: 'Registro',
+      sequencia: '4',
+      livro: '268434',
+      ultimaVersaoOrigem: 'ia',
+    });
+    expect(rMeta).toMatchObject({
+      codigoAto: 'R.04',
+      tipoRotulo: 'Registro',
+      matriculaNumero: '268434',
+      matriculaFormatada: '268.434',
+      livroRotulo: 'Livro 2 — Registro Geral',
+      origemRotulo: 'Minuta gerada por IA',
+      statusAssentamento: 'PRÉVIA / NÃO ASSENTADA',
+    });
+
+    const avMeta = formatAtoMetadata({
+      id: 2556,
+      tipoAto: 'Averbação',
+      sequencia: '6',
+      livro: '156269',
+    });
+    expect(avMeta).toMatchObject({
+      codigoAto: 'Av.06',
+      tipoRotulo: 'Averbação',
+      matriculaNumero: '156269',
+      matriculaFormatada: '156.269',
+    });
+  });
+
   it('MesaQualificacaoClient mantém tema claro/escuro e bloqueia escrita em .KEN', () => {
     const clientPath = path.join(
       process.cwd(),
@@ -318,5 +383,8 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(src).toContain('Partes do Ato');
     expect(src).toContain('grid-cols-2');
     expect(src).toContain('painel3');
+    expect(src).toContain('parseAtoRichText');
+    expect(src).toContain('formatAtoMetadata');
+    expect(src).toContain('Copiar texto');
   });
 });
