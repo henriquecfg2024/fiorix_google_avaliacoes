@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { prisma } from '@/lib/prisma';
-import type {
-  QualificacaoContraditorioWebriDTO,
-  QualificacaoDossieDTO,
+import {
+  buscarDossieQualificacaoViaConnector,
+  consultarContraditorioWebriViaConnector,
+  type QualificacaoContraditorioWebriDTO,
+  type QualificacaoDossieDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
 import type { FatorExigenciaNota } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
@@ -15,9 +17,11 @@ import { listarModelosNotaTenant } from '@/lib/qualificacao-registral/modelos-no
 import { extrairExtratoContraditorio } from '@/lib/qualificacao-registral/partes-extrato-parser';
 import {
   executarPreAnaliseTituloMatricula,
+  resumirPreAnaliseParaFila,
   vincularModeloBiblioteca7Ri,
   type PreAnaliseDivergenciaDTO,
   type PreAnaliseResultadoDTO,
+  type PreQualificacaoFilaResumoDTO,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
 
 const FATORES_VALIDOS = new Set<FatorExigenciaNota>([
@@ -95,6 +99,7 @@ export async function executarPreAnaliseAssistida(params: {
   usuarioNome: string;
   dossie: QualificacaoDossieDTO;
   contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
+  usarLlm?: boolean;
 }): Promise<PreAnaliseResultadoDTO> {
   const startedAt = Date.now();
 
@@ -137,7 +142,7 @@ export async function executarPreAnaliseAssistida(params: {
   let vereditoResumo = base.vereditoResumo;
 
   // 4) Segunda camada opcional com Gemini Closed-Book (auditoria jurídica nos 7 princípios)
-  const geminiKey = getGeminiKey();
+  const geminiKey = params.usarLlm === false ? '' : getGeminiKey();
   if (geminiKey && chunks.length > 0) {
     const extrato = extrairExtratoContraditorio(
       params.dossie.processo.resumoEscrituraJson,
@@ -377,7 +382,7 @@ ${contextBlock}`;
     // Não bloqueia resposta ao escrevente
   }
 
-  return {
+  const resultadoFinal: PreAnaliseResultadoDTO = {
     ...base,
     veredito,
     vereditoLabel,
@@ -401,5 +406,316 @@ ${contextBlock}`;
       'Conferir vigência normativa atual na fonte oficial antes de emitir Nota Devolutiva ou aprovar o registro.',
     duracaoMs,
     geradoEm: new Date().toISOString(),
+  };
+
+  // Persistência compartilhada não bloqueante para exibir selo na Fila
+  await salvarPreQualificacaoFila({
+    tenantId: params.tenantId,
+    recepcaoProcessoId: params.dossie.processo.id,
+    numeroProtocolo: protoRef,
+    roboAtualizadoEm: params.dossie.processo.roboAtualizadoEm ?? null,
+    webriSemaforo: params.contraditorioWebri?.webriOk
+      ? params.contraditorioWebri.semaforo
+      : null,
+    usuarioId: params.usuarioId,
+    usuarioNome: params.usuarioNome,
+    analise: resultadoFinal,
+  }).catch(() => null);
+
+  return resultadoFinal;
+}
+
+// ============================================================================
+// FASE 2 — Persistência & Orquestração por Protocolo (fiorix_ia)
+// ============================================================================
+
+interface RawPreQualRow {
+  recepcao_processo_id: number;
+  numero_protocolo: string;
+  robo_atualizado_em: string | null;
+  veredito: string;
+  veredito_label: string;
+  cobertura_pct: number;
+  cobertura_faixa: string;
+  criticos_count: number;
+  atencao_count: number;
+  ok_count: number;
+  exigencias_count: number;
+  atos_count: number;
+  webri_semaforo: string | null;
+  modelos_7ri_json: unknown;
+  executado_por_nome: string;
+  gerado_em: Date | string;
+  resultado_json?: unknown;
+}
+
+function isTabelaPreQualAusente(err: unknown): boolean {
+  const code = (err as { code?: string })?.code;
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return code === 'P2021' || msg.includes('42P01') || msg.includes('does not exist');
+}
+
+function mapRawPreQualResumo(row: RawPreQualRow): PreQualificacaoFilaResumoDTO {
+  const modelos = Array.isArray(row.modelos_7ri_json)
+    ? row.modelos_7ri_json.map((m) => String(m)).filter(Boolean)
+    : [];
+  const faixaRaw = String(row.cobertura_faixa || 'MEDIA').toUpperCase();
+  const coberturaFaixa: 'ALTA' | 'MEDIA' | 'BAIXA' =
+    faixaRaw === 'ALTA' || faixaRaw === 'BAIXA' ? faixaRaw : 'MEDIA';
+
+  return {
+    recepcaoProcessoId: Number(row.recepcao_processo_id),
+    numeroProtocolo: String(row.numero_protocolo || ''),
+    roboAtualizadoEm: row.robo_atualizado_em ?? null,
+    veredito: row.veredito as PreAnaliseResultadoDTO['veredito'],
+    vereditoLabel: String(row.veredito_label || ''),
+    coberturaPct: Number(row.cobertura_pct) || 0,
+    coberturaFaixa,
+    criticos: Number(row.criticos_count) || 0,
+    atencao: Number(row.atencao_count) || 0,
+    ok: Number(row.ok_count) || 0,
+    exigencias: Number(row.exigencias_count) || 0,
+    atos: Number(row.atos_count) || 0,
+    webriSemaforo: row.webri_semaforo ?? null,
+    modelos7Ri: modelos,
+    executadoPorNome: String(row.executado_por_nome || ''),
+    geradoEm:
+      row.gerado_em instanceof Date
+        ? row.gerado_em.toISOString()
+        : String(row.gerado_em || ''),
+  };
+}
+
+export async function salvarPreQualificacaoFila(params: {
+  tenantId: string;
+  recepcaoProcessoId: number;
+  numeroProtocolo: string;
+  roboAtualizadoEm: string | null;
+  webriSemaforo: string | null;
+  usuarioId: string;
+  usuarioNome: string;
+  analise: PreAnaliseResultadoDTO;
+}): Promise<PreQualificacaoFilaResumoDTO | null> {
+  const resumo = resumirPreAnaliseParaFila({
+    recepcaoProcessoId: params.recepcaoProcessoId,
+    numeroProtocolo: params.numeroProtocolo,
+    roboAtualizadoEm: params.roboAtualizadoEm,
+    webriSemaforo: params.webriSemaforo,
+    usuarioNome: params.usuarioNome,
+    analise: params.analise,
+  });
+
+  try {
+    const id = `pq-${params.tenantId.slice(0, 8)}-${params.recepcaoProcessoId}`;
+    await prisma.$executeRaw`
+      INSERT INTO fiorix_ia.ia_pre_qualificacao_fila (
+        id, tenant_id, recepcao_processo_id, numero_protocolo, robo_atualizado_em,
+        veredito, veredito_label, cobertura_pct, cobertura_faixa,
+        criticos_count, atencao_count, ok_count, exigencias_count, atos_count,
+        webri_semaforo, modelos_7ri_json, resultado_json,
+        executado_por_id, executado_por_nome, duracao_ms, gerado_em, atualizado_em
+      )
+      VALUES (
+        ${id},
+        ${params.tenantId},
+        ${params.recepcaoProcessoId},
+        ${params.numeroProtocolo},
+        ${params.roboAtualizadoEm},
+        ${resumo.veredito},
+        ${resumo.vereditoLabel},
+        ${resumo.coberturaPct},
+        ${resumo.coberturaFaixa},
+        ${resumo.criticos},
+        ${resumo.atencao},
+        ${resumo.ok},
+        ${resumo.exigencias},
+        ${resumo.atos},
+        ${resumo.webriSemaforo},
+        ${JSON.stringify(resumo.modelos7Ri)}::jsonb,
+        ${JSON.stringify(params.analise)}::jsonb,
+        ${params.usuarioId},
+        ${params.usuarioNome},
+        ${params.analise.duracaoMs},
+        now(),
+        now()
+      )
+      ON CONFLICT (tenant_id, recepcao_processo_id) DO UPDATE SET
+        numero_protocolo = EXCLUDED.numero_protocolo,
+        robo_atualizado_em = EXCLUDED.robo_atualizado_em,
+        veredito = EXCLUDED.veredito,
+        veredito_label = EXCLUDED.veredito_label,
+        cobertura_pct = EXCLUDED.cobertura_pct,
+        cobertura_faixa = EXCLUDED.cobertura_faixa,
+        criticos_count = EXCLUDED.criticos_count,
+        atencao_count = EXCLUDED.atencao_count,
+        ok_count = EXCLUDED.ok_count,
+        exigencias_count = EXCLUDED.exigencias_count,
+        atos_count = EXCLUDED.atos_count,
+        webri_semaforo = EXCLUDED.webri_semaforo,
+        modelos_7ri_json = EXCLUDED.modelos_7ri_json,
+        resultado_json = EXCLUDED.resultado_json,
+        executado_por_id = EXCLUDED.executado_por_id,
+        executado_por_nome = EXCLUDED.executado_por_nome,
+        duracao_ms = EXCLUDED.duracao_ms,
+        gerado_em = now(),
+        atualizado_em = now();
+    `;
+    return resumo;
+  } catch (err) {
+    if (isTabelaPreQualAusente(err)) return null;
+    throw err;
+  }
+}
+
+export async function listarPreQualificacoesFila(params: {
+  tenantId: string;
+  recepcaoProcessoIds: readonly number[];
+}): Promise<Record<number, PreQualificacaoFilaResumoDTO>> {
+  const ids = params.recepcaoProcessoIds.filter((n) => Number.isInteger(n) && n > 0);
+  if (ids.length === 0) return {};
+
+  try {
+    const rows = await prisma.$queryRaw<RawPreQualRow[]>`
+      SELECT
+        recepcao_processo_id, numero_protocolo, robo_atualizado_em,
+        veredito, veredito_label, cobertura_pct, cobertura_faixa,
+        criticos_count, atencao_count, ok_count, exigencias_count, atos_count,
+        webri_semaforo, modelos_7ri_json, executado_por_nome, gerado_em
+      FROM fiorix_ia.ia_pre_qualificacao_fila
+      WHERE tenant_id = ${params.tenantId}
+        AND recepcao_processo_id = ANY(${ids}::int[]);
+    `;
+    const out: Record<number, PreQualificacaoFilaResumoDTO> = {};
+    for (const r of rows) {
+      out[Number(r.recepcao_processo_id)] = mapRawPreQualResumo(r);
+    }
+    return out;
+  } catch (err) {
+    if (isTabelaPreQualAusente(err)) return {};
+    return {};
+  }
+}
+
+export async function carregarPreQualificacaoSalva(params: {
+  tenantId: string;
+  recepcaoProcessoId: number;
+}): Promise<{
+  resumo: PreQualificacaoFilaResumoDTO;
+  analise: PreAnaliseResultadoDTO;
+} | null> {
+  try {
+    const rows = await prisma.$queryRaw<RawPreQualRow[]>`
+      SELECT
+        recepcao_processo_id, numero_protocolo, robo_atualizado_em,
+        veredito, veredito_label, cobertura_pct, cobertura_faixa,
+        criticos_count, atencao_count, ok_count, exigencias_count, atos_count,
+        webri_semaforo, modelos_7ri_json, executado_por_nome, gerado_em, resultado_json
+      FROM fiorix_ia.ia_pre_qualificacao_fila
+      WHERE tenant_id = ${params.tenantId}
+        AND recepcao_processo_id = ${params.recepcaoProcessoId}
+      LIMIT 1;
+    `;
+    const row = rows[0];
+    if (!row || !row.resultado_json || typeof row.resultado_json !== 'object') {
+      return null;
+    }
+    return {
+      resumo: mapRawPreQualResumo(row),
+      analise: row.resultado_json as PreAnaliseResultadoDTO,
+    };
+  } catch (err) {
+    if (isTabelaPreQualAusente(err)) return null;
+    return null;
+  }
+}
+
+export async function executarPreQualificacaoPorProtocolo(params: {
+  tenantId: string;
+  userId: string;
+  usuarioNome: string;
+  recepcaoProcessoId: number;
+  incluirWebri?: boolean;
+  usarLlm?: boolean;
+}): Promise<
+  | {
+      ok: true;
+      statusHttp: 200;
+      analise: PreAnaliseResultadoDTO;
+      resumo: PreQualificacaoFilaResumoDTO;
+    }
+  | {
+      ok: false;
+      statusHttp: number;
+      error: string;
+    }
+> {
+  const dossieRes = await buscarDossieQualificacaoViaConnector({
+    tenantId: params.tenantId,
+    userId: params.userId,
+    recepcaoProcessoId: params.recepcaoProcessoId,
+  });
+
+  if (!dossieRes.ok || !dossieRes.data?.dossie) {
+    return {
+      ok: false,
+      statusHttp: dossieRes.statusHttp || 503,
+      error: dossieRes.error || 'Dossiê não encontrado no SiplanIA.',
+    };
+  }
+
+  const dossie = dossieRes.data.dossie;
+  let contraditorioWebri: QualificacaoContraditorioWebriDTO | null = null;
+
+  if (params.incluirWebri !== false && dossie.matriculas.length > 0) {
+    const ultimosAtosSiplania: Record<string, number | null> = {};
+    for (const m of dossie.matriculas) {
+      ultimosAtosSiplania[m.numeroMatricula] = m.ultimoAtoSequencia ?? null;
+    }
+    const protoRaw =
+      dossie.processo.numeroProtocoloExterno ||
+      dossie.processo.protocoloLocal ||
+      null;
+    const webriRes = await consultarContraditorioWebriViaConnector({
+      tenantId: params.tenantId,
+      userId: params.userId,
+      numeroProtocolo: protoRaw,
+      matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+      siplaniaRoboAtualizadoEm: dossie.processo.roboAtualizadoEm ?? null,
+      ultimosAtosSiplania,
+    }).catch(() => null);
+
+    if (webriRes?.ok && webriRes.data?.contraditorioWebri) {
+      contraditorioWebri = webriRes.data.contraditorioWebri;
+    }
+  }
+
+  const analise = await executarPreAnaliseAssistida({
+    tenantId: params.tenantId,
+    usuarioId: params.userId,
+    usuarioNome: params.usuarioNome,
+    dossie,
+    contraditorioWebri,
+    usarLlm: params.usarLlm ?? false,
+  });
+
+  const protoRef = String(
+    dossie.processo.numeroProtocoloExterno ||
+      dossie.processo.protocoloLocal ||
+      dossie.processo.id,
+  );
+  const resumo = resumirPreAnaliseParaFila({
+    recepcaoProcessoId: dossie.processo.id,
+    numeroProtocolo: protoRef,
+    roboAtualizadoEm: dossie.processo.roboAtualizadoEm ?? null,
+    webriSemaforo: contraditorioWebri?.webriOk ? contraditorioWebri.semaforo : null,
+    usuarioNome: params.usuarioNome,
+    analise,
+  });
+
+  return {
+    ok: true,
+    statusHttp: 200,
+    analise,
+    resumo,
   };
 }

@@ -79,13 +79,18 @@ import {
   podePapelRegistralAprovarWebri,
 } from '@/lib/qualificacao-registral/outorgas-engine';
 import {
+  classificarFiltroPreQualificacao,
   executarPreAnaliseTituloMatricula,
   formatarResumoParecerParaTrilha,
+  isPreQualificacaoDesatualizada,
   mesclarChecklistSugerido,
   mesclarExigenciasSemDuplicar,
   normalizarSqlDigitos,
   parsePercentualNumerico,
   parseValorMonetarioBr,
+  preQualificacaoVereditoMeta,
+  resumirPreAnaliseParaFila,
+  selecionarCandidatosTriagemLote,
   validarCnpjMatematico,
   validarCpfMatematico,
   vincularModeloBiblioteca7Ri,
@@ -2000,5 +2005,177 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(serverSrc).toContain('listarModelosNotaTenant');
     expect(serverSrc).toContain('achadosJuridicosAdicionais');
     expect(serverSrc).toContain('validarCitacoesClosedBook');
+  });
+
+  it('Fase 2 — Pré-Qualificação Automática em Lote na Fila (seleção, selos, desatualização, migration RLS e rotas)', () => {
+    const mkFila = (id: number, roboStatus: string, natureza = 'Venda e Compra', roboAtualizadoEm = '2026-12-21T18:00:00Z') => ({
+      id,
+      webriIdentificador: null,
+      protocoloLocal: 655000 + id,
+      numeroProtocoloExterno: String(655000 + id),
+      naturezaDescricao: natureza,
+      roboStatus,
+      roboAtualizadoEm,
+      dataBaseProtocolo: '2026-12-21',
+      dataLimiteValidade: null,
+      dataLimiteTemPendencia: false,
+      encerradoEm: null,
+      temResumoEscritura: true,
+      matriculas: ['266433'],
+    });
+
+    const mkResumo = (id: number, veredito: 'APTO_PARA_REVISAO' | 'EXIGENCIAS_DETECTADAS' | 'BLOQUEIO_PRIORIDADE_OU_ONUS' | 'PENDENTE_CONFERENCIA_VISUAL', roboAtualizadoEm = '2026-12-21T18:00:00Z') => ({
+      recepcaoProcessoId: id,
+      numeroProtocolo: String(655000 + id),
+      roboAtualizadoEm,
+      veredito,
+      vereditoLabel: veredito,
+      coberturaPct: 80,
+      coberturaFaixa: 'ALTA' as const,
+      criticos: veredito === 'APTO_PARA_REVISAO' ? 0 : 1,
+      atencao: 0,
+      ok: 2,
+      exigencias: veredito === 'EXIGENCIAS_DETECTADAS' ? 2 : 0,
+      atos: 1,
+      webriSemaforo: 'VERDE',
+      modelos7Ri: ['FISC-001'],
+      executadoPorNome: 'Teste',
+      geradoEm: '2026-12-21T18:05:00Z',
+    });
+
+    // Seleção de candidatos em lote
+    const fila = [
+      mkFila(1, 'concluido'), // elegível (sem pré-análise)
+      mkFila(2, 'concluido'), // já analisado e atualizado -> pula
+      mkFila(3, 'concluido', 'Venda e Compra', '2026-12-21T19:00:00Z'), // desatualizado -> inclui!
+      mkFila(4, 'concluido', 'Certidão de Inteiro Teor'), // oculto se ocultarCertidoes=true
+      mkFila(5, 'concluido'), // finalizado humano -> pula
+      mkFila(6, 'aguardando'), // robô não concluído -> pula
+    ];
+    const preQual = {
+      2: mkResumo(2, 'APTO_PARA_REVISAO', '2026-12-21T18:00:00Z'),
+      3: mkResumo(3, 'EXIGENCIAS_DETECTADAS', '2026-12-21T18:00:00Z'),
+    };
+    const dossies = {
+      5: { statusCanonico: 'HOMOLOGADO_PARA_WEBRI' },
+    };
+
+    const selecionados = selecionarCandidatosTriagemLote({
+      fila,
+      dossiesPorProcesso: dossies,
+      preQualPorProcesso: preQual,
+      ocultarCertidoes: true,
+      reprocessarTodos: false,
+      maxItens: 10,
+    });
+    expect(selecionados.map((i) => i.id)).toEqual([1, 3]);
+
+    const reprocessar = selecionarCandidatosTriagemLote({
+      fila,
+      dossiesPorProcesso: dossies,
+      preQualPorProcesso: preQual,
+      ocultarCertidoes: false,
+      reprocessarTodos: true,
+      maxItens: 10,
+    });
+    expect(reprocessar.map((i) => i.id)).toEqual([1, 2, 3, 4]);
+
+    // Classificação, desatualização e selos sem jargões WORM/Gate
+    expect(isPreQualificacaoDesatualizada(preQual[3], '2026-12-21T19:00:00Z')).toBe(true);
+    expect(isPreQualificacaoDesatualizada(preQual[2], '2026-12-21T18:00:00Z')).toBe(false);
+    expect(classificarFiltroPreQualificacao(undefined)).toBe('nao_analisado');
+    expect(classificarFiltroPreQualificacao(preQual[2])).toBe('pre_apto');
+    expect(classificarFiltroPreQualificacao(preQual[3])).toBe('pre_exigencia');
+    expect(classificarFiltroPreQualificacao(mkResumo(9, 'BLOQUEIO_PRIORIDADE_OU_ONUS'))).toBe('bloqueio');
+    expect(classificarFiltroPreQualificacao(mkResumo(10, 'PENDENTE_CONFERENCIA_VISUAL'))).toBe('conf_visual');
+
+    for (const v of [
+      'APTO_PARA_REVISAO',
+      'EXIGENCIAS_DETECTADAS',
+      'BLOQUEIO_PRIORIDADE_OU_ONUS',
+      'PENDENTE_CONFERENCIA_VISUAL',
+    ] as const) {
+      const m = preQualificacaoVereditoMeta(v);
+      expect(m.shortLabel.length).toBeGreaterThan(2);
+      expect(m.tooltipBase).not.toMatch(/\b(WORM|Gate)\b/i);
+    }
+
+    const r = resumirPreAnaliseParaFila({
+      recepcaoProcessoId: 77,
+      numeroProtocolo: '655077',
+      roboAtualizadoEm: '2026-12-21T18:00:00Z',
+      webriSemaforo: 'VERDE',
+      usuarioNome: 'Escrevente Teste',
+      analise: {
+        veredito: 'APTO_PARA_REVISAO',
+        vereditoLabel: 'Apto para revisão final',
+        vereditoResumo: 'Sem pendências.',
+        divergencias: [],
+        checagensOk: [],
+        atosSugeridos: [],
+        exigenciasSugeridas: [],
+        checklistSugerido: [],
+        nivelConfianca: {
+          percentual: 85,
+          faixa: 'ALTA',
+          label: 'Cobertura 85% (Alta)',
+          itensVerificadosAuto: 4,
+          itensTotal: 5,
+          motivosReducao: [],
+        },
+        modelos7RiVinculados: ['FISC-001'],
+        consultaBaseIaSugerida: '',
+        contadores: { criticos: 0, atencao: 0, ok: 3, atos: 1 },
+        modoAnalise: 'DETERMINISTICO',
+        modoBuscaBaseIa: 'FTS_DETERMINISTICO',
+        modeloLlm: 'deterministico-7ri',
+        sinteseExecutiva: 'OK',
+        proximosPassos: [],
+        fontesVerificadas: [],
+        avisoVigencia: '',
+        duracaoMs: 120,
+        geradoEm: '2026-12-21T18:05:00Z',
+      },
+    });
+    expect(r.coberturaPct).toBe(85);
+    expect(r.modelos7Ri).toEqual(['FISC-001']);
+
+    // Contrato da migration SQL (RLS deny-by-default sem FORCE)
+    const migPath = path.join(
+      process.cwd(),
+      'supabase/migrations/20261221210000_create_fiorix_ia_pre_qualificacao_fila.sql',
+    );
+    const migSql = fs.readFileSync(migPath, 'utf8');
+    const migActiveSql = migSql
+      .split(/\r?\n/)
+      .map((line) => line.replace(/--.*$/, ''))
+      .join('\n');
+    expect(migActiveSql).toContain('fiorix_ia.ia_pre_qualificacao_fila');
+    expect(migActiveSql).toContain('UNIQUE (tenant_id, recepcao_processo_id)');
+    expect(migActiveSql).toContain('ENABLE ROW LEVEL SECURITY');
+    expect(migActiveSql).toContain('REVOKE ALL ON TABLE fiorix_ia.ia_pre_qualificacao_fila');
+    expect(migActiveSql).not.toMatch(/FORCE ROW LEVEL SECURITY/i);
+
+    // Contratos das rotas e UI
+    const routeSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/app/api/qualificacao-registral/pre-analise/route.ts'),
+      'utf8',
+    );
+    expect(routeSrc).toContain('por_protocolo');
+    expect(routeSrc).toContain('isSameOriginRequest');
+    expect(routeSrc).toContain('export async function GET');
+
+    const filaRouteSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/app/api/qualificacao-registral/fila/route.ts'),
+      'utf8',
+    );
+    expect(filaRouteSrc).toContain('preQualificacoesPorProcesso');
+
+    const mesaSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
+      'utf8',
+    );
+    expect(mesaSrc).toContain('Pré-Qualificar Concluídos');
+    expect(mesaSrc).toContain('Reanalisar Concluídos');
   });
 });

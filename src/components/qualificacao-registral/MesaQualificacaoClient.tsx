@@ -101,10 +101,16 @@ import {
 } from '@/lib/qualificacao-registral/modelos-nota-engine';
 import type { FiorixIaRespostaAssistenteDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import {
+  classificarFiltroPreQualificacao,
   formatarResumoParecerParaTrilha,
+  isPreQualificacaoDesatualizada,
   mesclarChecklistSugerido,
   mesclarExigenciasSemDuplicar,
+  preQualificacaoVereditoMeta,
+  selecionarCandidatosTriagemLote,
+  type FiltroPreQualificacaoFila,
   type PreAnaliseResultadoDTO,
+  type PreQualificacaoFilaResumoDTO,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
 import {
   carregarArquivoOriginalViaConnector,
@@ -335,6 +341,18 @@ export function MesaQualificacaoClient({
   const [searchProtocolo, setSearchProtocolo] = useState('');
   const [remoteSearchTerm, setRemoteSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todos' | RoboBucket>('todos');
+  const [filtroPreQual, setFiltroPreQual] = useState<FiltroPreQualificacaoFila>('todos');
+  const [preQualPorProcesso, setPreQualPorProcesso] = useState<Record<number, PreQualificacaoFilaResumoDTO>>({});
+  const [triagemLoteAtiva, setTriagemLoteAtiva] = useState(false);
+  const [triagemProgresso, setTriagemProgresso] = useState<{
+    atual: number;
+    total: number;
+    protocoloAtual: string | null;
+    concluidos: number;
+    falhas: number;
+  } | null>(null);
+  const triagemAbortRef = useRef(false);
+  const activeProcessoIdRef = useRef<number | null>(null);
   const [ocultarCertidoes, setOcultarCertidoes] = useState(false);
   const [sortState, setSortState] = useState<FilaSortState>({ key: 'protocolo', dir: 'desc' });
   const [pageSize, setPageSize] = useState<PageSize>(12);
@@ -655,6 +673,13 @@ export function MesaQualificacaoClient({
         return;
       }
       setPreAnalise(body.analise as PreAnaliseResultadoDTO);
+      if (body.resumo && typeof body.resumo === 'object') {
+        const resumo = body.resumo as PreQualificacaoFilaResumoDTO;
+        setPreQualPorProcesso((prev) => ({
+          ...prev,
+          [resumo.recepcaoProcessoId]: resumo,
+        }));
+      }
     } catch {
       setErroPreAnalise('Erro de comunicação ao executar a análise Título × Matrícula.');
     } finally {
@@ -840,6 +865,11 @@ export function MesaQualificacaoClient({
       if (body.dossiesPorProcesso && typeof body.dossiesPorProcesso === 'object') {
         setDossiesPorProcesso(body.dossiesPorProcesso as Record<number, DossieFiorixResumoFilaDTO>);
       }
+      if (body.preQualificacoesPorProcesso && typeof body.preQualificacoesPorProcesso === 'object') {
+        setPreQualPorProcesso(
+          body.preQualificacoesPorProcesso as Record<number, PreQualificacaoFilaResumoDTO>,
+        );
+      }
       setRemoteSearchTerm(term);
       setCurrentPage(1);
       setHasMoreRemote(!term && items.length >= 40);
@@ -888,6 +918,18 @@ export function MesaQualificacaoClient({
         return merged;
       });
       setHasMoreRemote(novos.length >= 40);
+      if (body.dossiesPorProcesso && typeof body.dossiesPorProcesso === 'object') {
+        setDossiesPorProcesso((prev) => ({
+          ...prev,
+          ...(body.dossiesPorProcesso as Record<number, DossieFiorixResumoFilaDTO>),
+        }));
+      }
+      if (body.preQualificacoesPorProcesso && typeof body.preQualificacoesPorProcesso === 'object') {
+        setPreQualPorProcesso((prev) => ({
+          ...prev,
+          ...(body.preQualificacoesPorProcesso as Record<number, PreQualificacaoFilaResumoDTO>),
+        }));
+      }
       if (body.coletadoEm) setColetadoEm(body.coletadoEm);
       if (body.aviso) setAvisoFila(String(body.aviso));
     } catch {
@@ -1116,6 +1158,7 @@ export function MesaQualificacaoClient({
       setPainel1Mode('original');
       setPainel2Mode('ken');
       setContraditorioLiveOk(false);
+      activeProcessoIdRef.current = recepcaoProcessoId;
       webriReqSeqRef.current += 1;
       setContraditorioWebri(null);
       setLoadingContraditorioWebri(false);
@@ -1134,6 +1177,25 @@ export function MesaQualificacaoClient({
       setErroPreAnalise(null);
       setLoadingFiorixDossie(true);
       setLoadingDossie(true);
+
+      // Carrega pré-qualificação salva em segundo plano (com proteção contra troca rápida de protocolo)
+      if (preQualPorProcesso[recepcaoProcessoId]) {
+        fetch(`/api/qualificacao-registral/pre-analise?recepcaoProcessoId=${recepcaoProcessoId}`, {
+          cache: 'no-store',
+        })
+          .then(async (r) => {
+            const j = await r.json().catch(() => null);
+            if (
+              activeProcessoIdRef.current === recepcaoProcessoId &&
+              r.ok &&
+              j?.ok &&
+              j.analise
+            ) {
+              setPreAnalise(j.analise as PreAnaliseResultadoDTO);
+            }
+          })
+          .catch(() => {});
+      }
 
       const fiorixPromise = fetch(
         `/api/qualificacao-registral/dossie-fiorix?recepcaoProcessoId=${recepcaoProcessoId}`,
@@ -1181,7 +1243,7 @@ export function MesaQualificacaoClient({
         setLoadingDossie(false);
       }
     },
-    [carregarMatriculaKen, revalidarContraditorioWebri, revokeDocBlobUrl, selecionarDocumento, syncFiorixState],
+    [carregarMatriculaKen, preQualPorProcesso, revalidarContraditorioWebri, revokeDocBlobUrl, selecionarDocumento, syncFiorixState],
   );
 
   const abrirDossie = useCallback(
@@ -1636,6 +1698,146 @@ export function MesaQualificacaoClient({
     [checklistDraft],
   );
 
+  const preQualStats = useMemo(() => {
+    const stats = {
+      totalAnalisados: 0,
+      pre_apto: 0,
+      pre_exigencia: 0,
+      bloqueio: 0,
+      conf_visual: 0,
+      nao_analisado: 0,
+    };
+    for (const item of fila) {
+      const resumo = preQualPorProcesso[item.id];
+      const bucket = classificarFiltroPreQualificacao(resumo);
+      stats[bucket] += 1;
+      if (resumo) stats.totalAnalisados += 1;
+    }
+    return stats;
+  }, [fila, preQualPorProcesso]);
+
+  const candidatosTriagem = useMemo(
+    () =>
+      selecionarCandidatosTriagemLote({
+        fila,
+        dossiesPorProcesso,
+        preQualPorProcesso,
+        ocultarCertidoes,
+        reprocessarTodos: false,
+        maxItens: 25,
+      }),
+    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso],
+  );
+
+  const candidatosReanalise = useMemo(
+    () =>
+      selecionarCandidatosTriagemLote({
+        fila,
+        dossiesPorProcesso,
+        preQualPorProcesso,
+        ocultarCertidoes,
+        reprocessarTodos: true,
+        maxItens: 25,
+      }),
+    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso],
+  );
+
+  const executarTriagemLote = useCallback(
+    async (reprocessarTodos = false) => {
+      if (triagemLoteAtiva) return;
+      const lista = reprocessarTodos ? candidatosReanalise : candidatosTriagem;
+      if (lista.length === 0) {
+        showFiorixFeedback(
+          'ok',
+          'Todos os protocolos concluídos visíveis já estão pré-qualificados e atualizados.',
+        );
+        return;
+      }
+
+      triagemAbortRef.current = false;
+      setTriagemLoteAtiva(true);
+      setTriagemProgresso({
+        atual: 0,
+        total: lista.length,
+        protocoloAtual: null,
+        concluidos: 0,
+        falhas: 0,
+      });
+
+      let concluidos = 0;
+      let falhas = 0;
+
+      try {
+        for (let i = 0; i < lista.length; i += 1) {
+          if (triagemAbortRef.current) break;
+          const item = lista[i];
+          const protoLabel = String(
+            item.numeroProtocoloExterno || item.protocoloLocal || item.id,
+          );
+          setTriagemProgresso({
+            atual: i + 1,
+            total: lista.length,
+            protocoloAtual: protoLabel,
+            concluidos,
+            falhas,
+          });
+
+          try {
+            const res = await fetch('/api/qualificacao-registral/pre-analise', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mode: 'por_protocolo',
+                recepcaoProcessoId: item.id,
+                incluirWebri: true,
+                usarLlm: false,
+              }),
+            });
+            const body = await res.json().catch(() => null);
+            if (res.ok && body?.ok && body?.resumo) {
+              const resumo = body.resumo as PreQualificacaoFilaResumoDTO;
+              setPreQualPorProcesso((prev) => ({
+                ...prev,
+                [resumo.recepcaoProcessoId]: resumo,
+              }));
+              concluidos += 1;
+            } else {
+              falhas += 1;
+            }
+          } catch {
+            falhas += 1;
+          }
+
+          if (i < lista.length - 1 && !triagemAbortRef.current) {
+            await new Promise((resolve) => setTimeout(resolve, 150));
+          }
+        }
+      } finally {
+        const interrompida = triagemAbortRef.current;
+        setTriagemLoteAtiva(false);
+        setTriagemProgresso(null);
+        if (interrompida) {
+          showFiorixFeedback(
+            'ok',
+            `Pré-qualificação pausada: ${concluidos} protocolo(s) analisado(s)${falhas > 0 ? `, ${falhas} falha(s)` : ''}.`,
+          );
+        } else {
+          showFiorixFeedback(
+            falhas > 0 && concluidos === 0 ? 'err' : 'ok',
+            `Pré-qualificação concluída: ${concluidos} protocolo(s) analisado(s)${falhas > 0 ? `, ${falhas} falha(s)` : ''}. Revise e valide os resultados no Estúdio.`,
+          );
+        }
+      }
+    },
+    [candidatosReanalise, candidatosTriagem, showFiorixFeedback, triagemLoteAtiva],
+  );
+
+  useEffect(() => {
+    return () => {
+      triagemAbortRef.current = true;
+    };
+  }, []);
+
   const filteredFila = useMemo(() => {
     const q = searchProtocolo.trim().toLowerCase();
     const applyLocalText = Boolean(q && q !== remoteSearchTerm.trim().toLowerCase());
@@ -1649,6 +1851,12 @@ export function MesaQualificacaoClient({
       }
       if (statusFilter !== 'todos' && classifyRoboStatus(item.roboStatus) !== statusFilter) {
         return false;
+      }
+      if (filtroPreQual !== 'todos') {
+        const pq = preQualPorProcesso[item.id];
+        if (classificarFiltroPreQualificacao(pq) !== filtroPreQual) {
+          return false;
+        }
       }
       if (ocultarCertidoes && isCertidaoItem(item)) {
         return false;
@@ -1669,7 +1877,7 @@ export function MesaQualificacaoClient({
     });
 
     return sortFilaQualificacao(list, sortState);
-  }, [abaOperacional, dossiesPorProcesso, fila, ocultarCertidoes, remoteSearchTerm, searchProtocolo, sortState, statusFilter]);
+  }, [abaOperacional, dossiesPorProcesso, fila, filtroPreQual, ocultarCertidoes, preQualPorProcesso, remoteSearchTerm, searchProtocolo, sortState, statusFilter]);
 
   const handleSortColumn = useCallback((key: FilaSortKey) => {
     setSortState((prev) =>
@@ -1691,12 +1899,14 @@ export function MesaQualificacaoClient({
   const showEnd = Math.min(filteredFila.length, pageStartIdx + pageSize);
   const hasActiveFilters =
     statusFilter !== 'todos' ||
+    filtroPreQual !== 'todos' ||
     ocultarCertidoes ||
     Boolean(searchProtocolo.trim()) ||
     Boolean(remoteSearchTerm.trim());
 
   const limparFiltrosFila = useCallback(() => {
     setStatusFilter('todos');
+    setFiltroPreQual('todos');
     setOcultarCertidoes(false);
     setSearchProtocolo('');
     setCurrentPage(1);
@@ -2117,7 +2327,101 @@ export function MesaQualificacaoClient({
                   Connector offline / aguardando OTA
                 </span>
               )}
+
+              <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                {triagemLoteAtiva ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triagemAbortRef.current = true;
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 px-3 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-600 hover:text-white dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200"
+                  >
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <span>
+                      Parar ({triagemProgresso?.atual ?? 0}/{triagemProgresso?.total ?? 0})
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={candidatosReanalise.length === 0 || connectorOnline === false}
+                    onClick={() => void executarTriagemLote(candidatosTriagem.length === 0)}
+                    title="Analisa automaticamente os protocolos concluídos pelo robô SiplanIA (somente leitura) para facilitar a validação final do escrevente autorizado."
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    <span>
+                      {candidatosTriagem.length > 0
+                        ? `Pré-Qualificar Concluídos (${candidatosTriagem.length})`
+                        : 'Reanalisar Concluídos'}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            {triagemLoteAtiva && triagemProgresso && (
+              <div className="space-y-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">
+                    Pré-qualificando protocolo{' '}
+                    <span className="font-mono">#{triagemProgresso.protocoloAtual ?? '—'}</span>{' '}
+                    ({triagemProgresso.atual} de {triagemProgresso.total})
+                  </span>
+                  <span className="font-mono text-[10.5px]">
+                    {triagemProgresso.concluidos} OK · {triagemProgresso.falhas} falha(s)
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-indigo-200/70 dark:bg-indigo-500/20">
+                  <div
+                    className="h-full rounded-full bg-indigo-600 transition-all dark:bg-indigo-400"
+                    style={{
+                      width: `${triagemProgresso.total > 0 ? Math.round((triagemProgresso.atual / triagemProgresso.total) * 100) : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {preQualStats.totalAnalisados > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="mr-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Pré-Qualificação:
+                </span>
+                {(
+                  [
+                    { id: 'todos' as const, label: 'Todos', count: fila.length, dot: 'bg-slate-400' },
+                    { id: 'pre_apto' as const, label: 'Pré-Apto', count: preQualStats.pre_apto, dot: 'bg-emerald-500' },
+                    { id: 'pre_exigencia' as const, label: 'Pré-Exigência', count: preQualStats.pre_exigencia, dot: 'bg-amber-500' },
+                    { id: 'bloqueio' as const, label: 'Bloqueio', count: preQualStats.bloqueio, dot: 'bg-rose-500' },
+                    { id: 'conf_visual' as const, label: 'Conf. Visual', count: preQualStats.conf_visual, dot: 'bg-orange-500' },
+                    { id: 'nao_analisado' as const, label: 'Sem pré-análise', count: preQualStats.nao_analisado, dot: 'bg-slate-300' },
+                  ]
+                ).map((chip) => {
+                  const active = filtroPreQual === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => {
+                        setFiltroPreQual(chip.id);
+                        setCurrentPage(1);
+                      }}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                        active
+                          ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-white' : chip.dot}`} />
+                      <span>{chip.label}</span>
+                      <span className="font-mono tabular-nums">({chip.count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Linha B: Ordenação + Busca instantânea/remota */}
             <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
@@ -2336,13 +2640,46 @@ export function MesaQualificacaoClient({
                                   </span>
                                 )}
                               </div>
-                              {statusFiorix && (
+                              {(statusFiorix || preQualPorProcesso[item.id]) && (
                                 <div className="flex flex-wrap items-center gap-1">
-                                  <span
-                                    className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${statusFiorix.badgeClass}`}
-                                  >
-                                    {statusFiorix.shortLabel}
-                                  </span>
+                                  {statusFiorix && (
+                                    <span
+                                      className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${statusFiorix.badgeClass}`}
+                                    >
+                                      {statusFiorix.shortLabel}
+                                    </span>
+                                  )}
+                                  {(() => {
+                                    const pq = preQualPorProcesso[item.id];
+                                    const finalizadoHumano =
+                                      dossieResumo &&
+                                      (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+                                        dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
+                                        dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA');
+                                    if (!pq || finalizadoHumano) return null;
+                                    const pqMeta = preQualificacaoVereditoMeta(pq.veredito);
+                                    const desat = isPreQualificacaoDesatualizada(
+                                      pq,
+                                      item.roboAtualizadoEm,
+                                    );
+                                    return (
+                                      <span
+                                        title={`${pqMeta.tooltipBase} Cobertura: ${pq.coberturaPct}%.${desat ? ' (Robô atualizado após esta pré-análise.)' : ''}`}
+                                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${pqMeta.badgeClass}`}
+                                      >
+                                        <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
+                                        <span>
+                                          {pqMeta.shortLabel}
+                                          {pq.veredito === 'EXIGENCIAS_DETECTADAS' && pq.exigencias > 0
+                                            ? ` · ${pq.exigencias}`
+                                            : pq.veredito === 'APTO_PARA_REVISAO'
+                                              ? ` · ${pq.coberturaPct}%`
+                                              : ''}
+                                          {desat ? ' ↻' : ''}
+                                        </span>
+                                      </span>
+                                    );
+                                  })()}
                                   {dossieResumo?.qualificadorAtualNome && (
                                     <span className="max-w-[120px] truncate text-[10px] text-slate-500 dark:text-slate-400">
                                       {dossieResumo.qualificadorAtualNome}
@@ -2522,6 +2859,25 @@ export function MesaQualificacaoClient({
                               {statusFiorix.shortLabel}
                             </span>
                           )}
+                          {(() => {
+                            const pq = preQualPorProcesso[item.id];
+                            const finalizadoHumano =
+                              dossieResumo &&
+                              (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+                                dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
+                                dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA');
+                            if (!pq || finalizadoHumano) return null;
+                            const pqMeta = preQualificacaoVereditoMeta(pq.veredito);
+                            return (
+                              <span
+                                title={`${pqMeta.tooltipBase} Cobertura: ${pq.coberturaPct}%.`}
+                                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${pqMeta.badgeClass}`}
+                              >
+                                <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
+                                <span>{pqMeta.shortLabel}</span>
+                              </span>
+                            );
+                          })()}
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {dossieResumo && permissaoDesistir?.permitido && (

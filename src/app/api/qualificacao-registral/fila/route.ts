@@ -7,6 +7,8 @@ import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
 } from '@/lib/qualificacao-registral/permissions';
+import type { PreQualificacaoFilaResumoDTO } from '@/lib/qualificacao-registral/pre-analise-engine';
+import { listarPreQualificacoesFila } from '@/lib/qualificacao-registral/pre-analise-server';
 import { listarNormasRadarQualificacao } from '@/lib/qualificacao-registral/radar-bridge';
 
 export const dynamic = 'force-dynamic';
@@ -37,10 +39,11 @@ export async function GET(req: Request) {
     const filaItems = filaRes.data?.items ?? [];
     const dossiesPorProcesso: Record<number, DossieFiorixResumoFilaDTO> = {};
     const resumoDossiesTenant: Record<string, number> = {};
+    let preQualificacoesPorProcesso: Record<number, PreQualificacaoFilaResumoDTO> = {};
 
     try {
       const ids = filaItems.map((i) => i.id).filter((n) => Number.isInteger(n) && n > 0);
-      const [rows, grouped] = await Promise.all([
+      const [rows, grouped, preQualMap] = await Promise.all([
         ids.length > 0
           ? prisma.fiorixQualificacaoDossie.findMany({
               where: {
@@ -54,6 +57,10 @@ export async function GET(req: Request) {
           where: { tenantId: ctx.tenantId },
           _count: { _all: true },
         }),
+        listarPreQualificacoesFila({
+          tenantId: ctx.tenantId,
+          recepcaoProcessoIds: ids,
+        }),
       ]);
       for (const row of rows) {
         dossiesPorProcesso[row.recepcaoProcessoId] = serializeDossieResumoFila(row);
@@ -61,6 +68,7 @@ export async function GET(req: Request) {
       for (const g of grouped) {
         resumoDossiesTenant[g.statusCanonico] = g._count._all;
       }
+      preQualificacoesPorProcesso = preQualMap;
     } catch {
       // Fallback resiliente caso a migration ainda não esteja aplicada no ambiente
     }
@@ -73,6 +81,7 @@ export async function GET(req: Request) {
         fila: filaItems,
         dossiesPorProcesso,
         resumoDossiesTenant,
+        preQualificacoesPorProcesso,
         coletadoEm: filaRes.data?.coletadoEm ?? null,
         normas,
         acesso: {

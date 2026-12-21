@@ -19,7 +19,9 @@ import { formatAtoMetadata } from '@/lib/qualificacao-registral/ato-rtf-parser';
 import type {
   QualificacaoContraditorioWebriDTO,
   QualificacaoDossieDTO,
+  QualificacaoProcessoFilaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
+import { classifyRoboStatusBucket } from '@/lib/qualificacao-registral/fila-sort';
 import {
   CHECKLIST_REGISTRAL_PADRAO,
   FATORES_EXIGENCIA_META,
@@ -1723,4 +1725,179 @@ export function formatarResumoParecerParaTrilha(
 
   lines.push('Observação: análise de apoio revisável. Decisão final depende da conferência do escrevente qualificador.');
   return lines.join('\n').slice(0, 2800);
+}
+
+// ============================================================================
+// FASE 2 — Pré-Qualificação Automática em Lote na Fila (helpers puros)
+// ============================================================================
+
+export type FiltroPreQualificacaoFila =
+  | 'todos'
+  | 'pre_apto'
+  | 'pre_exigencia'
+  | 'bloqueio'
+  | 'conf_visual'
+  | 'nao_analisado';
+
+export interface PreQualificacaoFilaResumoDTO {
+  recepcaoProcessoId: number;
+  numeroProtocolo: string;
+  roboAtualizadoEm: string | null;
+  veredito: PreAnaliseVeredito;
+  vereditoLabel: string;
+  coberturaPct: number;
+  coberturaFaixa: 'ALTA' | 'MEDIA' | 'BAIXA';
+  criticos: number;
+  atencao: number;
+  ok: number;
+  exigencias: number;
+  atos: number;
+  webriSemaforo: string | null;
+  modelos7Ri: string[];
+  executadoPorNome: string;
+  geradoEm: string;
+}
+
+const STATUS_FINAIS_EXCLUIDOS_TRIAGEM = new Set([
+  'HOMOLOGADO_PARA_WEBRI',
+  'CONCLUIDO_WEBRI',
+  'DEVOLVIDO_NOTA',
+]);
+
+export function resumirPreAnaliseParaFila(params: {
+  recepcaoProcessoId: number;
+  numeroProtocolo: string;
+  roboAtualizadoEm: string | null | undefined;
+  webriSemaforo: string | null | undefined;
+  usuarioNome: string;
+  analise: PreAnaliseResultadoDTO;
+}): PreQualificacaoFilaResumoDTO {
+  return {
+    recepcaoProcessoId: params.recepcaoProcessoId,
+    numeroProtocolo: params.numeroProtocolo,
+    roboAtualizadoEm: params.roboAtualizadoEm ?? null,
+    veredito: params.analise.veredito,
+    vereditoLabel: params.analise.vereditoLabel,
+    coberturaPct: params.analise.nivelConfianca.percentual,
+    coberturaFaixa: params.analise.nivelConfianca.faixa,
+    criticos: params.analise.contadores.criticos,
+    atencao: params.analise.contadores.atencao,
+    ok: params.analise.contadores.ok,
+    exigencias: params.analise.exigenciasSugeridas.length,
+    atos: params.analise.contadores.atos,
+    webriSemaforo: params.webriSemaforo ?? null,
+    modelos7Ri: params.analise.modelos7RiVinculados,
+    executadoPorNome: params.usuarioNome,
+    geradoEm: params.analise.geradoEm,
+  };
+}
+
+export function preQualificacaoVereditoMeta(
+  veredito: PreAnaliseVeredito,
+): {
+  shortLabel: string;
+  badgeClass: string;
+  dotClass: string;
+  tooltipBase: string;
+} {
+  switch (veredito) {
+    case 'APTO_PARA_REVISAO':
+      return {
+        shortLabel: 'Pré-Apto',
+        badgeClass:
+          'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+        dotClass: 'bg-emerald-500',
+        tooltipBase: 'Sugestão automática sem divergências críticas — exige validação final do escrevente autorizado.',
+      };
+    case 'BLOQUEIO_PRIORIDADE_OU_ONUS':
+      return {
+        shortLabel: 'Bloqueio',
+        badgeClass:
+          'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
+        dotClass: 'bg-rose-500',
+        tooltipBase: 'Alerta de prioridade, bloqueio, fração ou ônus ativo — confira no WebRI e na matrícula.',
+      };
+    case 'PENDENTE_CONFERENCIA_VISUAL':
+      return {
+        shortLabel: 'Conf. Visual',
+        badgeClass:
+          'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300',
+        dotClass: 'bg-orange-500',
+        tooltipBase: 'Exige conferência visual direta do PDF original e da imagem .KEN.',
+      };
+    case 'EXIGENCIAS_DETECTADAS':
+    default:
+      return {
+        shortLabel: 'Pré-Exigência',
+        badgeClass:
+          'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200',
+        dotClass: 'bg-amber-500',
+        tooltipBase: 'Possíveis exigências detectadas automaticamente — revise antes de emitir Nota Devolutiva.',
+      };
+  }
+}
+
+export function classificarFiltroPreQualificacao(
+  resumo: PreQualificacaoFilaResumoDTO | null | undefined,
+): Exclude<FiltroPreQualificacaoFila, 'todos'> {
+  if (!resumo) return 'nao_analisado';
+  switch (resumo.veredito) {
+    case 'APTO_PARA_REVISAO':
+      return 'pre_apto';
+    case 'BLOQUEIO_PRIORIDADE_OU_ONUS':
+      return 'bloqueio';
+    case 'PENDENTE_CONFERENCIA_VISUAL':
+      return 'conf_visual';
+    case 'EXIGENCIAS_DETECTADAS':
+    default:
+      return 'pre_exigencia';
+  }
+}
+
+export function isPreQualificacaoDesatualizada(
+  resumo: PreQualificacaoFilaResumoDTO | null | undefined,
+  roboAtualizadoEmAtual: string | null | undefined,
+): boolean {
+  if (!resumo || !roboAtualizadoEmAtual) return false;
+  if (!resumo.roboAtualizadoEm) return true;
+  return resumo.roboAtualizadoEm !== roboAtualizadoEmAtual;
+}
+
+export function selecionarCandidatosTriagemLote(params: {
+  fila: readonly QualificacaoProcessoFilaDTO[];
+  dossiesPorProcesso: Readonly<Record<number, { statusCanonico?: string | null } | undefined>>;
+  preQualPorProcesso: Readonly<Record<number, PreQualificacaoFilaResumoDTO | undefined>>;
+  ocultarCertidoes?: boolean;
+  reprocessarTodos?: boolean;
+  maxItens?: number;
+}): QualificacaoProcessoFilaDTO[] {
+  const maxItens = Math.max(1, Math.min(50, params.maxItens ?? 25));
+  const out: QualificacaoProcessoFilaDTO[] = [];
+
+  for (const item of params.fila) {
+    if (classifyRoboStatusBucket(item.roboStatus) !== 'concluido') continue;
+    if (
+      params.ocultarCertidoes &&
+      /^certid[aã]o\b/i.test((item.naturezaDescricao || '').trim())
+    ) {
+      continue;
+    }
+
+    const dossieStatus = String(
+      params.dossiesPorProcesso[item.id]?.statusCanonico || '',
+    ).toUpperCase();
+    if (STATUS_FINAIS_EXCLUIDOS_TRIAGEM.has(dossieStatus)) continue;
+
+    if (!params.reprocessarTodos) {
+      const existente = params.preQualPorProcesso[item.id];
+      if (existente && !isPreQualificacaoDesatualizada(existente, item.roboAtualizadoEm)) {
+        continue;
+      }
+    }
+
+    out.push(item);
+    if (out.length >= maxItens) break;
+  }
+
+  return out;
 }
