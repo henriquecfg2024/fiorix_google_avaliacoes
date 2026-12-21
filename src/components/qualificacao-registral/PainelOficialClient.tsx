@@ -659,7 +659,7 @@ export function PainelOficialClient({
               },
               {
                 id: 'correicao' as const,
-                label: 'Auditoria (Correição)',
+                label: 'Andamentos',
                 count: itensFiltrados.length,
                 icon: ShieldCheck,
               },
