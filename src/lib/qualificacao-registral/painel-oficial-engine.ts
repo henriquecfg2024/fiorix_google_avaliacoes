@@ -411,7 +411,7 @@ export function gerarCsvCorreicaoCgjSp(
     'Hash Nota Devolutiva SHA-256',
     'Qtd Exigências',
     'Fatores Exigência',
-    'Eventos WORM (Trilha)',
+    'Registros de Auditoria',
     'Exportações DOCX',
     'Último Hash DOCX SHA-256',
   ];

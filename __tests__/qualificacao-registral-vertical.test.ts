@@ -1020,9 +1020,17 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'Aguard. aprovação',
     );
     expect(painelClientSrc).toContain('Fila de Aprovação');
-    expect(painelClientSrc).toContain('Aprovação / Análise');
+    expect(painelClientSrc).toContain('Em Andamento');
+    expect(painelClientSrc).toContain('Auditoria (Correição)');
+    expect(painelClientSrc).toContain('Registros Auditados');
+    expect(painelClientSrc).toContain(
+      'Pronto para Correição da CGJ-SP · Histórico Protegido contra Alterações',
+    );
     expect(painelClientSrc).not.toContain('Fila do Gate');
     expect(painelClientSrc).not.toContain('Gate Nominal');
+    expect(painelClientSrc).not.toContain('WORM');
+    expect(painelClientSrc).not.toContain('Formula Injection');
+    expect(painelClientSrc).not.toContain('fiorix_qualificacao_anotacoes');
 
     const mesaClientSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
@@ -1032,11 +1040,15 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(mesaClientSrc).toContain('Aprovação Humana Obrigatória');
     expect(mesaClientSrc).toContain('Decisão de Aprovação Final');
     expect(mesaClientSrc).toContain('sem aprovação');
+    expect(mesaClientSrc).not.toContain('WORM append-only');
+    expect(mesaClientSrc).toContain('Histórico protegido');
 
     const csvHeader = csv.split(/\r?\n/)[0] ?? '';
     expect(csvHeader).toContain('Decisão de Aprovação');
     expect(csvHeader).toContain('Responsável pela Aprovação');
     expect(csvHeader).toContain('Data da Aprovação (ISO)');
+    expect(csvHeader).toContain('Registros de Auditoria');
     expect(csvHeader).not.toMatch(/gate/i);
+    expect(csvHeader).not.toMatch(/worm/i);
   });
 });

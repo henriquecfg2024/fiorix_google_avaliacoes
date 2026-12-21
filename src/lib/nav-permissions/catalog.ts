@@ -116,7 +116,7 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         groupLabel: 'QUALIFICAÇÃO REGISTRAL',
         iconName: 'ShieldCheck',
         description: 'Cockpit do Oficial e Substituto: fila prioritária de aprovação, devoluções por fator, produtividade e exportação de Correição CGJ-SP',
-        keywords: ['painel do oficial', 'oficial', 'substituto', 'aprovação', 'aprovacao', 'liberação', 'correição', 'cgj', 'auditoria', 'worm', 'relatório', 'qualificação'],
+        keywords: ['painel do oficial', 'oficial', 'substituto', 'aprovação', 'aprovacao', 'liberação', 'correição', 'cgj', 'auditoria', 'histórico', 'relatório', 'qualificação'],
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO'],
       },
     ],

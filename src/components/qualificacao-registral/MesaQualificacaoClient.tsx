@@ -375,7 +375,7 @@ export function MesaQualificacaoClient({
   const [copiedAtoId, setCopiedAtoId] = useState<number | null>(null);
   const [atoTextoModo, setAtoTextoModo] = useState<Record<number, 'minuta' | 'nota'>>({});
 
-  // Dossiê persistido FIORIX (WORM append-only, Checklist, Nota Devolutiva e Gate Nominal)
+  // Dossiê persistido FIORIX (histórico protegido, Checklist, Nota Devolutiva e Aprovação Nominal)
   const [dossieFiorix, setDossieFiorix] = useState<DossieFiorixCompletoDTO | null>(null);
   const [anotacoes, setAnotacoes] = useState<AnotacaoQualificacaoDTO[]>([]);
   const [exportacoes, setExportacoes] = useState<ExportacaoQualificacaoDTO[]>([]);
@@ -4027,7 +4027,7 @@ export function MesaQualificacaoClient({
                                   Anotações Imutáveis ({anotacoes.length})
                                 </span>
                                 <span className="font-mono text-[9.5px] text-slate-400">
-                                  WORM append-only
+                                  Histórico protegido
                                 </span>
                               </div>
 
