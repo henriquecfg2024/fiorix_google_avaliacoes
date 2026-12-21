@@ -1709,4 +1709,21 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     const modalSlice = mesaSrc.slice(mesaSrc.indexOf('modal-desistencia-titulo'));
     expect(modalSlice).not.toMatch(/\b(WORM|Gate|append-only)\b/i);
   });
+
+  it('Base Jurídica IA — indexa trechos A_VALIDAR e avalia prontidão sobre trechos ativos', () => {
+    const engineSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/lib/qualificacao-registral/fiorix-ia-engine.ts'),
+      'utf8',
+    );
+    expect(engineSrc).toContain("AND c.status IN ('VIGENTE', 'A_VALIDAR')");
+    expect(engineSrc).toContain('ativos_total');
+    expect(engineSrc).toContain('ativos_com_emb');
+
+    const outorgasServerSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/lib/qualificacao-registral/outorgas-server.ts'),
+      'utf8',
+    );
+    expect(outorgasServerSrc).toContain('iaStats.chunksAtivos');
+    expect(outorgasServerSrc).toContain('iaStats.chunksAtivosComEmbedding');
+  });
 });

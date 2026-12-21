@@ -97,6 +97,8 @@ export interface FiorixIaEstatisticasDTO {
   normasRevogadasOuSuspensas: number;
   totalChunks: number;
   chunksComEmbedding: number;
+  chunksAtivos?: number;
+  chunksAtivosComEmbedding?: number;
   totalConsultasAuditadas: number;
   embeddingProviderConfigurado: 'GEMINI' | 'OPENAI' | null;
   llmConfigurado: boolean;

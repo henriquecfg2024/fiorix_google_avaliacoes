@@ -378,8 +378,8 @@ export async function sincronizarEIndexarFiorixIa(opts?: {
         FROM fiorix_ia.ia_norma_dispositivo_chunk c
         INNER JOIN fiorix_ia.ia_norma n ON n.id = c.norma_id
         WHERE c.embedding IS NULL
-          AND c.status = 'VIGENTE'
-        ORDER BY c.atualizado_em DESC
+          AND c.status IN ('VIGENTE', 'A_VALIDAR')
+        ORDER BY CASE WHEN c.status = 'VIGENTE' THEN 0 ELSE 1 END ASC, c.atualizado_em DESC
         LIMIT ${limit};
       `;
 
@@ -812,10 +812,14 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
         COUNT(*) FILTER (WHERE status IN ('REVOGADO', 'SUSPENSO'))::int AS revogadas
       FROM fiorix_ia.ia_norma;
     `,
-    prisma.$queryRaw<Array<{ total: number; com_emb: number }>>`
+    prisma.$queryRaw<
+      Array<{ total: number; com_emb: number; ativos_total: number; ativos_com_emb: number }>
+    >`
       SELECT
         COUNT(*)::int AS total,
-        COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_emb
+        COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_emb,
+        COUNT(*) FILTER (WHERE status IN ('VIGENTE', 'A_VALIDAR'))::int AS ativos_total,
+        COUNT(*) FILTER (WHERE status IN ('VIGENTE', 'A_VALIDAR') AND embedding IS NOT NULL)::int AS ativos_com_emb
       FROM fiorix_ia.ia_norma_dispositivo_chunk;
     `,
     prisma.$queryRaw<Array<{ total: number }>>`
@@ -830,6 +834,8 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
     normasRevogadasOuSuspensas: normaStats[0]?.revogadas ?? 0,
     totalChunks: chunkStats[0]?.total ?? 0,
     chunksComEmbedding: chunkStats[0]?.com_emb ?? 0,
+    chunksAtivos: chunkStats[0]?.ativos_total ?? chunkStats[0]?.total ?? 0,
+    chunksAtivosComEmbedding: chunkStats[0]?.ativos_com_emb ?? chunkStats[0]?.com_emb ?? 0,
     totalConsultasAuditadas: auditStats[0]?.total ?? 0,
     embeddingProviderConfigurado: getEmbeddingProviderConfigurado(),
     llmConfigurado: Boolean(getGeminiKey()),
