@@ -62,5 +62,10 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(src).toContain('dark:bg-[#0B1020]');
     expect(src).toContain('Zero Escrita em .KEN');
     expect(src).toContain('[PRÉVIA / NÃO ASSENTADA]');
+    expect(src).not.toMatch(/<header[\s>]/i);
+    expect(src).not.toMatch(/<nav[\s>]/i);
+    expect(src).toContain('Aguardando robô');
+    expect(src).toContain('Ocultar Certidões');
+    expect(src).toContain('Carregar mais antigos');
   });
 });
