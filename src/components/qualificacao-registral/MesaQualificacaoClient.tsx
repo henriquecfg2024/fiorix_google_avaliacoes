@@ -4,7 +4,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  ArrowUpDown,
   ArrowUpRight,
   BookOpen,
   CheckCircle2,
@@ -49,6 +52,15 @@ import {
   mapearMatriculaLv2ParaConnector,
   type DocumentoOriginalCarregado,
 } from '@/lib/qualificacao-registral/document-viewer-bridge';
+import {
+  classifyRoboStatusBucket,
+  getDefaultSortDirection,
+  sortFilaQualificacao,
+  type FilaSortKey,
+  type FilaSortState,
+  type RoboSortBucket,
+  type SortDirection,
+} from '@/lib/qualificacao-registral/fila-sort';
 import type { QualificacaoRadarNormaDTO } from '@/lib/qualificacao-registral/radar-bridge';
 
 interface MesaQualificacaoClientProps {
@@ -61,12 +73,19 @@ interface MesaQualificacaoClientProps {
 
 type ViewTab = 'fila' | 'estudio' | 'radar';
 type CopilotTab = 'contraditorio' | 'exame' | 'atos' | 'avisos';
-type RoboBucket = 'concluido' | 'em_andamento' | 'erro' | 'aguardando';
-type SortMode = 'recentes' | 'prontos_primeiro';
+type RoboBucket = RoboSortBucket;
 type PageSize = 12 | 20 | 40;
 type StudioFocus = 'split3' | 'split2' | 'painel1' | 'painel2';
 type Painel1Mode = 'original' | 'ocr';
 type Painel2Mode = 'ken' | 'gemeo';
+
+const FILA_SORT_COLUMNS: ReadonlyArray<{ key: FilaSortKey; label: string }> = [
+  { key: 'protocolo', label: 'Protocolo' },
+  { key: 'status', label: 'Status do Robô' },
+  { key: 'matricula', label: 'Matrícula LV2' },
+  { key: 'natureza', label: 'Natureza do Título' },
+  { key: 'prazo', label: 'Prazo' },
+];
 
 function formatFileSize(bytes: number | undefined): string {
   if (!bytes || bytes <= 0) return '—';
@@ -75,13 +94,6 @@ function formatFileSize(bytes: number | undefined): string {
   }
   return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 }
-
-const ROBO_SORT_ORDER: Record<RoboBucket, number> = {
-  concluido: 0,
-  em_andamento: 1,
-  erro: 2,
-  aguardando: 3,
-};
 
 function formatDateBr(raw: string | null | undefined): string {
   if (!raw) return '—';
@@ -122,12 +134,7 @@ function formatDateTimeCompactBr(raw: string | null | undefined): string {
 }
 
 function classifyRoboStatus(status: string | null | undefined): RoboBucket {
-  const s = String(status || '').trim().toUpperCase();
-  if (!s) return 'aguardando';
-  if (s.includes('CONCLU') || s.includes('OK') || s.includes('FINALIZ')) return 'concluido';
-  if (s.includes('ANDAMENT') || s.includes('PROCESS') || s.includes('FILA')) return 'em_andamento';
-  if (s.includes('ERRO') || s.includes('FALHA')) return 'erro';
-  return 'aguardando';
+  return classifyRoboStatusBucket(status);
 }
 
 function roboStatusMeta(bucket: RoboBucket): { label: string; pillClass: string; dotClass: string } {
@@ -202,7 +209,7 @@ export function MesaQualificacaoClient({
   const [remoteSearchTerm, setRemoteSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todos' | RoboBucket>('todos');
   const [ocultarCertidoes, setOcultarCertidoes] = useState(false);
-  const [sortMode, setSortMode] = useState<SortMode>('recentes');
+  const [sortState, setSortState] = useState<FilaSortState>({ key: 'protocolo', dir: 'desc' });
   const [pageSize, setPageSize] = useState<PageSize>(12);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -640,17 +647,17 @@ export function MesaQualificacaoClient({
       return true;
     });
 
-    if (sortMode === 'prontos_primeiro') {
-      return [...list].sort((a, b) => {
-        const diff =
-          ROBO_SORT_ORDER[classifyRoboStatus(a.roboStatus)] -
-          ROBO_SORT_ORDER[classifyRoboStatus(b.roboStatus)];
-        if (diff !== 0) return diff;
-        return b.id - a.id;
-      });
-    }
-    return list;
-  }, [fila, ocultarCertidoes, remoteSearchTerm, searchProtocolo, sortMode, statusFilter]);
+    return sortFilaQualificacao(list, sortState);
+  }, [fila, ocultarCertidoes, remoteSearchTerm, searchProtocolo, sortState, statusFilter]);
+
+  const handleSortColumn = useCallback((key: FilaSortKey) => {
+    setSortState((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: getDefaultSortDirection(key) },
+    );
+    setCurrentPage(1);
+  }, []);
 
   const totalPages = Math.max(1, Math.ceil(filteredFila.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -1028,15 +1035,24 @@ export function MesaQualificacaoClient({
                 <label className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
                   <span className="text-[11px] font-medium">Ordenar:</span>
                   <select
-                    value={sortMode}
+                    value={`${sortState.key}:${sortState.dir}`}
                     onChange={(e) => {
-                      setSortMode(e.target.value as SortMode);
+                      const [key, dir] = e.target.value.split(':') as [FilaSortKey, SortDirection];
+                      setSortState({ key, dir });
                       setCurrentPage(1);
                     }}
                     className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                   >
-                    <option value="recentes">Mais recentes</option>
-                    <option value="prontos_primeiro">Prontos primeiro</option>
+                    <option value="protocolo:desc">Protocolo (mais recentes)</option>
+                    <option value="protocolo:asc">Protocolo (mais antigos)</option>
+                    <option value="status:asc">Status (prontos primeiro)</option>
+                    <option value="status:desc">Status (aguardando primeiro)</option>
+                    <option value="matricula:asc">Matrícula LV2 (crescente)</option>
+                    <option value="matricula:desc">Matrícula LV2 (decrescente)</option>
+                    <option value="natureza:asc">Natureza (A–Z)</option>
+                    <option value="natureza:desc">Natureza (Z–A)</option>
+                    <option value="prazo:asc">Prazo (mais próximo)</option>
+                    <option value="prazo:desc">Prazo (mais distante)</option>
                   </select>
                 </label>
 
@@ -1132,11 +1148,45 @@ export function MesaQualificacaoClient({
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
-                      <th className="px-3.5 py-2.5">Protocolo</th>
-                      <th className="px-3.5 py-2.5">Status do Robô</th>
-                      <th className="px-3.5 py-2.5">Matrícula LV2</th>
-                      <th className="px-3.5 py-2.5">Natureza do Título</th>
-                      <th className="px-3.5 py-2.5">Prazo</th>
+                      {FILA_SORT_COLUMNS.map((col) => {
+                        const isActive = sortState.key === col.key;
+                        const ariaSort = isActive
+                          ? sortState.dir === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none';
+                        const SortIcon = isActive
+                          ? sortState.dir === 'asc'
+                            ? ArrowUp
+                            : ArrowDown
+                          : ArrowUpDown;
+                        const nextDirLabel =
+                          isActive && sortState.dir === 'asc' ? 'decrescente' : 'crescente';
+
+                        return (
+                          <th key={col.key} aria-sort={ariaSort} className="px-3.5 py-2.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSortColumn(col.key)}
+                              title={`Ordenar por ${col.label} (${nextDirLabel})`}
+                              className={`group inline-flex cursor-pointer items-center gap-1 uppercase tracking-wider transition ${
+                                isActive
+                                  ? 'text-indigo-700 dark:text-indigo-300'
+                                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                              }`}
+                            >
+                              <span>{col.label}</span>
+                              <SortIcon
+                                className={`h-3 w-3 shrink-0 transition ${
+                                  isActive
+                                    ? 'text-indigo-600 dark:text-indigo-400'
+                                    : 'text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300'
+                                }`}
+                              />
+                            </button>
+                          </th>
+                        );
+                      })}
                       <th className="px-3.5 py-2.5 text-right">Ação</th>
                     </tr>
                   </thead>

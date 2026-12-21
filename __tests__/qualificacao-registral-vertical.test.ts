@@ -12,6 +12,7 @@ import {
   mapearCaminhoSiplanParaConnector,
   mapearMatriculaLv2ParaConnector,
 } from '@/lib/qualificacao-registral/document-viewer-bridge';
+import { sortFilaQualificacao } from '@/lib/qualificacao-registral/fila-sort';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -114,6 +115,79 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(mapearMatriculaLv2ParaConnector('abc')).toBeNull();
   });
 
+  it('ordena a fila pelas 5 colunas clicáveis mantendo valores vazios sempre ao final', () => {
+    const sample = [
+      {
+        id: 1,
+        numeroProtocoloExterno: '654140',
+        protocoloLocal: null,
+        roboStatus: 'concluido',
+        roboAtualizadoEm: '2026-12-21T13:23:00Z',
+        matriculas: ['50481'],
+        naturezaDescricao: 'Cancelamento de garantias',
+        dataLimiteValidade: '2027-01-25',
+        dataLimiteTemPendencia: false,
+      },
+      {
+        id: 2,
+        numeroProtocoloExterno: '654165',
+        protocoloLocal: null,
+        roboStatus: null,
+        roboAtualizadoEm: null,
+        matriculas: [],
+        naturezaDescricao: null,
+        dataLimiteValidade: null,
+        dataLimiteTemPendencia: false,
+      },
+      {
+        id: 3,
+        numeroProtocoloExterno: '654142',
+        protocoloLocal: null,
+        roboStatus: 'em_andamento',
+        roboAtualizadoEm: '2026-12-21T13:34:00Z',
+        matriculas: ['266433'],
+        naturezaDescricao: 'Venda e Compra Simples',
+        dataLimiteValidade: '2027-01-15',
+        dataLimiteTemPendencia: true,
+      },
+    ];
+
+    expect(
+      sortFilaQualificacao(sample, { key: 'protocolo', dir: 'desc' }).map((i) => i.id),
+    ).toEqual([2, 3, 1]);
+    expect(
+      sortFilaQualificacao(sample, { key: 'protocolo', dir: 'asc' }).map((i) => i.id),
+    ).toEqual([1, 3, 2]);
+
+    expect(
+      sortFilaQualificacao(sample, { key: 'status', dir: 'asc' }).map((i) => i.id),
+    ).toEqual([1, 3, 2]);
+    expect(
+      sortFilaQualificacao(sample, { key: 'status', dir: 'desc' }).map((i) => i.id),
+    ).toEqual([2, 3, 1]);
+
+    expect(
+      sortFilaQualificacao(sample, { key: 'matricula', dir: 'asc' }).map((i) => i.id),
+    ).toEqual([1, 3, 2]);
+    expect(
+      sortFilaQualificacao(sample, { key: 'matricula', dir: 'desc' }).map((i) => i.id),
+    ).toEqual([3, 1, 2]);
+
+    expect(
+      sortFilaQualificacao(sample, { key: 'natureza', dir: 'asc' }).map((i) => i.id),
+    ).toEqual([1, 3, 2]);
+    expect(
+      sortFilaQualificacao(sample, { key: 'natureza', dir: 'desc' }).map((i) => i.id),
+    ).toEqual([3, 1, 2]);
+
+    expect(
+      sortFilaQualificacao(sample, { key: 'prazo', dir: 'asc' }).map((i) => i.id),
+    ).toEqual([3, 1, 2]);
+    expect(
+      sortFilaQualificacao(sample, { key: 'prazo', dir: 'desc' }).map((i) => i.id),
+    ).toEqual([1, 3, 2]);
+  });
+
   it('MesaQualificacaoClient mantém tema claro/escuro e bloqueia escrita em .KEN', () => {
     const clientPath = path.join(
       process.cwd(),
@@ -132,5 +206,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(src).toContain('Imagem .KEN');
     expect(src).toContain('Original');
     expect(src).toContain('construirUrlIframePdf');
+    expect(src).toContain('aria-sort');
+    expect(src).toContain('handleSortColumn');
   });
 });
