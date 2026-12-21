@@ -77,6 +77,7 @@ import {
   type StatusCanonicoQualificacao,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import type {
+  QualificacaoContraditorioWebriDTO,
   QualificacaoDocumentoDTO,
   QualificacaoDossieDTO,
   QualificacaoPaginaOcrDTO,
@@ -315,6 +316,12 @@ export function MesaQualificacaoClient({
   const [downloadingKen, setDownloadingKen] = useState(false);
   const [onusTab, setOnusTab] = useState<'ativas' | 'baixadas'>('ativas');
   const [contraditorioLiveOk, setContraditorioLiveOk] = useState(false);
+  const [contraditorioWebri, setContraditorioWebri] =
+    useState<QualificacaoContraditorioWebriDTO | null>(null);
+  const [loadingContraditorioWebri, setLoadingContraditorioWebri] = useState(false);
+  const [erroContraditorioWebri, setErroContraditorioWebri] = useState<string | null>(null);
+  const [webriUpdateRequired, setWebriUpdateRequired] = useState(false);
+  const [mostrarTodosConcorrentes, setMostrarTodosConcorrentes] = useState(false);
   const [copiedAtoId, setCopiedAtoId] = useState<number | null>(null);
   const [atoTextoModo, setAtoTextoModo] = useState<Record<number, 'minuta' | 'nota'>>({});
 
@@ -425,6 +432,58 @@ export function MesaQualificacaoClient({
   const docReqIdRef = useRef(0);
   const kenAbortRef = useRef<AbortController | null>(null);
   const kenReqIdRef = useRef(0);
+  const webriReqSeqRef = useRef(0);
+
+  const revalidarContraditorioWebri = useCallback(
+    async (targetDossie: QualificacaoDossieDTO) => {
+      const reqId = ++webriReqSeqRef.current;
+      setLoadingContraditorioWebri(true);
+      setErroContraditorioWebri(null);
+      setWebriUpdateRequired(false);
+      try {
+        const numeroProtocolo =
+          targetDossie.processo.numeroProtocoloExterno ||
+          targetDossie.processo.protocoloLocal ||
+          null;
+        const matriculas = targetDossie.matriculas.map((m) => m.numeroMatricula);
+        const ultimosAtosSiplania: Record<string, number | null> = {};
+        for (const m of targetDossie.matriculas) {
+          ultimosAtosSiplania[m.numeroMatricula] = m.ultimoAtoSequenciaWebri ?? null;
+        }
+        const res = await fetch('/api/qualificacao-registral/contraditorio-webri', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            numeroProtocolo,
+            matriculas,
+            siplaniaRoboAtualizadoEm: targetDossie.processo.roboAtualizadoEm ?? null,
+            ultimosAtosSiplania,
+          }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (reqId !== webriReqSeqRef.current) return;
+        if (!res.ok || !body?.ok || !body?.contraditorioWebri) {
+          setWebriUpdateRequired(Boolean(body?.connectorUpdateRequired));
+          setErroContraditorioWebri(
+            body?.error || 'Não foi possível consultar o contraditório ao vivo no WebRI.',
+          );
+          return;
+        }
+        setContraditorioWebri(body.contraditorioWebri as QualificacaoContraditorioWebriDTO);
+        setMostrarTodosConcorrentes(false);
+      } catch {
+        if (reqId !== webriReqSeqRef.current) return;
+        setErroContraditorioWebri(
+          'Falha de comunicação ao consultar o contraditório ao vivo no SRVSQL\\WEBRI.',
+        );
+      } finally {
+        if (reqId === webriReqSeqRef.current) {
+          setLoadingContraditorioWebri(false);
+        }
+      }
+    },
+    [],
+  );
 
   const revokeDocBlobUrl = useCallback(() => {
     if (docBlobUrlRef.current && docBlobUrlRef.current.startsWith('blob:')) {
@@ -740,6 +799,12 @@ export function MesaQualificacaoClient({
       setPainel1Mode('original');
       setPainel2Mode('ken');
       setContraditorioLiveOk(false);
+      webriReqSeqRef.current += 1;
+      setContraditorioWebri(null);
+      setLoadingContraditorioWebri(false);
+      setErroContraditorioWebri(null);
+      setWebriUpdateRequired(false);
+      setMostrarTodosConcorrentes(false);
       setDossieFiorix(null);
       setAnotacoes([]);
       setExportacoes([]);
@@ -781,6 +846,7 @@ export function MesaQualificacaoClient({
         }
         const loaded = body.dossie as QualificacaoDossieDTO;
         setDossie(loaded);
+        void revalidarContraditorioWebri(loaded);
         if (loaded.documentos.length > 0) {
           const docPrincipal =
             loaded.documentos.find((d) => d.isTitulo) ?? loaded.documentos[0];
@@ -796,7 +862,7 @@ export function MesaQualificacaoClient({
         setLoadingDossie(false);
       }
     },
-    [carregarMatriculaKen, revokeDocBlobUrl, selecionarDocumento, syncFiorixState],
+    [carregarMatriculaKen, revalidarContraditorioWebri, revokeDocBlobUrl, selecionarDocumento, syncFiorixState],
   );
 
   const obterMinutaPrincipalTexto = useCallback((): string => {
@@ -3058,6 +3124,18 @@ export function MesaQualificacaoClient({
                               }`}
                             >
                               <span className="truncate">{ct.label}</span>
+                              {ct.id === 'contraditorio' && contraditorioWebri?.semaforo === 'VERMELHO' && (
+                                <span
+                                  title="Alerta crítico ao vivo no WebRI"
+                                  className="h-2 w-2 shrink-0 rounded-full bg-rose-500"
+                                />
+                              )}
+                              {ct.id === 'contraditorio' && contraditorioWebri?.semaforo === 'AMARELO' && (
+                                <span
+                                  title="Atenção ao vivo no WebRI"
+                                  className="h-2 w-2 shrink-0 rounded-full bg-amber-400"
+                                />
+                              )}
                               {ct.count > 0 && (
                                 <span
                                   className={`shrink-0 rounded-full px-1 py-0.5 font-mono text-[9.5px] font-bold leading-none tabular-nums ${
@@ -3078,6 +3156,229 @@ export function MesaQualificacaoClient({
                     <div className="flex-1 space-y-3 overflow-auto p-3 text-xs">
                     {copilotTab === 'contraditorio' && (
                       <>
+                        {/* Bloco 0: Sinal ao Vivo — Contraditório SRVSQL\WEBRI (100% Somente Leitura) */}
+                        <div
+                          className={`space-y-2 rounded-xl border p-3 ${
+                            contraditorioWebri?.semaforo === 'VERMELHO'
+                              ? 'border-rose-300 bg-rose-50/80 dark:border-rose-500/40 dark:bg-rose-500/10'
+                              : contraditorioWebri?.semaforo === 'VERDE'
+                              ? 'border-emerald-300 bg-emerald-50/80 dark:border-emerald-500/40 dark:bg-emerald-500/10'
+                              : contraditorioWebri?.semaforo === 'AMARELO'
+                              ? 'border-amber-300 bg-amber-50/80 dark:border-amber-500/40 dark:bg-amber-500/10'
+                              : 'border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/[0.03]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                                WebRI ao Vivo (SRVSQL)
+                              </span>
+                              {contraditorioWebri && (
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold leading-none ${
+                                    contraditorioWebri.semaforo === 'VERDE'
+                                      ? 'border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200'
+                                      : contraditorioWebri.semaforo === 'VERMELHO'
+                                      ? 'border-rose-300 bg-rose-100 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200'
+                                      : 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
+                                  }`}
+                                >
+                                  {contraditorioWebri.semaforo === 'VERDE'
+                                    ? 'Livre'
+                                    : contraditorioWebri.semaforo === 'VERMELHO'
+                                    ? 'Alerta Crítico'
+                                    : 'Atenção'}
+                                </span>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={loadingContraditorioWebri}
+                              onClick={() => void revalidarContraditorioWebri(dossie)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/20"
+                            >
+                              <RefreshCw
+                                className={`h-3 w-3 ${loadingContraditorioWebri ? 'animate-spin' : ''}`}
+                              />
+                              <span>Revalidar WebRI</span>
+                            </button>
+                          </div>
+
+                          {loadingContraditorioWebri && !contraditorioWebri && (
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />
+                              <span>Consultando protocolos concorrentes e último ato no SRVSQL\WEBRI...</span>
+                            </div>
+                          )}
+
+                          {erroContraditorioWebri && (
+                            <div className="space-y-1.5 rounded-lg border border-amber-300 bg-white/80 p-2 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-black/20 dark:text-amber-200">
+                              <div className="font-semibold">
+                                {webriUpdateRequired
+                                  ? 'Atualização do FIORIX Connector necessária (v2.6.48)'
+                                  : 'Consulta ao vivo indisponível'}
+                              </div>
+                              <p>{erroContraditorioWebri}</p>
+                            </div>
+                          )}
+
+                          {contraditorioWebri && (
+                            <div className="space-y-2 text-[11px]">
+                              <div className="flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-slate-600 dark:text-slate-300">
+                                <span>
+                                  Protocolo:{' '}
+                                  <strong className="text-slate-900 dark:text-white">
+                                    {contraditorioWebri.protocoloAtual
+                                      ? `${contraditorioWebri.protocoloAtual.situacao.replace(/_/g, ' ')}`
+                                      : 'NÃO LOCALIZADO'}
+                                  </strong>
+                                  {contraditorioWebri.protocoloAtual?.dtExpiraPrn
+                                    ? ` · Val.: ${formatDateBr(contraditorioWebri.protocoloAtual.dtExpiraPrn)}`
+                                    : ''}
+                                  {contraditorioWebri.protocoloAtual?.protocoloEntidade
+                                    ? ` · ${contraditorioWebri.protocoloAtual.protocoloEntidade}`
+                                    : ''}
+                                </span>
+                                <span className="font-mono text-[10px]">
+                                  {contraditorioWebri.duracaoMs} ms ·{' '}
+                                  {formatDateTimeCompactBr(contraditorioWebri.consultadoEm)}
+                                </span>
+                              </div>
+
+                              {contraditorioWebri.alertas.length > 0 && (
+                                <div className="space-y-1">
+                                  {contraditorioWebri.alertas.map((al, idx) => (
+                                    <div
+                                      key={`${al.codigo}-${idx}`}
+                                      className={`rounded-lg border px-2 py-1.5 ${
+                                        al.nivel === 'CRITICO'
+                                          ? 'border-rose-300 bg-white/90 text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-100'
+                                          : 'border-amber-300 bg-white/90 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-100'
+                                      }`}
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                                        <span>{al.titulo}</span>
+                                        {al.matricula && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void carregarMatriculaKen(String(al.matricula), false)
+                                            }
+                                            className="cursor-pointer rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-indigo-800 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                          >
+                                            Mat. {al.matricula}
+                                          </button>
+                                        )}
+                                      </div>
+                                      <div className="mt-0.5 text-[10.5px] opacity-90">{al.detalhe}</div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              {contraditorioWebri.concorrentes.length > 0 && (
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-slate-700 dark:text-slate-300">
+                                    <span>
+                                      Protocolos concorrentes ({contraditorioWebri.concorrentes.length})
+                                    </span>
+                                    {contraditorioWebri.concorrentes.length > 5 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setMostrarTodosConcorrentes((prev) => !prev)
+                                        }
+                                        className="cursor-pointer font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                                      >
+                                        {mostrarTodosConcorrentes
+                                          ? 'Mostrar menos'
+                                          : 'Ver todos'}
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="space-y-1">
+                                    {(mostrarTodosConcorrentes
+                                      ? contraditorioWebri.concorrentes
+                                      : contraditorioWebri.concorrentes.slice(0, 5)
+                                    ).map((cc) => (
+                                      <div
+                                        key={`${cc.matricula}-${cc.protocolo}`}
+                                        className="flex flex-wrap items-center justify-between gap-1 rounded-lg border border-slate-200 bg-white/90 px-2 py-1 text-[10.5px] dark:border-white/10 dark:bg-white/5"
+                                      >
+                                        <div className="flex flex-wrap items-center gap-1">
+                                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                            #{cc.protocolo}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void carregarMatriculaKen(String(cc.matricula), false)
+                                            }
+                                            className="cursor-pointer font-mono text-indigo-700 hover:underline dark:text-indigo-300"
+                                          >
+                                            Mat. {cc.matricula}
+                                          </button>
+                                          <span
+                                            className={`rounded border px-1 py-0.5 text-[9.5px] font-semibold leading-none ${
+                                              cc.entrouAposRoboSiplania
+                                                ? 'border-rose-300 bg-rose-100 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200'
+                                                : cc.relacaoComAtual === 'ANTERIOR_PRIORITARIO'
+                                                ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
+                                                : 'border-slate-200 bg-slate-100 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                            }`}
+                                          >
+                                            {cc.entrouAposRoboSiplania
+                                              ? 'Após robô SiplanIA'
+                                              : cc.relacaoComAtual === 'ANTERIOR_PRIORITARIO'
+                                              ? 'Anterior (Prioridade)'
+                                              : 'Posterior'}
+                                          </span>
+                                        </div>
+                                        <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                          {cc.situacao.replace(/_/g, ' ')} ·{' '}
+                                          {formatDateTimeCompactBr(cc.dtRecep)}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {contraditorioWebri.matriculas.length > 0 && (
+                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                  {contraditorioWebri.matriculas.map((mm) => (
+                                    <button
+                                      key={mm.matricula}
+                                      type="button"
+                                      onClick={() =>
+                                        void carregarMatriculaKen(String(mm.matricula), false)
+                                      }
+                                      className={`cursor-pointer rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                                        mm.novoAtoAposSiplania || mm.bloqueioAtivo || mm.encerrada
+                                          ? 'border-rose-300 bg-rose-100 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200'
+                                          : 'border-slate-200 bg-white text-slate-700 hover:bg-indigo-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                      }`}
+                                    >
+                                      Mat. {mm.matricula} · Ult. ato WebRI:{' '}
+                                      {mm.ultimoSeqAtoWebri ?? '—'}
+                                      {mm.ultimoSeqAtoSiplania !== null
+                                        ? ` (IA: ${mm.ultimoSeqAtoSiplania})`
+                                        : ''}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {contraditorioWebri.avisosDegradacao.length > 0 && (
+                                <div className="rounded border border-amber-300 bg-white/80 px-2 py-1 text-[10.5px] text-amber-900 dark:border-amber-500/30 dark:bg-black/20 dark:text-amber-200">
+                                  {contraditorioWebri.avisosDegradacao.join(' · ')}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
                         {/* Bloco 1: Ato / Negócio Jurídico Identificado */}
                         {extratoContraditorio &&
                           (extratoContraditorio.negocioPrincipal ||
@@ -3701,21 +4002,58 @@ export function MesaQualificacaoClient({
                               <span className="text-slate-500 dark:text-slate-400">
                                 Contraditório WebRI
                               </span>
-                              {contraditorioLiveOk ? (
-                                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  Confirmado
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setCopilotTab('contraditorio')}
-                                  className="cursor-pointer font-semibold text-amber-700 underline decoration-amber-400 underline-offset-2 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
-                                >
-                                  Confirmar agora →
-                                </button>
-                              )}
+                              <div className="flex items-center gap-1.5">
+                                {contraditorioWebri && (
+                                  <span
+                                    className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${
+                                      contraditorioWebri.semaforo === 'VERDE'
+                                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                        : contraditorioWebri.semaforo === 'VERMELHO'
+                                        ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
+                                        : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                                    }`}
+                                  >
+                                    {contraditorioWebri.semaforo === 'VERDE'
+                                      ? 'Livre WebRI'
+                                      : contraditorioWebri.semaforo === 'VERMELHO'
+                                      ? 'Alerta Crítico'
+                                      : 'Atenção WebRI'}
+                                  </span>
+                                )}
+                                {contraditorioLiveOk ? (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    Confirmado
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCopilotTab('contraditorio')}
+                                    className="cursor-pointer font-semibold text-amber-700 underline decoration-amber-400 underline-offset-2 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+                                  >
+                                    Confirmar agora →
+                                  </button>
+                                )}
+                              </div>
                             </div>
+
+                            {contraditorioWebri?.semaforo === 'VERMELHO' && (
+                              <button
+                                type="button"
+                                onClick={() => setCopilotTab('contraditorio')}
+                                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-left text-[11px] font-semibold text-rose-900 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200 ${
+                                  studioFocus === 'painel3' ? 'md:col-span-3' : ''
+                                }`}
+                              >
+                                <span className="inline-flex items-center gap-1.5">
+                                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    Atenção: Contraditório ao vivo no WebRI sinalizou impedimento ou concorrência — revisar aba Contrad. antes de homologar.
+                                  </span>
+                                </span>
+                                <span className="shrink-0 underline">Ver →</span>
+                              </button>
+                            )}
 
                             <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] dark:border-white/10 dark:bg-white/5">
                               <span className="text-slate-500 dark:text-slate-400">

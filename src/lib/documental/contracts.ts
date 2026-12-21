@@ -197,6 +197,12 @@ export const qualificacaoDocumentoOcrInput = z.object({
   query: z.string().min(2).max(2000),
 }).strict();
 
+export const qualificacaoContraditorioWebriInput = z.object({
+  connectorId: connectorIdSchema,
+  type: z.literal('qualificacao_contraditorio_webri'),
+  query: z.string().min(2).max(4000),
+}).strict();
+
 export const documentJobInput = z.union([
   searchInput,
   extractPetitionInput,

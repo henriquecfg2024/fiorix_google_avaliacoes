@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.47 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.48 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -64,7 +64,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     protection:
       'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED + WITH (NOLOCK) + LOCK_TIMEOUT 2000 ms',
     notes:
-      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
+      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões/WEBRI. Além da Pesquisa Registral e REURB, o adaptador webri-contraditorio-readonly.ts (job qualificacao_contraditorio_webri) lê via Index Seek as 6 tabelas já autorizadas (tblWRIRecepcao, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal e tblWRIAtos), sem novos GRANTs. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
   },
   {
     id: 'gov-siplania-ro',
@@ -123,6 +123,42 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-21-srvsql-contraditorio-ao-vivo-v2648',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Sinal de Contraditório ao Vivo no SRVSQL\\WEBRI (100% Read-Only) e OTA fiorix-connector v2.6.48',
+    implementedAt: '2026-12-21',
+    connectorVersion: 'v2.6.48',
+    summarySimple:
+      'Eliminamos a janela cega de até 59 minutos entre as execuções horárias do robô do SiplanIA adicionando um semáforo ao vivo (Livre / Atenção / Alerta Crítico) direto na Mesa de Qualificação Registral, consultando o SRVSQL\\WEBRI em ~53 ms e em modo 100% somente leitura.',
+    problemBefore:
+      'O robô horário do SiplanIA atualiza contraditório, extrato e pré-qualificação de hora em hora. Entre um ciclo e outro, um protocolo concorrente prioritário (LRP arts. 186 e 191), um cancelamento/expiração, um bloqueio ou um novo ato na matrícula poderia passar despercebido até a próxima rodada.',
+    solutionApplied:
+      '1) Criado fiorix-connector/src/db/webri-contraditorio-readonly.ts (pool dedicado readOnlyIntent=true, READ UNCOMMITTED, LOCK_TIMEOUT 2000 ms, WITH (NOLOCK)) sobre as 6 tabelas já liberadas para [fiorix_connector] (tblWRIRecepcao, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal e tblWRIAtos) — zero novos GRANTs, zero escrita, zero #temp. 2) Tratamento explícito de datas sentinela (1900-01-01 -> null), conversão de datetime do SQL Server para offset -03:00 (evitando desvio de 3h frente ao UTC do SiplanIA) e deduplicação de linhas múltiplas de tblWRITitulosReal. 3) Novo job qualificacao_contraditorio_webri plugado em document-worker.ts e release OTA fiorix-connector v2.6.48 (SHA-256 a78061dd88282cac3484615a82e8decb9235dc310508eb1e1c7eb261b7dba9b0, 1.265 KB gzip). 4) Rota POST /api/qualificacao-registral/contraditorio-webri (com detecção de Connector < v2.6.48) e card ao vivo na aba Contrad. + banner Atos/Gate.',
+    metricBefore:
+      'Janela cega de até 59 min entre ciclos do robô horário SiplanIA · Conferência manual de concorrência/sequência no WebRI',
+    metricAfter:
+      'Sinal ao vivo no SRVSQL\\WEBRI em ~53 ms via Index Seeks (0 novos GRANTs · 0 bloqueios · 6 testes unitários read-only)',
+    impactBadge: 'Tempo Real · ~53 ms · Zero Locks',
+    technicalDetails:
+      'Latência real medida em produção (protocolo #654142 e matrículas 266433, 6223, 50481): 13 ms (protocolo) + 9 ms (matrículas/último ato) + 31 ms (concorrentes) = 53 ms total. Classifica automaticamente semáforo VERDE/AMARELO/VERMELHO, destacando protocolos anteriores prioritários, ingressos pós-robô SiplanIA e avanço na sequência de atos (tblWRIAtos). Não substitui a conferência humana de CNIB/Constrijud (Prov. CNJ 224/2026).',
+    commandsSnippet: `-- Todas as queries do adaptador executam com cabeçalho obrigatório (sem segredos):
+SET NOCOUNT ON;
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+SET LOCK_TIMEOUT 2000;
+-- Tabelas lidas (WITH (NOLOCK), zero DDL/GRANT novo):
+-- dbo.tblWRIRecepcao, dbo.tblWRITipoPrenotacao, dbo.tblWRITitulos,
+-- dbo.tblWRITitulosReal, dbo.tblWRIReal, dbo.tblWRIAtos
+-- Release OTA: fiorix-connector v2.6.48 (SHA-256 a78061dd88282cac3484615a82e8decb9235dc310508eb1e1c7eb261b7dba9b0)`,
+    rollbackPlan:
+      'Reverter target_version do FIORIX Connector para v2.6.47 na Central de Operações (/sistema/operacoes); nenhuma alteração de banco, índice, serviço Windows, firewall ou GRANT foi realizada no SRVSQL ou no SRVFILES.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-21T19:06:00.000Z',
+  },
   {
     id: 'imp-2026-12-21-srvsiplania-adaptador-qualificacao-ro',
     source: 'OFICIAL_CODIGO',

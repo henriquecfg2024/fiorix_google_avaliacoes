@@ -176,6 +176,120 @@ export interface QualificacaoDossieDTO {
   avisosDegradacao: string[];
 }
 
+export type SituacaoProtocoloWebri =
+  | 'ABERTO'
+  | 'RETIRADO_EM_EXIGENCIA'
+  | 'PARALISADO_OU_JUDICIAL'
+  | 'REGISTRADO'
+  | 'EXPIRADO'
+  | 'CANCELADO'
+  | 'NAO_ENCONTRADO';
+
+export type SemaforoContraditorioWebri = 'VERDE' | 'AMARELO' | 'VERMELHO';
+
+export interface QualificacaoContraditorioWebriProtocoloDTO {
+  protocolo: number;
+  numPrenotacao: number | null;
+  protocoloEntidade: string | null;
+  situacao: SituacaoProtocoloWebri;
+  tipoPrenotacao: number | null;
+  tipoPrenotacaoDesc: string | null;
+  nuncaExpira: boolean;
+  duvida: boolean;
+  dtRecep: string | null;
+  dtPrenotacao: string | null;
+  dtExpiraPrn: string | null;
+  dtExpiraReentrada: string | null;
+  dataUltimaReentrada: string | null;
+  dataLimitePermanenciaContraditorio: string | null;
+  dtPrevisaoEntrega: string | null;
+  dtRetirada: string | null;
+  dtDevolucao: string | null;
+  dtDevolucaoLimite: string | null;
+  dtCancelamento: string | null;
+  dtParalisacao: string | null;
+  obsParalisacao: string | null;
+  dtEnvioJudicial: string | null;
+  dtCancelJudicial: string | null;
+  dataUltimoRegistro: string | null;
+  flagRetirada: boolean;
+  flagRegParcial: boolean;
+  flagCancelamento: boolean;
+  flagCancelPedParte: boolean;
+  flagExpiraPrn: boolean;
+  deferido: boolean;
+  aptoQualificacao: boolean;
+  qtdTitulosLinhas: number;
+  qtdAtosTotal: number;
+  qtdAndamentoMax: number;
+  protocoloAnterior: number | null;
+  protocoloPosterior: number | null;
+}
+
+export interface QualificacaoContraditorioWebriMatriculaDTO {
+  matricula: number;
+  complemento: string | null;
+  cnm: string | null;
+  situacao: number | null;
+  temContrLivro: boolean;
+  bloqueioAtivo: boolean;
+  dataBloqueio: string | null;
+  dataBloqueioImovel: string | null;
+  dataCancelIndisponibilidade: string | null;
+  encerrada: boolean;
+  livroEncerradoData: string | null;
+  ultimoSeqAtoWebri: number | null;
+  ultimoCompleAtoWebri: string | null;
+  ultimaDataAtoWebri: string | null;
+  ultimaDataDigitacaoWebri: string | null;
+  ultimoSeqAtoSiplania: number | null;
+  novoAtoAposSiplania: boolean;
+}
+
+export interface QualificacaoContraditorioWebriConcorrenteDTO {
+  matricula: number;
+  protocolo: number;
+  numPrenotacao: number | null;
+  protocoloEntidade: string | null;
+  situacao: Exclude<SituacaoProtocoloWebri, 'NAO_ENCONTRADO'>;
+  ativo: boolean;
+  relacaoComAtual: 'ANTERIOR_PRIORITARIO' | 'POSTERIOR_CONCORRENTE' | 'CONCORRENTE';
+  tipoPrenotacao: number | null;
+  tipoPrenotacaoDesc: string | null;
+  tipoEspecialBloqueio: boolean;
+  dtRecep: string | null;
+  dtPrenotacao: string | null;
+  dtExpiraPrn: string | null;
+  dtRetirada: string | null;
+  dtDevolucao: string | null;
+  dataUltimoRegistro: string | null;
+  entrouAposRoboSiplania: boolean;
+}
+
+export interface QualificacaoContraditorioWebriAlertaDTO {
+  nivel: 'CRITICO' | 'ATENCAO' | 'INFO';
+  codigo: string;
+  titulo: string;
+  detalhe: string;
+  matricula?: number;
+  protocolo?: number;
+}
+
+export interface QualificacaoContraditorioWebriDTO {
+  webriOk: boolean;
+  consultadoEm: string;
+  duracaoMs: number;
+  semaforo: SemaforoContraditorioWebri;
+  protocoloConsultado: number | null;
+  siplaniaRoboAtualizadoEm: string | null;
+  matriculasConsultadas: number[];
+  protocoloAtual: QualificacaoContraditorioWebriProtocoloDTO | null;
+  matriculas: QualificacaoContraditorioWebriMatriculaDTO[];
+  concorrentes: QualificacaoContraditorioWebriConcorrenteDTO[];
+  alertas: QualificacaoContraditorioWebriAlertaDTO[];
+  avisosDegradacao: string[];
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -183,7 +297,11 @@ function sleep(ms: number): Promise<void> {
 async function executarJobQualificacaoViaConnector<T>(params: {
   tenantId: string;
   userId: string;
-  type: 'qualificacao_fila' | 'qualificacao_dossie' | 'qualificacao_documento_ocr';
+  type:
+    | 'qualificacao_fila'
+    | 'qualificacao_dossie'
+    | 'qualificacao_documento_ocr'
+    | 'qualificacao_contraditorio_webri';
   payload: Record<string, unknown>;
   maxWaitMs?: number;
   pollIntervalMs?: number;
@@ -351,6 +469,34 @@ export function buscarPaginasOcrDocumentoViaConnector(params: {
       recepcaoDocumentoId: params.recepcaoDocumentoId,
       paginaInicial: params.paginaInicial ?? 1,
       limitePaginas: params.limitePaginas ?? 10,
+    },
+  });
+}
+
+export function consultarContraditorioWebriViaConnector(params: {
+  tenantId: string;
+  userId: string;
+  numeroProtocolo?: number | string | null;
+  matriculas: Array<number | string>;
+  siplaniaRoboAtualizadoEm?: string | null;
+  ultimosAtosSiplania?: Record<string, number | null>;
+}) {
+  return executarJobQualificacaoViaConnector<{
+    ok?: boolean;
+    contraditorioWebri?: QualificacaoContraditorioWebriDTO;
+    coletadoEm?: string;
+    files?: unknown;
+  }>({
+    tenantId: params.tenantId,
+    userId: params.userId,
+    type: 'qualificacao_contraditorio_webri',
+    maxWaitMs: 15_000,
+    pollIntervalMs: 250,
+    payload: {
+      numeroProtocolo: params.numeroProtocolo ?? null,
+      matriculas: params.matriculas,
+      siplaniaRoboAtualizadoEm: params.siplaniaRoboAtualizadoEm ?? null,
+      ultimosAtosSiplania: params.ultimosAtosSiplania ?? {},
     },
   });
 }

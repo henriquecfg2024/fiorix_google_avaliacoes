@@ -3,10 +3,15 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROUTE_ACCESS_INVENTORY } from '@/lib/access/route-access-inventory';
 import {
+  qualificacaoContraditorioWebriInput,
   qualificacaoDocumentoOcrInput,
   qualificacaoDossieInput,
   qualificacaoFilaInput,
 } from '@/lib/documental/contracts';
+import {
+  OFFICIAL_INFRA_MEMORIAL_ENTRIES,
+  SERVERS_TOPOLOGY_7RI,
+} from '@/lib/memorial-infraestrutura/catalog';
 import { NAV_CATALOG_GROUPS } from '@/lib/nav-permissions/catalog';
 import {
   mapearCaminhoSiplanParaConnector,
@@ -55,6 +60,13 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
         query: JSON.stringify({ recepcaoDocumentoId: 20, paginaInicial: 1, limitePaginas: 10 }),
       }).success,
     ).toBe(true);
+    expect(
+      qualificacaoContraditorioWebriInput.safeParse({
+        connectorId,
+        type: 'qualificacao_contraditorio_webri',
+        query: JSON.stringify({ numeroProtocolo: '654142', matriculas: ['266433'] }),
+      }).success,
+    ).toBe(true);
   });
 
   it('registra página e 3 APIs no inventário de rotas e no catálogo sem liberar RH/VISITANTE', () => {
@@ -62,6 +74,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'app/(dashboard)/qualificacao-registral/page.tsx',
       'app/api/qualificacao-registral/fila/route.ts',
       'app/api/qualificacao-registral/dossie/route.ts',
+      'app/api/qualificacao-registral/contraditorio-webri/route.ts',
       'app/api/qualificacao-registral/documento-ocr/route.ts',
       'app/api/qualificacao-registral/dossie-fiorix/route.ts',
       'app/api/qualificacao-registral/anotacoes/route.ts',
@@ -483,5 +496,16 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(src).toContain('parseAtoRichText');
     expect(src).toContain('formatAtoMetadata');
     expect(src).toContain('Copiar texto');
+    expect(src).toContain('/api/qualificacao-registral/contraditorio-webri');
+    expect(src).toContain('Revalidar WebRI');
+
+    // Memorial dos Servidores atualizado na mesma entrega (AGENTS.md)
+    expect(
+      OFFICIAL_INFRA_MEMORIAL_ENTRIES.some(
+        (e) => e.id === 'imp-2026-12-21-srvsql-contraditorio-ao-vivo-v2648',
+      ),
+    ).toBe(true);
+    const srvFiles = SERVERS_TOPOLOGY_7RI.find((s) => s.key === 'SRVFILES');
+    expect(srvFiles?.engines).toContain('v2.6.48');
   });
 });
