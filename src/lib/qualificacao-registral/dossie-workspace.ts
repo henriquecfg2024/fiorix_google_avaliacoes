@@ -626,3 +626,194 @@ export function montarTextoNotaDevolutivaLimpa(params: {
 
   return lines.join('\n').trim();
 }
+
+const SELO_COR_SLATE =
+  'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300';
+const SELO_COR_ROSE =
+  'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300';
+const SELO_COR_EMERALD =
+  'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300';
+const SELO_COR_ORANGE =
+  'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300';
+const SELO_COR_AMBER =
+  'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300';
+const SELO_COR_SKY =
+  'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300';
+const SELO_COR_PURPLE =
+  'border-purple-300 bg-purple-50 text-purple-800 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-300';
+
+/**
+ * Resolve classes Tailwind semânticas de selo/badge de acordo com o significado real
+ * do texto exibido (cor explícita ou status em português), com suporte a tema claro/escuro.
+ */
+export function statusSeloCorClasses(status: string | null | undefined): string {
+  const s = String(status ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // 1. Vazio ou neutro explícito
+  if (
+    !s ||
+    s === 'N/A' ||
+    s === 'N A' ||
+    s === 'NAO SE APLICA' ||
+    s === 'SEM SITUACAO' ||
+    s.includes('CINZA') ||
+    /\bGRAY\b/.test(s) ||
+    /\bGREY\b/.test(s) ||
+    s.includes('NEUTRO') ||
+    s.includes('NEUTRA') ||
+    s.includes('INATIVO') ||
+    s.includes('INATIVA') ||
+    s.includes('ARQUIVADO') ||
+    s.includes('ARQUIVADA') ||
+    s.includes('DISPENSADO') ||
+    s.includes('DISPENSADA') ||
+    s.includes('OBSOLETO') ||
+    s.includes('OBSOLETA') ||
+    s.includes('IGNORADO') ||
+    s.includes('IGNORADA')
+  ) {
+    return SELO_COR_SLATE;
+  }
+
+  // 2. Nomes explícitos de cor (prioridade máxima)
+  if (s.includes('VERMELH') || /\bRED\b/.test(s) || s.includes('RUBI')) {
+    return SELO_COR_ROSE;
+  }
+  if (s.includes('VERDE') || /\bGREEN\b/.test(s) || s.includes('ESMERALD')) {
+    return SELO_COR_EMERALD;
+  }
+  if (s.includes('LARANJ') || /\bORANGE\b/.test(s)) {
+    return SELO_COR_ORANGE;
+  }
+  if (s.includes('AMAREL') || /\bYELLOW\b/.test(s) || /\bAMBER\b/.test(s) || s.includes('AMBAR')) {
+    return SELO_COR_AMBER;
+  }
+  if (s.includes('AZUL') || /\bBLUE\b/.test(s) || s.includes('CELESTE')) {
+    return SELO_COR_SKY;
+  }
+  if (s.includes('ROX') || s.includes('VIOLET') || s.includes('LILAS') || /\bPURPLE\b/.test(s)) {
+    return SELO_COR_PURPLE;
+  }
+
+  // 3. Ausência explícita de problema
+  if (/\bSEM\s+(ERRO|FALHA|IMPED|EXIGENC|PENDENC|ONUS|BLOQUE|RESTRIC|DIVERGENC)/.test(s)) {
+    return SELO_COR_EMERALD;
+  }
+
+  // 4. Status negativos / críticos / impeditivos (ANTES dos positivos)
+  if (
+    /\bNAO\s+(APTO|CONCLU|VALID|CONFORME|APROVAD|ATENDID|REGULAR)/.test(s) ||
+    s.includes('ERRO') ||
+    s.includes('FALHA') ||
+    s.includes('IMPED') ||
+    s.includes('REPROVAD') ||
+    s.includes('INAPTO') ||
+    s.includes('INVALID') ||
+    s.includes('INCORRET') ||
+    s.includes('INCONFORM') ||
+    s.includes('INDEFERID') ||
+    s.includes('IRREGULAR') ||
+    s.includes('BLOQUE') ||
+    s.includes('CRITIC') ||
+    s.includes('REVOGAD') ||
+    s.includes('CANCELAD') ||
+    s.includes('EXPIRAD') ||
+    s.includes('VENCID') ||
+    s.includes('NEGAD') ||
+    s.includes('DEVOLVID') ||
+    s.includes('EXIGENCIA') ||
+    s.includes('RECUSAD') ||
+    s.includes('DESQUALIFICAD') ||
+    s.includes('SUSPENS')
+  ) {
+    return SELO_COR_ROSE;
+  }
+
+  // 5. Aprovação parcial / com ressalva / pendência (ANTES dos positivos)
+  if (
+    s.includes('RESSALVA') ||
+    s.includes('PARCIAL') ||
+    /\bCOM\s+(PENDENC|ALERTA|DIVERGENC|ATENCAO)/.test(s)
+  ) {
+    return SELO_COR_AMBER;
+  }
+
+  // 6. Status positivos / conformes
+  if (
+    /\bOK\b/.test(s) ||
+    s.includes('CONCLU') ||
+    s.includes('APTO') ||
+    s.includes('APROVAD') ||
+    s.includes('VALIDAD') ||
+    /\bVALID[OA]S?\b/.test(s) ||
+    s.includes('VIGENTE') ||
+    s.includes('CONFORME') ||
+    s.includes('CORRET') ||
+    s.includes('LIVRE') ||
+    s.includes('HOMOLOG') ||
+    s.includes('REGULAR') ||
+    s.includes('SUCESSO') ||
+    s.includes('EM DIA') ||
+    s.includes('ATENDID') ||
+    s.includes('DEFERID') ||
+    s.includes('REGISTRAD') ||
+    s.includes('ASSENTAD') ||
+    s.includes('GRAVAD') ||
+    s.includes('LIBERAD') ||
+    s.includes('POSITIV') ||
+    /\bSIM\b/.test(s)
+  ) {
+    return SELO_COR_EMERALD;
+  }
+
+  // 7. Conferência visual
+  if (
+    s.includes('CONFERENCIA VISUAL') ||
+    s.includes('CONF VISUAL') ||
+    s.includes('CONFERIR KEN')
+  ) {
+    return SELO_COR_ORANGE;
+  }
+
+  // 8. Atenção / pendência / alerta
+  if (
+    s.includes('ATENCAO') ||
+    s.includes('ALERTA') ||
+    s.includes('PENDENT') ||
+    s.includes('AGUARDAND') ||
+    s.includes('REVISAO') ||
+    s.includes('ALTERAD') ||
+    s.includes('A VALIDAR') ||
+    s.includes('DUVIDA') ||
+    s.includes('DIVERGENC') ||
+    s.includes('PREVIA') ||
+    s.includes('AVISO')
+  ) {
+    return SELO_COR_AMBER;
+  }
+
+  // 9. Informativo / em andamento
+  if (
+    /\bINFO\b/.test(s) ||
+    s.includes('INFORMATIV') ||
+    s.includes('EM ANDAMENTO') ||
+    s.includes('EM ANALISE') ||
+    s.includes('EM QUALIFICACAO') ||
+    s.includes('PROCESSAND') ||
+    s.includes('ANALISAND') ||
+    s.includes('ABERTO') ||
+    s.includes('ABERTA') ||
+    /\bATIV[OA]S?\b/.test(s)
+  ) {
+    return SELO_COR_SKY;
+  }
+
+  // 10. Fallback padrão neutro
+  return SELO_COR_SLATE;
+}

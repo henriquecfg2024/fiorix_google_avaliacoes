@@ -34,6 +34,7 @@ import {
   normalizarExigencias,
   podeDesistirConferenciaDossie,
   statusCanonicoMeta,
+  statusSeloCorClasses,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
   atualizarStatusReexameItem,
@@ -2674,5 +2675,71 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     );
     expect(alertasAnt).toHaveLength(1);
     expect(alertasAnt[0].titulo).toBe('10 protocolos anteriores em aberto na Mat. 266369');
+  });
+
+  it('mapeia cor do selo de acordo com seu significado (Verde, Vermelho, Amarelo, Laranja, Azul, Roxo, Cinza e status semânticos)', () => {
+    // Cores explícitas
+    expect(statusSeloCorClasses('Verde')).toContain('emerald');
+    expect(statusSeloCorClasses('VERDE')).toContain('emerald');
+    expect(statusSeloCorClasses('Green')).toContain('emerald');
+    expect(statusSeloCorClasses('Vermelho')).toContain('rose');
+    expect(statusSeloCorClasses('VERMELHA')).toContain('rose');
+    expect(statusSeloCorClasses('Red')).toContain('rose');
+    expect(statusSeloCorClasses('Amarelo')).toContain('amber');
+    expect(statusSeloCorClasses('YELLOW')).toContain('amber');
+    expect(statusSeloCorClasses('Laranja')).toContain('orange');
+    expect(statusSeloCorClasses('Orange')).toContain('orange');
+    expect(statusSeloCorClasses('Azul')).toContain('sky');
+    expect(statusSeloCorClasses('Blue')).toContain('sky');
+    expect(statusSeloCorClasses('Roxo')).toContain('purple');
+    expect(statusSeloCorClasses('Purple')).toContain('purple');
+    expect(statusSeloCorClasses('Cinza')).toContain('slate');
+
+    // Positivos / conformes
+    for (const s of ['Concluído', 'Aprovado', 'OK', 'Vigente', 'Sem pendências', 'Sem erros', 'Gravado', 'Livre']) {
+      expect(statusSeloCorClasses(s), s).toContain('emerald');
+    }
+
+    // Negativos / críticos (precedência antes dos positivos)
+    for (const s of [
+      'Reprovado',
+      'Inapto',
+      'Inválido',
+      'Incorreto',
+      'Não conforme',
+      'Revogada',
+      'Suspensa',
+      'IMPEDITIVO',
+      'Erro',
+      'Falha',
+      'Bloqueado',
+    ]) {
+      expect(statusSeloCorClasses(s), s).toContain('rose');
+    }
+
+    // Atenção / parcial / pendência
+    for (const s of [
+      'Pendente',
+      'Atenção',
+      'Aprovado com ressalvas',
+      'Concluído com pendências',
+      'A_VALIDAR',
+      'Alterada',
+    ]) {
+      expect(statusSeloCorClasses(s), s).toContain('amber');
+    }
+
+    // Informativo / em andamento
+    for (const s of ['INFO', 'Em andamento', 'Em análise', 'EM_QUALIFICACAO']) {
+      expect(statusSeloCorClasses(s), s).toContain('sky');
+    }
+
+    // Conferência visual
+    expect(statusSeloCorClasses('Conferência visual')).toContain('orange');
+
+    // Neutro / N/A / vazio
+    for (const s of ['N_A', 'N/A', 'Não se aplica', 'SEM_SITUACAO', 'Texto qualquer desconhecido', null, undefined, '']) {
+      expect(statusSeloCorClasses(s), String(s)).toContain('slate');
+    }
   });
 });

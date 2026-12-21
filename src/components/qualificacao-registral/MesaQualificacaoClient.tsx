@@ -69,6 +69,7 @@ import {
   montarTextoNotaDevolutivaLimpa,
   podeDesistirConferenciaDossie,
   statusCanonicoMeta,
+  statusSeloCorClasses,
   type AbaOperacionalFila,
   type AnotacaoQualificacaoDTO,
   type ChecklistItemQualificacao,
@@ -310,17 +311,6 @@ function formatarResumoFalhaRobo(falha: QualificacaoRoboFalhaDTO | null | undefi
     duracaoLabel,
     tooltipText: partesTooltip.join(' · '),
   };
-}
-
-function statusPillClasses(status: string | null | undefined): string {
-  const s = String(status || '').toUpperCase();
-  if (s.includes('OK') || s.includes('CONCLU') || s.includes('APTO') || s.includes('VALIDAD') || s.includes('VIGENTE')) {
-    return 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300';
-  }
-  if (s.includes('ERRO') || s.includes('FALHA') || s.includes('IMPED') || s.includes('VERMELH')) {
-    return 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300';
-  }
-  return 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300';
 }
 
 export function MesaQualificacaoClient({
@@ -5159,7 +5149,7 @@ export function MesaQualificacaoClient({
                                 className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]"
                               >
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusPillClasses(c.situacao)}`}>
+                                  <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusSeloCorClasses(c.situacao || 'SEM_SITUACAO')}`}>
                                     {c.situacao || 'SEM_SITUACAO'}
                                   </span>
                                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -5765,13 +5755,7 @@ export function MesaQualificacaoClient({
                                         </div>
                                         <div className="flex shrink-0 flex-col items-end gap-1">
                                           <span
-                                            className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${
-                                              chk.statusSugerido === 'OK'
-                                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                                                : chk.statusSugerido === 'IMPEDITIVO'
-                                                  ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
-                                                  : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
-                                            }`}
+                                            className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${statusSeloCorClasses(chk.statusSugerido)}`}
                                           >
                                             {chk.statusSugerido}
                                           </span>
@@ -5962,7 +5946,7 @@ export function MesaQualificacaoClient({
                                 <span className="font-bold text-slate-900 dark:text-white">
                                   {dossie.exameMaisRecente.naturezaNome || 'Exame SiplanIA'}
                                 </span>
-                                <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusPillClasses(dossie.exameMaisRecente.statusGeral)}`}>
+                                <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusSeloCorClasses(dossie.exameMaisRecente.statusGeral || 'PENDENTE')}`}>
                                   {dossie.exameMaisRecente.statusGeral || 'PENDENTE'}
                                 </span>
                               </div>
@@ -5980,7 +5964,7 @@ export function MesaQualificacaoClient({
                                     <span className="font-semibold text-slate-900 dark:text-white">
                                       {q.perguntaTitulo || q.perguntaTexto || `Item ${q.ordem ?? q.id}`}
                                     </span>
-                                    <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${statusPillClasses(q.cor)}`}>
+                                    <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${statusSeloCorClasses(q.cor || 'INFO')}`}>
                                       {q.cor || 'INFO'}
                                     </span>
                                   </div>
@@ -7202,7 +7186,7 @@ export function MesaQualificacaoClient({
                 >
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusPillClasses(n.status)}`}>
+                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusSeloCorClasses(n.status)}`}>
                         {n.status}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">{n.orgao}</span>
