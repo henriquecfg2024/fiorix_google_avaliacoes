@@ -84,6 +84,11 @@ import type {
   QualificacaoProcessoFilaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
 import {
+  converterModeloParaExigencia,
+  importarAlertasParaExigencias,
+  type ModeloNotaDevolutivaDTO,
+} from '@/lib/qualificacao-registral/modelos-nota-engine';
+import {
   carregarArquivoOriginalViaConnector,
   carregarLotePaginasKenTif,
   mapearCaminhoSiplanParaConnector,
@@ -355,6 +360,14 @@ export function MesaQualificacaoClient({
   const [newExRef, setNewExRef] = useState('');
   const [newExVigencia, setNewExVigencia] = useState(true);
 
+  // Biblioteca de Modelos de Nota Devolutiva
+  const [modelosNota, setModelosNota] = useState<ModeloNotaDevolutivaDTO[]>([]);
+  const [modelosNotaCarregados, setModelosNotaCarregados] = useState(false);
+  const [loadingModelosNota, setLoadingModelosNota] = useState(false);
+  const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
+  const [modeloBusca, setModeloBusca] = useState('');
+  const [modeloFatorFiltro, setModeloFatorFiltro] = useState<'TODOS' | FatorExigenciaNota>('TODOS');
+
   // Gate Humano Nominal
   const [gateKenConfirmado, setGateKenConfirmado] = useState(false);
   const [gateJustificativa, setGateJustificativa] = useState('');
@@ -433,6 +446,52 @@ export function MesaQualificacaoClient({
   const kenAbortRef = useRef<AbortController | null>(null);
   const kenReqIdRef = useRef(0);
   const webriReqSeqRef = useRef(0);
+
+  const carregarModelosNota = useCallback(async () => {
+    if (modelosNotaCarregados || loadingModelosNota) return;
+    setLoadingModelosNota(true);
+    try {
+      const res = await fetch('/api/qualificacao-registral/modelos-nota', { cache: 'no-store' });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok && body?.ok && Array.isArray(body.modelos)) {
+        setModelosNota(body.modelos as ModeloNotaDevolutivaDTO[]);
+        setModelosNotaCarregados(true);
+      }
+    } catch {
+      // Silencioso: usuário ainda pode digitar exigências manualmente
+    } finally {
+      setLoadingModelosNota(false);
+    }
+  }, [loadingModelosNota, modelosNotaCarregados]);
+
+  useEffect(() => {
+    if (view === 'estudio' && copilotTab === 'nota' && !modelosNotaCarregados) {
+      void carregarModelosNota();
+    }
+  }, [carregarModelosNota, copilotTab, modelosNotaCarregados, view]);
+
+  const modelosNotaFiltrados = useMemo(() => {
+    const q = modeloBusca.trim().toLowerCase();
+    return modelosNota.filter((m) => {
+      if (!m.ativo) return false;
+      if (modeloFatorFiltro !== 'TODOS' && m.fator !== modeloFatorFiltro) return false;
+      if (!q) return true;
+      return (
+        m.codigo.toLowerCase().includes(q) ||
+        m.titulo.toLowerCase().includes(q) ||
+        m.baseLegal.toLowerCase().includes(q)
+      );
+    });
+  }, [modeloBusca, modeloFatorFiltro, modelosNota]);
+
+  const previewImportacaoAlertas = useMemo(() => {
+    if (!dossie) return null;
+    return importarAlertasParaExigencias({
+      dossie,
+      contraditorioWebri,
+      existentes: exigenciasDraft,
+    });
+  }, [contraditorioWebri, dossie, exigenciasDraft]);
 
   const revalidarContraditorioWebri = useCallback(
     async (targetDossie: QualificacaoDossieDTO) => {
@@ -4481,6 +4540,172 @@ export function MesaQualificacaoClient({
                       <div className="space-y-3">
                         <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
                           BLOCO EXTERNO — Nota Devolutiva à Parte (sem anotações internas)
+                        </div>
+
+                        {/* Pré-preenchimento em 1 clique a partir dos alertas IA + WebRI */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+                          <div className="min-w-0 flex-1 text-[10.5px] text-indigo-900 dark:text-indigo-200">
+                            <div className="font-bold">Pré-preenchimento inteligente</div>
+                            <div>
+                              {previewImportacaoAlertas &&
+                              previewImportacaoAlertas.novasExigencias.length > 0
+                                ? `${previewImportacaoAlertas.novasExigencias.length} alerta(s) pronto(s) para importar (WebRI: ${previewImportacaoAlertas.porOrigem.webri} · IA: ${previewImportacaoAlertas.porOrigem.exameIa} · Pend.: ${previewImportacaoAlertas.porOrigem.pendencias}).`
+                                : 'Nenhum alerta novo do Exame IA ou do WebRI pendente de importação.'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={
+                              !previewImportacaoAlertas ||
+                              previewImportacaoAlertas.novasExigencias.length === 0
+                            }
+                            onClick={() => {
+                              if (!previewImportacaoAlertas) return;
+                              const novas = previewImportacaoAlertas.novasExigencias;
+                              if (novas.length === 0) return;
+                              setExigenciasDraft((prev) => [...prev, ...novas]);
+                              showFiorixFeedback(
+                                'ok',
+                                `${novas.length} exigência(s) importada(s) dos alertas (WebRI: ${previewImportacaoAlertas.porOrigem.webri}, IA: ${previewImportacaoAlertas.porOrigem.exameIa}, Pendências: ${previewImportacaoAlertas.porOrigem.pendencias}).`,
+                              );
+                            }}
+                            className="shrink-0 cursor-pointer rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Importar alertas IA + WebRI
+                          </button>
+                        </div>
+
+                        {/* Biblioteca 7º RI recolhível */}
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = !bibliotecaAberta;
+                                setBibliotecaAberta(next);
+                                if (next && !modelosNotaCarregados) {
+                                  void carregarModelosNota();
+                                }
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold text-slate-900 hover:text-indigo-700 dark:text-white dark:hover:text-indigo-300"
+                            >
+                              <BookOpen className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                              <span>
+                                Biblioteca 7º RI ({modelosNota.filter((m) => m.ativo).length})
+                              </span>
+                              <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                {bibliotecaAberta ? '▲ Ocultar' : '▼ Inserir cláusula'}
+                              </span>
+                            </button>
+                            <Link
+                              href="/qualificacao-registral/modelos-nota"
+                              className="text-[10.5px] font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                            >
+                              Gerenciar modelos →
+                            </Link>
+                          </div>
+
+                          {bibliotecaAberta && (
+                            <div className="space-y-2 border-t border-slate-100 pt-2 dark:border-white/10">
+                              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                <input
+                                  type="text"
+                                  value={modeloBusca}
+                                  onChange={(e) => setModeloBusca(e.target.value)}
+                                  placeholder="Buscar código, título ou base..."
+                                  className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                />
+                                <select
+                                  value={modeloFatorFiltro}
+                                  onChange={(e) =>
+                                    setModeloFatorFiltro(
+                                      e.target.value as 'TODOS' | FatorExigenciaNota,
+                                    )
+                                  }
+                                  className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                >
+                                  <option value="TODOS">Todos os fatores</option>
+                                  {(Object.keys(FATORES_EXIGENCIA_META) as FatorExigenciaNota[]).map(
+                                    (f) => (
+                                      <option key={f} value={f}>
+                                        {FATORES_EXIGENCIA_META[f].label}
+                                      </option>
+                                    ),
+                                  )}
+                                </select>
+                              </div>
+
+                              {loadingModelosNota ? (
+                                <div className="flex items-center justify-center gap-1.5 py-3 text-[11px] text-slate-500">
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <span>Carregando cláusulas...</span>
+                                </div>
+                              ) : modelosNotaFiltrados.length === 0 ? (
+                                <div className="py-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                                  Nenhuma cláusula encontrada para o filtro atual.
+                                </div>
+                              ) : (
+                                <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
+                                  {modelosNotaFiltrados.map((m) => (
+                                    <div
+                                      key={m.id}
+                                      className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2 text-[10.5px] dark:border-white/10 dark:bg-white/[0.02]"
+                                    >
+                                      <div className="min-w-0 flex-1 space-y-0.5">
+                                        <div className="flex flex-wrap items-center gap-1">
+                                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                            {m.codigo}
+                                          </span>
+                                          <span
+                                            className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${FATORES_EXIGENCIA_META[m.fator].badgeClass}`}
+                                          >
+                                            {FATORES_EXIGENCIA_META[m.fator].label}
+                                          </span>
+                                          {m.vigenciaEfetiva === 'REVISAO_NORMATIVA' && (
+                                            <span className="rounded-full border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold leading-none text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                                              Revisão Normativa
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                          {m.titulo}
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const ex = converterModeloParaExigencia(m);
+                                          setExigenciasDraft((prev) => [...prev, ex]);
+                                          showFiorixFeedback(
+                                            'ok',
+                                            `Cláusula ${m.codigo} inserida na Nota Devolutiva.`,
+                                          );
+                                          setModelosNota((prev) =>
+                                            prev.map((item) =>
+                                              item.id === m.id
+                                                ? { ...item, vezesUsada: item.vezesUsada + 1 }
+                                                : item,
+                                            ),
+                                          );
+                                          void fetch('/api/qualificacao-registral/modelos-nota', {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({
+                                              action: 'registrar_uso',
+                                              id: m.id,
+                                            }),
+                                          }).catch(() => {});
+                                        }}
+                                        className="shrink-0 cursor-pointer rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                      >
+                                        + Inserir
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         {/* Construtor de Exigências por Fator */}

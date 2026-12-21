@@ -35,6 +35,13 @@ import {
   gerarDocxMinutaQualificacao,
   gerarDocxNotaDevolutiva,
 } from '@/lib/qualificacao-registral/generate-qualificacao-docx';
+import {
+  MODELOS_NOTA_SEED_7RI,
+  avaliarVigenciaEfetivaModelo,
+  converterModeloParaExigencia,
+  importarAlertasParaExigencias,
+  inferirFatorExigencia,
+} from '@/lib/qualificacao-registral/modelos-nota-engine';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -72,6 +79,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('registra página e 3 APIs no inventário de rotas e no catálogo sem liberar RH/VISITANTE', () => {
     for (const key of [
       'app/(dashboard)/qualificacao-registral/page.tsx',
+      'app/(dashboard)/qualificacao-registral/modelos-nota/page.tsx',
       'app/api/qualificacao-registral/fila/route.ts',
       'app/api/qualificacao-registral/dossie/route.ts',
       'app/api/qualificacao-registral/contraditorio-webri/route.ts',
@@ -80,6 +88,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'app/api/qualificacao-registral/anotacoes/route.ts',
       'app/api/qualificacao-registral/gate/route.ts',
       'app/api/qualificacao-registral/exportar-docx/route.ts',
+      'app/api/qualificacao-registral/modelos-nota/route.ts',
     ]) {
       expect(ROUTE_ACCESS_INVENTORY[key]).toBeDefined();
     }
@@ -95,6 +104,12 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(item?.href).toBe('/qualificacao-registral');
     expect(item?.structuralRoles).not.toContain('RH');
     expect(item?.structuralRoles).not.toContain('VISITANTE');
+
+    const modelosItem = qrGroup?.items.find((i) => i.id === 'qualificacao_modelos_nota');
+    expect(modelosItem?.label).toBe('Modelos de Nota');
+    expect(modelosItem?.href).toBe('/qualificacao-registral/modelos-nota');
+    expect(modelosItem?.structuralRoles).not.toContain('RH');
+    expect(modelosItem?.structuralRoles).not.toContain('VISITANTE');
   });
 
   it('mapeia caminhos do SiplanIA e matrículas LV2 com proteção contra path traversal', () => {
@@ -504,6 +519,16 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(src).toContain('Copiar texto');
     expect(src).toContain('/api/qualificacao-registral/contraditorio-webri');
     expect(src).toContain('Revalidar WebRI');
+    expect(src).toContain('/api/qualificacao-registral/modelos-nota');
+    expect(src).toContain('importarAlertasParaExigencias');
+
+    const modelosClientPath = path.join(
+      process.cwd(),
+      'src/components/qualificacao-registral/ModelosNotaClient.tsx',
+    );
+    const modelosClientSrc = fs.readFileSync(modelosClientPath, 'utf8');
+    expect(modelosClientSrc).not.toMatch(/<header[\s>]/i);
+    expect(modelosClientSrc).not.toMatch(/<nav[\s>]/i);
 
     // Memorial dos Servidores atualizado na mesma entrega (AGENTS.md)
     expect(
@@ -513,5 +538,213 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     ).toBe(true);
     const srvFiles = SERVERS_TOPOLOGY_7RI.find((s) => s.key === 'SRVFILES');
     expect(srvFiles?.engines).toContain('v2.6.48');
+  });
+
+  it('Biblioteca de Modelos de Nota: trava de vigência, importação 1-clique com deduplicação e RLS da migração', () => {
+    expect(MODELOS_NOTA_SEED_7RI).toHaveLength(12);
+
+    const normaBase = {
+      id: 'n-1',
+      identificacao: 'PROVIMENTO 224/2026',
+      titulo: 'Constrijud',
+      status: 'VIGENTE',
+      hashConteudo: 'hash-v1',
+      fonteUrl: 'https://exemplo.gov.br',
+    };
+    expect(
+      avaliarVigenciaEfetivaModelo({
+        ativo: true,
+        statusCuradoria: 'VIGENTE',
+        normaHashValidado: 'hash-v1',
+        normaRadar: normaBase,
+      }).vigenciaEfetiva,
+    ).toBe('VIGENTE');
+
+    expect(
+      avaliarVigenciaEfetivaModelo({
+        ativo: true,
+        statusCuradoria: 'VIGENTE',
+        normaHashValidado: 'hash-v1',
+        normaRadar: { ...normaBase, status: 'REVOGADA' },
+      }).vigenciaEfetiva,
+    ).toBe('REVISAO_NORMATIVA');
+
+    expect(
+      avaliarVigenciaEfetivaModelo({
+        ativo: true,
+        statusCuradoria: 'VIGENTE',
+        normaHashValidado: 'hash-v1',
+        normaRadar: { ...normaBase, hashConteudo: 'hash-v2' },
+      }).vigenciaEfetiva,
+    ).toBe('REVISAO_NORMATIVA');
+
+    const exConvertida = converterModeloParaExigencia({
+      id: 'm1',
+      codigo: 'DISP-001',
+      fator: 'DISPONIBILIDADE',
+      titulo: 'Teste',
+      descricao: 'Desc',
+      baseLegal: 'LRP art. 186',
+      conferirVigencia: false,
+      normaRadarId: 'n-1',
+      normaHashValidado: 'hash-v1',
+      normaRadar: { ...normaBase, status: 'REVOGADA' },
+      statusCuradoria: 'VIGENTE',
+      vigenciaEfetiva: 'REVISAO_NORMATIVA',
+      motivoRevisaoNormativa: 'Revogada',
+      curadoPorNome: 'Curador',
+      curadoEm: null,
+      vezesUsada: 0,
+      ativo: true,
+      createdAt: '',
+      updatedAt: '',
+    });
+    expect(exConvertida.conferirVigencia).toBe(true);
+
+    expect(inferirFatorExigencia('Guia de ITBI ausente')).toBe('FISCAL_TRIBUTARIO');
+    expect(inferirFatorExigencia('Procuração sem poderes específicos')).toBe(
+      'QUALIFICACAO_REPRESENTACAO',
+    );
+    expect(inferirFatorExigencia('Divergência de SQL e área do imóvel')).toBe('ESPECIALIDADE');
+
+    const dossieFake = {
+      processo: { id: 1 } as never,
+      documentos: [],
+      matriculas: [],
+      contraditorios: [],
+      exameMaisRecente: {
+        id: 10,
+        naturezaNome: 'Compra e Venda',
+        statusGeral: 'PENDENTE',
+        resumoTexto: null,
+        geradoNotaDevolutiva: false,
+        geradoNotaRegistro: false,
+        totalPerguntas: 2,
+        perguntasCorretas: 0,
+        perguntasIncorretas: 1,
+        perguntasAtencao: 1,
+        resumoDesatualizado: false,
+        resumoGeradoEm: null,
+        perguntas: [
+          {
+            id: 1,
+            ordem: 1,
+            perguntaTitulo: 'Guia de ITBI quitada?',
+            perguntaTexto: null,
+            perguntaObrigatoria: true,
+            cor: 'vermelho',
+            respostaIa: 'Guia não localizada nos anexos.',
+            documentoEncontrado: '001.pdf',
+            paginaEncontrado: 3,
+            trechoDocumento: null,
+            gerarAverbacao: false,
+          },
+          {
+            id: 2,
+            ordem: 2,
+            perguntaTitulo: 'Estado civil confere?',
+            perguntaTexto: null,
+            perguntaObrigatoria: true,
+            cor: 'verde',
+            respostaIa: 'OK',
+            documentoEncontrado: null,
+            paginaEncontrado: null,
+            trechoDocumento: null,
+            gerarAverbacao: false,
+          },
+        ],
+      },
+      pendencias: [
+        {
+          id: 5,
+          arquivoOrigem: 'titulo.pdf',
+          tipo: 'Falta CPF do cônjuge',
+          descricao: 'Informar CPF regular do cônjuge.',
+          status: 'ABERTA',
+          documentoPessoa: null,
+          criadoEm: null,
+          atualizadoEm: null,
+        },
+        {
+          id: 6,
+          arquivoOrigem: 'titulo.pdf',
+          tipo: 'Resolvida',
+          descricao: 'Já sanada.',
+          status: 'RESOLVIDA',
+          documentoPessoa: null,
+          criadoEm: null,
+          atualizadoEm: null,
+        },
+      ],
+      atos: [],
+      vvrResultados: [],
+      avisosDegradacao: [],
+    };
+
+    const webriFake = {
+      webriOk: true,
+      consultadoEm: '2026-12-21T19:00:00.000Z',
+      duracaoMs: 42,
+      semaforo: 'VERMELHO' as const,
+      protocoloConsultado: 654142,
+      siplaniaRoboAtualizadoEm: null,
+      matriculasConsultadas: [266433],
+      protocoloAtual: null,
+      matriculas: [],
+      concorrentes: [],
+      alertas: [
+        {
+          nivel: 'CRITICO' as const,
+          codigo: 'CONCORRENTE_ANTERIOR_PRIORITARIO',
+          titulo: 'Protocolo anterior #653832 em aberto na Mat. 266433',
+          detalhe: 'Precedência legal (LRP arts. 186 e 191).',
+          matricula: 266433,
+          protocolo: 653832,
+        },
+        {
+          nivel: 'ATENCAO' as const,
+          codigo: 'SEM_MATRICULA_LV2',
+          titulo: 'Ignorar na nota',
+          detalhe: 'Operacional',
+        },
+      ],
+      avisosDegradacao: [],
+    };
+
+    const imp1 = importarAlertasParaExigencias({
+      dossie: dossieFake,
+      contraditorioWebri: webriFake,
+      existentes: [],
+    });
+    expect(imp1.novasExigencias).toHaveLength(3);
+    expect(imp1.porOrigem).toEqual({ webri: 1, exameIa: 1, pendencias: 1 });
+    expect(imp1.novasExigencias.map((e) => e.fator)).toEqual([
+      'DISPONIBILIDADE',
+      'FISCAL_TRIBUTARIO',
+      'QUALIFICACAO_REPRESENTACAO',
+    ]);
+
+    const imp2 = importarAlertasParaExigencias({
+      dossie: dossieFake,
+      contraditorioWebri: webriFake,
+      existentes: imp1.novasExigencias,
+    });
+    expect(imp2.novasExigencias).toHaveLength(0);
+    expect(imp2.totalIgnoradasDuplicadas).toBe(3);
+
+    const migModPath = path.join(
+      process.cwd(),
+      'supabase/migrations/20261221170000_create_fiorix_qualificacao_modelos_nota.sql',
+    );
+    const migModCode = fs
+      .readFileSync(migModPath, 'utf8')
+      .split(/\r?\n/)
+      .map((l) => l.replace(/--.*$/, ''))
+      .join('\n');
+    expect(migModCode).toContain(
+      'REVOKE ALL ON TABLE public.fiorix_qualificacao_modelos_nota FROM PUBLIC, anon, authenticated;',
+    );
+    expect(migModCode).toContain('ENABLE ROW LEVEL SECURITY;');
+    expect(migModCode).not.toMatch(/FORCE\s+ROW\s+LEVEL\s+SECURITY/i);
   });
 });

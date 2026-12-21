@@ -124,6 +124,7 @@ model Tenant {
   qualificacaoDossies     FiorixQualificacaoDossie[]
   qualificacaoAnotacoes   FiorixQualificacaoAnotacao[]
   qualificacaoExportacoes FiorixQualificacaoExportacao[]
+  qualificacaoModelosNota FiorixQualificacaoModeloNota[]
   cvPedidos            FiorixCvPedido[]
   cvPedidoItens        FiorixCvPedidoItem[]
   cvConferencias       FiorixCvConferencia[]
@@ -2280,6 +2281,7 @@ model AprendaMaisNorma {
   versoes      AprendaMaisNormaVersao[]
   temas        AprendaMaisTemaNorma[]
   taxRates     AprendaMaisTaxRate[]
+  qualificacaoModelosNota FiorixQualificacaoModeloNota[]
 
   @@unique([tipo, numero, ano, orgao])
   @@index([status])
@@ -2497,6 +2499,33 @@ model FiorixQualificacaoAnotacao {
 
   @@index([tenantId, dossieId, createdAt])
   @@map("fiorix_qualificacao_anotacoes")
+}
+
+model FiorixQualificacaoModeloNota {
+  id                String            @id @default(cuid())
+  tenantId          String            @map("tenant_id")
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  codigo            String
+  fator             String
+  titulo            String
+  descricao         String            @db.Text
+  baseLegal         String            @default("") @map("base_legal")
+  conferirVigencia  Boolean           @default(true) @map("conferir_vigencia")
+  normaRadarId      String?           @map("norma_radar_id")
+  normaRadar        AprendaMaisNorma? @relation(fields: [normaRadarId], references: [id], onDelete: SetNull)
+  normaHashValidado String?           @map("norma_hash_validado")
+  statusCuradoria   String            @default("VIGENTE") @map("status_curadoria")
+  curadoPorId       String?           @map("curado_por_id")
+  curadoPorNome     String?           @map("curado_por_nome")
+  curadoEm          DateTime?         @map("curado_em")
+  vezesUsada        Int               @default(0) @map("vezes_usada")
+  ativo             Boolean           @default(true)
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  @@unique([tenantId, codigo])
+  @@index([tenantId, fator, ativo])
+  @@map("fiorix_qualificacao_modelos_nota")
 }
 
 model FiorixQualificacaoExportacao {

@@ -52,7 +52,9 @@ function isTabelaAutorizacaoPendente(err: unknown): boolean {
  * - Separa RBAC técnico de Fé Pública (Lei nº 8.935/1994, art. 20):
  *   ADMIN/MASTER sozinhos NÃO recebem `canHomologarGate`.
  */
-export async function requireQualificacaoAccess(): Promise<QualificacaoAccessContext> {
+export async function requireQualificacaoAccess(
+  routePath = '/qualificacao-registral',
+): Promise<QualificacaoAccessContext> {
   let user: AuthenticatedUser;
   try {
     user = await requireAuth();
@@ -70,7 +72,7 @@ export async function requireQualificacaoAccess(): Promise<QualificacaoAccessCon
   }
 
   if (isNavPermissionsFeatureEnabled() && papelSistema !== 'MASTER') {
-    const allowed = await isRouteAllowedForUser('/qualificacao-registral', user);
+    const allowed = await isRouteAllowedForUser(routePath, user);
     if (!allowed) {
       throw new QualificacaoAccessError(
         'Acesso negado à Mesa de Qualificação Registral. Solicite habilitação ao administrador em Permissões de Navegação.',

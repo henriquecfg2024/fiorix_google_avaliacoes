@@ -86,6 +86,17 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         keywords: ['qualificação', 'qualificacao', 'qualificação registral', 'mesa de qualificação', 'nota devolutiva', 'contraditório', 'siplania', 'itn', 'reforma 2027'],
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
       },
+      {
+        id: 'qualificacao_modelos_nota',
+        label: 'Modelos de Nota',
+        href: '/qualificacao-registral/modelos-nota',
+        groupId: 'qualificacaoRegistral',
+        groupLabel: 'QUALIFICAÇÃO REGISTRAL',
+        iconName: 'BookOpen',
+        description: 'Biblioteca curada de cláusulas de Nota Devolutiva do 7º RI com trava de vigência ligada ao Radar Normativo',
+        keywords: ['modelos', 'nota devolutiva', 'cláusulas', 'exigências', 'qualificação', 'vigência', '7º ri'],
+        structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
+      },
     ],
   },
   {
