@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.46 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.47 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -132,13 +132,13 @@ export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
     title:
       'Mapeamento do Schema SiplanIA (482 tabelas) e Adaptador Read-Only de Qualificação Registral no fiorix-connector',
     implementedAt: '2026-12-21',
-    connectorVersion: 'v2.6.46',
+    connectorVersion: 'v2.6.47',
     summarySimple:
-      'Mapeamos em modo 100% somente leitura as tabelas reais do robô horário do SiplanIA (OCR dos títulos, contraditório, extrato, exames IA, titularidade, indisponibilidades, atos e VVR) e criamos um adaptador blindado no fiorix-connector para alimentar a futura Mesa de Qualificação Registral sem duplicar OCR nem exigir novo GRANT do DBA.',
+      'Mapeamos em modo 100% somente leitura as tabelas reais do robô horário do SiplanIA (OCR dos títulos, contraditório, extrato, exames IA, titularidade, indisponibilidades, atos e VVR) e publicamos a release OTA v2.6.47 do fiorix-connector para alimentar a Mesa de Qualificação Registral sem duplicar OCR nem exigir novo GRANT do DBA.',
     problemBefore:
       'O FIORIX lia apenas public.matricula e public.matricula_pagina (LV2) no SRVSIPLANIA, sem reaproveitar o OCR dos títulos escaneados/ONR nem as saídas do robô horário (contraditório, extrato, pré-qualificação, titularidade e indisponibilidades já estruturadas).',
     solutionApplied:
-      '1) Diagnóstico read-only via catálogos do PostgreSQL 18 (10.0.0.6/SiplanIA) confirmou que a role fiorix_reader já integra pg_read_all_data e pg_read_all_stats (zero DDL/GRANT necessário) e identificou 22 tabelas indexadas principais (incluindo pagina_documento_ocr com posicoes_json, recepcao_processos, contraditorio_gravacao_webri, historico_exames, titularidade/indisponibilidade/filiacao_matricula_json e vvr_resultados). 2) Criado fiorix-connector/src/db/siplania-qualificacao-readonly.ts com validação zod, paginação indexada, cursor incremental (OK/OK_EMPTY), degradação graciosa por subconsulta e exclusão explícita de colunas base64_* pesadas, plugado ao document-worker.ts pelos 3 jobs read-only qualificacao_fila, qualificacao_dossie e qualificacao_documento_ocr. 3) Publicada a fatia vertical /qualificacao-registral no FIORIX (APIs GET protegidas com bloqueio LGPD para RH/VISITANTE, Radar Normativo real, leitores PDF/OCR + LV2 e trava de outorga registral separada de ADMIN/MASTER) junto ao schema DDL isolado fiorix_ia (PostgreSQL + pgvector).',
+      '1) Diagnóstico read-only via catálogos do PostgreSQL 18 (10.0.0.6/SiplanIA) confirmou que a role fiorix_reader já integra pg_read_all_data e pg_read_all_stats (zero DDL/GRANT necessário) e identificou 22 tabelas indexadas principais (incluindo pagina_documento_ocr com posicoes_json, recepcao_processos, contraditorio_gravacao_webri, historico_exames, titularidade/indisponibilidade/filiacao_matricula_json e vvr_resultados). 2) Criado fiorix-connector/src/db/siplania-qualificacao-readonly.ts com validação zod, paginação indexada, cursor incremental (OK/OK_EMPTY), degradação graciosa por subconsulta e exclusão explícita de colunas base64_* pesadas, plugado ao document-worker.ts pelos 3 jobs read-only qualificacao_fila, qualificacao_dossie e qualificacao_documento_ocr. 3) Publicado pacote OTA fiorix-connector v2.6.47 (SHA-256 0c894735fcefbe2458cbbdfa843c2992d9cebda58193d80462a7d5f02bbeb876) junto à fatia vertical /qualificacao-registral no FIORIX (APIs GET protegidas com bloqueio LGPD para RH/VISITANTE, Radar Normativo real, leitores PDF/OCR + LV2 e trava de outorga registral separada de ADMIN/MASTER) e ao schema DDL isolado fiorix_ia (PostgreSQL + pgvector).',
     metricBefore:
       'Acesso limitado a 2 tabelas LV2 · Sem reaproveitamento do OCR de títulos, contraditório ou pré-qualificação horária',
     metricAfter:
@@ -152,7 +152,7 @@ export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
 -- Diagnóstico: fiorix-connector/sql/diagnostico_siplania_robo_readonly.sql
 -- Adaptador:   fiorix-connector/src/db/siplania-qualificacao-readonly.ts`,
     rollbackPlan:
-      'Remover fiorix-connector/src/db/siplania-qualificacao-readonly.ts e seu teste unitário; nenhuma alteração de banco, serviço Windows, firewall ou GRANT foi realizada no SRVSIPLANIA.',
+      'Reverter target_version do conector para v2.6.46 via Central de Operações (/sistema/operacoes) e, se desejado, reverter o commit no repositório fiorix-connector/fiorix; nenhuma alteração de banco, serviço Windows, firewall ou GRANT foi realizada no SRVSIPLANIA.',
     authorName: 'Henrique C. F. Gama + Antigravity',
     updatedAtIso: '2026-12-21T16:22:00.000Z',
   },
