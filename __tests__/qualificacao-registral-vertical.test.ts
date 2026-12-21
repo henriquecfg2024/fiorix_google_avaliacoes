@@ -545,14 +545,17 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(modelosClientSrc).not.toMatch(/<header[\s>]/i);
     expect(modelosClientSrc).not.toMatch(/<nav[\s>]/i);
 
+    expect(src).toContain('roboFalha');
+    expect(src).toContain('formatarResumoFalhaRobo');
+
     // Memorial dos Servidores atualizado na mesma entrega (AGENTS.md)
     expect(
       OFFICIAL_INFRA_MEMORIAL_ENTRIES.some(
-        (e) => e.id === 'imp-2026-12-21-srvsql-contraditorio-ao-vivo-v2648',
+        (e) => e.id === 'imp-2026-12-21-srvsiplania-diagnostico-erro-robo-v2649',
       ),
     ).toBe(true);
     const srvFiles = SERVERS_TOPOLOGY_7RI.find((s) => s.key === 'SRVFILES');
-    expect(srvFiles?.engines).toContain('v2.6.48');
+    expect(srvFiles?.engines).toContain('v2.6.49');
   });
 
   it('Biblioteca de Modelos de Nota: trava de vigência, importação 1-clique com deduplicação e RLS da migração', () => {

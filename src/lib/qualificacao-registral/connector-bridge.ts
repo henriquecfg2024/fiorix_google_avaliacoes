@@ -9,6 +9,18 @@ export interface QualificacaoJobOutcome<T> {
   error: string | null;
 }
 
+export interface QualificacaoRoboFalhaDTO {
+  etapa: string | null;
+  etapaDetalhe: string | null;
+  motivo: string | null;
+  mensagem: string | null;
+  duracaoSegundos: number | null;
+  tempoLimiteSegundos: number | null;
+  tentativas: number | null;
+  status: string | null;
+  atualizadoEm: string | null;
+}
+
 export interface QualificacaoProcessoFilaDTO {
   id: number;
   webriIdentificador: string | null;
@@ -23,6 +35,7 @@ export interface QualificacaoProcessoFilaDTO {
   encerradoEm: string | null;
   temResumoEscritura: boolean;
   matriculas: string[];
+  roboFalha?: QualificacaoRoboFalhaDTO | null;
 }
 
 export interface QualificacaoDocumentoDTO {

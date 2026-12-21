@@ -83,6 +83,7 @@ import type {
   QualificacaoDossieDTO,
   QualificacaoPaginaOcrDTO,
   QualificacaoProcessoFilaDTO,
+  QualificacaoRoboFalhaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
 import {
   converterModeloParaExigencia,
@@ -237,6 +238,48 @@ function roboStatusMeta(bucket: RoboBucket): { label: string; pillClass: string;
 
 function isCertidaoItem(item: QualificacaoProcessoFilaDTO): boolean {
   return /^certid[aã]o\b/i.test((item.naturezaDescricao || '').trim());
+}
+
+function formatarDuracaoSegundos(seg: number | null | undefined): string | null {
+  if (typeof seg !== 'number' || !Number.isFinite(seg) || seg <= 0) return null;
+  if (seg >= 60) {
+    const mins = seg / 60;
+    return `${mins >= 10 ? mins.toFixed(0) : mins.toFixed(1).replace('.', ',')} min`;
+  }
+  return `${Math.round(seg)} s`;
+}
+
+function formatarResumoFalhaRobo(falha: QualificacaoRoboFalhaDTO | null | undefined): {
+  etapaLabel: string;
+  mensagemCompleta: string;
+  duracaoLabel: string | null;
+  tooltipText: string;
+} | null {
+  if (!falha) return null;
+  const macro = falha.etapa?.trim() || null;
+  const detalhe = falha.etapaDetalhe?.trim() || null;
+  const etapaLabel =
+    detalhe && macro && detalhe !== macro
+      ? `${detalhe} (${macro})`
+      : detalhe || macro || 'Etapa não informada';
+  const mensagemCompleta =
+    falha.mensagem?.trim() || falha.motivo?.trim() || 'Falha registrada pelo robô SiplanIA.';
+  const dur = formatarDuracaoSegundos(falha.duracaoSegundos);
+  const lim = formatarDuracaoSegundos(falha.tempoLimiteSegundos);
+  const duracaoLabel = dur && lim ? `${dur} / limite ${lim}` : dur || lim || null;
+  const partesTooltip = [`Etapa: ${etapaLabel}`];
+  if (falha.motivo) partesTooltip.push(`Motivo: ${falha.motivo}`);
+  if (duracaoLabel) partesTooltip.push(`Tempo: ${duracaoLabel}`);
+  if (typeof falha.tentativas === 'number' && falha.tentativas > 0) {
+    partesTooltip.push(`Tentativas: ${falha.tentativas}`);
+  }
+  partesTooltip.push(mensagemCompleta);
+  return {
+    etapaLabel,
+    mensagemCompleta,
+    duracaoLabel,
+    tooltipText: partesTooltip.join(' · '),
+  };
 }
 
 function statusPillClasses(status: string | null | undefined): string {
@@ -1947,6 +1990,7 @@ export function MesaQualificacaoClient({
                       const meta = roboStatusMeta(bucket);
                       const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
                       const certidao = isCertidaoItem(item);
+                      const falhaInfo = bucket === 'erro' ? formatarResumoFalhaRobo(item.roboFalha) : null;
                       const dossieResumo = dossiesPorProcesso[item.id];
                       const statusFiorix = dossieResumo
                         ? statusCanonicoMeta(dossieResumo.statusCanonico)
@@ -2001,9 +2045,12 @@ export function MesaQualificacaoClient({
                             </div>
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
-                            <div className="flex flex-col items-start gap-0.5">
+                            <div className="flex flex-col items-start gap-1">
                               <span
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none ${meta.pillClass}`}
+                                title={falhaInfo?.tooltipText}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none ${meta.pillClass} ${
+                                  falhaInfo ? 'cursor-help' : ''
+                                }`}
                               >
                                 <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
                                 <span>{meta.label}</span>
@@ -2013,6 +2060,17 @@ export function MesaQualificacaoClient({
                                   ? formatDateTimeCompactBr(item.roboAtualizadoEm)
                                   : 'Aguardando ciclo'}
                               </span>
+                              {falhaInfo && (
+                                <div
+                                  title={falhaInfo.tooltipText}
+                                  className="max-w-[260px] rounded-md border border-rose-200 bg-rose-50/80 px-2 py-1 text-[10.5px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
+                                >
+                                  <div className="font-bold">Etapa: {falhaInfo.etapaLabel}</div>
+                                  <div className="line-clamp-2 opacity-90">
+                                    {falhaInfo.mensagemCompleta}
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
@@ -2093,6 +2151,7 @@ export function MesaQualificacaoClient({
                 {paginatedFila.map((item) => {
                   const bucket = classifyRoboStatus(item.roboStatus);
                   const meta = roboStatusMeta(bucket);
+                  const falhaInfo = bucket === 'erro' ? formatarResumoFalhaRobo(item.roboFalha) : null;
                   const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
                   return (
                     <div key={item.id} className="space-y-2 p-3.5">
@@ -2102,6 +2161,7 @@ export function MesaQualificacaoClient({
                             #{protoLabel}
                           </span>
                           <span
+                            title={falhaInfo?.tooltipText}
                             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${meta.pillClass}`}
                           >
                             <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
@@ -2117,6 +2177,12 @@ export function MesaQualificacaoClient({
                           <ArrowUpRight className="h-3 w-3" />
                         </button>
                       </div>
+                      {falhaInfo && (
+                        <div className="rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1.5 text-[11px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                          <div className="font-bold">Etapa: {falhaInfo.etapaLabel}</div>
+                          <div>{falhaInfo.mensagemCompleta}</div>
+                        </div>
+                      )}
                       <div className="text-xs">
                         {item.naturezaDescricao ? (
                           <span className="font-medium text-slate-800 dark:text-slate-200">
@@ -2245,6 +2311,40 @@ export function MesaQualificacaoClient({
             </div>
           ) : (
             <>
+              {/* Banner de diagnóstico quando o robô SiplanIA falhou neste protocolo */}
+              {classifyRoboStatus(dossie.processo.roboStatus) === 'erro' && (() => {
+                const falhaEstudio = formatarResumoFalhaRobo(dossie.processo.roboFalha);
+                return (
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <div className="space-y-1">
+                      <div className="font-bold">
+                        {falhaEstudio
+                          ? `Robô SiplanIA interrompido na etapa ${falhaEstudio.etapaLabel}`
+                          : 'Robô SiplanIA registrou erro neste protocolo'}
+                      </div>
+                      {falhaEstudio ? (
+                        <p className="leading-snug">
+                          {falhaEstudio.mensagemCompleta}
+                          {falhaEstudio.duracaoLabel ? ` (${falhaEstudio.duracaoLabel})` : ''}
+                          {typeof dossie.processo.roboFalha?.tentativas === 'number' &&
+                          dossie.processo.roboFalha.tentativas > 0
+                            ? ` · Tentativas: ${dossie.processo.roboFalha.tentativas}`
+                            : ''}
+                        </p>
+                      ) : (
+                        <p className="leading-snug">
+                          Sem detalhe adicional retornado por <code>robo_falha_processamento</code> (atualize o FIORIX Connector para v2.6.49 para exibir etapa e motivo).
+                        </p>
+                      )}
+                      <p className="text-[11px] opacity-85">
+                        Você pode qualificar normalmente usando os PDFs originais, a imagem .KEN e o WebRI ao Vivo; para regerar a minuta automática, solicite o reprocessamento no SiplanIA.
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Barra de contexto do Estúdio */}
               <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-[#0B1020]">
                 <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">

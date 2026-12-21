@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.48 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.49 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -74,7 +74,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     mode: '100% Somente Leitura',
     protection: 'default_transaction_read_only=on · statement_timeout=10000 ms',
     notes:
-      'Leitura estritamente Read-Only via pg_read_all_data + pg_read_all_stats (default_transaction_read_only=on, statement_timeout=10000 ms, sem escrita). Além de public.matricula e public.matricula_pagina (índice GIN LIMIT 250), o adaptador siplania-qualificacao-readonly.ts lê de forma indexada e sem colunas base64_* as tabelas de pré-qualificação do robô (recepcao_processos, recepcao_documentos, pagina_documento_ocr, contraditorio_gravacao_webri, historico_exames/perguntas, ato_processo*, titularidade/indisponibilidade/filiacao_matricula_json, exame_matricula_referencia e vvr_resultados). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6; a telemetria de SO usa exclusivamente Zabbix Agent 2 passivo (TCP 10050) restrito ao IP do SRVFILES (10.0.0.40).',
+      'Leitura estritamente Read-Only via pg_read_all_data + pg_read_all_stats (default_transaction_read_only=on, statement_timeout=10000 ms, sem escrita). Além de public.matricula e public.matricula_pagina (índice GIN LIMIT 250), o adaptador siplania-qualificacao-readonly.ts lê de forma indexada e sem colunas base64_* as tabelas de pré-qualificação do robô (recepcao_processos, recepcao_documentos, pagina_documento_ocr, contraditorio_gravacao_webri, historico_exames/perguntas, ato_processo*, titularidade/indisponibilidade/filiacao_matricula_json, exame_matricula_referencia, vvr_resultados e, apenas quando robo_status indicar erro/falha, robo_falha_processamento e robo_processo_etapa). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6; a telemetria de SO usa exclusivamente Zabbix Agent 2 passivo (TCP 10050) restrito ao IP do SRVFILES (10.0.0.40).',
   },
   {
     id: 'gov-srvfiles-connector',
@@ -123,6 +123,40 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-21-srvsiplania-diagnostico-erro-robo-v2649',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSIPLANIA',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Diagnóstico Read-Only de Falhas do Robô SiplanIA (robo_falha_processamento / robo_processo_etapa) — OTA v2.6.49',
+    implementedAt: '2026-12-21',
+    connectorVersion: 'v2.6.49',
+    summarySimple:
+      'Sempre que um protocolo aparecer como "Erro no robô" na Mesa de Qualificação Registral, o FIORIX agora mostra na própria linha, no tooltip e no topo do Estúdio qual etapa exata falhou e o motivo registrado pelo SiplanIA — sem precisar abrir o banco de dados.',
+    problemBefore:
+      'A fila exibia apenas o selo genérico "Erro no robô" (ex.: protocolo #654182). Para descobrir se foi timeout de 22 min na etapa ATOS_REGISTRO ou falha de leitura de arquivo, era necessário consultar manualmente o PostgreSQL do SRVSIPLANIA.',
+    solutionApplied:
+      '1) Adaptador fiorix-connector/src/db/siplania-qualificacao-readonly.ts estendido com enriquecerFalhasRoboSiplanIa() em modo 100% somente leitura (fiorix_reader, default_transaction_read_only=on, zero novos GRANTs) lendo public.robo_falha_processamento e public.robo_processo_etapa apenas para IDs com robo_status em erro/falha (zero queries extras quando a fila está saudável), com degradação graciosa via Promise.allSettled. 2) Publicada release OTA fiorix-connector v2.6.49 (SHA-256 95eec6757dc384ade75f704c36c282f2aa85480b3b471a406f6e1ac5f578614d, 1.266 KB gzip). 3) UI em MesaQualificacaoClient.tsx atualizada com bloco compacto/tooltip na tabela Desktop, bloco informativo nos cards Mobile e banner de diagnóstico com orientação no Estúdio.',
+    metricBefore:
+      'Selo genérico "Erro no robô" sem indicação de etapa ou motivo · Diagnóstico manual no PostgreSQL',
+    metricAfter:
+      'Etapa e motivo exatos em ~3 ms (0 queries extras sem erro · 0 novos GRANTs · 100% Read-Only)',
+    impactBadge: 'Diagnóstico Instantâneo · 3 ms · Read-Only',
+    technicalDetails:
+      'Consulta indexada via recepcao_processo_id = ANY($1::bigint[]) em robo_falha_processamento (532 registros medidos em 3 ms) e robo_processo_etapa (índice único uq_robo_processo_etapa). Combina a etapa macro (ex.: EXAME_E_ATOS) com a etapa específica que falhou (ex.: ATOS_REGISTRO), duração vs limite, tentativas e mensagem integral.',
+    commandsSnippet: `-- Consultas read-only executadas somente quando há protocolo com erro (fiorix_reader):
+-- SELECT DISTINCT ON (recepcao_processo_id) ... FROM public.robo_falha_processamento
+--   WHERE recepcao_processo_id = ANY($1::bigint[]) ORDER BY recepcao_processo_id, id DESC;
+-- SELECT DISTINCT ON (recepcao_processo_id) ... FROM public.robo_processo_etapa
+--   WHERE recepcao_processo_id = ANY($1::bigint[]) AND LOWER(COALESCE(status,'')) IN ('falha','erro');
+-- Release OTA: fiorix-connector v2.6.49 (SHA-256 95eec6757dc384ade75f704c36c282f2aa85480b3b471a406f6e1ac5f578614d)`,
+    rollbackPlan:
+      'Reverter target_version do FIORIX Connector para v2.6.48 na Central de Operações (/sistema/operacoes); nenhuma alteração de banco, índice, serviço Windows, firewall ou GRANT foi realizada no SRVSIPLANIA ou SRVFILES.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-21T20:01:30.000Z',
+  },
   {
     id: 'imp-2026-12-21-srvsql-contraditorio-ao-vivo-v2648',
     source: 'OFICIAL_CODIGO',
