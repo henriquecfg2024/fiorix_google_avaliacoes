@@ -345,7 +345,7 @@ export function BaseJuridicaIaClient({
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${sincronizando ? 'animate-spin' : ''}`} />
-                <span>Sincronizar Radar &amp; Vetores</span>
+                <span>Atualizar Base Jurídica IA</span>
               </button>
             </>
           )}
@@ -409,7 +409,7 @@ export function BaseJuridicaIaClient({
           <span>
             <strong>Modo FTS Determinístico ativo:</strong> nenhuma chave <code>GEMINI_API_KEY</code> ou{' '}
             <code>OPENAI_API_KEY</code> está configurada neste ambiente. O índice{' '}
-            <code>extensions.vector(768)</code> HNSW já está pronto no PostgreSQL; basta configurar a chave na Vercel e clicar em <strong>Sincronizar Radar &amp; Vetores</strong> para ativar busca semântica híbrida + LLM.
+            <code>extensions.vector(768)</code> HNSW já está pronto no PostgreSQL; basta configurar a chave na Vercel e clicar em <strong>Atualizar Base Jurídica IA</strong> para ativar busca semântica híbrida + LLM.
           </span>
         </div>
       )}

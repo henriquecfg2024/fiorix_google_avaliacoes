@@ -1357,7 +1357,7 @@ export function PainelOficialClient({
                   ) : (
                     <Sparkles className="h-3.5 w-3.5" />
                   )}
-                  Gerar Vetores e Sincronizar Radar
+                  Atualizar Base Jurídica IA
                 </button>
               </div>
 

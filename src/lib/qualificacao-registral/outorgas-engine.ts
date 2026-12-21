@@ -164,7 +164,7 @@ export function avaliarProntidaoProducao(
   // 3. Base Jurídica IA (busca semântica)
   let baseIaStatus: ProntidaoMarcoStatus = 'PENDENTE';
   let baseIaResumo = 'Base Jurídica IA ainda sem normas indexadas.';
-  let baseIaAcao: string | null = 'Clique em "Gerar Vetores e Sincronizar Radar" para indexar a base.';
+  let baseIaAcao: string | null = 'Clique em "Atualizar Base Jurídica IA" para indexar a base.';
 
   if (input.iaNormasCount >= 1) {
     if (input.iaChunksTotal > 0 && input.iaChunksComVetor >= input.iaChunksTotal) {
@@ -176,9 +176,9 @@ export function avaliarProntidaoProducao(
       const provedorInfo = input.iaProvedorConfigurado
         ? `Provedor ${input.iaProvedorConfigurado} disponível.`
         : 'Nenhuma chave de IA detectada neste ambiente (executável na produção Vercel).';
-      baseIaResumo = `${input.iaNormasCount} norma(s) carregada(s), mas ${input.iaChunksComVetor}/${input.iaChunksTotal} trecho(s) vetorizado(s). ${provedorInfo}`;
+      baseIaResumo = `${input.iaNormasCount} norma(s) carregada(s), mas ${input.iaChunksComVetor}/${input.iaChunksTotal} trecho(s) pronto(s) para busca inteligente. ${provedorInfo}`;
       baseIaAcao =
-        'Use o botão "Gerar Vetores e Sincronizar Radar" para ativar a busca semântica completa.';
+        'Use o botão "Atualizar Base Jurídica IA" para ativar a busca semântica completa.';
     }
   }
 
