@@ -395,7 +395,7 @@ export function gerarCsvCorreicaoCgjSp(
     'ID Processo SiplanIA',
     'Matrículas LV2',
     'Natureza do Título',
-    'Status Canônico',
+    'Situação Atual',
     'Qualificador Atual',
     'Prazo Prenotação',
     'Urgência Prazo',

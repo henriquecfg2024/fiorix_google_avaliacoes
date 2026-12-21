@@ -720,7 +720,7 @@ export function PainelOficialClient({
               <div className="flex flex-wrap items-center gap-2">
                 <Filter className="h-4 w-4 text-slate-400" />
                 <select
-                  aria-label="Filtrar por status canônico"
+                  aria-label="Filtrar por situação"
                   value={statusFiltro}
                   onChange={(e) => setStatusFiltro(e.target.value)}
                   className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-200"
@@ -911,10 +911,10 @@ export function PainelOficialClient({
             {/* Funil por Status Canônico */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Funil por Status Canônico
+                Situação dos Títulos por Etapa
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Situação consolidada dos dossiês de qualificação no período.
+                Distribuição dos protocolos em cada fase da qualificação no período.
               </p>
               <div className="mt-4 space-y-3">
                 {STATUS_CANONICOS_QUALIFICACAO.map((st: StatusCanonicoQualificacao) => {
