@@ -934,6 +934,73 @@ html.light [data-fiorix-shell="dashboard"] option {
   color: #0f172a;
 }
 
+/* Camada adaptativa global para Portais UI (montados fora de [data-fiorix-shell="dashboard"]) */
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):is([class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-slate-900"], [class*="bg-slate-950"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is([class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-slate-900"], [class*="bg-slate-950"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):is([class*="bg-[#08"], [class*="bg-[#09"], [class*="bg-[#0A"], [class*="bg-slate-950"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is([class*="bg-[#08"], [class*="bg-[#09"], [class*="bg-[#0A"], [class*="bg-slate-950"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-color: #f8fafc;
+  border-color: #e2e8f0;
+  color: #0f172a;
+}
+
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is([class*="border-white/"], [class*="border-slate-800"], [class*="border-slate-700"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):is([class*="border-white/"], [class*="border-slate-800"], [class*="border-slate-700"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  border-color: #e2e8f0;
+}
+
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(.text-white, .text-slate-100):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="bg-sky-"]):not([class*="bg-cyan-"]):not([class*="bg-emerald-"]):not([class*="bg-teal-"]):not([class*="bg-green-"]):not([class*="bg-amber-"]):not([class*="bg-orange-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]):not([class*="bg-purple-"]):not([class*="bg-violet-"]):not([class*="bg-[#43239D]"]):not([class*="from-"]) {
+  color: #0f172a;
+}
+
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) .text-slate-200:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="bg-sky-"]):not([class*="bg-cyan-"]):not([class*="bg-emerald-"]):not([class*="bg-teal-"]):not([class*="bg-green-"]):not([class*="bg-amber-"]):not([class*="bg-orange-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]):not([class*="bg-purple-"]):not([class*="bg-violet-"]):not([class*="bg-[#43239D]"]):not([class*="from-"]) {
+  color: #1e293b;
+}
+
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(.text-slate-300, [class*="text-white/"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="bg-sky-"]):not([class*="bg-cyan-"]):not([class*="bg-emerald-"]):not([class*="bg-teal-"]):not([class*="bg-green-"]):not([class*="bg-amber-"]):not([class*="bg-orange-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]):not([class*="bg-purple-"]):not([class*="bg-violet-"]):not([class*="bg-[#43239D]"]):not([class*="from-"]) {
+  color: #334155;
+}
+
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) .text-slate-400:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="bg-sky-"]):not([class*="bg-cyan-"]):not([class*="bg-emerald-"]):not([class*="bg-teal-"]):not([class*="bg-green-"]):not([class*="bg-amber-"]):not([class*="bg-orange-"]):not([class*="bg-rose-"]):not([class*="bg-red-"]):not([class*="bg-purple-"]):not([class*="bg-violet-"]):not([class*="bg-[#43239D]"]):not([class*="from-"]) {
+  color: #475569;
+}
+
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+  color: #0e7490;
+}
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(.text-emerald-100, .text-emerald-200, .text-emerald-300, .text-emerald-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+  color: #047857;
+}
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+  color: #b45309;
+}
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(.text-rose-100, .text-rose-200, .text-rose-300, .text-rose-400, .text-red-200, .text-red-300, .text-red-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+  color: #be123c;
+}
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(.text-indigo-100, .text-indigo-200, .text-indigo-300, .text-indigo-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+  color: #4338ca;
+}
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(.text-purple-100, .text-purple-200, .text-purple-300, .text-purple-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+  color: #6d28d9;
+}
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(.text-blue-100, .text-blue-200, .text-blue-300, .text-blue-400):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *):not([class*="from-"]) {
+  color: #1d4ed8;
+}
+
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) :is(input, select, textarea):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  color: #0f172a;
+}
+
+html.light :is([data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]) option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
 /* Light mode autofill */
 input:-webkit-autofill,
 input:-webkit-autofill:hover, 

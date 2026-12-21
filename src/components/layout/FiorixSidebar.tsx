@@ -166,10 +166,10 @@ export function FiorixSidebar() {
   };
 
   const badgeColorClass = (badgeVariant?: string, isNew?: boolean) => {
-    if (isNew) return "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
-    if (badgeVariant === "destructive") return "bg-red-500/20 text-red-400 border border-red-500/30";
-    if (badgeVariant === "amber") return "bg-amber-500/20 text-amber-400 border border-amber-500/30";
-    return "bg-white/10 text-white/90 border border-white/20";
+    if (isNew) return "bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30";
+    if (badgeVariant === "destructive") return "bg-red-100 text-red-800 border border-red-300 dark:bg-red-500/20 dark:text-red-400 dark:border-red-500/30";
+    if (badgeVariant === "amber") return "bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-500/20 dark:text-amber-400 dark:border-amber-500/30";
+    return "bg-slate-200 text-slate-800 border border-slate-300 dark:bg-white/10 dark:text-white/90 dark:border-white/20";
   };
 
   if (!mounted) return <div className="hidden lg:flex w-64 h-full bg-white dark:bg-[#080A12] border-r border-slate-200 dark:border-white/5" />;
@@ -236,7 +236,7 @@ export function FiorixSidebar() {
       <form action={handleSignOut} onSubmit={() => clearClientSessionCaches()} className="mt-1">
         <button
           type="submit"
-          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-400/90 transition hover:bg-rose-500/10 hover:text-rose-300"
+          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400/90 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
         >
           <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
           <span>Sair</span>
@@ -304,15 +304,15 @@ export function FiorixSidebar() {
         </div>
 
         {/* Card Integrado da Serventia (7º RI São Paulo) + Usuário (CF) + Badges de Status */}
-        <div className={`shrink-0 border-b border-white/[0.06] ${isCollapsed ? "px-2 py-2.5" : "px-3 py-2.5"}`}>
+        <div className={`shrink-0 border-b border-slate-200 dark:border-white/[0.06] ${isCollapsed ? "px-2 py-2.5" : "px-3 py-2.5"}`}>
           {isCollapsed ? (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.015] px-1.5 py-2">
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-1.5 py-2 dark:border-white/[0.06] dark:bg-white/[0.015]">
               <Tooltip>
                 {/* @ts-expect-error Radix UI asChild type mismatch */}
                 <TooltipTrigger asChild>
-                  <div className="flex flex-col items-center gap-0.5 rounded-lg border border-white/[0.07] bg-slate-900/60 px-2 py-1 text-slate-300 cursor-default transition-colors hover:border-white/12 hover:text-slate-200">
-                    <Building2 className="h-3.5 w-3.5 text-slate-400" strokeWidth={1.75} />
-                    <span className="text-[8.5px] font-semibold tracking-wider text-slate-300/90 leading-none">7º RI</span>
+                  <div className="flex flex-col items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 cursor-default transition-colors hover:border-slate-300 hover:text-slate-900 dark:border-white/[0.07] dark:bg-slate-900/60 dark:text-slate-300 dark:hover:border-white/12 dark:hover:text-slate-200">
+                    <Building2 className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" strokeWidth={1.75} />
+                    <span className="text-[8.5px] font-semibold tracking-wider text-slate-700 dark:text-slate-300/90 leading-none">7º RI</span>
                   </div>
                 </TooltipTrigger>
                 <TooltipContent side="right">7º RI São Paulo</TooltipContent>
@@ -324,7 +324,7 @@ export function FiorixSidebar() {
                   <button
                     type="button"
                     title={`${currentUser?.name || "Menu do Usuário"} • 7º RI São Paulo`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/12 bg-gradient-to-b from-slate-800/90 to-slate-900/95 text-[11px] font-semibold tracking-wider text-slate-200 shadow-xs transition-all hover:border-slate-500/40 hover:bg-slate-800 hover:text-white cursor-pointer"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-300 bg-slate-100 text-[11px] font-semibold tracking-wider text-slate-800 shadow-xs transition-all hover:border-slate-400 hover:bg-slate-200 hover:text-slate-900 dark:border-white/12 dark:bg-gradient-to-b dark:from-slate-800/90 dark:to-slate-900/95 dark:text-slate-200 dark:hover:border-slate-500/40 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
                   >
                     {getInitials(currentUser?.name)}
                   </button>
@@ -346,9 +346,9 @@ export function FiorixSidebar() {
                     <button
                       type="button"
                       onClick={() => window.dispatchEvent(new CustomEvent("fiorix:toggle-visitor-banner"))}
-                      className="flex h-6 w-6 items-center justify-center rounded-full border border-amber-400/30 bg-amber-500/10 text-[9px] font-semibold text-amber-300/90 cursor-pointer"
+                      className="flex h-6 w-6 items-center justify-center rounded-full border border-amber-400/50 bg-amber-50 text-[9px] font-semibold text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-300/90 cursor-pointer"
                     >
-                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400/80" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400/80" />
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="right">VISITANTE • ACESSO PROVISÓRIO</TooltipContent>
@@ -364,8 +364,8 @@ export function FiorixSidebar() {
                       href="/avaliacoes?status=PENDING"
                       className={`flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-semibold ${
                         pendingCount > 0
-                          ? "border-red-500/25 bg-red-500/10 text-red-300/90"
-                          : "border-emerald-500/25 bg-emerald-500/10 text-emerald-300/90"
+                          ? "border-red-300 bg-red-50 text-red-700 dark:border-red-500/25 dark:bg-red-500/10 dark:text-red-300/90"
+                          : "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300/90"
                       }`}
                     >
                       {pendingCount > 0 ? pendingCount : "✓"}
@@ -378,11 +378,11 @@ export function FiorixSidebar() {
               )}
             </div>
           ) : (
-            <div className="space-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5">
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/90 p-2.5 dark:border-white/[0.07] dark:bg-white/[0.02]">
               <Popover open={userPopoverOpen} onOpenChange={setUserPopoverOpen}>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-white/[0.07] bg-slate-900/60 px-2.5 py-1.5 text-xs font-medium text-slate-300">
-                    <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.75} />
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:border-white/[0.07] dark:bg-slate-900/60 dark:text-slate-300">
+                    <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" strokeWidth={1.75} />
                     <span className="truncate">7º RI São Paulo</span>
                   </div>
 
@@ -391,7 +391,7 @@ export function FiorixSidebar() {
                     <button
                       type="button"
                       title={currentUser?.name || "Menu do Usuário"}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/12 bg-gradient-to-b from-slate-800/90 to-slate-900/95 text-[11px] font-semibold tracking-wider text-slate-200 shadow-xs transition-all hover:border-slate-500/40 hover:bg-slate-800 hover:text-white cursor-pointer"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-slate-100 text-[11px] font-semibold tracking-wider text-slate-800 shadow-xs transition-all hover:border-slate-400 hover:bg-slate-200 hover:text-slate-900 dark:border-white/12 dark:bg-gradient-to-b dark:from-slate-800/90 dark:to-slate-900/95 dark:text-slate-200 dark:hover:border-slate-500/40 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
                     >
                       {getInitials(currentUser?.name)}
                     </button>
@@ -403,17 +403,17 @@ export function FiorixSidebar() {
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition hover:bg-white/[0.04] cursor-pointer"
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition hover:bg-slate-200/60 dark:hover:bg-white/[0.04] cursor-pointer"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[11px] font-semibold text-slate-200">
+                        <div className="truncate text-[11px] font-semibold text-slate-900 dark:text-slate-200">
                           {currentUser.name}
                         </div>
-                        <div className="truncate text-[9.5px] text-slate-400/75">
+                        <div className="truncate text-[9.5px] text-slate-600 dark:text-slate-400/75">
                           {currentUser.email}
                         </div>
                       </div>
-                      <span className="shrink-0 rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[8.5px] font-semibold uppercase tracking-wider text-slate-300">
+                      <span className="shrink-0 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[8.5px] font-semibold uppercase tracking-wider text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
                         {currentUser.role || "USER"}
                       </span>
                     </button>
@@ -440,7 +440,7 @@ export function FiorixSidebar() {
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent("fiorix:toggle-visitor-banner"))}
                   title="Credencial de Visitante com acesso provisório e monitorado (clique para mostrar ou ocultar detalhes)"
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-gradient-to-r from-amber-500/15 via-amber-400/10 to-teal-500/15 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-amber-200 transition-colors hover:border-amber-300/70 cursor-pointer"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-50 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-amber-800 transition-colors hover:border-amber-500/70 dark:border-amber-400/40 dark:bg-gradient-to-r dark:from-amber-500/15 dark:via-amber-400/10 dark:to-teal-500/15 dark:text-amber-200 dark:hover:border-amber-300/70 cursor-pointer"
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
                   <span>VISITANTE • ACESSO PROVISÓRIO</span>
@@ -453,8 +453,8 @@ export function FiorixSidebar() {
                   href="/avaliacoes?status=PENDING"
                   className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10.5px] font-bold transition-all ${
                     pendingCount > 0
-                      ? "border-red-500/20 bg-red-500/10 text-red-400 hover:bg-red-500/20"
-                      : "border-emerald-500/20 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
+                      ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+                      : "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20"
                   }`}
                 >
                   <span
@@ -470,7 +470,7 @@ export function FiorixSidebar() {
         </div>
 
         {/* Atalho Busca Global Ctrl+K */}
-        <div className={`shrink-0 border-b border-white/[0.06] ${isCollapsed ? "px-2 py-2" : "px-3 py-2"}`}>
+        <div className={`shrink-0 border-b border-slate-200 dark:border-white/[0.06] ${isCollapsed ? "px-2 py-2" : "px-3 py-2"}`}>
           {isCollapsed ? (
             <Tooltip>
               {/* @ts-expect-error Radix UI asChild type mismatch */}
@@ -479,7 +479,7 @@ export function FiorixSidebar() {
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"))}
                   aria-label="Busca rápida (Ctrl+K)"
-                  className="flex h-9 w-full items-center justify-center rounded-lg border border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-blue-500/12 to-indigo-500/15 text-cyan-300 hover:border-cyan-300/70 hover:text-white transition cursor-pointer shadow-sm"
+                  className="flex h-9 w-full items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-50 text-cyan-700 hover:border-cyan-500/70 hover:bg-cyan-100 hover:text-cyan-900 dark:border-cyan-400/40 dark:bg-gradient-to-r dark:from-cyan-500/15 dark:via-blue-500/12 dark:to-indigo-500/15 dark:text-cyan-300 dark:hover:border-cyan-300/70 dark:hover:text-white transition cursor-pointer shadow-sm"
                 >
                   <Search className="h-4 w-4" />
                 </button>
@@ -570,8 +570,8 @@ export function FiorixSidebar() {
                         onClick={() => handleNavClick(groupHref)}
                         className={`flex items-center justify-center h-10 w-full rounded-lg transition-colors cursor-pointer ${
                           isDirectActive
-                            ? "bg-white/[0.05] text-slate-200 border border-white/[0.08]"
-                            : "text-slate-400/80 hover:bg-white/[0.03] hover:text-slate-200 border border-transparent"
+                            ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-white/[0.05] dark:text-slate-200 dark:border-white/[0.08]"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400/80 dark:hover:bg-white/[0.03] dark:hover:text-slate-200 border border-transparent"
                         }`}
                       >
                         <GroupIcon className="w-[18px] h-[18px]" strokeWidth={1.75} />
@@ -589,8 +589,8 @@ export function FiorixSidebar() {
                     <button
                       className={`flex items-center justify-center h-10 w-full rounded-lg transition-colors cursor-pointer ${
                         isGroupActive
-                          ? "bg-white/[0.05] text-slate-200 border border-white/[0.08]"
-                          : "text-slate-400/80 hover:bg-white/[0.03] hover:text-slate-200 border border-transparent"
+                          ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-white/[0.05] dark:text-slate-200 dark:border-white/[0.08]"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400/80 dark:hover:bg-white/[0.03] dark:hover:text-slate-200 border border-transparent"
                       }`}
                     >
                       <GroupIcon className="w-[18px] h-[18px]" strokeWidth={1.75} />
@@ -600,9 +600,9 @@ export function FiorixSidebar() {
                     side="right"
                     align="start"
                     sideOffset={14}
-                    className="bg-[#12141F]/95 border-white/10 backdrop-blur-xl p-2 w-64 shadow-2xl rounded-xl space-y-1 z-[150]"
+                    className="bg-white/95 border-slate-200 text-slate-900 dark:bg-[#12141F]/95 dark:border-white/10 dark:text-white backdrop-blur-xl p-2 w-64 shadow-2xl rounded-xl space-y-1 z-[150]"
                   >
-                    <div className="px-3 py-1.5 mb-1 border-b border-white/5 text-xs font-bold text-white/50 uppercase tracking-wider">
+                    <div className="px-3 py-1.5 mb-1 border-b border-slate-200 text-xs font-bold text-slate-500 dark:border-white/5 dark:text-white/50 uppercase tracking-wider">
                       {group.label}
                     </div>
                     {group.items.map((item: typeof group.items[number] & { isNew?: boolean; badge?: string }) => {
@@ -623,15 +623,15 @@ export function FiorixSidebar() {
                           <div
                             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
                               active
-                                ? "bg-white/[0.08] text-white"
-                                : "text-white/70 hover:bg-white/[0.04] hover:text-white"
+                                ? "bg-slate-100 text-slate-900 dark:bg-white/[0.08] dark:text-white"
+                                : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-white/70 dark:hover:bg-white/[0.04] dark:hover:text-white"
                             }`}
                           >
                             <ItemIcon className="w-4 h-4 opacity-75" />
                             <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
                               <span className="truncate">{item.label}</span>
                               {item.isNew && (
-                                <span className="px-1.5 py-0.2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
+                                <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
                                   NOVO
                                 </span>
                               )}
@@ -665,16 +665,16 @@ export function FiorixSidebar() {
                   <div
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
                       navigatingTo === group.href
-                        ? "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 pointer-events-none"
+                        ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 pointer-events-none"
                         : isDirectActive
-                        ? "bg-indigo-500/10 text-indigo-400 border border-indigo-500/20"
+                        ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500/20"
                         : isNavigating
-                        ? "text-white/40 pointer-events-none border border-transparent"
-                        : "text-slate-300 hover:bg-white/[0.06] hover:text-white border border-transparent"
+                        ? "text-slate-400 dark:text-white/40 pointer-events-none border border-transparent"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white border border-transparent"
                     }`}
                   >
                     {navigatingTo === group.href ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-indigo-400 shrink-0" />
+                      <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400 shrink-0" />
                     ) : (
                       <GroupIcon className="w-4 h-4 opacity-80 shrink-0" />
                     )}

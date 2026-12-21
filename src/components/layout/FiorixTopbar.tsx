@@ -116,10 +116,10 @@ export function FiorixTopbar() {
   };
 
   const badgeColorClass = (badgeVariant?: string, isNew?: boolean) => {
-    if (isNew) return "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
-    if (badgeVariant === "destructive") return "bg-red-500/20 text-red-400 border border-red-500/30";
-    if (badgeVariant === "amber") return "bg-amber-500/20 text-amber-400 border border-amber-500/30";
-    return "bg-white/10 text-white/90 border border-white/20";
+    if (isNew) return "bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30";
+    if (badgeVariant === "destructive") return "bg-red-100 text-red-800 border border-red-300 dark:bg-red-500/20 dark:text-red-400 dark:border-red-500/30";
+    if (badgeVariant === "amber") return "bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-500/20 dark:text-amber-400 dark:border-amber-500/30";
+    return "bg-slate-200 text-slate-800 border border-slate-300 dark:bg-white/10 dark:text-white/90 dark:border-white/20";
   };
 
   const role = (currentUser?.role as Role) || "USER";
@@ -153,7 +153,7 @@ export function FiorixTopbar() {
             <span className="relative flex h-6 w-6 items-center justify-center rounded-full border border-slate-300 bg-slate-100 text-[10px] font-semibold tracking-wider text-slate-800 dark:border-white/12 dark:bg-gradient-to-b dark:from-slate-800/90 dark:to-slate-900/95 dark:text-slate-200 shadow-2xs">
               {getInitials(currentUser?.name)}
               {Number(navigationStats.totalPendencias || 0) > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-[#080A12]" />
+                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-white dark:ring-[#080A12]" />
               )}
             </span>
           </button>
@@ -163,8 +163,8 @@ export function FiorixTopbar() {
           className="w-80 bg-white border-slate-200 text-slate-900 dark:bg-[#080A12] dark:border-white/10 dark:text-white p-0 flex flex-col justify-between"
         >
           <div className="flex-1 overflow-y-auto">
-            <SheetHeader className="p-4 border-b border-white/10 text-left">
-              <SheetTitle className="text-white flex items-center justify-between">
+            <SheetHeader className="p-4 border-b border-slate-200 dark:border-white/10 text-left">
+              <SheetTitle className="text-slate-900 dark:text-white flex items-center justify-between">
                 <Link
                   href={logoHref}
                   onClick={() => setIsMobileMenuOpen(false)}
@@ -184,11 +184,11 @@ export function FiorixTopbar() {
             </SheetHeader>
 
             {/* Card Elegante da Serventia (7º RI São Paulo) + Usuário (CF) + Badges no Menu Mobile */}
-            <div className="px-4 pt-3 pb-2 border-b border-white/[0.07]">
-              <div className="space-y-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
+            <div className="px-4 pt-3 pb-2 border-b border-slate-200 dark:border-white/[0.07]">
+              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/90 p-3 dark:border-white/[0.07] dark:bg-white/[0.02]">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-white/[0.07] bg-slate-900/60 px-2.5 py-1.5 text-xs font-medium text-slate-300">
-                    <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.75} />
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:border-white/[0.07] dark:bg-slate-900/60 dark:text-slate-300">
+                    <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" strokeWidth={1.75} />
                     <span className="truncate">7º RI São Paulo</span>
                   </div>
                   <GlobalNotificationBell
@@ -196,17 +196,17 @@ export function FiorixTopbar() {
                     compact
                     onNavigate={() => setIsMobileMenuOpen(false)}
                   />
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/12 bg-gradient-to-b from-slate-800/90 to-slate-900/95 text-[11px] font-semibold tracking-wider text-slate-200 shadow-xs">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-slate-100 text-[11px] font-semibold tracking-wider text-slate-800 shadow-xs dark:border-white/12 dark:bg-gradient-to-b dark:from-slate-800/90 dark:to-slate-900/95 dark:text-slate-200">
                     {getInitials(currentUser?.name)}
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 px-1">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-semibold text-slate-200">
+                    <div className="truncate text-xs font-semibold text-slate-900 dark:text-slate-200">
                       {currentUser?.name || "Usuário"}
                     </div>
-                    <div className="truncate text-[10px] text-slate-400/75">
+                    <div className="truncate text-[10px] text-slate-600 dark:text-slate-400/75">
                       {currentUser?.email}
                     </div>
                   </div>
@@ -224,7 +224,7 @@ export function FiorixTopbar() {
                       setIsMobileMenuOpen(false);
                       window.dispatchEvent(new CustomEvent("fiorix:toggle-visitor-banner"));
                     }}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400/40 bg-gradient-to-r from-amber-500/15 via-amber-400/10 to-teal-500/15 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-amber-200 cursor-pointer"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-50 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-amber-800 dark:border-amber-400/40 dark:bg-gradient-to-r dark:from-amber-500/15 dark:via-amber-400/10 dark:to-teal-500/15 dark:text-amber-200 cursor-pointer"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
                     <span>VISITANTE • ACESSO PROVISÓRIO</span>
@@ -238,8 +238,8 @@ export function FiorixTopbar() {
                     onClick={() => setIsMobileMenuOpen(false)}
                     className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10.5px] font-bold transition-all ${
                       pendingCount > 0
-                        ? "border-red-500/20 bg-red-500/10 text-red-400"
-                        : "border-emerald-500/20 bg-emerald-500/10 text-emerald-400"
+                        ? "border-red-300 bg-red-50 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400"
+                        : "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400"
                     }`}
                   >
                     <span
@@ -260,13 +260,13 @@ export function FiorixTopbar() {
                   setIsMobileMenuOpen(false);
                   window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"));
                 }}
-                className="flex w-full items-center justify-between gap-2 rounded-xl border border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-blue-500/12 to-indigo-500/15 px-3.5 py-2.5 text-xs font-semibold text-slate-100 hover:border-cyan-300/70 hover:from-cyan-500/22 hover:to-indigo-500/22 hover:text-white transition cursor-pointer shadow-sm"
+                className="flex w-full items-center justify-between gap-2 rounded-xl border border-cyan-500/40 bg-cyan-50 px-3.5 py-2.5 text-xs font-semibold text-slate-800 hover:border-cyan-500/70 hover:bg-cyan-100/70 dark:border-cyan-400/40 dark:bg-gradient-to-r dark:from-cyan-500/15 dark:via-blue-500/12 dark:to-indigo-500/15 dark:text-slate-100 dark:hover:border-cyan-300/70 dark:hover:from-cyan-500/22 dark:hover:to-indigo-500/22 dark:hover:text-white transition cursor-pointer shadow-sm"
               >
                 <span className="flex items-center gap-2">
-                  <Search className="h-3.5 w-3.5 text-cyan-300" />
+                  <Search className="h-3.5 w-3.5 text-cyan-700 dark:text-cyan-300" />
                   <span>Busca rápida...</span>
                 </span>
-                <kbd className="rounded border border-cyan-400/40 bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-100">
+                <kbd className="rounded border border-cyan-500/40 bg-cyan-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-800 dark:border-cyan-400/40 dark:bg-cyan-500/20 dark:text-cyan-100">
                   Ctrl K
                 </kbd>
               </button>
@@ -277,16 +277,16 @@ export function FiorixTopbar() {
                   onClick={() => { handleNavClick(homeRoute); setIsMobileMenuOpen(false); }}
                   className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all duration-200 ${
                     navigatingTo === homeRoute
-                      ? "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 pointer-events-none"
+                      ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 pointer-events-none"
                       : isActive(homeRoute)
-                      ? "bg-white/[0.08] text-white border border-white/10"
+                      ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-white/[0.08] dark:text-white dark:border-white/10"
                       : isNavigating
-                      ? "text-white/40 pointer-events-none border border-transparent"
-                      : "text-white/70 hover:bg-white/5 hover:text-white border border-transparent"
+                      ? "text-slate-400 dark:text-white/40 pointer-events-none border border-transparent"
+                      : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-white/70 dark:hover:bg-white/5 dark:hover:text-white border border-transparent"
                   }`}
                 >
                   {navigatingTo === homeRoute ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400" />
                   ) : (
                     <Home className="w-4 h-4 opacity-75" />
                   )}
@@ -311,16 +311,16 @@ export function FiorixTopbar() {
                         }}
                         className={`flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-bold transition-all duration-200 ${
                           navigatingTo === directHref
-                            ? "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+                            ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 pointer-events-none"
                             : active
-                            ? "bg-white/[0.08] text-white border border-white/10"
+                            ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-white/[0.08] dark:text-white dark:border-white/10"
                             : isNavigating
-                            ? "text-white/40 pointer-events-none border border-transparent"
-                            : "text-white/70 hover:bg-white/5 hover:text-white border border-transparent"
+                            ? "text-slate-400 dark:text-white/40 pointer-events-none border border-transparent"
+                            : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-white/70 dark:hover:bg-white/5 dark:hover:text-white border border-transparent"
                         }`}
                       >
                         {navigatingTo === directHref ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+                          <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400" />
                         ) : (
                           <GroupIcon className="w-4 h-4 opacity-75" />
                         )}
@@ -330,7 +330,7 @@ export function FiorixTopbar() {
                   }
                   return (
                     <AccordionItem key={key} value={key} className="border-none">
-                      <AccordionTrigger className="flex items-center justify-between px-4 py-3 rounded-xl text-xs font-bold text-white/70 hover:bg-white/5 hover:text-white hover:no-underline [&[data-state=open]>svg]:rotate-90">
+                      <AccordionTrigger className="flex items-center justify-between px-4 py-3 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-white/70 dark:hover:bg-white/5 dark:hover:text-white hover:no-underline [&_[data-slot=accordion-trigger-icon]]:text-slate-500 dark:[&_[data-slot=accordion-trigger-icon]]:text-white/60 [&[data-state=open]>svg]:rotate-90">
                         <div className="flex items-center gap-2">
                           <GroupIcon className="w-4 h-4 opacity-75" />
                           <span>{group.label}</span>
@@ -349,23 +349,23 @@ export function FiorixTopbar() {
                               onClick={() => { handleNavClick(item.href); setIsMobileMenuOpen(false); }}
                               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
                                 navigatingTo === item.href
-                                  ? "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+                                  ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30"
                                   : active
-                                  ? "bg-white/[0.08] text-white"
+                                  ? "bg-slate-100 text-slate-900 border border-slate-200 dark:bg-white/[0.08] dark:text-white dark:border-transparent"
                                   : isNavigating
-                                  ? "text-white/30 pointer-events-none"
-                                  : "text-white/60 hover:bg-white/[0.04] hover:text-white"
+                                  ? "text-slate-400 dark:text-white/30 pointer-events-none"
+                                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-white/60 dark:hover:bg-white/[0.04] dark:hover:text-white"
                               }`}
                             >
                               {navigatingTo === item.href ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />
                               ) : (
                                 <ItemIcon className="w-3.5 h-3.5 opacity-75" />
                               )}
                               <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
                                 <span className="truncate">{item.label}</span>
                                 {item.isNew && (
-                                  <span className="px-1.5 py-0.2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
+                                  <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
                                     NOVO
                                   </span>
                                 )}
@@ -391,13 +391,13 @@ export function FiorixTopbar() {
           </div>
 
           {/* Mobile Drawer Footer */}
-          <div className="p-4 border-t border-white/10 bg-[#12141F] space-y-2.5 shrink-0">
+          <div className="p-4 border-t border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-[#12141F] space-y-2.5 shrink-0">
             <button
               onClick={() => {
                 setIsMobileMenuOpen(false);
                 router.push("/minha-conta");
               }}
-              className="w-full bg-white/5 hover:bg-white/10 text-white font-bold px-4 py-2 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 border border-white/10 cursor-pointer"
+              className="w-full bg-white hover:bg-slate-100 text-slate-800 font-bold px-4 py-2 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 border border-slate-300 shadow-2xs dark:bg-white/5 dark:hover:bg-white/10 dark:text-white dark:border-white/10 cursor-pointer"
             >
               <span>👤 Minha Conta</span>
             </button>
@@ -405,7 +405,7 @@ export function FiorixTopbar() {
             <form action={handleSignOut} onSubmit={() => clearClientSessionCaches()}>
               <button
                 type="submit"
-                className="w-full bg-red-500/10 hover:bg-red-500/15 text-red-300 font-bold px-4 py-2 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 border border-red-500/20 cursor-pointer"
+                className="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-4 py-2 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 border border-rose-200 dark:bg-red-500/10 dark:hover:bg-red-500/15 dark:text-red-300 dark:border-red-500/20 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Sair</span>
