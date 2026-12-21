@@ -42,6 +42,13 @@ import {
   importarAlertasParaExigencias,
   inferirFatorExigencia,
 } from '@/lib/qualificacao-registral/modelos-nota-engine';
+import {
+  CORPUS_CANONICO_7RI,
+  combinarRankingRrf,
+  formatarVectorSqlLiteral,
+  mapearStatusRadarParaIa,
+  validarCitacoesClosedBook,
+} from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -80,6 +87,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     for (const key of [
       'app/(dashboard)/qualificacao-registral/page.tsx',
       'app/(dashboard)/qualificacao-registral/modelos-nota/page.tsx',
+      'app/(dashboard)/qualificacao-registral/base-ia/page.tsx',
       'app/api/qualificacao-registral/fila/route.ts',
       'app/api/qualificacao-registral/dossie/route.ts',
       'app/api/qualificacao-registral/contraditorio-webri/route.ts',
@@ -89,6 +97,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'app/api/qualificacao-registral/gate/route.ts',
       'app/api/qualificacao-registral/exportar-docx/route.ts',
       'app/api/qualificacao-registral/modelos-nota/route.ts',
+      'app/api/qualificacao-registral/assistente-ia/route.ts',
     ]) {
       expect(ROUTE_ACCESS_INVENTORY[key]).toBeDefined();
     }
@@ -110,6 +119,12 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(modelosItem?.href).toBe('/qualificacao-registral/modelos-nota');
     expect(modelosItem?.structuralRoles).not.toContain('RH');
     expect(modelosItem?.structuralRoles).not.toContain('VISITANTE');
+
+    const baseIaItem = qrGroup?.items.find((i) => i.id === 'qualificacao_base_ia');
+    expect(baseIaItem?.label).toBe('Base Jurídica IA');
+    expect(baseIaItem?.href).toBe('/qualificacao-registral/base-ia');
+    expect(baseIaItem?.structuralRoles).not.toContain('RH');
+    expect(baseIaItem?.structuralRoles).not.toContain('VISITANTE');
   });
 
   it('mapeia caminhos do SiplanIA e matrículas LV2 com proteção contra path traversal', () => {
@@ -746,5 +761,82 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     );
     expect(migModCode).toContain('ENABLE ROW LEVEL SECURITY;');
     expect(migModCode).not.toMatch(/FORCE\s+ROW\s+LEVEL\s+SECURITY/i);
+  });
+
+  it('Base Vetorial fiorix_ia: corpus canônico, RRF, validação Closed-Book e migração pgvector', () => {
+    expect(CORPUS_CANONICO_7RI.length).toBeGreaterThanOrEqual(10);
+    const idents = CORPUS_CANONICO_7RI.map((n) => n.identificacao).join(' | ');
+    expect(idents).toContain('6.015/1973');
+    expect(idents).toContain('8.935/1994');
+    expect(idents).toContain('10.406/2002');
+    expect(idents).toContain('NSCGJ-SP');
+    expect(idents).toContain('149/2023');
+    expect(idents).toContain('224/2026');
+    expect(idents).toContain('ITNs ONR 001 a 004');
+    expect(idents).toContain('LC 214/2025');
+    expect(idents).toContain('11.331/2002');
+
+    expect(mapearStatusRadarParaIa('VALIDADO')).toBe('VIGENTE');
+    expect(mapearStatusRadarParaIa('REVOGADA')).toBe('REVOGADO');
+    expect(mapearStatusRadarParaIa('SUSPENSA')).toBe('SUSPENSO');
+    expect(mapearStatusRadarParaIa('A_VALIDAR')).toBe('A_VALIDAR');
+
+    expect(formatarVectorSqlLiteral([0.1, 0.2], 768)).toBeNull();
+    expect(formatarVectorSqlLiteral(new Array(768).fill(0.01), 768)?.startsWith('[0.010000,')).toBe(
+      true,
+    );
+
+    const rrf = combinarRankingRrf({
+      ftsIds: ['a', 'b', 'c'],
+      vectorIds: ['b', 'd', 'a'],
+      k: 60,
+    });
+    expect(rrf.get('b')!).toBeGreaterThan(rrf.get('c')!);
+    expect(rrf.get('a')!).toBeGreaterThan(rrf.get('d')!);
+
+    const validados = validarCitacoesClosedBook(
+      ['real-1', 'alucinacao-999'],
+      [
+        {
+          id: 'real-1',
+          normaId: 'n1',
+          identificacao: 'LRP',
+          tituloNorma: 'LRP',
+          tipoNorma: 'LEI_FEDERAL',
+          status: 'VIGENTE',
+          codigoDispositivo: 'Art. 195',
+          caminhoHierarquico: null,
+          textoIntegral: 'Texto',
+          resumoPratico: null,
+          urlOficial: null,
+          score: 0.9,
+        },
+      ],
+    );
+    expect(validados.map((v) => v.id)).toEqual(['real-1']);
+
+    const baseIaClientPath = path.join(
+      process.cwd(),
+      'src/components/qualificacao-registral/BaseJuridicaIaClient.tsx',
+    );
+    const baseIaClientSrc = fs.readFileSync(baseIaClientPath, 'utf8');
+    expect(baseIaClientSrc).not.toMatch(/<header[\s>]/i);
+    expect(baseIaClientSrc).not.toMatch(/<nav[\s>]/i);
+
+    const migIaPath = path.join(
+      process.cwd(),
+      'supabase/migrations/20261221180000_create_fiorix_ia_pgvector_engine.sql',
+    );
+    const migIaCode = fs
+      .readFileSync(migIaPath, 'utf8')
+      .split(/\r?\n/)
+      .map((l) => l.replace(/--.*$/, ''))
+      .join('\n');
+    expect(migIaCode).toContain('CREATE SCHEMA IF NOT EXISTS fiorix_ia;');
+    expect(migIaCode).toContain('extensions.vector(768)');
+    expect(migIaCode).toContain('USING hnsw');
+    expect(migIaCode).toContain('REVOKE ALL ON TABLE fiorix_ia.ia_norma FROM PUBLIC, anon, authenticated;');
+    expect(migIaCode).toContain('ENABLE ROW LEVEL SECURITY;');
+    expect(migIaCode).not.toMatch(/FORCE\s+ROW\s+LEVEL\s+SECURITY/i);
   });
 });

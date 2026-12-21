@@ -38,6 +38,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Users,
   X,
@@ -88,6 +89,7 @@ import {
   importarAlertasParaExigencias,
   type ModeloNotaDevolutivaDTO,
 } from '@/lib/qualificacao-registral/modelos-nota-engine';
+import type { FiorixIaRespostaAssistenteDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import {
   carregarArquivoOriginalViaConnector,
   carregarLotePaginasKenTif,
@@ -368,6 +370,12 @@ export function MesaQualificacaoClient({
   const [modeloBusca, setModeloBusca] = useState('');
   const [modeloFatorFiltro, setModeloFatorFiltro] = useState<'TODOS' | FatorExigenciaNota>('TODOS');
 
+  // Consultor Jurídico IA contextual (fiorix_ia)
+  const [iaPergunta, setIaPergunta] = useState('');
+  const [iaConsultando, setIaConsultando] = useState(false);
+  const [iaResposta, setIaResposta] = useState<FiorixIaRespostaAssistenteDTO | null>(null);
+  const [iaErro, setIaErro] = useState<string | null>(null);
+
   // Gate Humano Nominal
   const [gateKenConfirmado, setGateKenConfirmado] = useState(false);
   const [gateJustificativa, setGateJustificativa] = useState('');
@@ -492,6 +500,54 @@ export function MesaQualificacaoClient({
       existentes: exigenciasDraft,
     });
   }, [contraditorioWebri, dossie, exigenciasDraft]);
+
+  const consultarBaseJuridicaIa = useCallback(
+    async (perguntaOverride?: string) => {
+      const q = (perguntaOverride ?? iaPergunta).trim();
+      if (q.length < 3 || iaConsultando || !dossie) return;
+      if (perguntaOverride) setIaPergunta(perguntaOverride);
+      setIaConsultando(true);
+      setIaErro(null);
+      try {
+        const proto = String(
+          dossie.processo.numeroProtocoloExterno ||
+            dossie.processo.protocoloLocal ||
+            dossie.processo.id,
+        );
+        const contextoProtocolo = [
+          dossie.processo.naturezaDescricao ? `Natureza: ${dossie.processo.naturezaDescricao}` : '',
+          dossie.matriculas.length > 0
+            ? `Matrículas: ${dossie.matriculas.map((m) => m.numeroMatricula).join(', ')}`
+            : '',
+          contraditorioWebri ? `Semáforo WebRI: ${contraditorioWebri.semaforo}` : '',
+        ]
+          .filter(Boolean)
+          .join(' | ');
+
+        const res = await fetch('/api/qualificacao-registral/assistente-ia', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'consultar',
+            pergunta: q,
+            protocoloRef: proto,
+            contextoProtocolo: contextoProtocolo || null,
+          }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body?.ok || !body?.resposta) {
+          setIaErro(body?.error || 'Falha ao consultar fiorix_ia.');
+          return;
+        }
+        setIaResposta(body.resposta as FiorixIaRespostaAssistenteDTO);
+      } catch {
+        setIaErro('Erro de rede ao consultar fiorix_ia.');
+      } finally {
+        setIaConsultando(false);
+      }
+    },
+    [contraditorioWebri, dossie, iaConsultando, iaPergunta],
+  );
 
   const revalidarContraditorioWebri = useCallback(
     async (targetDossie: QualificacaoDossieDTO) => {
@@ -3975,6 +4031,128 @@ export function MesaQualificacaoClient({
 
                     {copilotTab === 'exame' && (
                       <>
+                        {/* Consultor Jurídico Contextual (fiorix_ia Closed-Book) */}
+                        <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-900 dark:text-indigo-200">
+                              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                              <span>Consultor Jurídico IA (fiorix_ia)</span>
+                            </span>
+                            <Link
+                              href="/qualificacao-registral/base-ia"
+                              className="text-[10px] font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                            >
+                              Base IA →
+                            </Link>
+                          </div>
+
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={iaPergunta}
+                              onChange={(e) => setIaPergunta(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void consultarBaseJuridicaIa();
+                                }
+                              }}
+                              placeholder="Perguntar sobre LRP, NSCGJ, CNJ, ITNs..."
+                              className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                            />
+                            <button
+                              type="button"
+                              disabled={iaConsultando || iaPergunta.trim().length < 3}
+                              onClick={() => void consultarBaseJuridicaIa()}
+                              className="shrink-0 cursor-pointer rounded-md bg-indigo-600 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                              {iaConsultando ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                'Consultar'
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1">
+                            {[
+                              'Prioridade e contraditório',
+                              'Continuidade / Especialidade',
+                              'ITBI / Reforma 2027',
+                            ].map((chip) => (
+                              <button
+                                key={chip}
+                                type="button"
+                                onClick={() => void consultarBaseJuridicaIa(chip)}
+                                className="cursor-pointer rounded-full border border-indigo-200 bg-white px-2 py-0.5 text-[9.5px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-white/5 dark:text-indigo-200"
+                              >
+                                {chip}
+                              </button>
+                            ))}
+                          </div>
+
+                          {iaErro && (
+                            <div className="rounded border border-rose-300 bg-white px-2 py-1 text-[10.5px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
+                              {iaErro}
+                            </div>
+                          )}
+
+                          {iaResposta && (
+                            <div className="space-y-1.5 rounded-lg border border-indigo-200 bg-white p-2.5 text-[11px] dark:border-white/10 dark:bg-[#0B1020]">
+                              <div className="flex items-center justify-between gap-1 text-[9.5px] text-slate-500 dark:text-slate-400">
+                                <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+                                  {iaResposta.modoBusca === 'HIBRIDO_PGVECTOR_RRF'
+                                    ? 'pgvector + RRF'
+                                    : 'FTS Closed-Book'}
+                                </span>
+                                <span className="font-mono">{iaResposta.duracaoMs} ms</span>
+                              </div>
+                              <p className="leading-snug text-slate-800 dark:text-slate-200">
+                                {iaResposta.respostaObjetiva}
+                              </p>
+                              {iaResposta.fontesCitadas.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {iaResposta.fontesCitadas.slice(0, 3).map((fc) => (
+                                    <span
+                                      key={fc.id}
+                                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9.5px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                                    >
+                                      {fc.identificacao} · {fc.codigoDispositivo}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {iaResposta.sugestaoExigencia && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const sug = iaResposta.sugestaoExigencia!;
+                                    setExigenciasDraft((prev) => [
+                                      ...prev,
+                                      {
+                                        id: `ia-rag-${Date.now()}`,
+                                        fator: sug.fator,
+                                        titulo: sug.titulo,
+                                        descricao: sug.descricao,
+                                        baseLegal: sug.baseLegal,
+                                        conferirVigencia: true,
+                                      },
+                                    ]);
+                                    setCopilotTab('nota');
+                                    showFiorixFeedback(
+                                      'ok',
+                                      'Sugestão fundamentada enviada para a Nota Devolutiva.',
+                                    );
+                                  }}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                >
+                                  + Usar na Nota Dev.
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
                         {!dossie.exameMaisRecente ? (
                           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
                             Nenhum exame encontrado em <code>historico_exames</code>.

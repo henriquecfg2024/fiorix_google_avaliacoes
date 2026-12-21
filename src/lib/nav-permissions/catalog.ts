@@ -97,6 +97,17 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         keywords: ['modelos', 'nota devolutiva', 'cláusulas', 'exigências', 'qualificação', 'vigência', '7º ri'],
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
       },
+      {
+        id: 'qualificacao_base_ia',
+        label: 'Base Jurídica IA',
+        href: '/qualificacao-registral/base-ia',
+        groupId: 'qualificacaoRegistral',
+        groupLabel: 'QUALIFICAÇÃO REGISTRAL',
+        iconName: 'Sparkles',
+        description: 'Base vetorial fiorix_ia (pgvector + FTS + RRF): LRP, NSCGJ-SP, CNJ, ITNs 001-004, Reforma 2027 e consultor com citação de fonte',
+        keywords: ['base jurídica', 'base ia', 'fiorix_ia', 'pgvector', 'consultor', 'lrp', 'nscgj', 'itn', 'reforma 2027', 'cnj'],
+        structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
+      },
     ],
   },
   {

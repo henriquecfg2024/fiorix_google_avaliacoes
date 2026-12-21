@@ -107,6 +107,9 @@ export async function getRoleRulesFromDb(
     if (!map.has('qualificacao_modelos_nota') && map.has('qualificacao_registral_mesa')) {
       map.set('qualificacao_modelos_nota', map.get('qualificacao_registral_mesa')!);
     }
+    if (!map.has('qualificacao_base_ia') && map.has('qualificacao_registral_mesa')) {
+      map.set('qualificacao_base_ia', map.get('qualificacao_registral_mesa')!);
+    }
     if (!map.has('minha_central') && map.has('comunicados')) {
       map.set('minha_central', map.get('comunicados')!);
     }
@@ -167,6 +170,9 @@ export async function getDepartmentRulesFromDb(
     if (!map.has('qualificacao_modelos_nota') && map.has('qualificacao_registral_mesa')) {
       map.set('qualificacao_modelos_nota', map.get('qualificacao_registral_mesa')!);
     }
+    if (!map.has('qualificacao_base_ia') && map.has('qualificacao_registral_mesa')) {
+      map.set('qualificacao_base_ia', map.get('qualificacao_registral_mesa')!);
+    }
     if (!map.has('minha_central') && map.has('comunicados')) {
       map.set('minha_central', map.get('comunicados')!);
     }
@@ -217,6 +223,9 @@ export async function getUserRulesFromDb(
     }
     if (!map.has('qualificacao_modelos_nota') && map.has('qualificacao_registral_mesa')) {
       map.set('qualificacao_modelos_nota', map.get('qualificacao_registral_mesa')!);
+    }
+    if (!map.has('qualificacao_base_ia') && map.has('qualificacao_registral_mesa')) {
+      map.set('qualificacao_base_ia', map.get('qualificacao_registral_mesa')!);
     }
     if (!map.has('minha_central') && map.has('comunicados')) {
       map.set('minha_central', map.get('comunicados')!);

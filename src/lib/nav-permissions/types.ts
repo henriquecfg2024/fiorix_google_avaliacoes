@@ -43,6 +43,7 @@ export type NavIconName =
   | 'RotateCcw'
   | 'ShieldCheck'
   | 'Scale'
+  | 'Sparkles'
   | 'BookOpen'
   | 'MessageSquare'
   | 'CalendarDays'

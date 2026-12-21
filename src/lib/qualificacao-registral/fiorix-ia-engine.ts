@@ -1,0 +1,891 @@
+import crypto from 'node:crypto';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import type { FatorExigenciaNota } from './dossie-workspace';
+import { inferirFatorExigencia } from './modelos-nota-engine';
+import {
+  CORPUS_CANONICO_7RI,
+  combinarRankingRrf,
+  formatarVectorSqlLiteral,
+  mapearStatusRadarParaIa,
+  mapearTipoRadarParaIa,
+  validarCitacoesClosedBook,
+  type EsferaFiorixIa,
+  type FiorixIaChunkCitacaoDTO,
+  type FiorixIaEstatisticasDTO,
+  type FiorixIaNormaResumoDTO,
+  type FiorixIaRespostaAssistenteDTO,
+  type FiorixIaSugestaoExigenciaDTO,
+  type StatusNormaFiorixIa,
+  type TipoNormaFiorixIa,
+} from './fiorix-ia-corpus';
+
+const EXPECTED_EMBEDDING_DIM = 768;
+const FATORES_VALIDOS = new Set<FatorExigenciaNota>([
+  'DISPONIBILIDADE',
+  'CONTINUIDADE',
+  'ESPECIALIDADE',
+  'QUALIFICACAO_REPRESENTACAO',
+  'FISCAL_TRIBUTARIO',
+  'FORMALIDADE',
+]);
+
+function sha256Hex(text: string): string {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function makeStableId(prefix: string, raw: string): string {
+  return `${prefix}-${sha256Hex(raw).slice(0, 20)}`;
+}
+
+function normalizeL2(vec: number[]): number[] {
+  let sumSq = 0;
+  for (const v of vec) sumSq += v * v;
+  const norm = Math.sqrt(sumSq);
+  if (!Number.isFinite(norm) || norm === 0) return vec;
+  return vec.map((v) => v / norm);
+}
+
+function getGeminiKey(): string {
+  return (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    ''
+  ).trim();
+}
+
+function getOpenAiKey(): string {
+  return (process.env.OPENAI_API_KEY || '').trim();
+}
+
+export function getEmbeddingProviderConfigurado(): 'GEMINI' | 'OPENAI' | null {
+  if (getGeminiKey()) return 'GEMINI';
+  if (getOpenAiKey()) return 'OPENAI';
+  return null;
+}
+
+/**
+ * Gera embedding de 768 dimensões usando Gemini ou OpenAI quando a chave estiver configurada.
+ * Retorna `null` silenciosamente quando nenhuma chave de IA estiver presente no ambiente.
+ */
+export async function gerarEmbedding768(
+  texto: string,
+): Promise<{ vector: number[]; provider: string } | null> {
+  const clean = texto.replace(/\s+/g, ' ').trim().slice(0, 6000);
+  if (!clean) return null;
+
+  const geminiKey = getGeminiKey();
+  if (geminiKey) {
+    try {
+      const genAI = new GoogleGenerativeAI(geminiKey);
+      for (const modelName of ['text-embedding-004', 'gemini-embedding-001']) {
+        try {
+          const model = genAI.getGenerativeModel({ model: modelName });
+          const reqPromise = model.embedContent(clean);
+          const timeoutPromise = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Timeout embedding Gemini (6s)')), 6000),
+          );
+          const res = await Promise.race([reqPromise, timeoutPromise]);
+          const vals = res.embedding?.values;
+          if (Array.isArray(vals) && vals.length >= EXPECTED_EMBEDDING_DIM) {
+            const vec =
+              vals.length === EXPECTED_EMBEDDING_DIM
+                ? vals
+                : normalizeL2(vals.slice(0, EXPECTED_EMBEDDING_DIM));
+            return { vector: vec, provider: `gemini:${modelName}` };
+          }
+        } catch {
+          // Tenta próximo modelo Gemini
+        }
+      }
+    } catch {
+      // Fallback para OpenAI ou FTS determinístico
+    }
+  }
+
+  const openAiKey = getOpenAiKey();
+  if (openAiKey) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      const res = await fetch('https://api.openai.com/v1/embeddings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${openAiKey}`,
+        },
+        body: JSON.stringify({
+          model: 'text-embedding-3-small',
+          dimensions: EXPECTED_EMBEDDING_DIM,
+          input: clean,
+        }),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+      if (res.ok) {
+        const json = (await res.json()) as { data?: Array<{ embedding?: number[] }> };
+        const vals = json?.data?.[0]?.embedding;
+        if (Array.isArray(vals) && vals.length === EXPECTED_EMBEDDING_DIM) {
+          return { vector: vals, provider: 'openai:text-embedding-3-small' };
+        }
+      }
+    } catch {
+      // Fallback para FTS determinístico
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Garante que o corpus canônico inicial do 7º RI esteja presente em `fiorix_ia`.
+ * Idempotente e seguro para múltiplas chamadas.
+ */
+export async function garantirSeedBaseFiorixIa(): Promise<void> {
+  const countRows = await prisma.$queryRaw<Array<{ total: number }>>`
+    SELECT COUNT(*)::int AS total FROM fiorix_ia.ia_norma;
+  `;
+  if ((countRows[0]?.total ?? 0) >= CORPUS_CANONICO_7RI.length) {
+    return;
+  }
+
+  for (const norma of CORPUS_CANONICO_7RI) {
+    const normaHash = sha256Hex(
+      `${norma.identificacao}|${norma.titulo}|${norma.dispositivos.map((d) => d.textoIntegral).join('|')}`,
+    );
+
+    await prisma.$executeRaw`
+      INSERT INTO fiorix_ia.ia_norma (
+        id, tipo_norma, esfera, identificacao, titulo, orgao_emissor,
+        status, vigencia_inicio, url_oficial, hash_sha256, versao, resumo_executivo
+      )
+      VALUES (
+        ${norma.id},
+        ${norma.tipoNorma},
+        ${norma.esfera},
+        ${norma.identificacao},
+        ${norma.titulo},
+        ${norma.orgaoEmissor},
+        ${norma.status},
+        ${norma.vigenciaInicio ? Prisma.sql`${norma.vigenciaInicio}::date` : Prisma.sql`NULL`},
+        ${norma.urlOficial},
+        ${normaHash},
+        1,
+        ${norma.resumoExecutivo}
+      )
+      ON CONFLICT (identificacao, versao) DO NOTHING;
+    `;
+
+    // Busca o id efetivo (caso já existisse com outro id)
+    const normaRow = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM fiorix_ia.ia_norma
+      WHERE identificacao = ${norma.identificacao} AND versao = 1
+      LIMIT 1;
+    `;
+    const targetNormaId = normaRow[0]?.id ?? norma.id;
+
+    for (const disp of norma.dispositivos) {
+      const chunkId = makeStableId('chk', `${targetNormaId}:${disp.codigoDispositivo}`);
+      const chunkHash = sha256Hex(`${disp.codigoDispositivo}|${disp.textoIntegral}|${disp.resumoPratico}`);
+      await prisma.$executeRaw`
+        INSERT INTO fiorix_ia.ia_norma_dispositivo_chunk (
+          id, norma_id, codigo_dispositivo, caminho_hierarquico,
+          texto_integral, resumo_pratico, status, vigencia_inicio, chunk_hash_sha256
+        )
+        VALUES (
+          ${chunkId},
+          ${targetNormaId},
+          ${disp.codigoDispositivo},
+          ${disp.caminhoHierarquico},
+          ${disp.textoIntegral},
+          ${disp.resumoPratico},
+          ${norma.status},
+          ${norma.vigenciaInicio ? Prisma.sql`${norma.vigenciaInicio}::date` : Prisma.sql`NULL`},
+          ${chunkHash}
+        )
+        ON CONFLICT (norma_id, codigo_dispositivo) DO NOTHING;
+      `;
+    }
+  }
+}
+
+/**
+ * Sincroniza uma norma individual do Radar Normativo (`/aprenda-mais/radar`) para `fiorix_ia`.
+ * Quando status mudar para REVOGADA/SUSPENSA ou o conteúdo mudar, reflete imediatamente nos chunks.
+ */
+export async function syncNormaRadarParaFiorixIa(normaId: string): Promise<boolean> {
+  const norma = await prisma.aprendaMaisNorma.findUnique({
+    where: { id: normaId },
+    include: { dispositivos: { orderBy: { ordem: 'asc' }, take: 60 } },
+  });
+  if (!norma) return false;
+
+  const tipoNorma = mapearTipoRadarParaIa(norma.tipo, norma.esfera);
+  const esfera: EsferaFiorixIa =
+    norma.esfera === 'ESTADUAL'
+      ? 'ESTADUAL_SP'
+      : norma.esfera === 'MUNICIPAL'
+      ? 'MUNICIPAL_SP'
+      : 'FEDERAL';
+  const statusIa = mapearStatusRadarParaIa(norma.status);
+  const identificacao = `Radar: ${norma.tipo.replace(/_/g, ' ')} ${norma.numero}/${norma.ano}`;
+  const iaId = makeStableId('radar', norma.id);
+  const vigIso = norma.dataPublicacao ? norma.dataPublicacao.toISOString().slice(0, 10) : null;
+
+  await prisma.$executeRaw`
+    INSERT INTO fiorix_ia.ia_norma (
+      id, tipo_norma, esfera, identificacao, titulo, orgao_emissor,
+      status, vigencia_inicio, url_oficial, hash_sha256, versao,
+      aprenda_mais_norma_id, resumo_executivo, atualizado_em
+    )
+    VALUES (
+      ${iaId},
+      ${tipoNorma},
+      ${esfera},
+      ${identificacao},
+      ${norma.titulo},
+      ${norma.orgao},
+      ${statusIa},
+      ${vigIso ? Prisma.sql`${vigIso}::date` : Prisma.sql`NULL`},
+      ${norma.fonteUrl},
+      ${norma.hashConteudo},
+      1,
+      ${norma.id},
+      ${norma.ementa.slice(0, 800)},
+      now()
+    )
+    ON CONFLICT (identificacao, versao) DO UPDATE SET
+      titulo = EXCLUDED.titulo,
+      status = EXCLUDED.status,
+      url_oficial = EXCLUDED.url_oficial,
+      hash_sha256 = EXCLUDED.hash_sha256,
+      aprenda_mais_norma_id = EXCLUDED.aprenda_mais_norma_id,
+      resumo_executivo = EXCLUDED.resumo_executivo,
+      atualizado_em = now();
+  `;
+
+  const row = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM fiorix_ia.ia_norma
+    WHERE identificacao = ${identificacao} AND versao = 1
+    LIMIT 1;
+  `;
+  const effectiveNormaId = row[0]?.id ?? iaId;
+
+  const dispositivos =
+    norma.dispositivos.length > 0
+      ? norma.dispositivos.map((d) => ({
+          codigo: d.rotulo.slice(0, 80),
+          texto: d.texto.slice(0, 4000),
+          resumo: null as string | null,
+        }))
+      : [
+          {
+            codigo: 'Ementa',
+            texto: `${norma.titulo}. ${norma.ementa}`.slice(0, 4000),
+            resumo: norma.ementa.slice(0, 400),
+          },
+        ];
+
+  for (const disp of dispositivos) {
+    const chunkId = makeStableId('rchk', `${effectiveNormaId}:${disp.codigo}`);
+    const chunkHash = sha256Hex(`${disp.codigo}|${disp.texto}`);
+    await prisma.$executeRaw`
+      INSERT INTO fiorix_ia.ia_norma_dispositivo_chunk (
+        id, norma_id, codigo_dispositivo, caminho_hierarquico,
+        texto_integral, resumo_pratico, status, vigencia_inicio, chunk_hash_sha256, atualizado_em
+      )
+      VALUES (
+        ${chunkId},
+        ${effectiveNormaId},
+        ${disp.codigo},
+        ${`Radar Normativo > ${norma.orgao}`},
+        ${disp.texto},
+        ${disp.resumo},
+        ${statusIa},
+        ${vigIso ? Prisma.sql`${vigIso}::date` : Prisma.sql`NULL`},
+        ${chunkHash},
+        now()
+      )
+      ON CONFLICT (norma_id, codigo_dispositivo) DO UPDATE SET
+        texto_integral = EXCLUDED.texto_integral,
+        status = EXCLUDED.status,
+        embedding = CASE
+          WHEN fiorix_ia.ia_norma_dispositivo_chunk.chunk_hash_sha256 <> EXCLUDED.chunk_hash_sha256
+          THEN NULL
+          ELSE fiorix_ia.ia_norma_dispositivo_chunk.embedding
+        END,
+        chunk_hash_sha256 = EXCLUDED.chunk_hash_sha256,
+        atualizado_em = now();
+    `;
+  }
+
+  return true;
+}
+
+/**
+ * Sincroniza o corpus canônico + todo o Radar Normativo e indexa embeddings pendentes (pgvector HNSW).
+ */
+export async function sincronizarEIndexarFiorixIa(opts?: {
+  gerarEmbeddings?: boolean;
+  limiteEmbeddings?: number;
+}): Promise<{
+  normasSincronizadas: number;
+  chunksTotais: number;
+  embeddingsGerados: number;
+  providerEmbedding: string | null;
+  avisoSemChave: string | null;
+}> {
+  await garantirSeedBaseFiorixIa();
+
+  const radarIds = await prisma.aprendaMaisNorma.findMany({
+    select: { id: true },
+    orderBy: { atualizadoEm: 'desc' },
+    take: 50,
+  });
+
+  let normasSincronizadas = 0;
+  for (const r of radarIds) {
+    const ok = await syncNormaRadarParaFiorixIa(r.id);
+    if (ok) normasSincronizadas++;
+  }
+
+  const providerConfig = getEmbeddingProviderConfigurado();
+  let embeddingsGerados = 0;
+  let providerEmbedding: string | null = null;
+  let avisoSemChave: string | null = null;
+
+  if (opts?.gerarEmbeddings !== false) {
+    if (!providerConfig) {
+      avisoSemChave =
+        'Nenhuma chave GEMINI_API_KEY ou OPENAI_API_KEY configurada neste ambiente. A busca híbrida opera em modo FTS Determinístico (PostgreSQL tsvector) até a configuração da chave.';
+    } else {
+      const limit = Math.max(1, Math.min(80, opts?.limiteEmbeddings ?? 40));
+      const pendentes = await prisma.$queryRaw<
+        Array<{
+          id: string;
+          identificacao: string;
+          codigo_dispositivo: string;
+          texto_integral: string;
+          resumo_pratico: string | null;
+        }>
+      >`
+        SELECT c.id, n.identificacao, c.codigo_dispositivo, c.texto_integral, c.resumo_pratico
+        FROM fiorix_ia.ia_norma_dispositivo_chunk c
+        INNER JOIN fiorix_ia.ia_norma n ON n.id = c.norma_id
+        WHERE c.embedding IS NULL
+          AND c.status = 'VIGENTE'
+        ORDER BY c.atualizado_em DESC
+        LIMIT ${limit};
+      `;
+
+      for (const p of pendentes) {
+        const textToEmbed = `${p.identificacao} ${p.codigo_dispositivo}\n${p.texto_integral}\n${p.resumo_pratico || ''}`;
+        const emb = await gerarEmbedding768(textToEmbed);
+        if (!emb) break;
+        const literal = formatarVectorSqlLiteral(emb.vector, EXPECTED_EMBEDDING_DIM);
+        if (!literal) continue;
+        providerEmbedding = emb.provider;
+        await prisma.$executeRaw`
+          UPDATE fiorix_ia.ia_norma_dispositivo_chunk
+          SET embedding = ${literal}::extensions.vector,
+              atualizado_em = now()
+          WHERE id = ${p.id};
+        `;
+        embeddingsGerados++;
+      }
+    }
+  }
+
+  const countChunks = await prisma.$queryRaw<Array<{ total: number }>>`
+    SELECT COUNT(*)::int AS total FROM fiorix_ia.ia_norma_dispositivo_chunk;
+  `;
+
+  return {
+    normasSincronizadas,
+    chunksTotais: countChunks[0]?.total ?? 0,
+    embeddingsGerados,
+    providerEmbedding,
+    avisoSemChave,
+  };
+}
+
+interface RawChunkRow {
+  id: string;
+  norma_id: string;
+  identificacao: string;
+  titulo_norma: string;
+  tipo_norma: string;
+  status: string;
+  codigo_dispositivo: string;
+  caminho_hierarquico: string | null;
+  texto_integral: string;
+  resumo_pratico: string | null;
+  url_oficial: string | null;
+  score: number;
+}
+
+function mapRawChunk(row: RawChunkRow, scoreOverride?: number): FiorixIaChunkCitacaoDTO {
+  return {
+    id: row.id,
+    normaId: row.norma_id,
+    identificacao: row.identificacao,
+    tituloNorma: row.titulo_norma,
+    tipoNorma: row.tipo_norma as TipoNormaFiorixIa,
+    status: row.status as StatusNormaFiorixIa,
+    codigoDispositivo: row.codigo_dispositivo,
+    caminhoHierarquico: row.caminho_hierarquico,
+    textoIntegral: row.texto_integral,
+    resumoPratico: row.resumo_pratico,
+    urlOficial: row.url_oficial,
+    score: Number((scoreOverride ?? row.score ?? 0).toFixed(4)),
+  };
+}
+
+function extractFallbackTokens(query: string): string[] {
+  return Array.from(
+    new Set(
+      query
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .split(' ')
+        .filter((t) => t.length >= 3),
+    ),
+  ).slice(0, 6);
+}
+
+/**
+ * Busca híbrida real: Pré-filtro SQL (status/tipoNorma) + Full-Text Search PostgreSQL (`tsvector`)
+ * + Vetores `pgvector` HNSW (quando embedding disponível) combinados via Reciprocal Rank Fusion (RRF).
+ */
+export async function buscarBaseVetorialHibrida(params: {
+  consulta: string;
+  tipoNorma?: TipoNormaFiorixIa | null;
+  incluirRevogadas?: boolean;
+  limite?: number;
+}): Promise<{
+  modoBusca: 'HIBRIDO_PGVECTOR_RRF' | 'FTS_DETERMINISTICO';
+  chunks: FiorixIaChunkCitacaoDTO[];
+}> {
+  await garantirSeedBaseFiorixIa();
+
+  const limite = Math.max(1, Math.min(12, params.limite ?? 6));
+  const statusFilter = params.incluirRevogadas
+    ? Prisma.sql`TRUE`
+    : Prisma.sql`c.status IN ('VIGENTE', 'A_VALIDAR')`;
+  const tipoFilter = params.tipoNorma
+    ? Prisma.sql`n.tipo_norma = ${params.tipoNorma}`
+    : Prisma.sql`TRUE`;
+
+  // 1) Busca FTS PostgreSQL (`websearch_to_tsquery`)
+  const ftsRows = await prisma.$queryRaw<RawChunkRow[]>`
+    SELECT
+      c.id, c.norma_id, n.identificacao, n.titulo AS titulo_norma, n.tipo_norma,
+      c.status, c.codigo_dispositivo, c.caminho_hierarquico,
+      c.texto_integral, c.resumo_pratico, n.url_oficial,
+      ts_rank_cd(c.tsv, websearch_to_tsquery('portuguese', ${params.consulta}))::float AS score
+    FROM fiorix_ia.ia_norma_dispositivo_chunk c
+    INNER JOIN fiorix_ia.ia_norma n ON n.id = c.norma_id
+    WHERE ${statusFilter}
+      AND ${tipoFilter}
+      AND c.tsv @@ websearch_to_tsquery('portuguese', ${params.consulta})
+    ORDER BY score DESC
+    LIMIT 15;
+  `;
+
+  // Fallback lexical por tokens para siglas/números curtos (ex.: "ITN 003", "CIB", "CNIB", "195")
+  const mergedFts = [...ftsRows];
+  if (mergedFts.length < 4) {
+    const tokens = extractFallbackTokens(params.consulta);
+    if (tokens.length > 0) {
+      const patterns = tokens.map((t) => `%${t}%`);
+      const ilikeConds = patterns.map(
+        (pat) => Prisma.sql`(
+          LOWER(c.codigo_dispositivo) LIKE ${pat}
+          OR LOWER(c.texto_integral) LIKE ${pat}
+          OR LOWER(COALESCE(c.resumo_pratico, '')) LIKE ${pat}
+          OR LOWER(n.identificacao) LIKE ${pat}
+        )`,
+      );
+      const existingIds = new Set(mergedFts.map((r) => r.id));
+      const fallbackRows = await prisma.$queryRaw<RawChunkRow[]>`
+        SELECT
+          c.id, c.norma_id, n.identificacao, n.titulo AS titulo_norma, n.tipo_norma,
+          c.status, c.codigo_dispositivo, c.caminho_hierarquico,
+          c.texto_integral, c.resumo_pratico, n.url_oficial,
+          0.1::float AS score
+        FROM fiorix_ia.ia_norma_dispositivo_chunk c
+        INNER JOIN fiorix_ia.ia_norma n ON n.id = c.norma_id
+        WHERE ${statusFilter}
+          AND ${tipoFilter}
+          AND (${Prisma.join(ilikeConds, ' OR ')})
+        ORDER BY CASE WHEN c.status = 'VIGENTE' THEN 0 ELSE 1 END ASC
+        LIMIT 12;
+      `;
+      for (const r of fallbackRows) {
+        if (!existingIds.has(r.id)) {
+          mergedFts.push(r);
+          existingIds.add(r.id);
+        }
+      }
+    }
+  }
+
+  // 2) Busca Vetorial pgvector HNSW (somente se houver embeddings e chave configurada)
+  let vectorRows: RawChunkRow[] = [];
+  let modoBusca: 'HIBRIDO_PGVECTOR_RRF' | 'FTS_DETERMINISTICO' = 'FTS_DETERMINISTICO';
+
+  const hasEmbRows = await prisma.$queryRaw<Array<{ total: number }>>`
+    SELECT COUNT(*)::int AS total
+    FROM fiorix_ia.ia_norma_dispositivo_chunk
+    WHERE embedding IS NOT NULL;
+  `;
+  if ((hasEmbRows[0]?.total ?? 0) > 0 && getEmbeddingProviderConfigurado()) {
+    const emb = await gerarEmbedding768(params.consulta);
+    const literal = emb ? formatarVectorSqlLiteral(emb.vector, EXPECTED_EMBEDDING_DIM) : null;
+    if (literal) {
+      vectorRows = await prisma.$queryRaw<RawChunkRow[]>`
+        SELECT
+          c.id, c.norma_id, n.identificacao, n.titulo AS titulo_norma, n.tipo_norma,
+          c.status, c.codigo_dispositivo, c.caminho_hierarquico,
+          c.texto_integral, c.resumo_pratico, n.url_oficial,
+          (1 - (c.embedding <=> ${literal}::extensions.vector))::float AS score
+        FROM fiorix_ia.ia_norma_dispositivo_chunk c
+        INNER JOIN fiorix_ia.ia_norma n ON n.id = c.norma_id
+        WHERE ${statusFilter}
+          AND ${tipoFilter}
+          AND c.embedding IS NOT NULL
+        ORDER BY c.embedding <=> ${literal}::extensions.vector ASC
+        LIMIT 15;
+      `;
+      if (vectorRows.length > 0) {
+        modoBusca = 'HIBRIDO_PGVECTOR_RRF';
+      }
+    }
+  }
+
+  // 3) Reciprocal Rank Fusion (RRF)
+  const rrfScores = combinarRankingRrf({
+    ftsIds: mergedFts.map((r) => r.id),
+    vectorIds: vectorRows.map((r) => r.id),
+    k: 60,
+  });
+
+  const byId = new Map<string, RawChunkRow>();
+  for (const r of mergedFts) byId.set(r.id, r);
+  for (const r of vectorRows) {
+    if (!byId.has(r.id)) byId.set(r.id, r);
+  }
+
+  const ranked = Array.from(rrfScores.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limite)
+    .map(([id, score]) => mapRawChunk(byId.get(id)!, score));
+
+  return { modoBusca, chunks: ranked };
+}
+
+function buildDeterministicResponse(
+  chunks: FiorixIaChunkCitacaoDTO[],
+): {
+  modeloLlm: string;
+  respostaObjetiva: string;
+  pontosPraticos: string[];
+  sugestaoExigencia: FiorixIaSugestaoExigenciaDTO | null;
+  fontesCitadas: FiorixIaChunkCitacaoDTO[];
+} {
+  const top = chunks[0];
+  const respostaObjetiva = `Com base em ${chunks.length} dispositivo(s) indexado(s) em fiorix_ia, o fundamento principal encontra-se em ${top.identificacao} — ${top.codigoDispositivo}: ${top.textoIntegral}`;
+  const pontosPraticos = chunks.slice(0, 4).map((c) =>
+    `${c.identificacao} (${c.codigoDispositivo}): ${c.resumoPratico || c.textoIntegral.slice(0, 220)}`,
+  );
+  const fator = inferirFatorExigencia(`${top.identificacao} ${top.codigoDispositivo} ${top.textoIntegral}`);
+  const sugestaoExigencia: FiorixIaSugestaoExigenciaDTO = {
+    fator,
+    titulo: `Conferência de ${top.codigoDispositivo} (${top.identificacao})`,
+    descricao: top.resumoPratico || top.textoIntegral.slice(0, 320),
+    baseLegal: `${top.identificacao}, ${top.codigoDispositivo}`,
+  };
+  return {
+    modeloLlm: 'DETERMINISTICO_CLOSED_BOOK',
+    respostaObjetiva,
+    pontosPraticos,
+    sugestaoExigencia,
+    fontesCitadas: chunks,
+  };
+}
+
+/**
+ * Consultor Jurídico Registral Closed-Book fundamentado exclusivamente nos chunks de `fiorix_ia`.
+ */
+export async function consultarAssistenteRegistralFiorixIa(params: {
+  tenantId: string;
+  usuarioId: string;
+  usuarioNome: string;
+  pergunta: string;
+  protocoloRef?: string | null;
+  contextoProtocolo?: string | null;
+  tipoNorma?: TipoNormaFiorixIa | null;
+  incluirRevogadas?: boolean;
+}): Promise<FiorixIaRespostaAssistenteDTO> {
+  const startedAt = Date.now();
+  const avisoVigencia =
+    'Conferir vigência normativa atual na fonte oficial antes de homologar ato ou emitir Nota Devolutiva. A decisão final cabe ao Oficial/Escrevente autorizado (Lei nº 8.935/1994, art. 20).';
+
+  const consultaEnriquecida = params.contextoProtocolo
+    ? `${params.pergunta} ${params.contextoProtocolo.slice(0, 120)}`
+    : params.pergunta;
+
+  const { modoBusca, chunks } = await buscarBaseVetorialHibrida({
+    consulta: consultaEnriquecida,
+    tipoNorma: params.tipoNorma ?? null,
+    incluirRevogadas: Boolean(params.incluirRevogadas),
+    limite: 6,
+  });
+
+  if (chunks.length === 0) {
+    const duracaoMs = Date.now() - startedAt;
+    return {
+      modoBusca,
+      modeloLlm: 'DETERMINISTICO_CLOSED_BOOK',
+      respostaObjetiva:
+        'Não localizei dispositivos suficientes na base fiorix_ia para responder com segurança a esta pergunta sem inventar fundamentos. Tente termos mais objetivos ou consulte diretamente a legislação oficial e o Radar Normativo.',
+      pontosPraticos: [],
+      sugestaoExigencia: null,
+      fontesCitadas: [],
+      avisoVigencia,
+      duracaoMs,
+    };
+  }
+
+  let result = buildDeterministicResponse(chunks);
+
+  const geminiKey = getGeminiKey();
+  if (geminiKey) {
+    const contextBlock = chunks
+      .map(
+        (c) =>
+          `[ID=${c.id}] ${c.identificacao} | ${c.codigoDispositivo} | Status: ${c.status}\nTexto: ${c.textoIntegral}\nPrática: ${c.resumoPratico || ''}`,
+      )
+      .join('\n\n');
+
+    const systemInstruction = `Você é um especialista em Direito Registral Imobiliário do 7º RI de São Paulo (Capital).
+REGRAS INVIOLÁVEIS (CLOSED-BOOK):
+1. Responda EXCLUSIVAMENTE com base nos trechos fornecidos abaixo.
+2. NÃO invente artigos, provimentos, valores, prazos ou normas que não estejam nos trechos.
+3. Retorne SOMENTE um objeto JSON válido com as chaves:
+   - respostaObjetiva: string (concisa, técnica e direta em português)
+   - pontosPraticos: string[] (máximo 4 itens objetivos)
+   - citacoesIds: string[] (somente IDs exatos da lista [ID=...])
+   - sugestaoExigencia: { fator, titulo, descricao, baseLegal } | null`;
+
+    const userPrompt = `Pergunta do escrevente: ${params.pergunta}
+${params.contextoProtocolo ? `Contexto do protocolo: ${params.contextoProtocolo}` : ''}
+
+TRECHOS OFICIAIS RECUPERADOS DE fiorix_ia:
+${contextBlock}`;
+
+    try {
+      const genAI = new GoogleGenerativeAI(geminiKey);
+      for (const modelName of ['gemini-2.5-flash-lite', 'gemini-2.0-flash']) {
+        try {
+          const model = genAI.getGenerativeModel({
+            model: modelName,
+            systemInstruction,
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 700,
+              responseMimeType: 'application/json',
+            },
+          });
+          const genPromise = model.generateContent({
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          });
+          const timeoutPromise = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Timeout LLM (8s)')), 8000),
+          );
+          const res = await Promise.race([genPromise, timeoutPromise]);
+          const rawText = res.response.text()?.trim();
+          if (!rawText) continue;
+          const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+          const parsed = JSON.parse(cleaned) as {
+            respostaObjetiva?: string;
+            pontosPraticos?: string[];
+            citacoesIds?: string[];
+            sugestaoExigencia?: {
+              fator?: string;
+              titulo?: string;
+              descricao?: string;
+              baseLegal?: string;
+            } | null;
+          };
+
+          if (parsed.respostaObjetiva && typeof parsed.respostaObjetiva === 'string') {
+            const citadas = validarCitacoesClosedBook(
+              Array.isArray(parsed.citacoesIds) ? parsed.citacoesIds : [],
+              chunks,
+            );
+            const sug = parsed.sugestaoExigencia;
+            const sugValid: FiorixIaSugestaoExigenciaDTO | null =
+              sug && sug.titulo && sug.descricao
+                ? {
+                    fator: FATORES_VALIDOS.has(sug.fator as FatorExigenciaNota)
+                      ? (sug.fator as FatorExigenciaNota)
+                      : inferirFatorExigencia(`${sug.titulo} ${sug.descricao}`),
+                    titulo: String(sug.titulo).slice(0, 180),
+                    descricao: String(sug.descricao).slice(0, 800),
+                    baseLegal: String(sug.baseLegal || '').slice(0, 240),
+                  }
+                : null;
+
+            result = {
+              modeloLlm: `gemini:${modelName}`,
+              respostaObjetiva: parsed.respostaObjetiva.slice(0, 1800),
+              pontosPraticos: Array.isArray(parsed.pontosPraticos)
+                ? parsed.pontosPraticos.slice(0, 4).map((p) => String(p).slice(0, 360))
+                : result.pontosPraticos,
+              sugestaoExigencia: sugValid,
+              fontesCitadas: citadas.length > 0 ? citadas : chunks.slice(0, 3),
+            };
+            break;
+          }
+        } catch {
+          // Tenta próximo modelo ou mantém síntese determinística
+        }
+      }
+    } catch {
+      // Mantém fallback determinístico fechado
+    }
+  }
+
+  const duracaoMs = Date.now() - startedAt;
+
+  // Auditoria não bloqueante
+  try {
+    await prisma.$executeRaw`
+      INSERT INTO fiorix_ia.ia_consulta_auditoria (
+        id, tenant_id, usuario_id, usuario_nome, protocolo_ref,
+        pergunta, modo_busca, modelo_llm, fontes_citadas_json, duracao_ms
+      )
+      VALUES (
+        ${crypto.randomUUID()},
+        ${params.tenantId},
+        ${params.usuarioId},
+        ${params.usuarioNome},
+        ${params.protocoloRef ?? null},
+        ${params.pergunta.slice(0, 600)},
+        ${modoBusca},
+        ${result.modeloLlm},
+        ${JSON.stringify(result.fontesCitadas.map((f) => ({ id: f.id, ref: `${f.identificacao} — ${f.codigoDispositivo}` })))}::jsonb,
+        ${duracaoMs}
+      );
+    `;
+  } catch {
+    // Não bloqueia resposta ao usuário
+  }
+
+  return {
+    modoBusca,
+    ...result,
+    avisoVigencia,
+    duracaoMs,
+  };
+}
+
+export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasDTO> {
+  await garantirSeedBaseFiorixIa();
+
+  const [extRows, normaStats, chunkStats, auditStats] = await Promise.all([
+    prisma.$queryRaw<Array<{ ok: boolean }>>`
+      SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') AS ok;
+    `,
+    prisma.$queryRaw<Array<{ total: number; vigentes: number; revogadas: number }>>`
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE status = 'VIGENTE')::int AS vigentes,
+        COUNT(*) FILTER (WHERE status IN ('REVOGADO', 'SUSPENSO'))::int AS revogadas
+      FROM fiorix_ia.ia_norma;
+    `,
+    prisma.$queryRaw<Array<{ total: number; com_emb: number }>>`
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_emb
+      FROM fiorix_ia.ia_norma_dispositivo_chunk;
+    `,
+    prisma.$queryRaw<Array<{ total: number }>>`
+      SELECT COUNT(*)::int AS total FROM fiorix_ia.ia_consulta_auditoria;
+    `,
+  ]);
+
+  return {
+    pgvectorInstalado: Boolean(extRows[0]?.ok),
+    totalNormas: normaStats[0]?.total ?? 0,
+    normasVigentes: normaStats[0]?.vigentes ?? 0,
+    normasRevogadasOuSuspensas: normaStats[0]?.revogadas ?? 0,
+    totalChunks: chunkStats[0]?.total ?? 0,
+    chunksComEmbedding: chunkStats[0]?.com_emb ?? 0,
+    totalConsultasAuditadas: auditStats[0]?.total ?? 0,
+    embeddingProviderConfigurado: getEmbeddingProviderConfigurado(),
+    llmConfigurado: Boolean(getGeminiKey()),
+  };
+}
+
+export async function listarNormasFiorixIa(opts?: {
+  tipoNorma?: TipoNormaFiorixIa | null;
+  status?: StatusNormaFiorixIa | null;
+}): Promise<FiorixIaNormaResumoDTO[]> {
+  await garantirSeedBaseFiorixIa();
+
+  const tipoCond = opts?.tipoNorma ? Prisma.sql`n.tipo_norma = ${opts.tipoNorma}` : Prisma.sql`TRUE`;
+  const statusCond = opts?.status ? Prisma.sql`n.status = ${opts.status}` : Prisma.sql`TRUE`;
+
+  const rows = await prisma.$queryRaw<
+    Array<{
+      id: string;
+      tipo_norma: string;
+      esfera: string;
+      identificacao: string;
+      titulo: string;
+      orgao_emissor: string;
+      status: string;
+      url_oficial: string | null;
+      resumo_executivo: string | null;
+      aprenda_mais_norma_id: string | null;
+      qtd_chunks: number;
+      qtd_embeddings: number;
+      atualizado_em: Date;
+    }>
+  >`
+    SELECT
+      n.id, n.tipo_norma, n.esfera, n.identificacao, n.titulo, n.orgao_emissor,
+      n.status, n.url_oficial, n.resumo_executivo, n.aprenda_mais_norma_id,
+      COUNT(c.id)::int AS qtd_chunks,
+      COUNT(c.embedding)::int AS qtd_embeddings,
+      n.atualizado_em
+    FROM fiorix_ia.ia_norma n
+    LEFT JOIN fiorix_ia.ia_norma_dispositivo_chunk c ON c.norma_id = n.id
+    WHERE ${tipoCond} AND ${statusCond}
+    GROUP BY n.id
+    ORDER BY
+      CASE n.status WHEN 'VIGENTE' THEN 0 WHEN 'A_VALIDAR' THEN 1 ELSE 2 END ASC,
+      n.identificacao ASC;
+  `;
+
+  return rows.map((r) => ({
+    id: r.id,
+    tipoNorma: r.tipo_norma as TipoNormaFiorixIa,
+    esfera: r.esfera as EsferaFiorixIa,
+    identificacao: r.identificacao,
+    titulo: r.titulo,
+    orgaoEmissor: r.orgao_emissor,
+    status: r.status as StatusNormaFiorixIa,
+    urlOficial: r.url_oficial,
+    resumoExecutivo: r.resumo_executivo,
+    aprendaMaisNormaId: r.aprenda_mais_norma_id,
+    qtdChunks: r.qtd_chunks,
+    qtdEmbeddings: r.qtd_embeddings,
+    atualizadoEm: r.atualizado_em.toISOString(),
+  }));
+}

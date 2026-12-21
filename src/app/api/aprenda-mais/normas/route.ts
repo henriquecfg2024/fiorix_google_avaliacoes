@@ -16,6 +16,7 @@ import {
   buildAgendaContextFromUser,
   syncNormaValidatedToAgenda,
 } from '@/lib/aprenda-mais/agenda-link';
+import { syncNormaRadarParaFiorixIa } from '@/lib/qualificacao-registral/fiorix-ia-engine';
 import { getRequestIp } from '@/lib/security/requestIp';
 
 export const dynamic = 'force-dynamic';
@@ -134,6 +135,12 @@ export async function PATCH(req: NextRequest) {
       } catch (agendaErr) {
         console.error('[PATCH /api/aprenda-mais/normas] Falha não bloqueante na Agenda:', agendaErr);
       }
+    }
+
+    try {
+      await syncNormaRadarParaFiorixIa(norma.id);
+    } catch (iaErr) {
+      console.error('[PATCH /api/aprenda-mais/normas] Falha não bloqueante no sync fiorix_ia:', iaErr);
     }
 
     return NextResponse.json({
