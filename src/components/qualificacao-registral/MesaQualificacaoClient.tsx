@@ -112,6 +112,7 @@ import {
   type PreAnaliseResultadoDTO,
   type PreQualificacaoFilaResumoDTO,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
+import { avaliarProntidaoValidacaoFinal } from '@/lib/qualificacao-registral/validacao-rapida-engine';
 import {
   carregarArquivoOriginalViaConnector,
   carregarLotePaginasKenTif,
@@ -146,7 +147,14 @@ interface MesaQualificacaoClientProps {
 }
 
 type ViewTab = 'fila' | 'estudio' | 'radar';
-type CopilotTab = 'contraditorio' | 'dossie' | 'exame' | 'atos' | 'nota' | 'avisos';
+type CopilotTab =
+  | 'validacao'
+  | 'contraditorio'
+  | 'dossie'
+  | 'exame'
+  | 'atos'
+  | 'nota'
+  | 'avisos';
 type NoteWriteType = 'CONFERENCIA' | 'DUVIDA' | 'EXIGENCIA' | 'PARECER' | 'LIBERACAO';
 type RoboBucket = RoboSortBucket;
 type PageSize = 12 | 20 | 40;
@@ -1180,6 +1188,7 @@ export function MesaQualificacaoClient({
 
       // Carrega pré-qualificação salva em segundo plano (com proteção contra troca rápida de protocolo)
       if (preQualPorProcesso[recepcaoProcessoId]) {
+        setCopilotTab('validacao');
         fetch(`/api/qualificacao-registral/pre-analise?recepcaoProcessoId=${recepcaoProcessoId}`, {
           cache: 'no-store',
         })
@@ -1575,6 +1584,77 @@ export function MesaQualificacaoClient({
       syncFiorixState,
     ],
   );
+
+  const validacaoRapida = useMemo(
+    () =>
+      avaliarProntidaoValidacaoFinal({
+        dossieIniciado: Boolean(
+          dossieFiorix && dossieFiorix.statusCanonico !== 'AGUARDANDO_QUALIFICACAO',
+        ),
+        statusCanonico: dossieFiorix?.statusCanonico ?? null,
+        canHomologar: canHomologarGate,
+        contraditorioAoVivoConfirmado: contraditorioLiveOk,
+        webriSemaforo: contraditorioWebri?.webriOk ? contraditorioWebri.semaforo : null,
+        kenVisualConfirmado: gateKenConfirmado,
+        checklist: checklistDraft,
+        exigencias: exigenciasDraft,
+        temMinutaPrincipal: Boolean(obterMinutaPrincipalTexto().trim()),
+        atosPrevistosCount:
+          preAnalise?.atosSugeridos.length || dossie?.atos.length || 0,
+        preAnalise,
+      }),
+    [
+      canHomologarGate,
+      checklistDraft,
+      contraditorioLiveOk,
+      contraditorioWebri?.semaforo,
+      contraditorioWebri?.webriOk,
+      dossie?.atos.length,
+      dossieFiorix,
+      exigenciasDraft,
+      gateKenConfirmado,
+      obterMinutaPrincipalTexto,
+      preAnalise,
+    ],
+  );
+
+  const emitirNotaDevolutivaRapida = useCallback(async () => {
+    if (!dossie || savingFiorix || exigenciasDraft.length === 0) return;
+    const proto = String(
+      dossie.processo.numeroProtocoloExterno ||
+        dossie.processo.protocoloLocal ||
+        dossie.processo.id,
+    );
+    const textoFinal =
+      notaTextoDraft.trim() ||
+      montarTextoNotaDevolutivaLimpa({
+        numeroProtocolo: proto,
+        matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+        naturezaTitulo: dossie.processo.naturezaDescricao ?? null,
+        dataLimiteValidade: dossie.processo.dataLimiteValidade ?? null,
+        exigencias: exigenciasDraft,
+      });
+    setNotaTextoDraft(textoFinal);
+    await patchDossieFiorix(
+      {
+        statusCanonico: 'DEVOLVIDO_NOTA',
+        exigencias: exigenciasDraft,
+        notaDevolutivaTexto: textoFinal,
+      },
+      'Nota Devolutiva registrada e protocolo devolvido com exigências.',
+    );
+  }, [dossie, exigenciasDraft, notaTextoDraft, patchDossieFiorix, savingFiorix]);
+
+  const enviarParaAprovacaoEscrevente = useCallback(async () => {
+    if (!dossie || savingFiorix) return;
+    await patchDossieFiorix(
+      {
+        statusCanonico: 'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
+        checklist: checklistDraft,
+      },
+      'Protocolo enviado para a Fila de Aprovação do Oficial / Escrevente Autorizado.',
+    );
+  }, [checklistDraft, dossie, patchDossieFiorix, savingFiorix]);
 
   const exportarDocx = useCallback(
     async (params: {
@@ -4076,6 +4156,39 @@ export function MesaQualificacaoClient({
                         </button>
                       </div>
 
+                      <button
+                        type="button"
+                        onClick={() => setCopilotTab('validacao')}
+                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                          copilotTab === 'validacao'
+                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm dark:border-indigo-500 dark:bg-indigo-500'
+                            : 'border-indigo-200 bg-indigo-50/80 text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span>Validação Final Rápida</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          {(validacaoRapida.jaFinalizado || validacaoRapida.podeAprovarWebri) && (
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                copilotTab === 'validacao' ? 'bg-emerald-300' : 'bg-emerald-500'
+                              }`}
+                            />
+                          )}
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-bold leading-none tabular-nums ${
+                              copilotTab === 'validacao'
+                                ? 'bg-indigo-500/80 text-white'
+                                : 'bg-white/90 text-indigo-700 dark:bg-black/20 dark:text-indigo-200'
+                            }`}
+                          >
+                            {validacaoRapida.passosConcluidos}/3
+                          </span>
+                        </span>
+                      </button>
+
                       <div
                         className={
                           studioFocus === 'painel3'
@@ -4163,6 +4276,425 @@ export function MesaQualificacaoClient({
                     </div>
 
                     <div className="flex-1 space-y-3 overflow-auto p-3 text-xs">
+                    {copilotTab === 'validacao' && (
+                      <div className="space-y-2.5">
+                        {/* Card de Recomendação & Pré-Análise */}
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                    validacaoRapida.recomendacao === 'APROVAR_WEBRI'
+                                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                      : validacaoRapida.recomendacao === 'EMITIR_NOTA'
+                                        ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
+                                        : validacaoRapida.recomendacao === 'CONFERENCIA_VISUAL'
+                                          ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                          : 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {validacaoRapida.recomendacaoLabel}
+                                </span>
+                                {preAnalise?.nivelConfianca && (
+                                  <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
+                                    {preAnalise.nivelConfianca.label}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+                                {validacaoRapida.recomendacaoDescricao}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={loadingPreAnalise}
+                              onClick={() => void executarPreAnalise()}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[10.5px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white disabled:opacity-60 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                            >
+                              {loadingPreAnalise ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Sparkles className="h-3 w-3" />
+                              )}
+                              <span>{preAnalise ? 'Reanalisar' : 'Executar Pré-Análise'}</span>
+                            </button>
+                          </div>
+
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-emerald-600 transition-all dark:bg-emerald-400"
+                              style={{ width: `${validacaoRapida.percentualProgresso}%` }}
+                            />
+                          </div>
+
+                          {erroPreAnalise && (
+                            <div className="rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[10.5px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                              {erroPreAnalise}
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-1.5 text-[10px]">
+                            <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                              Checklist: {validacaoRapida.metricas.checklistOk}/{validacaoRapida.metricas.checklistTotal} OK
+                            </span>
+                            {validacaoRapida.metricas.checklistImpeditivos > 0 && (
+                              <span className="rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                                {validacaoRapida.metricas.checklistImpeditivos} impeditivo(s)
+                              </span>
+                            )}
+                            <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                              Atos previstos: {validacaoRapida.metricas.atosPrevistos}
+                            </span>
+                            <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                              Exigências: {validacaoRapida.metricas.exigenciasAtivas}
+                            </span>
+                          </div>
+
+                          {preAnalise && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {preAnalise.checklistSugerido.length > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={savingFiorix}
+                                  onClick={() => void aplicarChecklistPreAnalise()}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white disabled:opacity-60 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                >
+                                  <ClipboardCheck className="h-3 w-3" />
+                                  <span>Aplicar Checklist</span>
+                                </button>
+                              )}
+                              {preAnalise.exigenciasSugeridas.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={aplicarExigenciasPreAnalise}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-900 hover:bg-amber-600 hover:text-white dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  <span>
+                                    Carregar {preAnalise.exigenciasSugeridas.length} exigência(s)
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Iniciar ou assumir conferência se ainda não estiver atribuído */}
+                        {(!dossieFiorix ||
+                          dossieFiorix.statusCanonico === 'AGUARDANDO_QUALIFICACAO') && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 p-2.5 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+                            <p className="text-[11px] font-medium text-indigo-900 dark:text-indigo-200">
+                              {dossieFiorix
+                                ? 'Protocolo liberado na fila. Assuma para registrar a decisão final.'
+                                : 'Inicie o dossiê deste protocolo para salvar sua conferência e decisão.'}
+                            </p>
+                            <button
+                              type="button"
+                              disabled={savingFiorix}
+                              onClick={() => void iniciarOuRetomarDossie()}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                            >
+                              {savingFiorix && <Loader2 className="h-3 w-3 animate-spin" />}
+                              <ClipboardCheck className="h-3.5 w-3.5" />
+                              <span>
+                                {dossieFiorix ? 'Assumir conferência' : 'Iniciar qualificação'}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Passo 1 — Conferência visual PDF x .KEN */}
+                        <div
+                          className={`space-y-2 rounded-xl border p-3 ${
+                            validacaoRapida.passos[0].status === 'OK'
+                              ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10'
+                              : validacaoRapida.passos[0].status === 'ALERTA'
+                                ? 'border-amber-300 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10'
+                                : 'border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2">
+                              <span
+                                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10.5px] font-bold ${
+                                  validacaoRapida.passos[0].concluido
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-slate-200 text-slate-700 dark:bg-white/15 dark:text-slate-200'
+                                }`}
+                              >
+                                {validacaoRapida.passos[0].concluido ? '✓' : '1'}
+                              </span>
+                              <div>
+                                <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                  {validacaoRapida.passos[0].titulo}
+                                </div>
+                                <p className="mt-0.5 text-[10.5px] text-slate-600 dark:text-slate-400">
+                                  {validacaoRapida.passos[0].descricao}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setCopilotTab('dossie')}
+                              className="shrink-0 cursor-pointer text-[10px] font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                            >
+                              Ver checklist →
+                            </button>
+                          </div>
+                          {validacaoRapida.passos[0].alertaTexto && (
+                            <div className="rounded-lg border border-amber-300 bg-amber-100/70 px-2 py-1 text-[10px] font-medium text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                              {validacaoRapida.passos[0].alertaTexto}
+                            </div>
+                          )}
+                          {!validacaoRapida.jaFinalizado && (
+                            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white/80 px-2.5 py-2 text-[11px] font-medium text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
+                              <input
+                                type="checkbox"
+                                checked={gateKenConfirmado}
+                                onChange={(e) => setGateKenConfirmado(e.target.checked)}
+                                className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
+                              />
+                              <span>
+                                Confirmei visualmente o PDF original e a imagem da matrícula (.KEN)
+                              </span>
+                            </label>
+                          )}
+                        </div>
+
+                        {/* Passo 2 — Contraditório ao vivo no WebRI */}
+                        <div
+                          className={`space-y-2 rounded-xl border p-3 ${
+                            validacaoRapida.passos[1].status === 'OK'
+                              ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10'
+                              : validacaoRapida.passos[1].status === 'ALERTA'
+                                ? 'border-rose-300 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10'
+                                : 'border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2">
+                              <span
+                                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10.5px] font-bold ${
+                                  validacaoRapida.passos[1].concluido
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-slate-200 text-slate-700 dark:bg-white/15 dark:text-slate-200'
+                                }`}
+                              >
+                                {validacaoRapida.passos[1].concluido ? '✓' : '2'}
+                              </span>
+                              <div>
+                                <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                  {validacaoRapida.passos[1].titulo}
+                                </div>
+                                <p className="mt-0.5 text-[10.5px] text-slate-600 dark:text-slate-400">
+                                  {validacaoRapida.passos[1].descricao}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={loadingContraditorioWebri}
+                              onClick={() => void revalidarContraditorioWebri(dossie)}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                            >
+                              {loadingContraditorioWebri ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <RefreshCw className="h-3 w-3" />
+                              )}
+                              <span>Revalidar</span>
+                            </button>
+                          </div>
+                          {validacaoRapida.passos[1].alertaTexto && (
+                            <div className="rounded-lg border border-rose-300 bg-rose-100/70 px-2 py-1 text-[10px] font-medium text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                              {validacaoRapida.passos[1].alertaTexto}
+                            </div>
+                          )}
+                          {!validacaoRapida.jaFinalizado && (
+                            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white/80 px-2.5 py-2 text-[11px] font-medium text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
+                              <input
+                                type="checkbox"
+                                checked={contraditorioLiveOk}
+                                disabled={savingFiorix}
+                                onChange={(e) => {
+                                  const next = e.target.checked;
+                                  setContraditorioLiveOk(next);
+                                  void patchDossieFiorix(
+                                    { contraditorioAoVivoConfirmado: next },
+                                    next
+                                      ? 'Contraditório, CNIB e Constrijud confirmados ao vivo no WebRI.'
+                                      : 'Confirmação de contraditório ao vivo removida.',
+                                  );
+                                }}
+                                className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
+                              />
+                              <span>
+                                Confirmo que revisei Contraditório, CNIB e Constrijud ao vivo no WebRI
+                              </span>
+                            </label>
+                          )}
+                        </div>
+
+                        {/* Passo 3 — Decisão Final */}
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                          <div className="flex items-start gap-2">
+                            <span
+                              className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10.5px] font-bold ${
+                                validacaoRapida.passos[2].concluido
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-slate-200 text-slate-700 dark:bg-white/15 dark:text-slate-200'
+                              }`}
+                            >
+                              {validacaoRapida.passos[2].concluido ? '✓' : '3'}
+                            </span>
+                            <div>
+                              <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                {validacaoRapida.passos[2].titulo}
+                              </div>
+                              <p className="mt-0.5 text-[10.5px] text-slate-600 dark:text-slate-400">
+                                {validacaoRapida.passos[2].descricao}
+                              </p>
+                            </div>
+                          </div>
+
+                          {dossieFiorix?.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ? (
+                            <div className="space-y-2 rounded-lg border border-emerald-300 bg-emerald-50 p-2.5 text-[11px] text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+                              <div>
+                                <strong>Aprovado para lavratura no WebRI</strong> por{' '}
+                                {dossieFiorix.gateUsuarioNome} ({dossieFiorix.gatePapelRegistral})
+                                {dossieFiorix.gateDecididoEm
+                                  ? ` em ${formatDateTimeCompactBr(dossieFiorix.gateDecididoEm)}`
+                                  : ''}
+                              </div>
+                              {dossieFiorix.gateHashMinutaAprovada && (
+                                <div className="font-mono text-[10px]">
+                                  SHA-256: {dossieFiorix.gateHashMinutaAprovada.slice(0, 24)}…
+                                </div>
+                              )}
+                              <button
+                                type="button"
+                                disabled={exportingDocxKey === 'validacao-minuta'}
+                                onClick={() =>
+                                  void exportarDocx({
+                                    key: 'validacao-minuta',
+                                    tipoDocumento: 'MINUTA_ATO',
+                                    textoOverride: obterMinutaPrincipalTexto() || undefined,
+                                  })
+                                }
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                              >
+                                <FileDown className="h-3.5 w-3.5" />
+                                <span>Exportar Minuta (.docx)</span>
+                              </button>
+                            </div>
+                          ) : dossieFiorix?.statusCanonico === 'DEVOLVIDO_NOTA' ? (
+                            <div className="space-y-2 rounded-lg border border-rose-300 bg-rose-50 p-2.5 text-[11px] text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                              <div>
+                                <strong>Devolvido com Nota de Exigências</strong> ({exigenciasDraft.length}{' '}
+                                item(ns) registrado(s)).
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={exportingDocxKey === 'validacao-nota'}
+                                  onClick={() =>
+                                    void exportarDocx({
+                                      key: 'validacao-nota',
+                                      tipoDocumento: 'NOTA_DEVOLUTIVA',
+                                      textoOverride: notaTextoDraft || undefined,
+                                    })
+                                  }
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                                >
+                                  <FileDown className="h-3.5 w-3.5" />
+                                  <span>Exportar Nota (.docx)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setCopilotTab('nota')}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-white/5 dark:text-rose-200"
+                                >
+                                  <span>Abrir Nota Dev. / Reexame →</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <input
+                                type="text"
+                                value={gateJustificativa}
+                                onChange={(e) => setGateJustificativa(e.target.value)}
+                                placeholder="Observação da decisão final (opcional)..."
+                                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                              />
+
+                              <div className="flex flex-col gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={savingFiorix || !validacaoRapida.podeAprovarWebri}
+                                  onClick={() => void decidirGateHumano('HOMOLOGADO_PARA_WEBRI')}
+                                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-[11.5px] font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  <ShieldCheck className="h-4 w-4" />
+                                  <span>Aprovar para WebRI</span>
+                                </button>
+
+                                {validacaoRapida.podeEnviarParaAprovacao && (
+                                  <button
+                                    type="button"
+                                    disabled={savingFiorix}
+                                    onClick={() => void enviarParaAprovacaoEscrevente()}
+                                    className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                                  >
+                                    <ArrowUpRight className="h-3.5 w-3.5" />
+                                    <span>Enviar p/ Fila de Aprovação</span>
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={savingFiorix || !validacaoRapida.podeEmitirNota}
+                                  onClick={() => void emitirNotaDevolutivaRapida()}
+                                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-800 transition hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
+                                >
+                                  <ShieldAlert className="h-3.5 w-3.5" />
+                                  <span>
+                                    Registrar Devolução (Nota Devolutiva
+                                    {validacaoRapida.metricas.exigenciasAtivas > 0
+                                      ? ` · ${validacaoRapida.metricas.exigenciasAtivas}`
+                                      : ''}
+                                    )
+                                  </span>
+                                </button>
+                              </div>
+
+                              {validacaoRapida.bloqueiosAprovacao.length > 0 && (
+                                <ul className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-[10.5px] text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
+                                  {validacaoRapida.bloqueiosAprovacao.map((b, idx) => (
+                                    <li key={idx} className="flex items-start gap-1.5">
+                                      <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-500" />
+                                      <span>{b}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+
+                              {!canHomologarGate &&
+                                ['MASTER', 'ADMIN', 'SUBSTITUTO'].includes(papelSistema) && (
+                                  <Link
+                                    href="/qualificacao-registral/painel-oficial?aba=outorgas"
+                                    className="inline-flex text-[10.5px] font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                                  >
+                                    Configurar equipe autorizada →
+                                  </Link>
+                                )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {copilotTab === 'contraditorio' && (
                       <>
                         {/* Bloco 0: Sinal ao Vivo — Contraditório SRVSQL\WEBRI (100% Somente Leitura) */}

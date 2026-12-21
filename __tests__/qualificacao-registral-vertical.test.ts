@@ -95,6 +95,7 @@ import {
   validarCpfMatematico,
   vincularModeloBiblioteca7Ri,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
+import { avaliarProntidaoValidacaoFinal } from '@/lib/qualificacao-registral/validacao-rapida-engine';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -2177,5 +2178,129 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     );
     expect(mesaSrc).toContain('Pré-Qualificar Concluídos');
     expect(mesaSrc).toContain('Reanalisar Concluídos');
+  });
+
+  it('Fase 3 — Mesa de Validação Final Rápida (3 passos, travas de aprovação, Modo Apoio e Nota Devolutiva)', () => {
+    const chkLimpo = [
+      { codigo: 'a', titulo: 'Item A', baseLegal: '', status: 'OK' as const, observacao: '' },
+    ];
+    const chkImp = [
+      { codigo: 'a', titulo: 'Item A', baseLegal: '', status: 'IMPEDITIVO' as const, observacao: '' },
+    ];
+    const ex = {
+      id: 'ex-1',
+      fator: 'FISCAL_TRIBUTARIO' as const,
+      titulo: 'Falta ITBI',
+      descricao: 'Apresentar guia.',
+      baseLegal: 'LRP art. 289',
+      conferirVigencia: true,
+    };
+
+    // 1) Faltando Passo 1, Passo 2, outorga e minuta -> bloqueia aprovação
+    const bloq = avaliarProntidaoValidacaoFinal({
+      dossieIniciado: false,
+      statusCanonico: null,
+      canHomologar: false,
+      contraditorioAoVivoConfirmado: false,
+      webriSemaforo: 'VERMELHO',
+      kenVisualConfirmado: false,
+      checklist: chkImp,
+      exigencias: [],
+      temMinutaPrincipal: false,
+      preAnalise: { veredito: 'PENDENTE_CONFERENCIA_VISUAL', exigenciasSugeridas: [], atosSugeridos: [] },
+    });
+    expect(bloq.podeAprovarWebri).toBe(false);
+    expect(bloq.bloqueiosAprovacao.length).toBeGreaterThanOrEqual(5);
+    expect(bloq.recomendacao).toBe('CONFERENCIA_VISUAL');
+    expect(bloq.passos[0].status).toBe('ALERTA');
+    expect(bloq.passos[1].status).toBe('ALERTA');
+
+    // 2) Escrevente autorizado com Passos 1 e 2 OK e minuta -> libera Aprovar para WebRI
+    const pronto = avaliarProntidaoValidacaoFinal({
+      dossieIniciado: true,
+      statusCanonico: 'EM_QUALIFICACAO',
+      canHomologar: true,
+      contraditorioAoVivoConfirmado: true,
+      webriSemaforo: 'VERDE',
+      kenVisualConfirmado: true,
+      checklist: chkLimpo,
+      exigencias: [],
+      temMinutaPrincipal: true,
+      preAnalise: { veredito: 'APTO_PARA_REVISAO', exigenciasSugeridas: [], atosSugeridos: [] },
+    });
+    expect(pronto.podeAprovarWebri).toBe(true);
+    expect(pronto.bloqueiosAprovacao).toEqual([]);
+    expect(pronto.recomendacao).toBe('APROVAR_WEBRI');
+    expect(pronto.passosConcluidos).toBe(2);
+
+    // 3) Perfil em Modo Apoio com Passos 1 e 2 OK -> envia para Fila de Aprovação
+    const apoio = avaliarProntidaoValidacaoFinal({
+      dossieIniciado: true,
+      statusCanonico: 'EM_QUALIFICACAO',
+      canHomologar: false,
+      contraditorioAoVivoConfirmado: true,
+      webriSemaforo: 'VERDE',
+      kenVisualConfirmado: true,
+      checklist: chkLimpo,
+      exigencias: [],
+      temMinutaPrincipal: true,
+      preAnalise: null,
+    });
+    expect(apoio.podeAprovarWebri).toBe(false);
+    expect(apoio.podeEnviarParaAprovacao).toBe(true);
+
+    // 4) Com exigências -> recomenda EMITIR_NOTA e libera podeEmitirNota
+    const nota = avaliarProntidaoValidacaoFinal({
+      dossieIniciado: true,
+      statusCanonico: 'EM_QUALIFICACAO',
+      canHomologar: true,
+      contraditorioAoVivoConfirmado: false,
+      webriSemaforo: 'VERDE',
+      kenVisualConfirmado: false,
+      checklist: chkLimpo,
+      exigencias: [ex],
+      temMinutaPrincipal: true,
+      preAnalise: null,
+    });
+    expect(nota.recomendacao).toBe('EMITIR_NOTA');
+    expect(nota.podeEmitirNota).toBe(true);
+
+    // 5) Finalizado -> 3/3 (100%)
+    const fin = avaliarProntidaoValidacaoFinal({
+      dossieIniciado: true,
+      statusCanonico: 'HOMOLOGADO_PARA_WEBRI',
+      canHomologar: true,
+      contraditorioAoVivoConfirmado: true,
+      webriSemaforo: 'VERDE',
+      kenVisualConfirmado: true,
+      checklist: chkLimpo,
+      exigencias: [],
+      temMinutaPrincipal: true,
+      preAnalise: null,
+    });
+    expect(fin.jaFinalizado).toBe(true);
+    expect(fin.passosConcluidos).toBe(3);
+    expect(fin.percentualProgresso).toBe(100);
+
+    // 6) Zero jargão WORM/Gate na engine e na nova aba
+    const engineSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/lib/qualificacao-registral/validacao-rapida-engine.ts'),
+      'utf8',
+    );
+    expect(engineSrc.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')).not.toMatch(/\b(WORM|Gate)\b/);
+
+    const mesaSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
+      'utf8',
+    );
+    const startIdx = mesaSrc.indexOf("copilotTab === 'validacao' && (");
+    const endIdx = mesaSrc.indexOf("copilotTab === 'contraditorio' && (", startIdx);
+    expect(startIdx).toBeGreaterThan(-1);
+    expect(endIdx).toBeGreaterThan(startIdx);
+    const tabSlice = mesaSrc.slice(startIdx, endIdx);
+    expect(tabSlice).toContain('Aprovar para WebRI');
+    expect(tabSlice).toContain('Enviar p/ Fila de Aprovação');
+    expect(tabSlice).toContain('Registrar Devolução');
+    expect(tabSlice).not.toMatch(/\b(WORM|Gate)\b/);
   });
 });
