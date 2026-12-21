@@ -1393,7 +1393,7 @@ export function MesaQualificacaoClient({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 space-y-1.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              Cartório Virtual · Qualificação Registral
+              Qualificação Registral · Mesa do Escrevente
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">

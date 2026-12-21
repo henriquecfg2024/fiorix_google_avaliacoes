@@ -85,7 +85,13 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     }
 
     const cvGroup = NAV_CATALOG_GROUPS.find((g) => g.id === 'cartorioVirtual');
-    const item = cvGroup?.items.find((i) => i.id === 'qualificacao_registral_mesa');
+    expect(cvGroup?.label).toBe('CERTIDÕES');
+    expect(cvGroup?.items.some((i) => i.id === 'qualificacao_registral_mesa')).toBe(false);
+
+    const qrGroup = NAV_CATALOG_GROUPS.find((g) => g.id === 'qualificacaoRegistral');
+    expect(qrGroup?.label).toBe('QUALIFICAÇÃO REGISTRAL');
+    const item = qrGroup?.items.find((i) => i.id === 'qualificacao_registral_mesa');
+    expect(item?.label).toBe('Mesa de Qualificação');
     expect(item?.href).toBe('/qualificacao-registral');
     expect(item?.structuralRoles).not.toContain('RH');
     expect(item?.structuralRoles).not.toContain('VISITANTE');

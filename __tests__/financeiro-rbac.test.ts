@@ -65,6 +65,7 @@ describe('RBAC — Perfil FINANCEIRO e Feature Flags do Aprenda Mais', () => {
     expect(groups.gestao).toBeUndefined();
     expect(groups.documental).toBeUndefined();
     expect(groups.cartorioVirtual).toBeUndefined();
+    expect(groups.qualificacaoRegistral).toBeUndefined();
     expect(groups.trabalho).toBeUndefined();
     expect(groups.sistema).toBeUndefined();
     expect(groups.master).toBeUndefined();

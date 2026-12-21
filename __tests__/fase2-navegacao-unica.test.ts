@@ -45,9 +45,14 @@ describe('Fase 2 — Breadcrumbs Automáticos', () => {
       itemHref: '/mapa-registral',
     });
     expect(resolveNavigationBreadcrumb('/cartorio-virtual/impressao')).toMatchObject({
-      groupLabel: 'Cartório Virtual',
+      groupLabel: 'CERTIDÕES',
       itemLabel: 'Verificação do Escrevente',
       itemHref: '/cartorio-virtual/impressao',
+    });
+    expect(resolveNavigationBreadcrumb('/qualificacao-registral')).toMatchObject({
+      groupLabel: 'QUALIFICAÇÃO REGISTRAL',
+      itemLabel: 'Mesa de Qualificação',
+      itemHref: '/qualificacao-registral',
     });
     expect(resolveNavigationBreadcrumb('/master/memorial-infraestrutura')).toMatchObject({
       groupLabel: 'SISTEMA & TECNOLOGIA',

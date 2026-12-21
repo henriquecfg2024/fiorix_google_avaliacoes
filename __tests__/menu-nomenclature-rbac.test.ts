@@ -4,7 +4,8 @@ import { filterNavigationByRole } from '@/lib/navigation/permissions';
 
 describe('FIORIX — Padronização da Nomenclatura do Menu Principal', () => {
   it('apresenta exatamente a nova nomenclatura padronizada em todos os grupos (sem GESTÃO DE PESSOAS duplicado)', () => {
-    expect(navigationGroups.cartorioVirtual.label).toBe('Cartório Virtual');
+    expect(navigationGroups.cartorioVirtual.label).toBe('CERTIDÕES');
+    expect(navigationGroups.qualificacaoRegistral.label).toBe('QUALIFICAÇÃO REGISTRAL');
     expect(navigationGroups.documental.label).toBe('GESTÃO DOCUMENTAL');
     expect(navigationGroups.gestao.label).toBe('PRESENÇA NO GOOGLE');
     expect(navigationGroups.operacional.label).toBe('GESTÃO DE PRAZOS');
@@ -33,6 +34,7 @@ describe('FIORIX — Padronização da Nomenclatura do Menu Principal', () => {
     const keys = Object.keys(navigationGroups);
     expect(keys).toEqual([
       'cartorioVirtual',
+      'qualificacaoRegistral',
       'documental',
       'gestao',
       'operacional',
@@ -110,7 +112,7 @@ describe('FIORIX — Validação de RBAC e Permissões por Perfil', () => {
     const groups = filterNavigationByRole('COLABORADOR');
     const groupKeys = Object.keys(groups);
 
-    expect(groupKeys).toEqual(['cartorioVirtual', 'operacional', 'comunicacaoInterna', 'pessoas']);
+    expect(groupKeys).toEqual(['cartorioVirtual', 'qualificacaoRegistral', 'operacional', 'comunicacaoInterna', 'pessoas']);
     expect(groups.comunicacaoInterna.label).toBe('COMUNICAÇÃO INTERNA');
     expect(groups.pessoas.label).toBe('MEU ESPAÇO');
 
@@ -162,6 +164,7 @@ describe('FIORIX — Validação de RBAC e Permissões por Perfil', () => {
 
     expect(groupKeys).toEqual([
       'cartorioVirtual',
+      'qualificacaoRegistral',
       'documental',
       'gestao',
       'operacional',
@@ -183,6 +186,7 @@ describe('FIORIX — Validação de RBAC e Permissões por Perfil', () => {
 
     expect(groupKeys).toEqual([
       'cartorioVirtual',
+      'qualificacaoRegistral',
       'documental',
       'gestao',
       'operacional',
@@ -208,6 +212,7 @@ describe('FIORIX — Validação de RBAC e Permissões por Perfil', () => {
 
     expect(groupKeys).toEqual([
       'cartorioVirtual',
+      'qualificacaoRegistral',
       'documental',
       'gestao',
       'operacional',

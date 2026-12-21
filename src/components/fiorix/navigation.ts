@@ -25,6 +25,7 @@ import {
   PieChart,
   Printer,
   RotateCcw,
+  Scale,
   Search,
   Settings,
   Settings2,
@@ -61,6 +62,7 @@ export const NAV_ICON_REGISTRY: Record<NavIconName, LucideIcon> = {
   Target,
   RotateCcw,
   ShieldCheck,
+  Scale,
   BookOpen,
   MessageSquare,
   CalendarDays,
@@ -102,6 +104,7 @@ export interface NavMenuGroup {
 
 export type NavMenuGroupKey =
   | "cartorioVirtual"
+  | "qualificacaoRegistral"
   | "documental"
   | "gestao"
   | "operacional"
@@ -147,6 +150,7 @@ function buildMenuGroup(groupId: NavMenuGroupKey): NavMenuGroup {
  */
 export const navigationGroups: Record<NavMenuGroupKey, NavMenuGroup> = {
   cartorioVirtual: buildMenuGroup("cartorioVirtual"),
+  qualificacaoRegistral: buildMenuGroup("qualificacaoRegistral"),
   documental: buildMenuGroup("documental"),
   gestao: buildMenuGroup("gestao"),
   operacional: buildMenuGroup("operacional"),

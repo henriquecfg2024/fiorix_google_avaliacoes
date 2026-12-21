@@ -86,7 +86,7 @@ export function CartorioVirtualTopBar({
           <div className="relative flex flex-wrap items-center justify-center gap-3 px-2 pb-2.5 border-b border-white/10">
             <div className="flex items-center gap-1.5 text-xs font-mono lg:absolute lg:left-2">
               <Landmark className="w-4 h-4 text-cyan-400" />
-              <span className="text-slate-300 font-semibold">Cartório Virtual</span>
+              <span className="text-slate-300 font-semibold">Certidões · Cartório Virtual</span>
             </div>
 
             {submenusVisiveis.length > 0 && (

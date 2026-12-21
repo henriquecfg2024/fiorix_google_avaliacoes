@@ -97,11 +97,13 @@ export function filterNavigationByRole(
     if (key === "documental" && !["ADMIN", "MASTER", "SUBSTITUTO", "VISITANTE"].includes(role)) continue;
     if (key === "agendaInteligente" && !["ADMIN", "MASTER", "SUBSTITUTO", "VISITANTE"].includes(role)) continue;
     if (key === "cartorioVirtual" && !["ADMIN", "MASTER", "SUBSTITUTO", "VISITANTE", "COLABORADOR"].includes(role)) continue;
+    if (key === "qualificacaoRegistral" && !["ADMIN", "MASTER", "SUBSTITUTO", "COLABORADOR"].includes(role)) continue;
 
     // COLABORADOR: vê 'operacional', 'comunicacaoInterna', 'agendaInteligente' e 'pessoas' (MEU ESPAÇO)
     if (
       isColaborador &&
       key !== "cartorioVirtual" &&
+      key !== "qualificacaoRegistral" &&
       key !== "pessoas" &&
       key !== "comunicacaoInterna" &&
       key !== "agendaInteligente" &&
