@@ -42,7 +42,8 @@ export function canUserConferirManifestacao(role?: string | null): boolean {
  * Se `requiredRoute` não for informada (ex.: API compartilhada do Connector ou janela auxiliar),
  * aceita permissão em Manifestações (/gestao-documental), Visualizador (/gestao-documental/visualizador),
  * Histórico (/gestao-documental/historico), Em Conferência (/gestao-documental/conferencia),
- * Arquivo (/gestao-documental/arquivo) ou Cartório Virtual (/cartorio-virtual, para abertura do LV2 a partir dos pedidos).
+ * Arquivo (/gestao-documental/arquivo), Cartório Virtual (/cartorio-virtual, para abertura do LV2 a partir dos pedidos)
+ * ou Mesa de Qualificação Registral (/qualificacao-registral, para visualização dos originais e matrículas .KEN).
  */
 export async function requireDocumentAccess(
   requiredRoute?:
@@ -77,7 +78,8 @@ export async function requireDocumentAccess(
                   (await isRouteAllowedForUser('/gestao-documental/conferencia', user)) ||
                   (await isRouteAllowedForUser('/gestao-documental/arquivo', user)) ||
                   (await isRouteAllowedForUser('/gestao-documental/historico', user)) ||
-                  (await isRouteAllowedForUser('/cartorio-virtual', user));
+                  (await isRouteAllowedForUser('/cartorio-virtual', user)) ||
+                  (await isRouteAllowedForUser('/qualificacao-registral', user));
 
     if (!allowed) {
       throw new DocumentAccessError(403, 'Acesso não autorizado.');

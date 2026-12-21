@@ -1,20 +1,30 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowUpRight,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Columns2,
+  Contrast,
+  Download,
   ExternalLink,
+  Eye,
   FileText,
   Filter,
   Layers,
   Loader2,
+  Maximize2,
+  Minimize2,
+  PanelRightClose,
+  PanelRightOpen,
   RefreshCw,
+  RotateCw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -22,12 +32,23 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { getFichaRotulo } from '@/components/documental/DocumentPreviewModal';
+import { baixarArquivoOriginalViaHttps } from '@/lib/documental/pdfTransfer';
+import { construirUrlIframePdf } from '@/lib/documental/visualizadorHelpers';
+import { sanitizeDocumentHtml } from '@/lib/security/html-sanitizer';
 import type {
   QualificacaoDocumentoDTO,
   QualificacaoDossieDTO,
   QualificacaoPaginaOcrDTO,
   QualificacaoProcessoFilaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
+import {
+  carregarArquivoOriginalViaConnector,
+  carregarLotePaginasKenTif,
+  mapearCaminhoSiplanParaConnector,
+  mapearMatriculaLv2ParaConnector,
+  type DocumentoOriginalCarregado,
+} from '@/lib/qualificacao-registral/document-viewer-bridge';
 import type { QualificacaoRadarNormaDTO } from '@/lib/qualificacao-registral/radar-bridge';
 
 interface MesaQualificacaoClientProps {
@@ -43,6 +64,17 @@ type CopilotTab = 'contraditorio' | 'exame' | 'atos' | 'avisos';
 type RoboBucket = 'concluido' | 'em_andamento' | 'erro' | 'aguardando';
 type SortMode = 'recentes' | 'prontos_primeiro';
 type PageSize = 12 | 20 | 40;
+type StudioFocus = 'split3' | 'split2' | 'painel1' | 'painel2';
+type Painel1Mode = 'original' | 'ocr';
+type Painel2Mode = 'ken' | 'gemeo';
+
+function formatFileSize(bytes: number | undefined): string {
+  if (!bytes || bytes <= 0) return '—';
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString('pt-BR')} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
+}
 
 const ROBO_SORT_ORDER: Record<RoboBucket, number> = {
   concluido: 0,
@@ -178,15 +210,66 @@ export function MesaQualificacaoClient({
   const [dossie, setDossie] = useState<QualificacaoDossieDTO | null>(null);
   const [loadingDossie, setLoadingDossie] = useState(false);
   const [erroDossie, setErroDossie] = useState<string | null>(null);
+  const [studioFocus, setStudioFocus] = useState<StudioFocus>('split3');
+  const [painel1Mode, setPainel1Mode] = useState<Painel1Mode>('original');
+  const [painel2Mode, setPainel2Mode] = useState<Painel2Mode>('ken');
   const [selectedDocId, setSelectedDocId] = useState<number | null>(null);
+
+  // Painel 1 — Documento Original (PDF / TIF / JPG / DOC via Connector)
+  const [docOriginal, setDocOriginal] = useState<DocumentoOriginalCarregado | null>(null);
+  const [loadingDocOriginal, setLoadingDocOriginal] = useState(false);
+  const [progressoDocOriginal, setProgressoDocOriginal] = useState<{ recebido: number; total: number } | null>(null);
+  const [erroDocOriginal, setErroDocOriginal] = useState<string | null>(null);
+  const [docOriginalPageIdx, setDocOriginalPageIdx] = useState(0);
+  const [docOriginalZoom, setDocOriginalZoom] = useState(100);
+  const [docOriginalRotation, setDocOriginalRotation] = useState(0);
+  const [docOriginalNegative, setDocOriginalNegative] = useState(false);
+  const [downloadingDoc, setDownloadingDoc] = useState(false);
+
+  // Painel 1 — OCR de apoio
   const [ocrPages, setOcrPages] = useState<QualificacaoPaginaOcrDTO[]>([]);
   const [loadingOcr, setLoadingOcr] = useState(false);
   const [erroOcr, setErroOcr] = useState<string | null>(null);
   const [pdfPageIdx, setPdfPageIdx] = useState(0);
   const [pdfZoom, setPdfZoom] = useState(100);
   const [ocrQuery, setOcrQuery] = useState('');
+
+  // Painel 2 — Matrícula LV2 (.KEN) + Gêmeo/Ônus
+  const [selectedMatriculaNum, setSelectedMatriculaNum] = useState('');
+  const [manualMatriculaInput, setManualMatriculaInput] = useState('');
+  const [kenOriginal, setKenOriginal] = useState<Extract<DocumentoOriginalCarregado, { kind: 'ken_tif' }> | null>(null);
+  const [loadingKen, setLoadingKen] = useState(false);
+  const [loadingMoreKen, setLoadingMoreKen] = useState(false);
+  const [erroKen, setErroKen] = useState<string | null>(null);
+  const [kenPageIdx, setKenPageIdx] = useState(0);
+  const [kenZoom, setKenZoom] = useState(100);
+  const [kenRotation, setKenRotation] = useState(0);
+  const [kenNegative, setKenNegative] = useState(false);
+  const [kenViewAll, setKenViewAll] = useState(false);
+  const [downloadingKen, setDownloadingKen] = useState(false);
   const [onusTab, setOnusTab] = useState<'ativas' | 'baixadas'>('ativas');
   const [contraditorioLiveOk, setContraditorioLiveOk] = useState(false);
+
+  const docAbortRef = useRef<AbortController | null>(null);
+  const docBlobUrlRef = useRef<string | null>(null);
+  const docReqIdRef = useRef(0);
+  const kenAbortRef = useRef<AbortController | null>(null);
+  const kenReqIdRef = useRef(0);
+
+  const revokeDocBlobUrl = useCallback(() => {
+    if (docBlobUrlRef.current && docBlobUrlRef.current.startsWith('blob:')) {
+      URL.revokeObjectURL(docBlobUrlRef.current);
+    }
+    docBlobUrlRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      docAbortRef.current?.abort();
+      kenAbortRef.current?.abort();
+      revokeDocBlobUrl();
+    };
+  }, [revokeDocBlobUrl]);
 
   const carregarFila = useCallback(async (protFilter?: string) => {
     setLoadingFila(true);
@@ -273,7 +356,6 @@ export function MesaQualificacaoClient({
   }, [apenasAbertos]);
 
   const carregarOcrDocumento = useCallback(async (doc: QualificacaoDocumentoDTO) => {
-    setSelectedDocId(doc.id);
     setPdfPageIdx(0);
     setOcrPages([]);
     setErroOcr(null);
@@ -298,14 +380,192 @@ export function MesaQualificacaoClient({
     }
   }, []);
 
+  const carregarDocumentoOriginal = useCallback(
+    async (doc: QualificacaoDocumentoDTO, forceFresh = false) => {
+      docAbortRef.current?.abort();
+      const controller = new AbortController();
+      docAbortRef.current = controller;
+      const reqId = ++docReqIdRef.current;
+
+      revokeDocBlobUrl();
+      setDocOriginal(null);
+      setErroDocOriginal(null);
+      setProgressoDocOriginal(null);
+      setDocOriginalPageIdx(0);
+      setDocOriginalZoom(100);
+      setDocOriginalRotation(0);
+
+      const alvo = mapearCaminhoSiplanParaConnector(doc.caminhoArquivo, doc.nomeArquivo);
+      if (!alvo) {
+        setLoadingDocOriginal(false);
+        setErroDocOriginal(
+          'Este arquivo não está mapeado em uma pasta compartilhada autorizada do SRVFILES (ex.: origem interna do SiplanIA). Consulte a aba "OCR (apoio)".',
+        );
+        return;
+      }
+      if (alvo.kind === 'unsupported') {
+        setLoadingDocOriginal(false);
+        setErroDocOriginal(
+          `Formato ${alvo.extension || 'desconhecido'} sem pré-visualização embutida. Utilize o botão de download ou a aba "OCR (apoio)".`,
+        );
+        return;
+      }
+
+      setLoadingDocOriginal(true);
+      try {
+        const loaded = await carregarArquivoOriginalViaConnector(alvo, {
+          signal: controller.signal,
+          forceFresh,
+          pageStart: 1,
+          pageEnd: 12,
+          onProgress: (recebido, total) => {
+            if (reqId === docReqIdRef.current && !controller.signal.aborted) {
+              setProgressoDocOriginal({ recebido, total });
+            }
+          },
+        });
+        if (reqId !== docReqIdRef.current || controller.signal.aborted) {
+          if ((loaded.kind === 'pdf' || loaded.kind === 'image') && loaded.blobUrl.startsWith('blob:')) {
+            URL.revokeObjectURL(loaded.blobUrl);
+          }
+          return;
+        }
+        if ((loaded.kind === 'pdf' || loaded.kind === 'image') && loaded.blobUrl.startsWith('blob:')) {
+          docBlobUrlRef.current = loaded.blobUrl;
+        }
+        setDocOriginal(loaded);
+      } catch (err) {
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        if (reqId !== docReqIdRef.current || controller.signal.aborted || isAbort) return;
+        setErroDocOriginal(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível carregar o documento original no SRVFILES.',
+        );
+      } finally {
+        if (reqId === docReqIdRef.current) {
+          setLoadingDocOriginal(false);
+          setProgressoDocOriginal(null);
+        }
+      }
+    },
+    [revokeDocBlobUrl],
+  );
+
+  const selecionarDocumento = useCallback(
+    (doc: QualificacaoDocumentoDTO) => {
+      setSelectedDocId(doc.id);
+      void carregarDocumentoOriginal(doc, false);
+      void carregarOcrDocumento(doc);
+    },
+    [carregarDocumentoOriginal, carregarOcrDocumento],
+  );
+
+  const carregarMatriculaKen = useCallback(async (numeroMatricula: string, forceFresh = false) => {
+    const alvo = mapearMatriculaLv2ParaConnector(numeroMatricula);
+    if (!alvo) {
+      setErroKen('Informe um número de matrícula válido (apenas dígitos, maior que zero).');
+      return;
+    }
+
+    kenAbortRef.current?.abort();
+    const controller = new AbortController();
+    kenAbortRef.current = controller;
+    const reqId = ++kenReqIdRef.current;
+
+    setSelectedMatriculaNum(alvo.numeroLimpo);
+    setPainel2Mode('ken');
+    setKenOriginal(null);
+    setErroKen(null);
+    setKenPageIdx(0);
+    setKenZoom(100);
+    setKenRotation(0);
+    setLoadingKen(true);
+    setLoadingMoreKen(false);
+
+    try {
+      const loaded = await carregarArquivoOriginalViaConnector(alvo, {
+        signal: controller.signal,
+        forceFresh,
+        pageStart: 1,
+        pageEnd: 4,
+      });
+      if (reqId !== kenReqIdRef.current || controller.signal.aborted) return;
+      if (loaded.kind !== 'ken_tif') {
+        setErroKen('Resposta inesperada ao decodificar matrícula .KEN.');
+        return;
+      }
+      setKenOriginal(loaded);
+      setLoadingKen(false);
+
+      // Carrega lotes complementares (até 120 fichas) em segundo plano sem travar a tela
+      const totalFichas = Math.min(loaded.pageCount || loaded.pages.length, 120);
+      if (totalFichas > loaded.pages.length) {
+        setLoadingMoreKen(true);
+        void (async () => {
+          const batchSize = 16;
+          try {
+            for (let start = loaded.pages.length + 1; start <= totalFichas; start += batchSize) {
+              if (reqId !== kenReqIdRef.current || controller.signal.aborted) return;
+              const end = Math.min(totalFichas, start + batchSize - 1);
+              const extraPages = await carregarLotePaginasKenTif({
+                rootId: alvo.rootId,
+                relativePath: alvo.relativePath,
+                pageStart: start,
+                pageEnd: end,
+                signal: controller.signal,
+              });
+              if (reqId !== kenReqIdRef.current || controller.signal.aborted) return;
+              if (extraPages.length === 0) break;
+              setKenOriginal((prev) => {
+                if (!prev || prev.fileName !== loaded.fileName) return prev;
+                return { ...prev, pages: [...prev.pages, ...extraPages] };
+              });
+            }
+          } catch {
+            // Mantém as fichas já carregadas
+          } finally {
+            if (reqId === kenReqIdRef.current) {
+              setLoadingMoreKen(false);
+            }
+          }
+        })();
+      }
+    } catch (err) {
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      if (reqId !== kenReqIdRef.current || controller.signal.aborted || isAbort) return;
+      setErroKen(
+        err instanceof Error
+          ? err.message
+          : `Não foi possível carregar a matrícula ${alvo.numeroLimpo} (.KEN) no SRVFILES.`,
+      );
+      setLoadingKen(false);
+    }
+  }, []);
+
   const abrirDossie = useCallback(
     async (item: QualificacaoProcessoFilaDTO) => {
+      docAbortRef.current?.abort();
+      kenAbortRef.current?.abort();
+      revokeDocBlobUrl();
       setView('estudio');
       setDossie(null);
       setErroDossie(null);
       setSelectedDocId(null);
+      setDocOriginal(null);
+      setErroDocOriginal(null);
+      setLoadingDocOriginal(false);
+      setProgressoDocOriginal(null);
       setOcrPages([]);
       setErroOcr(null);
+      setSelectedMatriculaNum('');
+      setManualMatriculaInput('');
+      setKenOriginal(null);
+      setErroKen(null);
+      setLoadingKen(false);
+      setLoadingMoreKen(false);
+      setPainel1Mode('original');
+      setPainel2Mode('ken');
       setContraditorioLiveOk(false);
       setLoadingDossie(true);
       try {
@@ -321,7 +581,12 @@ export function MesaQualificacaoClient({
         const loaded = body.dossie as QualificacaoDossieDTO;
         setDossie(loaded);
         if (loaded.documentos.length > 0) {
-          void carregarOcrDocumento(loaded.documentos[0]);
+          const docPrincipal =
+            loaded.documentos.find((d) => d.isTitulo) ?? loaded.documentos[0];
+          selecionarDocumento(docPrincipal);
+        }
+        if (loaded.matriculas.length > 0) {
+          void carregarMatriculaKen(loaded.matriculas[0].numeroMatricula, false);
         }
       } catch {
         setErroDossie('Erro de comunicação ao buscar dossiê no SiplanIA.');
@@ -329,7 +594,7 @@ export function MesaQualificacaoClient({
         setLoadingDossie(false);
       }
     },
-    [carregarOcrDocumento],
+    [carregarMatriculaKen, revokeDocBlobUrl, selecionarDocumento],
   );
 
   const filaStats = useMemo(() => {
@@ -413,6 +678,75 @@ export function MesaQualificacaoClient({
   }, [carregarFila, remoteSearchTerm]);
 
   const activePage = ocrPages[pdfPageIdx] ?? null;
+
+  const selectedDoc = useMemo(
+    () => dossie?.documentos.find((d) => d.id === selectedDocId) ?? null,
+    [dossie, selectedDocId],
+  );
+
+  const baixarDocOriginalAtual = useCallback(async () => {
+    if (!selectedDoc || downloadingDoc) return;
+    const alvo = mapearCaminhoSiplanParaConnector(
+      selectedDoc.caminhoArquivo,
+      selectedDoc.nomeArquivo,
+    );
+    if (!alvo) return;
+    setDownloadingDoc(true);
+    try {
+      await baixarArquivoOriginalViaHttps({
+        rootId: alvo.rootId,
+        relativePath: alvo.relativePath,
+        fileName: alvo.fileName,
+        tamanhoEsperado: docOriginal?.size,
+      });
+    } catch (err) {
+      setErroDocOriginal(
+        err instanceof Error ? err.message : 'Falha ao baixar o arquivo original.',
+      );
+    } finally {
+      setDownloadingDoc(false);
+    }
+  }, [docOriginal?.size, downloadingDoc, selectedDoc]);
+
+  const baixarKenAtual = useCallback(async () => {
+    if (!selectedMatriculaNum || downloadingKen) return;
+    const alvo = mapearMatriculaLv2ParaConnector(selectedMatriculaNum);
+    if (!alvo) return;
+    setDownloadingKen(true);
+    try {
+      await baixarArquivoOriginalViaHttps({
+        rootId: alvo.rootId,
+        relativePath: alvo.relativePath,
+        fileName: alvo.fileName,
+        tamanhoEsperado: kenOriginal?.size,
+      });
+    } catch (err) {
+      setErroKen(
+        err instanceof Error ? err.message : 'Falha ao baixar o arquivo .KEN.',
+      );
+    } finally {
+      setDownloadingKen(false);
+    }
+  }, [downloadingKen, kenOriginal?.size, selectedMatriculaNum]);
+
+  const docOriginalSafeHtml = useMemo(() => {
+    if (docOriginal?.kind !== 'doc') return '';
+    return sanitizeDocumentHtml(docOriginal.html, docOriginal.text);
+  }, [docOriginal]);
+
+  const painel1ColSpan =
+    studioFocus === 'painel1'
+      ? 'lg:col-span-12'
+      : studioFocus === 'split2'
+        ? 'lg:col-span-6'
+        : 'lg:col-span-5';
+  const painel2ColSpan =
+    studioFocus === 'painel2'
+      ? 'lg:col-span-12'
+      : studioFocus === 'split2'
+        ? 'lg:col-span-6'
+        : 'lg:col-span-4';
+  const showCopilot = studioFocus === 'split3';
 
   const totalIndispAtivas = useMemo(
     () =>
@@ -1086,10 +1420,74 @@ export function MesaQualificacaoClient({
             </div>
           ) : !dossie ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs text-slate-600 dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-400">
-              Selecione um protocolo na aba <strong>Fila de Protocolos</strong> para abrir o leitor lado a lado (PDF/OCR do Título × Matrícula LV2).
+              Selecione um protocolo na aba <strong>Fila de Protocolos</strong> para abrir os documentos originais lado a lado (PDF/TIF/JPG do Título × Matrícula LV2 .KEN).
             </div>
           ) : (
             <>
+              {/* Barra de contexto do Estúdio */}
+              <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-[#0B1020]">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setView('fila')}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Fila</span>
+                  </button>
+                  <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+                    #{dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || dossie.processo.id}
+                  </span>
+                  {dossie.processo.naturezaDescricao && (
+                    <span
+                      title={dossie.processo.naturezaDescricao}
+                      className="max-w-[300px] truncate rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                    >
+                      {dossie.processo.naturezaDescricao}
+                    </span>
+                  )}
+                  {dossie.processo.dataLimiteValidade && (
+                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                      Prazo: {formatDateBr(dossie.processo.dataLimiteValidade)}
+                    </span>
+                  )}
+                  <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                    Original via SRVFILES
+                  </span>
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setStudioFocus('split3')}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 font-semibold transition ${
+                      studioFocus === 'split3'
+                        ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                    }`}
+                  >
+                    <PanelRightOpen className="h-3.5 w-3.5" />
+                    <span>3 Painéis</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStudioFocus('split2')}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 font-semibold transition ${
+                      studioFocus === 'split2'
+                        ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                    }`}
+                  >
+                    {studioFocus === 'split2' ? (
+                      <Columns2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <PanelRightClose className="h-3.5 w-3.5" />
+                    )}
+                    <span>Duplo: Título × LV2</span>
+                  </button>
+                </div>
+              </div>
+
               {dossie.avisosDegradacao.length > 0 && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                   <strong>Degradação parcial informada:</strong> {dossie.avisosDegradacao.join(' | ')}
@@ -1097,247 +1495,827 @@ export function MesaQualificacaoClient({
               )}
 
               <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-                {/* PAINEL 1: PDF / OCR DO TÍTULO & ANEXOS */}
-                <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-4 dark:border-white/10 dark:bg-[#0B1020]">
-                  <div className="space-y-2 border-b border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">
-                        Painel 1 · Título &amp; Anexos (OCR)
-                      </span>
-                      <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                        {dossie.documentos.length} arq.
-                      </span>
+                {/* PAINEL 1: DOCUMENTO ORIGINAL (PDF / TIF / JPG / DOC) + OCR DE APOIO */}
+                {studioFocus !== 'painel2' && (
+                  <div
+                    className={`flex h-[calc(100vh-290px)] min-h-[580px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${painel1ColSpan} dark:border-white/10 dark:bg-[#0B1020]`}
+                  >
+                    <div className="space-y-2 border-b border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white">
+                            Painel 1 · Título &amp; Anexos
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            {dossie.documentos.length} arq.
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] dark:border-white/10 dark:bg-white/5">
+                            <button
+                              type="button"
+                              onClick={() => setPainel1Mode('original')}
+                              className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 font-semibold transition ${
+                                painel1Mode === 'original'
+                                  ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                              }`}
+                            >
+                              <Eye className="h-3 w-3" />
+                              <span>Original</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPainel1Mode('ocr')}
+                              className={`cursor-pointer rounded-md px-2 py-0.5 font-semibold transition ${
+                                painel1Mode === 'ocr'
+                                  ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                              }`}
+                            >
+                              OCR (apoio)
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            title={studioFocus === 'painel1' ? 'Restaurar painéis' : 'Expandir Painel 1'}
+                            onClick={() =>
+                              setStudioFocus((prev) => (prev === 'painel1' ? 'split3' : 'painel1'))
+                            }
+                            className="cursor-pointer rounded-md border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+                          >
+                            {studioFocus === 'painel1' ? (
+                              <Minimize2 className="h-3.5 w-3.5" />
+                            ) : (
+                              <Maximize2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Seletor de arquivos do protocolo */}
+                      <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                        {dossie.documentos.map((doc) => {
+                          const active = selectedDocId === doc.id;
+                          return (
+                            <button
+                              key={doc.id}
+                              type="button"
+                              title={doc.nomeArquivo || doc.caminhoArquivo || `Doc #${doc.id}`}
+                              onClick={() => selecionarDocumento(doc)}
+                              className={`max-w-[230px] shrink-0 cursor-pointer truncate rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                                active
+                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                              }`}
+                            >
+                              {doc.isTitulo ? '★ ' : ''}
+                              {doc.nomeArquivo || `Doc #${doc.id}`}
+                              {doc.qtdPaginasOcr > 0 ? ` (${doc.qtdPaginasOcr}p)` : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {painel1Mode === 'original' && selectedDoc && (
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              title={selectedDoc.caminhoArquivo || selectedDoc.nomeArquivo || ''}
+                              className="max-w-[180px] truncate font-mono text-slate-600 dark:text-slate-300"
+                            >
+                              {docOriginal ? formatFileSize(docOriginal.size) : 'SRVFILES'}
+                            </span>
+                            {docOriginal?.kind === 'ken_tif' && docOriginal.pages.length > 0 && (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={docOriginalPageIdx <= 0}
+                                  onClick={() => setDocOriginalPageIdx((p) => Math.max(0, p - 1))}
+                                  className="cursor-pointer rounded border border-slate-200 bg-white px-1.5 py-0.5 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                                >
+                                  ◀
+                                </button>
+                                <span className="font-mono text-slate-700 dark:text-slate-300">
+                                  {docOriginalPageIdx + 1}/{docOriginal.pages.length}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={docOriginalPageIdx >= docOriginal.pages.length - 1}
+                                  onClick={() =>
+                                    setDocOriginalPageIdx((p) =>
+                                      Math.min(docOriginal.pages.length - 1, p + 1),
+                                    )
+                                  }
+                                  className="cursor-pointer rounded border border-slate-200 bg-white px-1.5 py-0.5 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                                >
+                                  ▶
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1">
+                            {(docOriginal?.kind === 'ken_tif' || docOriginal?.kind === 'image') && (
+                              <>
+                                <button
+                                  type="button"
+                                  title="Diminuir zoom"
+                                  onClick={() => setDocOriginalZoom((z) => Math.max(60, z - 15))}
+                                  className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                                >
+                                  <ZoomOut className="h-3 w-3" />
+                                </button>
+                                <span className="w-9 text-center font-mono text-slate-700 dark:text-slate-300">
+                                  {docOriginalZoom}%
+                                </span>
+                                <button
+                                  type="button"
+                                  title="Aumentar zoom"
+                                  onClick={() => setDocOriginalZoom((z) => Math.min(220, z + 15))}
+                                  className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                                >
+                                  <ZoomIn className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Girar 90°"
+                                  onClick={() => setDocOriginalRotation((r) => (r + 90) % 360)}
+                                  className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                                >
+                                  <RotateCw className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Alternar contraste negativo"
+                                  onClick={() => setDocOriginalNegative((n) => !n)}
+                                  className={`cursor-pointer rounded border p-1 ${
+                                    docOriginalNegative
+                                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200'
+                                      : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <Contrast className="h-3 w-3" />
+                                </button>
+                              </>
+                            )}
+                            {(docOriginal?.kind === 'pdf' || docOriginal?.kind === 'image') && (
+                              <a
+                                href={docOriginal.blobUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                title="Abrir original em nova aba"
+                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                <span>Nova aba</span>
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              disabled={downloadingDoc}
+                              onClick={() => void baixarDocOriginalAtual()}
+                              title="Baixar arquivo original"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                            >
+                              {downloadingDoc ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Download className="h-3 w-3" />
+                              )}
+                              <span>Baixar</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={loadingDocOriginal}
+                              onClick={() => void carregarDocumentoOriginal(selectedDoc, true)}
+                              title="Recarregar original do SRVFILES"
+                              className="cursor-pointer rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                            >
+                              <RefreshCw
+                                className={`h-3 w-3 ${loadingDocOriginal ? 'animate-spin' : ''}`}
+                              />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {painel1Mode === 'ocr' && (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={pdfPageIdx <= 0}
+                                onClick={() => setPdfPageIdx((p) => Math.max(0, p - 1))}
+                                className="cursor-pointer rounded border border-slate-200 bg-white px-2 py-0.5 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                              >
+                                ◀
+                              </button>
+                              <span className="font-mono text-slate-700 dark:text-slate-300">
+                                {ocrPages.length > 0 ? `${activePage?.numeroPagina} / ${ocrPages.length}` : '0 / 0'}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={pdfPageIdx >= ocrPages.length - 1}
+                                onClick={() => setPdfPageIdx((p) => Math.min(ocrPages.length - 1, p + 1))}
+                                className="cursor-pointer rounded border border-slate-200 bg-white px-2 py-0.5 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                              >
+                                ▶
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setPdfZoom((z) => Math.max(80, z - 10))}
+                                className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                              >
+                                <ZoomOut className="h-3 w-3" />
+                              </button>
+                              <span className="w-9 text-center font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                                {pdfZoom}%
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setPdfZoom((z) => Math.min(140, z + 10))}
+                                className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                              >
+                                <ZoomIn className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <input
+                            type="text"
+                            value={ocrQuery}
+                            onChange={(e) => setOcrQuery(e.target.value)}
+                            placeholder="Buscar no OCR da página..."
+                            className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
+                          />
+                        </>
+                      )}
                     </div>
 
-                    <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-                      {dossie.documentos.map((doc) => (
+                    {/* Corpo do Painel 1 */}
+                    {painel1Mode === 'original' ? (
+                      <div className="relative flex flex-1 flex-col overflow-auto bg-slate-100 dark:bg-slate-950">
+                        {loadingDocOriginal ? (
+                          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-slate-600 dark:text-slate-300">
+                            <Loader2 className="h-5 w-5 animate-spin text-indigo-600 dark:text-indigo-400" />
+                            <span>Carregando documento original via SRVFILES...</span>
+                            {progressoDocOriginal && progressoDocOriginal.total > 0 && (
+                              <div className="w-48 space-y-1">
+                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                                  <div
+                                    className="h-full bg-indigo-600 transition-all dark:bg-indigo-500"
+                                    style={{
+                                      width: `${Math.min(
+                                        100,
+                                        Math.round(
+                                          (progressoDocOriginal.recebido /
+                                            progressoDocOriginal.total) *
+                                            100,
+                                        ),
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
+                                <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                  {formatFileSize(progressoDocOriginal.recebido)} /{' '}
+                                  {formatFileSize(progressoDocOriginal.total)}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ) : erroDocOriginal ? (
+                          <div className="m-4 space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                            <div className="flex items-start gap-2">
+                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                              <div>
+                                <div className="font-bold">Não foi possível exibir o original</div>
+                                <p className="mt-1">{erroDocOriginal}</p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {selectedDoc && (
+                                <button
+                                  type="button"
+                                  onClick={() => void carregarDocumentoOriginal(selectedDoc, true)}
+                                  className="cursor-pointer rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-white/10 dark:text-amber-100"
+                                >
+                                  Tentar novamente
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setPainel1Mode('ocr')}
+                                className="cursor-pointer rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                              >
+                                Ver texto OCR indexado
+                              </button>
+                            </div>
+                          </div>
+                        ) : !docOriginal ? (
+                          <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                            Selecione um arquivo do protocolo acima para abrir o documento original.
+                          </div>
+                        ) : docOriginal.kind === 'pdf' ? (
+                          <iframe
+                            src={construirUrlIframePdf(docOriginal.blobUrl)}
+                            className="h-full min-h-[480px] w-full flex-1 border-0 bg-white"
+                            title={docOriginal.fileName}
+                          />
+                        ) : docOriginal.kind === 'ken_tif' ? (
+                          <div className="flex flex-1 items-start justify-center overflow-auto p-3">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={docOriginal.pages[docOriginalPageIdx]}
+                              alt={`${docOriginal.fileName} — página ${docOriginalPageIdx + 1}`}
+                              style={{
+                                width: `${docOriginalZoom}%`,
+                                maxWidth: docOriginalZoom > 100 ? 'none' : '100%',
+                                transform: `rotate(${docOriginalRotation}deg)`,
+                              }}
+                              className={`rounded border border-slate-300 bg-white shadow-md transition-transform ${
+                                docOriginalNegative ? 'invert' : ''
+                              }`}
+                            />
+                          </div>
+                        ) : docOriginal.kind === 'image' ? (
+                          <div className="flex flex-1 items-start justify-center overflow-auto p-3">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={docOriginal.blobUrl}
+                              alt={docOriginal.fileName}
+                              style={{
+                                width: `${docOriginalZoom}%`,
+                                maxWidth: docOriginalZoom > 100 ? 'none' : '100%',
+                                transform: `rotate(${docOriginalRotation}deg)`,
+                              }}
+                              className={`rounded border border-slate-300 bg-white shadow-md transition-transform ${
+                                docOriginalNegative ? 'invert' : ''
+                              }`}
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex-1 overflow-auto p-4">
+                            <div
+                              className="mx-auto max-w-3xl rounded-xl border border-slate-300 bg-white p-6 text-xs leading-relaxed text-slate-900 shadow-sm"
+                              dangerouslySetInnerHTML={{ __html: docOriginalSafeHtml }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex-1 space-y-2 overflow-auto p-3">
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                          Texto OCR do SiplanIA (apoio) — confira rasuras, assinaturas e carimbos na aba <strong>Original</strong>.
+                        </div>
+                        {loadingOcr ? (
+                          <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500 dark:text-slate-400">
+                            <Loader2 className="h-4 w-4 animate-spin" /> Carregando OCR...
+                          </div>
+                        ) : erroOcr ? (
+                          <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                            {erroOcr}
+                          </div>
+                        ) : !activePage ? (
+                          <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+                            Nenhuma página OCR indexada para este documento.
+                          </div>
+                        ) : (
+                          <pre
+                            style={{ fontSize: `${Math.round((12 * pdfZoom) / 100)}px` }}
+                            className="whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono leading-relaxed text-slate-800 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-200"
+                          >
+                            {highlightedText}
+                          </pre>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* PAINEL 2: MATRÍCULA LV2 (.KEN REAL + GÊMEO/ÔNUS DE APOIO) */}
+                {studioFocus !== 'painel1' && (
+                  <div
+                    className={`flex h-[calc(100vh-290px)] min-h-[580px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${painel2ColSpan} dark:border-white/10 dark:bg-[#0B1020]`}
+                  >
+                    <div className="space-y-2 border-b border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">
+                          Painel 2 · Matrícula LV2 (.KEN)
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] dark:border-white/10 dark:bg-white/5">
+                            <button
+                              type="button"
+                              onClick={() => setPainel2Mode('ken')}
+                              className={`cursor-pointer rounded-md px-2 py-0.5 font-semibold transition ${
+                                painel2Mode === 'ken'
+                                  ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                              }`}
+                            >
+                              Imagem .KEN
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPainel2Mode('gemeo')}
+                              className={`cursor-pointer rounded-md px-2 py-0.5 font-semibold transition ${
+                                painel2Mode === 'gemeo'
+                                  ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                              }`}
+                            >
+                              Gêmeo &amp; Ônus{totalIndispAtivas > 0 ? ` (${totalIndispAtivas})` : ''}
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            title={studioFocus === 'painel2' ? 'Restaurar painéis' : 'Expandir Painel 2'}
+                            onClick={() =>
+                              setStudioFocus((prev) => (prev === 'painel2' ? 'split3' : 'painel2'))
+                            }
+                            className="cursor-pointer rounded-md border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+                          >
+                            {studioFocus === 'painel2' ? (
+                              <Minimize2 className="h-3.5 w-3.5" />
+                            ) : (
+                              <Maximize2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Seletor de matrículas vinculadas + abertura manual rápida */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {dossie.matriculas.map((mat) => {
+                          const active = selectedMatriculaNum === mat.numeroMatricula;
+                          return (
+                            <button
+                              key={mat.numeroMatricula}
+                              type="button"
+                              onClick={() => void carregarMatriculaKen(mat.numeroMatricula, false)}
+                              className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                                active
+                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                              }`}
+                            >
+                              Mat. {mat.numeroMatricula}
+                            </button>
+                          );
+                        })}
+                        <form
+                          className="flex flex-1 items-center gap-1"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void carregarMatriculaKen(manualMatriculaInput, false);
+                          }}
+                        >
+                          <input
+                            type="text"
+                            value={manualMatriculaInput}
+                            onChange={(e) => setManualMatriculaInput(e.target.value)}
+                            placeholder="Abrir LV2 (ex: 266433)..."
+                            className="min-w-[130px] flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
+                          />
+                          <button
+                            type="submit"
+                            className="shrink-0 cursor-pointer rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                          >
+                            Abrir .KEN
+                          </button>
+                        </form>
+                      </div>
+
+                      {painel2Mode === 'ken' && selectedMatriculaNum && (
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={!kenOriginal || kenPageIdx <= 0}
+                              onClick={() => setKenPageIdx((p) => Math.max(0, p - 1))}
+                              className="cursor-pointer rounded border border-slate-200 bg-white px-1.5 py-0.5 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                            >
+                              ◀
+                            </button>
+                            <span className="font-mono text-slate-700 dark:text-slate-300">
+                              {kenOriginal
+                                ? `${getFichaRotulo(kenPageIdx).descricao} · ${kenPageIdx + 1}/${kenOriginal.pages.length}`
+                                : `Mat. ${selectedMatriculaNum}`}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!kenOriginal || kenPageIdx >= kenOriginal.pages.length - 1}
+                              onClick={() =>
+                                setKenPageIdx((p) =>
+                                  kenOriginal ? Math.min(kenOriginal.pages.length - 1, p + 1) : 0,
+                                )
+                              }
+                              className="cursor-pointer rounded border border-slate-200 bg-white px-1.5 py-0.5 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                            >
+                              ▶
+                            </button>
+                            {loadingMoreKen && (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-indigo-600 dark:text-indigo-300">
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                                +fichas
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              title="Diminuir zoom"
+                              onClick={() => setKenZoom((z) => Math.max(60, z - 15))}
+                              className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                            >
+                              <ZoomOut className="h-3 w-3" />
+                            </button>
+                            <span className="w-9 text-center font-mono text-slate-700 dark:text-slate-300">
+                              {kenZoom}%
+                            </span>
+                            <button
+                              type="button"
+                              title="Aumentar zoom"
+                              onClick={() => setKenZoom((z) => Math.min(220, z + 15))}
+                              className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                            >
+                              <ZoomIn className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Girar 90°"
+                              onClick={() => setKenRotation((r) => (r + 90) % 360)}
+                              className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                            >
+                              <RotateCw className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Alternar contraste negativo"
+                              onClick={() => setKenNegative((n) => !n)}
+                              className={`cursor-pointer rounded border p-1 ${
+                                kenNegative
+                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200'
+                                  : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                              }`}
+                            >
+                              <Contrast className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setKenViewAll((v) => !v)}
+                              className={`cursor-pointer rounded border px-1.5 py-0.5 font-semibold ${
+                                kenViewAll
+                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200'
+                                  : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                              }`}
+                            >
+                              {kenViewAll ? '1 ficha' : 'Todas'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={downloadingKen}
+                              onClick={() => void baixarKenAtual()}
+                              title="Baixar arquivo .KEN original"
+                              className="cursor-pointer rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                            >
+                              {downloadingKen ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Download className="h-3 w-3" />
+                              )}
+                            </button>
+                            <Link
+                              href={`/gestao-documental/visualizador?matricula=${encodeURIComponent(
+                                selectedMatriculaNum,
+                              )}`}
+                              title="Abrir no Visualizador completo"
+                              className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                            >
+                              <span>Visualizador</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
+                          </div>
+                        </div>
+                      )}
+
+                      {painel2Mode === 'gemeo' && (
+                        <div className="flex items-center gap-1 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => setOnusTab('ativas')}
+                            className={`cursor-pointer rounded border px-2 py-0.5 font-semibold ${
+                              onusTab === 'ativas'
+                                ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
+                                : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                            }`}
+                          >
+                            Ativas ({totalIndispAtivas})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setOnusTab('baixadas')}
+                            className={`cursor-pointer rounded border px-2 py-0.5 font-semibold ${
+                              onusTab === 'baixadas'
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                            }`}
+                          >
+                            Baixadas ({totalIndispBaixadas})
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Corpo do Painel 2 */}
+                    {painel2Mode === 'ken' ? (
+                      <div className="flex-1 overflow-auto bg-slate-100 p-3 dark:bg-slate-950">
+                        {loadingKen ? (
+                          <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                            <Loader2 className="h-5 w-5 animate-spin text-indigo-600 dark:text-indigo-400" />
+                            <span>Decodificando matrícula {selectedMatriculaNum} (.KEN) no SRVFILES...</span>
+                          </div>
+                        ) : erroKen ? (
+                          <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                            <div className="flex items-start gap-2">
+                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                              <div>
+                                <div className="font-bold">Não foi possível exibir a imagem .KEN</div>
+                                <p className="mt-1">{erroKen}</p>
+                              </div>
+                            </div>
+                            {selectedMatriculaNum && (
+                              <button
+                                type="button"
+                                onClick={() => void carregarMatriculaKen(selectedMatriculaNum, true)}
+                                className="cursor-pointer rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-white/10 dark:text-amber-100"
+                              >
+                                Tentar novamente
+                              </button>
+                            )}
+                          </div>
+                        ) : !kenOriginal ? (
+                          <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                            <FileText className="h-8 w-8 text-slate-300 dark:text-slate-600" />
+                            <p>
+                              {dossie.matriculas.length === 0
+                                ? 'Nenhuma matrícula vinculada automaticamente pelo robô. Digite o número acima (ex.: 266433) para abrir a imagem .KEN original.'
+                                : 'Selecione uma matrícula acima para exibir as fichas originais (.KEN).'}
+                            </p>
+                          </div>
+                        ) : kenViewAll ? (
+                          <div className="flex flex-col items-center gap-4">
+                            {kenOriginal.pages.map((src, idx) => (
+                              <div key={idx} className="w-full space-y-1 text-center">
+                                <div className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                  {getFichaRotulo(idx).descricao}
+                                </div>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={src}
+                                  alt={`Matrícula ${selectedMatriculaNum} — ${getFichaRotulo(idx).descricao}`}
+                                  style={{
+                                    width: `${kenZoom}%`,
+                                    maxWidth: kenZoom > 100 ? 'none' : '100%',
+                                    transform: `rotate(${kenRotation}deg)`,
+                                  }}
+                                  className={`mx-auto rounded border border-slate-300 bg-white shadow-md ${
+                                    kenNegative ? 'invert' : ''
+                                  }`}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="flex items-start justify-center">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={kenOriginal.pages[kenPageIdx]}
+                              alt={`Matrícula ${selectedMatriculaNum} — ${getFichaRotulo(kenPageIdx).descricao}`}
+                              style={{
+                                width: `${kenZoom}%`,
+                                maxWidth: kenZoom > 100 ? 'none' : '100%',
+                                transform: `rotate(${kenRotation}deg)`,
+                              }}
+                              className={`rounded border border-slate-300 bg-white shadow-md transition-transform ${
+                                kenNegative ? 'invert' : ''
+                              }`}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex-1 space-y-3 overflow-auto p-3 text-xs">
+                        {dossie.matriculas.length === 0 ? (
+                          <div className="py-10 text-center text-slate-500 dark:text-slate-400">
+                            Nenhuma matrícula vinculada a este protocolo.
+                          </div>
+                        ) : (
+                          dossie.matriculas.map((mat) => {
+                            const listInd =
+                              onusTab === 'ativas'
+                                ? mat.indisponibilidadesAtivas
+                                : mat.indisponibilidadesBaixadas;
+                            return (
+                              <div
+                                key={mat.numeroMatricula}
+                                className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+                                    Mat. {mat.numeroMatricula}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => void carregarMatriculaKen(mat.numeroMatricula, false)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                  >
+                                    <Eye className="h-3 w-3" />
+                                    <span>Ver .KEN</span>
+                                  </button>
+                                </div>
+                                <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                                  Último ato SiplanIA: <strong>{mat.ultimoAtoNumeroTipo || '—'}</strong> · WebRI seq:{' '}
+                                  <strong>{mat.ultimoAtoSequenciaWebri ?? '—'}</strong>
+                                </div>
+                                {mat.titulares.length > 0 && (
+                                  <div className="space-y-1">
+                                    <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                      Titulares ({mat.titulares.length})
+                                    </div>
+                                    {mat.titulares.map((t, i) => (
+                                      <div
+                                        key={i}
+                                        className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                                      >
+                                        {t.nome || 'Sem nome'} · {t.percentual || '—'}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                                <div className="space-y-1">
+                                  <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                    Indisponibilidades / Ônus {onusTab === 'ativas' ? 'Ativos' : 'Baixados'} ({listInd.length})
+                                  </div>
+                                  {listInd.length === 0 ? (
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                      Nenhum registro nesta categoria.
+                                    </div>
+                                  ) : (
+                                    listInd.map((ind, idx) => (
+                                      <div
+                                        key={idx}
+                                        className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                                      >
+                                        <strong>{ind.atoReferencia || ind.tipo || 'Registro'}:</strong>{' '}
+                                        {ind.descricao || ind.nomeTitular || 'Conferir na imagem .KEN'}
+                                      </div>
+                                    ))
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* PAINEL DIREITO: COPILOTO FORENSE */}
+                {showCopilot && (
+                  <div className="flex h-[calc(100vh-290px)] min-h-[580px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-3 dark:border-white/10 dark:bg-[#0B1020]">
+                    <div className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 p-2 dark:border-white/10 dark:bg-white/[0.03]">
+                      {(
+                        [
+                          { id: 'contraditorio', label: 'Contraditório' },
+                          { id: 'exame', label: 'Exame IA' },
+                          { id: 'atos', label: 'Atos & Gate' },
+                          { id: 'avisos', label: 'VVR & Avisos' },
+                        ] as const
+                      ).map((ct) => (
                         <button
-                          key={doc.id}
+                          key={ct.id}
                           type="button"
-                          onClick={() => void carregarOcrDocumento(doc)}
+                          onClick={() => setCopilotTab(ct.id)}
                           className={`shrink-0 cursor-pointer rounded-md border px-2 py-1 text-[11px] font-semibold ${
-                            selectedDocId === doc.id
-                              ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                            copilotTab === ct.id
+                              ? 'border-indigo-600 bg-indigo-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
                           }`}
                         >
-                          {doc.isTitulo ? '★ ' : ''}
-                          {doc.nomeArquivo || `Doc #${doc.id}`} ({doc.qtdPaginasOcr}p)
+                          {ct.label}
                         </button>
                       ))}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          disabled={pdfPageIdx <= 0}
-                          onClick={() => setPdfPageIdx((p) => Math.max(0, p - 1))}
-                          className="cursor-pointer rounded border border-slate-200 bg-white px-2 py-0.5 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white"
-                        >
-                          ◀
-                        </button>
-                        <span className="font-mono text-slate-700 dark:text-slate-300">
-                          {ocrPages.length > 0 ? `${activePage?.numeroPagina} / ${ocrPages.length}` : '0 / 0'}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={pdfPageIdx >= ocrPages.length - 1}
-                          onClick={() => setPdfPageIdx((p) => Math.min(ocrPages.length - 1, p + 1))}
-                          className="cursor-pointer rounded border border-slate-200 bg-white px-2 py-0.5 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white"
-                        >
-                          ▶
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setPdfZoom((z) => Math.max(80, z - 10))}
-                          className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
-                        >
-                          <ZoomOut className="h-3 w-3" />
-                        </button>
-                        <span className="w-9 text-center font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                          {pdfZoom}%
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setPdfZoom((z) => Math.min(140, z + 10))}
-                          className="cursor-pointer rounded border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
-                        >
-                          <ZoomIn className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <input
-                      type="text"
-                      value={ocrQuery}
-                      onChange={(e) => setOcrQuery(e.target.value)}
-                      placeholder="Buscar no OCR da página..."
-                      className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
-                    />
-                  </div>
-
-                  <div className="h-[460px] overflow-auto p-3">
-                    {loadingOcr ? (
-                      <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500 dark:text-slate-400">
-                        <Loader2 className="h-4 w-4 animate-spin" /> Carregando OCR...
-                      </div>
-                    ) : erroOcr ? (
-                      <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-                        {erroOcr}
-                      </div>
-                    ) : !activePage ? (
-                      <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
-                        Nenhuma página OCR indexada para este documento.
-                      </div>
-                    ) : (
-                      <pre
-                        style={{ fontSize: `${Math.round((12 * pdfZoom) / 100)}px` }}
-                        className="whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono leading-relaxed text-slate-800 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-200"
-                      >
-                        {highlightedText}
-                      </pre>
-                    )}
-                  </div>
-                </div>
-
-                {/* PAINEL 2: MATRÍCULA LV2 (.KEN + GÊMEO PRÉ-EXTRAÍDO) */}
-                <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-4 dark:border-white/10 dark:bg-[#0B1020]">
-                  <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      Painel 2 · Matrícula LV2 (.KEN)
-                    </span>
-                    <div className="flex items-center gap-1 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => setOnusTab('ativas')}
-                        className={`cursor-pointer rounded border px-2 py-0.5 font-semibold ${
-                          onusTab === 'ativas'
-                            ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
-                            : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                        }`}
-                      >
-                        Ativas ({totalIndispAtivas})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setOnusTab('baixadas')}
-                        className={`cursor-pointer rounded border px-2 py-0.5 font-semibold ${
-                          onusTab === 'baixadas'
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                            : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                        }`}
-                      >
-                        Baixadas ({totalIndispBaixadas})
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="h-[515px] space-y-3 overflow-auto p-3 text-xs">
-                    {dossie.matriculas.length === 0 ? (
-                      <div className="py-10 text-center text-slate-500 dark:text-slate-400">
-                        Nenhuma matrícula vinculada a este protocolo.
-                      </div>
-                    ) : (
-                      dossie.matriculas.map((mat) => {
-                        const listInd =
-                          onusTab === 'ativas'
-                            ? mat.indisponibilidadesAtivas
-                            : mat.indisponibilidadesBaixadas;
-                        return (
-                          <div
-                            key={mat.numeroMatricula}
-                            className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
-                                Mat. {mat.numeroMatricula}
-                              </span>
-                              <Link
-                                href={`/gestao-documental/visualizador?matricula=${encodeURIComponent(
-                                  mat.numeroMatricula,
-                                )}`}
-                                className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
-                              >
-                                <span>Abrir .KEN</span>
-                                <ExternalLink className="h-3 w-3" />
-                              </Link>
-                            </div>
-                            <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                              Último ato SiplanIA: <strong>{mat.ultimoAtoNumeroTipo || '—'}</strong> · WebRI seq:{' '}
-                              <strong>{mat.ultimoAtoSequenciaWebri ?? '—'}</strong>
-                            </div>
-                            {mat.titulares.length > 0 && (
-                              <div className="space-y-1">
-                                <div className="font-semibold text-slate-800 dark:text-slate-200">
-                                  Titulares ({mat.titulares.length})
-                                </div>
-                                {mat.titulares.map((t, i) => (
-                                  <div
-                                    key={i}
-                                    className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
-                                  >
-                                    {t.nome || 'Sem nome'} · {t.percentual || '—'}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            <div className="space-y-1">
-                              <div className="font-semibold text-slate-800 dark:text-slate-200">
-                                Indisponibilidades / Ônus {onusTab === 'ativas' ? 'Ativos' : 'Baixados'} ({listInd.length})
-                              </div>
-                              {listInd.length === 0 ? (
-                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                  Nenhum registro nesta categoria.
-                                </div>
-                              ) : (
-                                listInd.map((ind, idx) => (
-                                  <div
-                                    key={idx}
-                                    className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
-                                  >
-                                    <strong>{ind.atoReferencia || ind.tipo || 'Registro'}:</strong>{' '}
-                                    {ind.descricao || ind.nomeTitular || 'Conferir na imagem .KEN'}
-                                  </div>
-                                ))
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-
-                {/* PAINEL DIREITO: COPILOTO FORENSE */}
-                <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-4 dark:border-white/10 dark:bg-[#0B1020]">
-                  <div className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 p-2 dark:border-white/10 dark:bg-white/[0.03]">
-                    {(
-                      [
-                        { id: 'contraditorio', label: 'Contraditório' },
-                        { id: 'exame', label: 'Exame IA' },
-                        { id: 'atos', label: 'Atos & Gate' },
-                        { id: 'avisos', label: 'VVR & Avisos' },
-                      ] as const
-                    ).map((ct) => (
-                      <button
-                        key={ct.id}
-                        type="button"
-                        onClick={() => setCopilotTab(ct.id)}
-                        className={`shrink-0 cursor-pointer rounded-md border px-2.5 py-1 text-xs font-semibold ${
-                          copilotTab === ct.id
-                            ? 'border-indigo-600 bg-indigo-600 text-white'
-                            : 'border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                        }`}
-                      >
-                        {ct.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="h-[515px] space-y-3 overflow-auto p-3 text-xs">
+                    <div className="flex-1 space-y-3 overflow-auto p-3 text-xs">
                     {copilotTab === 'contraditorio' && (
                       <>
                         <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
@@ -1505,8 +2483,9 @@ export function MesaQualificacaoClient({
                         )}
                       </>
                     )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </>
           )}

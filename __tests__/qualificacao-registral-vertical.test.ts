@@ -8,6 +8,10 @@ import {
   qualificacaoFilaInput,
 } from '@/lib/documental/contracts';
 import { NAV_CATALOG_GROUPS } from '@/lib/nav-permissions/catalog';
+import {
+  mapearCaminhoSiplanParaConnector,
+  mapearMatriculaLv2ParaConnector,
+} from '@/lib/qualificacao-registral/document-viewer-bridge';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -52,6 +56,64 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(item?.structuralRoles).not.toContain('VISITANTE');
   });
 
+  it('mapeia caminhos do SiplanIA e matrículas LV2 com proteção contra path traversal', () => {
+    expect(
+      mapearCaminhoSiplanParaConnector(
+        '\\\\SRVFILES\\imagens\\IMAGENS\\TITULOS-VISUALIZA\\00654000\\654165\\003-certidao-matricula-casamento_Jose_e_Liduina.pdf',
+      ),
+    ).toMatchObject({
+      rootId: 'titulos_visualiza',
+      relativePath: '00654000\\654165\\003-certidao-matricula-casamento_Jose_e_Liduina.pdf',
+      kind: 'pdf',
+    });
+
+    expect(
+      mapearCaminhoSiplanParaConnector(
+        '\\\\SRVFILES\\imagens\\IMAGENS\\TITULOS-VISUALIZA\\00654000\\654165\\scan.tif',
+      ),
+    ).toMatchObject({ rootId: 'titulos_visualiza', kind: 'ken_tif' });
+
+    expect(
+      mapearCaminhoSiplanParaConnector(
+        '\\\\SRVFILES\\imagens\\IMAGENS\\TITULOS-VISUALIZA\\00654000\\654165\\foto.jpeg',
+      ),
+    ).toMatchObject({ rootId: 'titulos_visualiza', kind: 'image' });
+
+    expect(
+      mapearCaminhoSiplanParaConnector(
+        'K:\\IMAGENS\\Titulos_Online\\AC\\AC001\\titulo.pdf',
+      ),
+    ).toMatchObject({
+      rootId: 'titulos_online',
+      relativePath: 'AC\\AC001\\titulo.pdf',
+      kind: 'pdf',
+    });
+
+    expect(
+      mapearCaminhoSiplanParaConnector(
+        '\\\\srvfiles\\SIPLAN\\SiplanIA\\ArmazenamentoDocumentos\\00000000\\2\\001.pdf',
+      ),
+    ).toBeNull();
+
+    expect(
+      mapearCaminhoSiplanParaConnector(
+        '\\\\SRVFILES\\imagens\\IMAGENS\\TITULOS-VISUALIZA\\..\\..\\secret.pdf',
+      ),
+    ).toBeNull();
+
+    expect(mapearMatriculaLv2ParaConnector('266433')).toMatchObject({
+      rootId: 'livro2',
+      relativePath: '00266000\\00266433.KEN',
+      fileName: '00266433.KEN',
+      kind: 'ken_tif',
+      bloco: '00266000',
+    });
+
+    expect(mapearMatriculaLv2ParaConnector('')).toBeNull();
+    expect(mapearMatriculaLv2ParaConnector('0')).toBeNull();
+    expect(mapearMatriculaLv2ParaConnector('abc')).toBeNull();
+  });
+
   it('MesaQualificacaoClient mantém tema claro/escuro e bloqueia escrita em .KEN', () => {
     const clientPath = path.join(
       process.cwd(),
@@ -67,5 +129,8 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(src).toContain('Aguardando robô');
     expect(src).toContain('Ocultar Certidões');
     expect(src).toContain('Carregar mais antigos');
+    expect(src).toContain('Imagem .KEN');
+    expect(src).toContain('Original');
+    expect(src).toContain('construirUrlIframePdf');
   });
 });
