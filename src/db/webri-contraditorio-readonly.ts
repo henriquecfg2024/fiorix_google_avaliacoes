@@ -1,0 +1,1172 @@
+import sql from 'mssql';
+import { z } from 'zod';
+
+/**
+ * Adaptador 100% SOMENTE LEITURA para consulta em tempo real de contraditório,
+ * prioridade de protocolo e sequência de atos no `SRVSQL\WEBRI`.
+ *
+ * Restrições invioláveis:
+ * - Pool com `readOnlyIntent: true`;
+ * - Toda query inicia com `SET NOCOUNT ON; SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; SET LOCK_TIMEOUT 2000;`;
+ * - `WITH (NOLOCK)` em todas as tabelas;
+ * - Zero escrita, zero `#temp`, zero `EXEC` e zero novo GRANT (usa apenas as 6 tabelas já liberadas
+ *   para `[fiorix_connector]`: `tblWRIRecepcao`, `tblWRITipoPrenotacao`, `tblWRITitulos`,
+ *   `tblWRITitulosReal`, `tblWRIReal`, `tblWRIAtos`).
+ */
+
+export type WebriContraditorioParam =
+  | { type: 'int'; value: number }
+  | { type: 'varchar'; value: string };
+
+export interface WebriContraditorioQueryable {
+  query(
+    sqlText: string,
+    params?: Record<string, WebriContraditorioParam>,
+  ): Promise<Record<string, unknown>[]>;
+}
+
+export type SituacaoProtocoloWebri =
+  | 'ABERTO'
+  | 'RETIRADO_EM_EXIGENCIA'
+  | 'PARALISADO_OU_JUDICIAL'
+  | 'REGISTRADO'
+  | 'EXPIRADO'
+  | 'CANCELADO'
+  | 'NAO_ENCONTRADO';
+
+export type SemaforoContraditorioWebri = 'VERDE' | 'AMARELO' | 'VERMELHO';
+
+export type NivelAlertaContraditorioWebri = 'CRITICO' | 'ATENCAO' | 'INFO';
+
+export interface WebriContraditorioProtocoloDTO {
+  protocolo: number;
+  numPrenotacao: number | null;
+  protocoloEntidade: string | null;
+  situacao: SituacaoProtocoloWebri;
+  tipoPrenotacao: number | null;
+  tipoPrenotacaoDesc: string | null;
+  nuncaExpira: boolean;
+  duvida: boolean;
+  dtRecep: string | null;
+  dtPrenotacao: string | null;
+  dtExpiraPrn: string | null;
+  dtExpiraReentrada: string | null;
+  dataUltimaReentrada: string | null;
+  dataLimitePermanenciaContraditorio: string | null;
+  dtPrevisaoEntrega: string | null;
+  dtRetirada: string | null;
+  dtDevolucao: string | null;
+  dtDevolucaoLimite: string | null;
+  dtCancelamento: string | null;
+  dtParalisacao: string | null;
+  obsParalisacao: string | null;
+  dtEnvioJudicial: string | null;
+  dtCancelJudicial: string | null;
+  dataUltimoRegistro: string | null;
+  flagRetirada: boolean;
+  flagRegParcial: boolean;
+  flagCancelamento: boolean;
+  flagCancelPedParte: boolean;
+  flagExpiraPrn: boolean;
+  deferido: boolean;
+  aptoQualificacao: boolean;
+  qtdTitulosLinhas: number;
+  qtdAtosTotal: number;
+  qtdAndamentoMax: number;
+  protocoloAnterior: number | null;
+  protocoloPosterior: number | null;
+}
+
+export interface WebriContraditorioMatriculaDTO {
+  matricula: number;
+  complemento: string | null;
+  cnm: string | null;
+  situacao: number | null;
+  temContrLivro: boolean;
+  bloqueioAtivo: boolean;
+  dataBloqueio: string | null;
+  dataBloqueioImovel: string | null;
+  dataCancelIndisponibilidade: string | null;
+  encerrada: boolean;
+  livroEncerradoData: string | null;
+  ultimoSeqAtoWebri: number | null;
+  ultimoCompleAtoWebri: string | null;
+  ultimaDataAtoWebri: string | null;
+  ultimaDataDigitacaoWebri: string | null;
+  ultimoSeqAtoSiplania: number | null;
+  novoAtoAposSiplania: boolean;
+}
+
+export interface WebriContraditorioConcorrenteDTO {
+  matricula: number;
+  protocolo: number;
+  numPrenotacao: number | null;
+  protocoloEntidade: string | null;
+  situacao: Exclude<SituacaoProtocoloWebri, 'NAO_ENCONTRADO'>;
+  ativo: boolean;
+  relacaoComAtual: 'ANTERIOR_PRIORITARIO' | 'POSTERIOR_CONCORRENTE' | 'CONCORRENTE';
+  tipoPrenotacao: number | null;
+  tipoPrenotacaoDesc: string | null;
+  tipoEspecialBloqueio: boolean;
+  dtRecep: string | null;
+  dtPrenotacao: string | null;
+  dtExpiraPrn: string | null;
+  dtRetirada: string | null;
+  dtDevolucao: string | null;
+  dataUltimoRegistro: string | null;
+  entrouAposRoboSiplania: boolean;
+}
+
+export interface WebriContraditorioAlertaDTO {
+  nivel: NivelAlertaContraditorioWebri;
+  codigo: string;
+  titulo: string;
+  detalhe: string;
+  matricula?: number;
+  protocolo?: number;
+}
+
+export interface WebriContraditorioResultadoDTO {
+  webriOk: boolean;
+  consultadoEm: string;
+  duracaoMs: number;
+  semaforo: SemaforoContraditorioWebri;
+  protocoloConsultado: number | null;
+  siplaniaRoboAtualizadoEm: string | null;
+  matriculasConsultadas: number[];
+  protocoloAtual: WebriContraditorioProtocoloDTO | null;
+  matriculas: WebriContraditorioMatriculaDTO[];
+  concorrentes: WebriContraditorioConcorrenteDTO[];
+  alertas: WebriContraditorioAlertaDTO[];
+  avisosDegradacao: string[];
+}
+
+const SQL_HEADER = `SET NOCOUNT ON;
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+SET LOCK_TIMEOUT 2000;
+`;
+
+const MAX_MATRICULAS = 25;
+const TIPOS_PRENOTACAO_BLOQUEIO = new Set<number>([4, 11, 18]);
+
+const inputSchema = z.object({
+  numeroProtocolo: z.union([z.number(), z.string(), z.null()]).optional(),
+  matriculas: z.array(z.union([z.number(), z.string()])).max(100).optional(),
+  siplaniaRoboAtualizadoEm: z.string().max(64).nullable().optional(),
+  ultimosAtosSiplania: z.record(z.string(), z.number().nullable()).optional(),
+});
+
+function pad2(n: number): string {
+  return String(Math.trunc(n)).padStart(2, '0');
+}
+
+function parsePositiveInt(raw: unknown, max = 99_999_999): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return null;
+    const t = Math.trunc(raw);
+    return t > 0 && t <= max ? t : null;
+  }
+  const digits = String(raw).replace(/\D+/g, '');
+  if (!digits) return null;
+  const n = Number(digits);
+  if (!Number.isFinite(n)) return null;
+  const t = Math.trunc(n);
+  return t > 0 && t <= max ? t : null;
+}
+
+function toValidDate(raw: unknown): Date | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (raw instanceof Date) {
+    return Number.isNaN(raw.getTime()) ? null : raw;
+  }
+  const s = String(raw).trim();
+  if (!s) return null;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Converte data do WebRI para `YYYY-MM-DD`, descartando datas sentinela (`<= 1901-12-31`, ex.: `1900-01-01`).
+ */
+export function sanitizeWebriDateOnly(raw: unknown): string | null {
+  if (typeof raw === 'string') {
+    const m = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) {
+      const y = Number(m[1]);
+      if (!Number.isFinite(y) || y <= 1901) return null;
+      return `${m[1]}-${m[2]}-${m[3]}`;
+    }
+  }
+  const d = toValidDate(raw);
+  if (!d) return null;
+  const year = d.getUTCFullYear();
+  if (year <= 1901) return null;
+  return `${year}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+/**
+ * SQL Server `smalldatetime`/`datetime` armazena horário local de Brasília sem fuso,
+ * e o driver `node-mssql` entrega esses componentes em UTC (`useUTC: true`).
+ * Extrai os componentes UTC e anexa `-03:00` para comparação exata em epoch ms
+ * contra timestamps UTC do SiplanIA (`roboAtualizadoEm`).
+ */
+export function sanitizeWebriDateTimeBrt(raw: unknown): string | null {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    // Se já trouxer offset explícito diferente de 'Z', preserva como ISO normalizado quando válido.
+    const explicitOffset = trimmed.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.\d+)?([+-]\d{2}:\d{2})$/);
+    if (explicitOffset) {
+      const y = Number(explicitOffset[1].slice(0, 4));
+      if (y <= 1901) return null;
+      return `${explicitOffset[1]}T${explicitOffset[2]}${explicitOffset[3]}`;
+    }
+    const bare = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (bare) {
+      const y = Number(bare[1]);
+      if (!Number.isFinite(y) || y <= 1901) return null;
+      const hh = bare[4] ?? '00';
+      const mm = bare[5] ?? '00';
+      const ss = bare[6] ?? '00';
+      return `${bare[1]}-${bare[2]}-${bare[3]}T${hh}:${mm}:${ss}-03:00`;
+    }
+  }
+  const d = toValidDate(raw);
+  if (!d) return null;
+  const year = d.getUTCFullYear();
+  if (year <= 1901) return null;
+  return `${year}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}-03:00`;
+}
+
+export function normalizeCharFlag(raw: unknown): boolean {
+  return String(raw ?? '').trim().toUpperCase() === 'S';
+}
+
+function toBool(raw: unknown): boolean {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return raw !== 0;
+  const s = String(raw ?? '').trim().toLowerCase();
+  return s === '1' || s === 'true' || s === 's';
+}
+
+function toOptString(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  return s.length > 0 ? s : null;
+}
+
+function toOptInt(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.trunc(n) : null;
+}
+
+export function getTodayBrtDateStr(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const y = parts.find((p) => p.type === 'year')?.value ?? '1970';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${y}-${m}-${d}`;
+}
+
+function parseIsoEpochMs(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function classifySituacao(input: {
+  flagCancelamento: boolean;
+  flagCancelPedParte: boolean;
+  dtCancelamento: string | null;
+  dtCancelJudicial: string | null;
+  allTitulosRegistrados: boolean;
+  qtdAtosTotal: number;
+  flagExpiraPrn: boolean;
+  nuncaExpira: boolean;
+  dtExpiraPrn: string | null;
+  dtParalisacao: string | null;
+  dtEnvioJudicial: string | null;
+  duvida: boolean;
+  flagRetirada: boolean;
+  dtRetirada: string | null;
+  dtDevolucao: string | null;
+  hojeBrt: string;
+}): Exclude<SituacaoProtocoloWebri, 'NAO_ENCONTRADO'> {
+  if (
+    input.dtCancelamento ||
+    input.flagCancelamento ||
+    input.flagCancelPedParte ||
+    input.dtCancelJudicial
+  ) {
+    return 'CANCELADO';
+  }
+  if (input.allTitulosRegistrados && input.qtdAtosTotal > 0) {
+    return 'REGISTRADO';
+  }
+  if (
+    input.flagExpiraPrn ||
+    (!input.nuncaExpira && input.dtExpiraPrn !== null && input.dtExpiraPrn < input.hojeBrt)
+  ) {
+    return 'EXPIRADO';
+  }
+  if (input.dtParalisacao || input.dtEnvioJudicial || input.duvida) {
+    return 'PARALISADO_OU_JUDICIAL';
+  }
+  if (input.flagRetirada || input.dtRetirada || input.dtDevolucao) {
+    return 'RETIRADO_EM_EXIGENCIA';
+  }
+  return 'ABERTO';
+}
+
+function pickLaterIso(a: string | null, b: string | null): string | null {
+  if (!a) return b;
+  if (!b) return a;
+  const am = parseIsoEpochMs(a);
+  const bm = parseIsoEpochMs(b);
+  if (am === null) return b;
+  if (bm === null) return a;
+  return bm > am ? b : a;
+}
+
+function formatDateBrFromIso(iso: string | null): string {
+  if (!iso) return '—';
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
+  if (!m) return iso;
+  return m[4] ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+let sharedPool: sql.ConnectionPool | null = null;
+let sharedPoolKey = '';
+let sharedPoolConnecting: Promise<sql.ConnectionPool | null> | null = null;
+
+async function getWebriContraditorioPool(): Promise<sql.ConnectionPool | null> {
+  const [{ env }, { runtimeDirective }] = await Promise.all([
+    import('../config/env.js'),
+    import('../services/runtime-directive.js'),
+  ]);
+
+  if (env.SHADOW_MODE) return null;
+
+  const remoteCfg = runtimeDirective.getRemoteConfig();
+  const server = remoteCfg.sqlHost || env.SQL_SERVER_HOST;
+  const database = remoteCfg.sqlDatabase || env.SQL_SERVER_DATABASE;
+  const encrypt =
+    process.env.SQL_SERVER_ENCRYPT !== undefined
+      ? process.env.SQL_SERVER_ENCRYPT === 'true'
+      : env.SQL_SERVER_ENCRYPT;
+  const trustServerCertificate =
+    process.env.SQL_SERVER_TRUST_CERT !== undefined
+      ? process.env.SQL_SERVER_TRUST_CERT !== 'false'
+      : env.SQL_SERVER_TRUST_CERT;
+
+  const key = `${server}|${database}|${env.SQL_SERVER_USER}`;
+  if (sharedPool && sharedPool.connected && sharedPoolKey === key) {
+    return sharedPool;
+  }
+  if (sharedPoolConnecting) {
+    return sharedPoolConnecting;
+  }
+
+  sharedPoolConnecting = (async () => {
+    try {
+      if (sharedPool) {
+        await sharedPool.close().catch(() => {});
+        sharedPool = null;
+      }
+      const pool = await new sql.ConnectionPool({
+        user: env.SQL_SERVER_USER,
+        password: env.SQL_SERVER_PASSWORD,
+        server,
+        database,
+        ...(process.env.SQL_SERVER_PORT ? { port: Number(process.env.SQL_SERVER_PORT) } : {}),
+        connectionTimeout: 3500,
+        requestTimeout: 6000,
+        pool: { max: 2, min: 0, idleTimeoutMillis: 15000 },
+        options: {
+          encrypt,
+          trustServerCertificate,
+          readOnlyIntent: true,
+          requestTimeout: 6000,
+        },
+      }).connect();
+      pool.on('error', () => {
+        if (sharedPool === pool) sharedPool = null;
+      });
+      sharedPool = pool;
+      sharedPoolKey = key;
+      return pool;
+    } catch {
+      sharedPool = null;
+      return null;
+    } finally {
+      sharedPoolConnecting = null;
+    }
+  })();
+
+  return sharedPoolConnecting;
+}
+
+function createPoolQueryable(pool: sql.ConnectionPool): WebriContraditorioQueryable {
+  return {
+    async query(sqlText, params) {
+      const req = pool.request();
+      if (params) {
+        for (const [name, p] of Object.entries(params)) {
+          if (p.type === 'int') req.input(name, sql.Int, p.value);
+          else req.input(name, sql.VarChar, p.value);
+        }
+      }
+      const res = await req.query(sqlText);
+      return (res.recordset ?? []) as Record<string, unknown>[];
+    },
+  };
+}
+
+function sanitizeDegradacaoError(prefix: string, err: unknown): string {
+  const rec = err as { number?: number; originalError?: { info?: { number?: number } }; message?: string };
+  const code = rec?.number ?? rec?.originalError?.info?.number;
+  if (code === 229) {
+    return `${prefix}: permissão de leitura (SELECT) ausente no WEBRI.`;
+  }
+  if (code === 1222) {
+    return `${prefix}: timeout de bloqueio (LOCK_TIMEOUT 2000 ms) no WEBRI.`;
+  }
+  return `${prefix}: indisponível temporariamente no SRVSQL\\WEBRI.`;
+}
+
+function buildProtocoloAtualDto(
+  rows: Record<string, unknown>[],
+  hojeBrt: string,
+): WebriContraditorioProtocoloDTO {
+  const first = rows[0];
+  const flagRetirada = rows.some((r) => normalizeCharFlag(r.FlagRetirada));
+  const flagRegParcial = rows.some((r) => normalizeCharFlag(r.FlagRegParcial));
+  const flagCancelamento = rows.some((r) => normalizeCharFlag(r.FlagCancelamento));
+  const flagCancelPedParte = rows.some((r) => normalizeCharFlag(r.FlagCancelPedPArte));
+  const flagExpiraPrn = rows.some((r) => normalizeCharFlag(r.FlagExpiraPrn));
+
+  const dtRecep = sanitizeWebriDateTimeBrt(first.DtRecep);
+  const dtPrenotacao = sanitizeWebriDateTimeBrt(first.DtPrenotacao);
+  const dtExpiraPrn = sanitizeWebriDateOnly(first.DtExpiraPrn);
+  const dtExpiraReentrada = sanitizeWebriDateOnly(first.DtExpiraReentrada);
+  const dataUltimaReentrada = sanitizeWebriDateTimeBrt(first.DataUltimaReentrada);
+  const dataLimitePermanenciaContraditorio = sanitizeWebriDateOnly(
+    first.DataLimitePermanenciaContraditorio,
+  );
+  const dtCancelamento = sanitizeWebriDateTimeBrt(first.DtCancelamento);
+  const dtParalisacao = sanitizeWebriDateTimeBrt(first.DtParalisacao);
+  const dtEnvioJudicial = sanitizeWebriDateTimeBrt(first.DtEnvioJudicial);
+  const dtCancelJudicial = sanitizeWebriDateTimeBrt(first.DtCancelJudicial);
+  const nuncaExpira = toBool(first.NuncaExpira);
+  const duvida = toBool(first.Duvida);
+
+  let dtPrevisaoEntrega: string | null = null;
+  let dtRetirada: string | null = null;
+  let dtDevolucao: string | null = null;
+  let dtDevolucaoLimite: string | null = null;
+  let dataUltimoRegistro: string | null = null;
+  let qtdTitulosLinhas = 0;
+  let qtdAtosTotal = 0;
+  let qtdAndamentoMax = 0;
+  let titulosComDataReg = 0;
+
+  for (const r of rows) {
+    if (r.PK_SeqTitulo !== null && r.PK_SeqTitulo !== undefined) {
+      qtdTitulosLinhas++;
+      const dReg = sanitizeWebriDateTimeBrt(r.DataUltimoRegistro);
+      if (dReg) {
+        titulosComDataReg++;
+        dataUltimoRegistro = pickLaterIso(dataUltimoRegistro, dReg);
+      }
+      dtPrevisaoEntrega = pickLaterIso(dtPrevisaoEntrega, sanitizeWebriDateOnly(r.DtPrevisaoEntrega));
+      dtRetirada = pickLaterIso(dtRetirada, sanitizeWebriDateOnly(r.DtRetirada));
+      dtDevolucao = pickLaterIso(dtDevolucao, sanitizeWebriDateOnly(r.DtDevolucao));
+      dtDevolucaoLimite = pickLaterIso(dtDevolucaoLimite, sanitizeWebriDateOnly(r.DtDevolucaoLimite));
+      qtdAtosTotal += Math.max(0, toOptInt(r.QtdAtos) ?? 0);
+      qtdAndamentoMax = Math.max(qtdAndamentoMax, toOptInt(r.QtdAndamento) ?? 0);
+    }
+  }
+
+  const allTitulosRegistrados = qtdTitulosLinhas > 0 && titulosComDataReg === qtdTitulosLinhas;
+
+  const situacao = classifySituacao({
+    flagCancelamento,
+    flagCancelPedParte,
+    dtCancelamento,
+    dtCancelJudicial,
+    allTitulosRegistrados,
+    qtdAtosTotal,
+    flagExpiraPrn,
+    nuncaExpira,
+    dtExpiraPrn,
+    dtParalisacao,
+    dtEnvioJudicial,
+    duvida,
+    flagRetirada,
+    dtRetirada,
+    dtDevolucao,
+    hojeBrt,
+  });
+
+  return {
+    protocolo: toOptInt(first.PK_Recepcao) ?? 0,
+    numPrenotacao: toOptInt(first.NumPrenotacao),
+    protocoloEntidade: toOptString(first.ProtocoloEntidade),
+    situacao,
+    tipoPrenotacao: toOptInt(first.TipoPrenotacao),
+    tipoPrenotacaoDesc: toOptString(first.TipoPrenotacaoDesc),
+    nuncaExpira,
+    duvida,
+    dtRecep,
+    dtPrenotacao,
+    dtExpiraPrn,
+    dtExpiraReentrada,
+    dataUltimaReentrada,
+    dataLimitePermanenciaContraditorio,
+    dtPrevisaoEntrega,
+    dtRetirada,
+    dtDevolucao,
+    dtDevolucaoLimite,
+    dtCancelamento,
+    dtParalisacao,
+    obsParalisacao: toOptString(first.ObsParalisacao),
+    dtEnvioJudicial,
+    dtCancelJudicial,
+    dataUltimoRegistro,
+    flagRetirada,
+    flagRegParcial,
+    flagCancelamento,
+    flagCancelPedParte,
+    flagExpiraPrn,
+    deferido: toBool(first.Deferido),
+    aptoQualificacao: toBool(first.AptoQualificacao),
+    qtdTitulosLinhas,
+    qtdAtosTotal,
+    qtdAndamentoMax,
+    protocoloAnterior: toOptInt(first.PK_RecepcaoAnterior),
+    protocoloPosterior: toOptInt(first.PK_RecepcaoPosterior),
+  };
+}
+
+/**
+ * Consulta em tempo real (100% somente leitura) o estado do protocolo, das matrículas LV2
+ * e dos protocolos concorrentes no `SRVSQL\WEBRI`, eliminando a janela cega horária do SiplanIA.
+ */
+export async function consultarContraditorioAoVivoWebriReadOnly(
+  rawInput: unknown,
+  options?: { queryable?: WebriContraditorioQueryable; now?: Date },
+): Promise<WebriContraditorioResultadoDTO> {
+  const startedAt = Date.now();
+  const now = options?.now ?? new Date();
+  const hojeBrt = getTodayBrtDateStr(now);
+  const consultadoEm = now.toISOString();
+
+  const parsed = inputSchema.safeParse(rawInput ?? {});
+  const protocoloAtual = parsed.success ? parsePositiveInt(parsed.data.numeroProtocolo) : null;
+  const siplaniaRoboAtualizadoEm =
+    parsed.success && parsed.data.siplaniaRoboAtualizadoEm
+      ? toValidDate(parsed.data.siplaniaRoboAtualizadoEm)?.toISOString() ?? null
+      : null;
+  const roboMs = parseIsoEpochMs(siplaniaRoboAtualizadoEm);
+  const ultimosAtosSiplania = parsed.success ? (parsed.data.ultimosAtosSiplania ?? {}) : {};
+
+  const matriculasSet = new Set<number>();
+  if (parsed.success && parsed.data.matriculas) {
+    for (const m of parsed.data.matriculas) {
+      const n = parsePositiveInt(m, 9_999_999);
+      if (n !== null) {
+        matriculasSet.add(n);
+        if (matriculasSet.size >= MAX_MATRICULAS) break;
+      }
+    }
+  }
+
+  const avisosDegradacao: string[] = [];
+  const alertas: WebriContraditorioAlertaDTO[] = [];
+
+  if (!parsed.success) {
+    return {
+      webriOk: false,
+      consultadoEm,
+      duracaoMs: Date.now() - startedAt,
+      semaforo: 'AMARELO',
+      protocoloConsultado: null,
+      siplaniaRoboAtualizadoEm: null,
+      matriculasConsultadas: [],
+      protocoloAtual: null,
+      matriculas: [],
+      concorrentes: [],
+      alertas: [],
+      avisosDegradacao: ['Parâmetros inválidos para consulta ao vivo no WEBRI.'],
+    };
+  }
+
+  let queryable = options?.queryable ?? null;
+  if (!queryable) {
+    const pool = await getWebriContraditorioPool();
+    if (!pool) {
+      return {
+        webriOk: false,
+        consultadoEm,
+        duracaoMs: Date.now() - startedAt,
+        semaforo: 'AMARELO',
+        protocoloConsultado: protocoloAtual,
+        siplaniaRoboAtualizadoEm,
+        matriculasConsultadas: Array.from(matriculasSet),
+        protocoloAtual: null,
+        matriculas: [],
+        concorrentes: [],
+        alertas: [],
+        avisosDegradacao: ['Conexão somente leitura com SRVSQL\\WEBRI indisponível no momento.'],
+      };
+    }
+    queryable = createPoolQueryable(pool);
+  }
+
+  let protocoloAtualDto: WebriContraditorioProtocoloDTO | null = null;
+  let webriOk = false;
+
+  // Query 1 — Protocolo atual em tblWRIRecepcao + tblWRITipoPrenotacao + tblWRITitulos
+  if (protocoloAtual !== null) {
+    try {
+      const protoRows = await queryable.query(
+        `${SQL_HEADER}
+SELECT TOP (10)
+  rec.PK_FlagRecepcao, rec.PK_Recepcao, rec.NumPrenotacao,
+  LTRIM(RTRIM(ISNULL(rec.ProtocoloEntidade, ''))) AS ProtocoloEntidade,
+  rec.DtRecep, rec.DtPrenotacao,
+  rec.FlagRetirada, rec.FlagRegParcial, rec.FlagCancelamento, rec.FlagCancelPedPArte, rec.FlagExpiraPrn,
+  rec.TipoPrenotacao, tp.TipoPrenotacao AS TipoPrenotacaoDesc, tp.NuncaExpira, tp.Prenota, tp.Duvida,
+  rec.DtExpiraPrn, rec.DtCancelamento, rec.DtExpiraReentrada, rec.DataUltimaReentrada,
+  rec.DataLimitePermanenciaContraditorio, rec.DtParalisacao, rec.ObsParalisacao,
+  rec.DtEnvioJudicial, rec.DtCancelJudicial, rec.Deferido, rec.AptoQualificacao,
+  rec.PK_RecepcaoAnterior, rec.PK_RecepcaoPosterior,
+  t.PK_SeqTitulo, t.DtPrevisaoEntrega, t.DtRetirada, t.DtDevolucao, t.DtDevolucaoLimite,
+  t.DataUltimoRegistro, t.QtdAtos, t.QtdAndamento
+FROM dbo.tblWRIRecepcao rec WITH (NOLOCK)
+LEFT JOIN dbo.tblWRITipoPrenotacao tp WITH (NOLOCK) ON tp.PK_ID = rec.TipoPrenotacao
+LEFT JOIN dbo.tblWRITitulos t WITH (NOLOCK)
+  ON t.FK_tblWRIRecepcaoFlagRecepcao = rec.PK_FlagRecepcao
+ AND t.FK_tblWRIRecepcaoRecepcao = rec.PK_Recepcao
+WHERE rec.PK_FlagRecepcao = 1 AND rec.PK_Recepcao = @Proto;`,
+        { Proto: { type: 'int', value: protocoloAtual } },
+      );
+      webriOk = true;
+      if (protoRows.length > 0) {
+        protocoloAtualDto = buildProtocoloAtualDto(protoRows, hojeBrt);
+      } else {
+        alertas.push({
+          nivel: 'ATENCAO',
+          codigo: 'PROTOCOLO_NAO_ENCONTRADO',
+          titulo: `Protocolo #${protocoloAtual} não localizado no WebRI`,
+          detalhe: 'Verifique se o número pertence à recepção de títulos (PK_FlagRecepcao = 1).',
+          protocolo: protocoloAtual,
+        });
+      }
+    } catch (err) {
+      avisosDegradacao.push(sanitizeDegradacaoError('Consulta do protocolo atual', err));
+    }
+
+    // Query 2 — Matrículas LV2 vinculadas ao protocolo no WebRI
+    try {
+      const linkRows = await queryable.query(
+        `${SQL_HEADER}
+SELECT DISTINCT r.PK_Num_Livro AS matricula
+FROM dbo.tblWRITitulosReal tr WITH (NOLOCK)
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK)
+  ON r.PK_Id = tr.FK_tblWRIReal_Id
+WHERE tr.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND tr.FK_tblWRIRecepcaoRecepcao = @Proto
+  AND r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro > 0;`,
+        { Proto: { type: 'int', value: protocoloAtual } },
+      );
+      webriOk = true;
+      for (const row of linkRows) {
+        const mat = parsePositiveInt(row.matricula, 9_999_999);
+        if (mat !== null && matriculasSet.size < MAX_MATRICULAS) {
+          matriculasSet.add(mat);
+        }
+      }
+    } catch (err) {
+      avisosDegradacao.push(sanitizeDegradacaoError('Vínculo de matrículas do protocolo', err));
+    }
+  }
+
+  const matriculasConsultadas = Array.from(matriculasSet);
+  const matriculasDto: WebriContraditorioMatriculaDTO[] = [];
+  const concorrentesDto: WebriContraditorioConcorrenteDTO[] = [];
+
+  if (matriculasConsultadas.length > 0) {
+    const matParams: Record<string, WebriContraditorioParam> = {};
+    const placeholders: string[] = [];
+    matriculasConsultadas.forEach((m, idx) => {
+      const key = `M${idx}`;
+      matParams[key] = { type: 'int', value: m };
+      placeholders.push(`@${key}`);
+    });
+    const inClause = placeholders.join(', ');
+
+    // Query 3 — Estado das matrículas LV2 e último ato assentado
+    try {
+      const matRows = await queryable.query(
+        `${SQL_HEADER}
+SELECT
+  r.PK_Id AS pkReal,
+  r.PK_Num_Livro AS matricula,
+  NULLIF(LTRIM(RTRIM(ISNULL(r.PK_Compl_Num_Livro, ''))), '') AS compl,
+  r.Situacao,
+  r.TemContrLivro,
+  r.DataBloqueio,
+  r.DataBloqueioImovel,
+  r.DataCancelIndisponibilidade,
+  r.LivroEncerradoData,
+  LTRIM(RTRIM(ISNULL(r.CodigoNacionalMatricula, ''))) AS cnm,
+  ultAto.PK_SeqAto AS ultimoSeqAto,
+  NULLIF(LTRIM(RTRIM(ISNULL(ultAto.CompleAto, ''))), '') AS ultimoCompleAto,
+  ultAto.DataAto AS ultimaDataAto,
+  ultAto.DataDigitacao AS ultimaDataDigitacao
+FROM dbo.tblWRIReal r WITH (NOLOCK)
+OUTER APPLY (
+  SELECT TOP (1) a.PK_SeqAto, a.CompleAto, a.DataAto, a.DataDigitacao
+  FROM dbo.tblWRIAtos a WITH (NOLOCK)
+  WHERE a.FK_tblWRIReal_Id = r.PK_Id
+  ORDER BY a.PK_SeqAto DESC, a.CompleAto DESC, a.PK_Id DESC
+) ultAto
+WHERE r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro IN (${inClause});`,
+        matParams,
+      );
+      webriOk = true;
+
+      for (const r of matRows) {
+        const matNum = parsePositiveInt(r.matricula, 9_999_999);
+        if (matNum === null) continue;
+        const dataBloqueio = sanitizeWebriDateTimeBrt(r.DataBloqueio);
+        const dataBloqueioImovel = sanitizeWebriDateTimeBrt(r.DataBloqueioImovel);
+        const dataCancelIndisponibilidade = sanitizeWebriDateOnly(r.DataCancelIndisponibilidade);
+        const livroEncerradoData = sanitizeWebriDateTimeBrt(r.LivroEncerradoData);
+        const ultimoSeqAtoWebri = toOptInt(r.ultimoSeqAto);
+        const rawSiplania = ultimosAtosSiplania[String(matNum)];
+        const ultimoSeqAtoSiplania =
+          typeof rawSiplania === 'number' && Number.isFinite(rawSiplania)
+            ? Math.trunc(rawSiplania)
+            : null;
+        const novoAtoAposSiplania =
+          ultimoSeqAtoWebri !== null &&
+          ultimoSeqAtoSiplania !== null &&
+          ultimoSeqAtoWebri > ultimoSeqAtoSiplania;
+
+        matriculasDto.push({
+          matricula: matNum,
+          complemento: toOptString(r.compl),
+          cnm: toOptString(r.cnm),
+          situacao: toOptInt(r.Situacao),
+          temContrLivro: toBool(r.TemContrLivro),
+          bloqueioAtivo: Boolean(dataBloqueio || dataBloqueioImovel),
+          dataBloqueio,
+          dataBloqueioImovel,
+          dataCancelIndisponibilidade,
+          encerrada: Boolean(livroEncerradoData),
+          livroEncerradoData,
+          ultimoSeqAtoWebri,
+          ultimoCompleAtoWebri: toOptString(r.ultimoCompleAto),
+          ultimaDataAtoWebri: sanitizeWebriDateTimeBrt(r.ultimaDataAto),
+          ultimaDataDigitacaoWebri: sanitizeWebriDateTimeBrt(r.ultimaDataDigitacao),
+          ultimoSeqAtoSiplania,
+          novoAtoAposSiplania,
+        });
+      }
+      matriculasDto.sort((a, b) => a.matricula - b.matricula);
+    } catch (err) {
+      avisosDegradacao.push(sanitizeDegradacaoError('Consulta de matrículas e último ato', err));
+    }
+
+    // Query 4 — Protocolos concorrentes / contraditório ao vivo
+    try {
+      const compParams: Record<string, WebriContraditorioParam> = {
+        ...matParams,
+        Proto: { type: 'int', value: protocoloAtual ?? 0 },
+      };
+      const compRows = await queryable.query(
+        `${SQL_HEADER}
+SELECT TOP (60)
+  r.PK_Num_Livro AS matricula,
+  rec.PK_Recepcao AS protocolo,
+  rec.NumPrenotacao AS numPrenotacao,
+  LTRIM(RTRIM(ISNULL(rec.ProtocoloEntidade, ''))) AS protocoloCentral,
+  rec.DtRecep,
+  rec.DtPrenotacao,
+  rec.TipoPrenotacao,
+  tp.TipoPrenotacao AS tipoPrenotacaoDesc,
+  tp.NuncaExpira,
+  tp.Prenota,
+  tp.Duvida,
+  rec.DtExpiraPrn,
+  rec.DtCancelamento,
+  rec.FlagCancelamento,
+  rec.FlagCancelPedPArte,
+  rec.FlagRetirada,
+  rec.FlagExpiraPrn,
+  rec.DtParalisacao,
+  rec.DtEnvioJudicial,
+  rec.DtCancelJudicial,
+  t.DtRetirada,
+  t.DtDevolucao,
+  t.DataUltimoRegistro,
+  t.QtdAtos
+FROM dbo.tblWRIReal r WITH (NOLOCK)
+INNER JOIN dbo.tblWRITitulosReal tr WITH (NOLOCK)
+  ON tr.FK_tblWRIReal_Id = r.PK_Id
+INNER JOIN dbo.tblWRITitulos t WITH (NOLOCK)
+  ON t.FK_tblWRIRecepcaoFlagRecepcao = tr.FK_tblWRIRecepcaoFlagRecepcao
+ AND t.FK_tblWRIRecepcaoRecepcao = tr.FK_tblWRIRecepcaoRecepcao
+ AND t.PK_SeqTitulo = tr.PK_SeqTitulo
+INNER JOIN dbo.tblWRIRecepcao rec WITH (NOLOCK)
+  ON rec.PK_FlagRecepcao = t.FK_tblWRIRecepcaoFlagRecepcao
+ AND rec.PK_Recepcao = t.FK_tblWRIRecepcaoRecepcao
+LEFT JOIN dbo.tblWRITipoPrenotacao tp WITH (NOLOCK)
+  ON tp.PK_ID = rec.TipoPrenotacao
+WHERE r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro IN (${inClause})
+  AND rec.PK_FlagRecepcao = 1
+  AND (@Proto = 0 OR rec.PK_Recepcao <> @Proto)
+  AND (
+    (
+      rec.DtCancelamento IS NULL
+      AND ISNULL(rec.FlagCancelamento, 'N') <> 'S'
+      AND t.DataUltimoRegistro IS NULL
+      AND (
+        rec.DtExpiraPrn IS NULL
+        OR rec.DtExpiraPrn >= CAST(GETDATE() AS date)
+        OR ISNULL(tp.NuncaExpira, 0) = 1
+      )
+    )
+    OR rec.DtRecep >= DATEADD(DAY, -7, GETDATE())
+  )
+ORDER BY rec.PK_Recepcao DESC;`,
+        compParams,
+      );
+      webriOk = true;
+
+      // Deduplicação obrigatória por (matricula, protocolo): tblWRITitulosReal pode retornar múltiplas linhas.
+      const dedup = new Map<string, Record<string, unknown>[]>();
+      for (const row of compRows) {
+        const mat = parsePositiveInt(row.matricula, 9_999_999);
+        const proto = parsePositiveInt(row.protocolo);
+        if (mat === null || proto === null) continue;
+        if (protocoloAtual !== null && proto === protocoloAtual) continue;
+        const key = `${mat}:${proto}`;
+        const list = dedup.get(key);
+        if (list) list.push(row);
+        else dedup.set(key, [row]);
+      }
+
+      for (const [key, group] of dedup.entries()) {
+        const [matStr, protoStr] = key.split(':');
+        const mat = Number(matStr);
+        const proto = Number(protoStr);
+        const first = group[0];
+
+        const flagCancelamento = group.some((g) => normalizeCharFlag(g.FlagCancelamento));
+        const flagCancelPedParte = group.some((g) => normalizeCharFlag(g.FlagCancelPedPArte));
+        const flagRetirada = group.some((g) => normalizeCharFlag(g.FlagRetirada));
+        const flagExpiraPrn = group.some((g) => normalizeCharFlag(g.FlagExpiraPrn));
+        const nuncaExpira = toBool(first.NuncaExpira);
+        const duvida = toBool(first.Duvida);
+        const tipoPrenotacao = toOptInt(first.TipoPrenotacao);
+        const dtRecep = sanitizeWebriDateTimeBrt(first.DtRecep);
+        const dtPrenotacao = sanitizeWebriDateTimeBrt(first.DtPrenotacao);
+        const dtExpiraPrn = sanitizeWebriDateOnly(first.DtExpiraPrn);
+        const dtCancelamento = sanitizeWebriDateTimeBrt(first.DtCancelamento);
+        const dtParalisacao = sanitizeWebriDateTimeBrt(first.DtParalisacao);
+        const dtEnvioJudicial = sanitizeWebriDateTimeBrt(first.DtEnvioJudicial);
+        const dtCancelJudicial = sanitizeWebriDateTimeBrt(first.DtCancelJudicial);
+
+        let dtRetirada: string | null = null;
+        let dtDevolucao: string | null = null;
+        let dataUltimoRegistro: string | null = null;
+        let qtdAtosTotal = 0;
+        let linhasRegistradas = 0;
+
+        for (const g of group) {
+          dtRetirada = pickLaterIso(dtRetirada, sanitizeWebriDateOnly(g.DtRetirada));
+          dtDevolucao = pickLaterIso(dtDevolucao, sanitizeWebriDateOnly(g.DtDevolucao));
+          const dReg = sanitizeWebriDateTimeBrt(g.DataUltimoRegistro);
+          if (dReg) {
+            linhasRegistradas++;
+            dataUltimoRegistro = pickLaterIso(dataUltimoRegistro, dReg);
+          }
+          qtdAtosTotal += Math.max(0, toOptInt(g.QtdAtos) ?? 0);
+        }
+
+        // Mantém ativa se qualquer linha do título ainda não foi registrada
+        const allTitulosRegistrados = linhasRegistradas === group.length && qtdAtosTotal > 0;
+        const situacao = classifySituacao({
+          flagCancelamento,
+          flagCancelPedParte,
+          dtCancelamento,
+          dtCancelJudicial,
+          allTitulosRegistrados,
+          qtdAtosTotal,
+          flagExpiraPrn,
+          nuncaExpira,
+          dtExpiraPrn,
+          dtParalisacao,
+          dtEnvioJudicial,
+          duvida,
+          flagRetirada,
+          dtRetirada,
+          dtDevolucao,
+          hojeBrt,
+        });
+
+        const ativo =
+          situacao === 'ABERTO' ||
+          situacao === 'RETIRADO_EM_EXIGENCIA' ||
+          situacao === 'PARALISADO_OU_JUDICIAL';
+
+        const relacaoComAtual: WebriContraditorioConcorrenteDTO['relacaoComAtual'] =
+          protocoloAtual !== null
+            ? proto < protocoloAtual
+              ? 'ANTERIOR_PRIORITARIO'
+              : 'POSTERIOR_CONCORRENTE'
+            : 'CONCORRENTE';
+
+        const dtRecepMs = parseIsoEpochMs(dtRecep);
+        const entrouAposRoboSiplania = Boolean(
+          roboMs !== null && dtRecepMs !== null && dtRecepMs > roboMs,
+        );
+
+        const tipoEspecialBloqueio =
+          (tipoPrenotacao !== null && TIPOS_PRENOTACAO_BLOQUEIO.has(tipoPrenotacao)) ||
+          duvida ||
+          Boolean(dtParalisacao) ||
+          Boolean(dtEnvioJudicial);
+
+        concorrentesDto.push({
+          matricula: mat,
+          protocolo: proto,
+          numPrenotacao: toOptInt(first.numPrenotacao),
+          protocoloEntidade: toOptString(first.protocoloCentral),
+          situacao,
+          ativo,
+          relacaoComAtual,
+          tipoPrenotacao,
+          tipoPrenotacaoDesc: toOptString(first.tipoPrenotacaoDesc),
+          tipoEspecialBloqueio,
+          dtRecep,
+          dtPrenotacao,
+          dtExpiraPrn,
+          dtRetirada,
+          dtDevolucao,
+          dataUltimoRegistro,
+          entrouAposRoboSiplania,
+        });
+      }
+
+      concorrentesDto.sort((a, b) => {
+        if (a.ativo !== b.ativo) return a.ativo ? -1 : 1;
+        if (a.entrouAposRoboSiplania !== b.entrouAposRoboSiplania) {
+          return a.entrouAposRoboSiplania ? -1 : 1;
+        }
+        return b.protocolo - a.protocolo;
+      });
+    } catch (err) {
+      avisosDegradacao.push(sanitizeDegradacaoError('Consulta de protocolos concorrentes', err));
+    }
+  }
+
+  // Avaliação determinística do semáforo e alertas
+  let hasCritico = false;
+  let hasAtencao = avisosDegradacao.length > 0;
+
+  if (protocoloAtualDto) {
+    if (protocoloAtualDto.situacao === 'CANCELADO') {
+      hasCritico = true;
+      alertas.push({
+        nivel: 'CRITICO',
+        codigo: 'PROTOCOLO_CANCELADO',
+        titulo: `Protocolo #${protocoloAtualDto.protocolo} está CANCELADO no WebRI`,
+        detalhe: protocoloAtualDto.dtCancelamento
+          ? `Cancelamento registrado em ${formatDateBrFromIso(protocoloAtualDto.dtCancelamento)}.`
+          : 'Flag de cancelamento ativa no WebRI.',
+        protocolo: protocoloAtualDto.protocolo,
+      });
+    } else if (protocoloAtualDto.situacao === 'EXPIRADO') {
+      hasCritico = true;
+      alertas.push({
+        nivel: 'CRITICO',
+        codigo: 'PROTOCOLO_EXPIRADO',
+        titulo: `Prenotação #${protocoloAtualDto.protocolo} EXPIRADA`,
+        detalhe: protocoloAtualDto.dtExpiraPrn
+          ? `Validade encerrada em ${formatDateBrFromIso(protocoloAtualDto.dtExpiraPrn)}.`
+          : 'Flag de expiração de prenotação ativa no WebRI.',
+        protocolo: protocoloAtualDto.protocolo,
+      });
+    } else if (protocoloAtualDto.situacao === 'REGISTRADO') {
+      hasCritico = true;
+      alertas.push({
+        nivel: 'CRITICO',
+        codigo: 'PROTOCOLO_JA_REGISTRADO',
+        titulo: `Protocolo #${protocoloAtualDto.protocolo} já consta como REGISTRADO`,
+        detalhe: `${protocoloAtualDto.qtdAtosTotal} ato(s) contabilizado(s)${
+          protocoloAtualDto.dataUltimoRegistro
+            ? ` em ${formatDateBrFromIso(protocoloAtualDto.dataUltimoRegistro)}`
+            : ''
+        }.`,
+        protocolo: protocoloAtualDto.protocolo,
+      });
+    } else if (protocoloAtualDto.situacao === 'PARALISADO_OU_JUDICIAL') {
+      hasAtencao = true;
+      alertas.push({
+        nivel: 'ATENCAO',
+        codigo: 'PROTOCOLO_PARALISADO_JUDICIAL',
+        titulo: `Protocolo #${protocoloAtualDto.protocolo} com paralisação ou trâmite judicial`,
+        detalhe:
+          protocoloAtualDto.obsParalisacao ||
+          'Confira o andamento de dúvida/paralisação diretamente no WebRI antes de decidir.',
+        protocolo: protocoloAtualDto.protocolo,
+      });
+    } else if (protocoloAtualDto.situacao === 'RETIRADO_EM_EXIGENCIA') {
+      hasAtencao = true;
+      alertas.push({
+        nivel: 'ATENCAO',
+        codigo: 'PROTOCOLO_RETIRADO_EXIGENCIA',
+        titulo: `Protocolo #${protocoloAtualDto.protocolo} consta como retirado / em exigência`,
+        detalhe: protocoloAtualDto.dtDevolucao
+          ? `Última devolução em ${formatDateBrFromIso(protocoloAtualDto.dtDevolucao)}.`
+          : 'Confirme eventual reentrada e prazo de prenotação no WebRI.',
+        protocolo: protocoloAtualDto.protocolo,
+      });
+    }
+  } else if (protocoloAtual !== null && webriOk) {
+    hasAtencao = true;
+  }
+
+  if (matriculasConsultadas.length === 0) {
+    hasAtencao = true;
+    alertas.push({
+      nivel: 'ATENCAO',
+      codigo: 'SEM_MATRICULA_LV2',
+      titulo: 'Nenhuma matrícula LV2 vinculada para checagem de contraditório',
+      detalhe: 'Vincule ou informe a matrícula no WebRI para verificar protocolos concorrentes.',
+    });
+  }
+
+  for (const m of matriculasDto) {
+    if (m.encerrada) {
+      hasCritico = true;
+      alertas.push({
+        nivel: 'CRITICO',
+        codigo: 'MATRICULA_ENCERRADA',
+        titulo: `Matrícula ${m.matricula} consta como ENCERRADA`,
+        detalhe: m.livroEncerradoData
+          ? `Encerramento registrado em ${formatDateBrFromIso(m.livroEncerradoData)}.`
+          : 'Verifique matrícula de destino antes de prosseguir.',
+        matricula: m.matricula,
+      });
+    }
+    if (m.bloqueioAtivo) {
+      hasCritico = true;
+      alertas.push({
+        nivel: 'CRITICO',
+        codigo: 'MATRICULA_BLOQUEADA',
+        titulo: `Matrícula ${m.matricula} possui BLOQUEIO ativo no WebRI`,
+        detalhe: `Bloqueio em ${formatDateBrFromIso(m.dataBloqueio || m.dataBloqueioImovel)}.`,
+        matricula: m.matricula,
+      });
+    }
+    if (m.novoAtoAposSiplania) {
+      hasCritico = true;
+      alertas.push({
+        nivel: 'CRITICO',
+        codigo: 'NOVO_ATO_APOS_SIPLANIA',
+        titulo: `Novo ato detectado na Matrícula ${m.matricula} após o SiplanIA`,
+        detalhe: `WebRI está na sequência ${m.ultimoSeqAtoWebri} enquanto o SiplanIA registra ${m.ultimoSeqAtoSiplania}. Releia a matrícula atualizada.`,
+        matricula: m.matricula,
+      });
+    }
+    if (m.temContrLivro && !m.bloqueioAtivo) {
+      hasAtencao = true;
+      alertas.push({
+        nivel: 'ATENCAO',
+        codigo: 'MATRICULA_CONTRADITORIO_LIVRO',
+        titulo: `Sinalização de contraditório no livro na Matrícula ${m.matricula}`,
+        detalhe: 'Confira averbações, indisponibilidades e prenotações em curso no WebRI.',
+        matricula: m.matricula,
+      });
+    }
+  }
+
+  for (const c of concorrentesDto) {
+    if (c.entrouAposRoboSiplania && (c.ativo || c.situacao === 'REGISTRADO')) {
+      hasCritico = true;
+      alertas.push({
+        nivel: 'CRITICO',
+        codigo: 'NOVO_PROTOCOLO_POS_ROBO',
+        titulo: `Protocolo #${c.protocolo} ingressou na Mat. ${c.matricula} APÓS o robô do SiplanIA`,
+        detalhe: `Entrada em ${formatDateBrFromIso(c.dtRecep)} (${c.tipoPrenotacaoDesc || c.situacao}). Janela cega horária detectada ao vivo.`,
+        matricula: c.matricula,
+        protocolo: c.protocolo,
+      });
+    } else if (c.ativo && c.tipoEspecialBloqueio) {
+      hasCritico = true;
+      alertas.push({
+        nivel: 'CRITICO',
+        codigo: 'CONCORRENTE_BLOQUEIO_INDISP',
+        titulo: `Bloqueio/Indisponibilidade/Dúvida #${c.protocolo} na Mat. ${c.matricula}`,
+        detalhe: `${c.tipoPrenotacaoDesc || 'Restrição especial'} em aberto (entrada: ${formatDateBrFromIso(c.dtRecep)}).`,
+        matricula: c.matricula,
+        protocolo: c.protocolo,
+      });
+    } else if (c.ativo && c.relacaoComAtual === 'ANTERIOR_PRIORITARIO') {
+      hasCritico = true;
+      alertas.push({
+        nivel: 'CRITICO',
+        codigo: 'CONCORRENTE_ANTERIOR_PRIORITARIO',
+        titulo: `Protocolo anterior #${c.protocolo} em aberto na Mat. ${c.matricula}`,
+        detalhe: `Precedência legal (LRP arts. 186 e 191). Situação: ${c.situacao} · entrada: ${formatDateBrFromIso(c.dtRecep)}.`,
+        matricula: c.matricula,
+        protocolo: c.protocolo,
+      });
+    } else if (c.ativo && c.relacaoComAtual === 'POSTERIOR_CONCORRENTE') {
+      hasAtencao = true;
+      alertas.push({
+        nivel: 'ATENCAO',
+        codigo: 'CONCORRENTE_POSTERIOR',
+        titulo: `Protocolo posterior #${c.protocolo} na fila da Mat. ${c.matricula}`,
+        detalhe: `${c.tipoPrenotacaoDesc || c.situacao} · entrada em ${formatDateBrFromIso(c.dtRecep)}.`,
+        matricula: c.matricula,
+        protocolo: c.protocolo,
+      });
+    }
+  }
+
+  const semaforo: SemaforoContraditorioWebri = hasCritico
+    ? 'VERMELHO'
+    : hasAtencao || !webriOk
+    ? 'AMARELO'
+    : 'VERDE';
+
+  return {
+    webriOk,
+    consultadoEm,
+    duracaoMs: Date.now() - startedAt,
+    semaforo,
+    protocoloConsultado: protocoloAtual,
+    siplaniaRoboAtualizadoEm,
+    matriculasConsultadas,
+    protocoloAtual: protocoloAtualDto,
+    matriculas: matriculasDto,
+    concorrentes: concorrentesDto,
+    alertas,
+    avisosDegradacao,
+  };
+}

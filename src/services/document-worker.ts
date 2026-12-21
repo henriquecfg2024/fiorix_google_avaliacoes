@@ -47,6 +47,7 @@ import {
   consultarPaginasOcrDocumentoSiplanIaReadOnly,
   listarFilaProcessosSiplanIaReadOnly,
 } from '../db/siplania-qualificacao-readonly.js';
+import { consultarContraditorioAoVivoWebriReadOnly } from '../db/webri-contraditorio-readonly.js';
 
 interface ClaimedJob {
   id: string;
@@ -105,6 +106,7 @@ export interface DocumentWorkerTelemetry {
     qualificacao_fila: number;
     qualificacao_dossie: number;
     qualificacao_documento_ocr: number;
+    qualificacao_contraditorio_webri: number;
   };
   fileServer: EstatisticasServidorArquivos | null;
   searchEngine: DocumentSearchTelemetry | null;
@@ -315,6 +317,12 @@ function buildJobTargetIdentity(job: ClaimedJob): { key: string; label: string }
       label: 'OCR de Documento (SiplanIA)',
     };
   }
+  if (jobType === 'qualificacao_contraditorio_webri') {
+    return {
+      key: 'qualificacao_contraditorio_webri::webri',
+      label: 'Contraditório ao Vivo (SRVSQL\\WEBRI)',
+    };
+  }
   if (job.rootId && job.relativePath) {
     const cleanRel = job.relativePath.replace(/\\/g, '/').trim();
     const base = path.basename(cleanRel) || cleanRel;
@@ -382,6 +390,7 @@ const workerRuntime = {
     qualificacao_fila: 0,
     qualificacao_dossie: 0,
     qualificacao_documento_ocr: 0,
+    qualificacao_contraditorio_webri: 0,
   },
 };
 
@@ -903,6 +912,15 @@ export function startDocumentWorker(): () => void {
               limitePaginas: payload.limitePaginas,
             });
             result = { ok: true, paginas, coletadoEm: new Date().toISOString() };
+          } else if (job.type === 'qualificacao_contraditorio_webri') {
+            let payload: Record<string, unknown> = {};
+            try {
+              payload = JSON.parse(job.query || '{}') as Record<string, unknown>;
+            } catch {
+              throw new Error('Parâmetros inválidos para consulta de contraditório ao vivo no WEBRI.');
+            }
+            const contraditorioWebri = await consultarContraditorioAoVivoWebriReadOnly(payload);
+            result = { ok: true, contraditorioWebri, coletadoEm: new Date().toISOString() };
           } else {
             result = await searchDocuments(activeRoots, job.query || '');
           }
