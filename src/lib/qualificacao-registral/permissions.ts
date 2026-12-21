@@ -32,6 +32,8 @@ const PAPEIS_COMPETENCIA_REGISTRAL = new Set([
   'ESCREVENTE_AUTORIZADO',
 ]);
 
+export { canAcessarPainelOficial } from '@/lib/qualificacao-registral/painel-oficial-engine';
+
 function isTabelaAutorizacaoPendente(err: unknown): boolean {
   const code = (err as { code?: string })?.code;
   const msg = err instanceof Error ? err.message : String(err ?? '');

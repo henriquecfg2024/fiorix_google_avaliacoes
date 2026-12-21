@@ -136,6 +136,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/(dashboard)/qualificacao-registral/page.tsx': page('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Mesa de Qualificação Registral (leitura SiplanIA + Radar Normativo + Gate Nominal).' }),
   'app/(dashboard)/qualificacao-registral/modelos-nota/page.tsx': page('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Biblioteca curada de modelos de Nota Devolutiva com trava de vigência normativa.' }),
   'app/(dashboard)/qualificacao-registral/base-ia/page.tsx': page('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Base Jurídica Vetorial fiorix_ia (pgvector) e Consultor Registral com citação de fonte.' }),
+  'app/(dashboard)/qualificacao-registral/painel-oficial/page.tsx': page('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Cockpit do Oficial / Substituto: fila prioritária do Gate Nominal, indicadores e Correição CGJ-SP.' }),
   'app/(dashboard)/sistema/briefing-matinal/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes', note: 'Briefing Matinal consolidado da infraestrutura (SRVSQL, SRVFILES e SRVSIPLANIA).' }),
   'app/(dashboard)/sistema/infraestrutura/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes', note: 'Hub unificado Central de Infraestrutura (Fase 4A) com redirecionamento RBAC para Briefing, Operações, SRVSQL e Memorial (MASTER).' }),
   'app/(dashboard)/sistema/operacoes/page.tsx': page('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes' }),
@@ -301,6 +302,8 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/qualificacao-registral/exportar-docx/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Exportação .docx (OOXML) exclusivamente do Bloco Externo com auditoria SHA-256.' }),
   'app/api/qualificacao-registral/modelos-nota/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'CRUD curado de cláusulas padrão de Nota Devolutiva e contagem de uso.' }),
   'app/api/qualificacao-registral/assistente-ia/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Busca híbrida pgvector+FTS+RRF, consultor Closed-Book e sincronização do Radar para fiorix_ia.' }),
+  'app/api/qualificacao-registral/painel-oficial/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'KPIs reais, fila do Gate Nominal, devoluções por fator e auditoria WORM do Painel do Oficial.' }),
+  'app/api/qualificacao-registral/painel-oficial/export-csv/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Exportação CSV UTF-8 BOM sanitizada contra Formula Injection para Correição CGJ-SP.' }),
 
   'app/api/aprenda-mais/agenda-resumo/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Resumo de normativas publicadas do departamento do usuário para card e resumo da Agenda Inteligente.' }),
   'app/api/aprenda-mais/assistente/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Tira-dúvidas determinístico via FAQ e taxEngine7RI com rate-limit e mascaramento PII.' }),

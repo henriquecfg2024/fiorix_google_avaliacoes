@@ -933,8 +933,10 @@ export function MesaQualificacaoClient({
     }
   }, []);
 
-  const abrirDossie = useCallback(
-    async (item: QualificacaoProcessoFilaDTO) => {
+  const deepLinkHandledRef = useRef(false);
+
+  const abrirDossiePorId = useCallback(
+    async (recepcaoProcessoId: number) => {
       docAbortRef.current?.abort();
       kenAbortRef.current?.abort();
       revokeDocBlobUrl();
@@ -975,7 +977,7 @@ export function MesaQualificacaoClient({
       setLoadingDossie(true);
 
       const fiorixPromise = fetch(
-        `/api/qualificacao-registral/dossie-fiorix?recepcaoProcessoId=${item.id}`,
+        `/api/qualificacao-registral/dossie-fiorix?recepcaoProcessoId=${recepcaoProcessoId}`,
         { cache: 'no-store' },
       )
         .then(async (r) => {
@@ -994,7 +996,7 @@ export function MesaQualificacaoClient({
 
       try {
         const res = await fetch(
-          `/api/qualificacao-registral/dossie?recepcaoProcessoId=${item.id}`,
+          `/api/qualificacao-registral/dossie?recepcaoProcessoId=${recepcaoProcessoId}`,
           { cache: 'no-store' },
         );
         const body = await res.json();
@@ -1022,6 +1024,21 @@ export function MesaQualificacaoClient({
     },
     [carregarMatriculaKen, revalidarContraditorioWebri, revokeDocBlobUrl, selecionarDocumento, syncFiorixState],
   );
+
+  const abrirDossie = useCallback(
+    (item: QualificacaoProcessoFilaDTO) => abrirDossiePorId(item.id),
+    [abrirDossiePorId],
+  );
+
+  useEffect(() => {
+    if (deepLinkHandledRef.current || typeof window === 'undefined') return;
+    const raw = new URLSearchParams(window.location.search).get('recepcaoProcessoId');
+    if (!raw) return;
+    const parsedId = Number(raw);
+    if (!Number.isInteger(parsedId) || parsedId <= 0) return;
+    deepLinkHandledRef.current = true;
+    void abrirDossiePorId(parsedId);
+  }, [abrirDossiePorId]);
 
   const obterMinutaPrincipalTexto = useCallback((): string => {
     if (!dossie || dossie.atos.length === 0) return dossieFiorix?.minutaTexto || '';

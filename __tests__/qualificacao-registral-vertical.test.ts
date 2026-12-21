@@ -49,6 +49,16 @@ import {
   mapearStatusRadarParaIa,
   validarCitacoesClosedBook,
 } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
+import { filterNavigationByRole } from '@/lib/navigation/permissions';
+import {
+  agregarDevolucoesPorFator,
+  agregarProdutividadeQualificadores,
+  canAcessarPainelOficial,
+  classificarUrgenciaPrazo,
+  gerarCsvCorreicaoCgjSp,
+  ordenarFilaGatePrioritaria,
+  type PainelOficialDossieItemDTO,
+} from '@/lib/qualificacao-registral/painel-oficial-engine';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -88,6 +98,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'app/(dashboard)/qualificacao-registral/page.tsx',
       'app/(dashboard)/qualificacao-registral/modelos-nota/page.tsx',
       'app/(dashboard)/qualificacao-registral/base-ia/page.tsx',
+      'app/(dashboard)/qualificacao-registral/painel-oficial/page.tsx',
       'app/api/qualificacao-registral/fila/route.ts',
       'app/api/qualificacao-registral/dossie/route.ts',
       'app/api/qualificacao-registral/contraditorio-webri/route.ts',
@@ -98,6 +109,8 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'app/api/qualificacao-registral/exportar-docx/route.ts',
       'app/api/qualificacao-registral/modelos-nota/route.ts',
       'app/api/qualificacao-registral/assistente-ia/route.ts',
+      'app/api/qualificacao-registral/painel-oficial/route.ts',
+      'app/api/qualificacao-registral/painel-oficial/export-csv/route.ts',
     ]) {
       expect(ROUTE_ACCESS_INVENTORY[key]).toBeDefined();
     }
@@ -125,6 +138,31 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(baseIaItem?.href).toBe('/qualificacao-registral/base-ia');
     expect(baseIaItem?.structuralRoles).not.toContain('RH');
     expect(baseIaItem?.structuralRoles).not.toContain('VISITANTE');
+
+    const painelItem = qrGroup?.items.find((i) => i.id === 'qualificacao_painel_oficial');
+    expect(painelItem?.label).toBe('Painel do Oficial');
+    expect(painelItem?.href).toBe('/qualificacao-registral/painel-oficial');
+    expect(painelItem?.structuralRoles).toEqual(['MASTER', 'ADMIN', 'SUBSTITUTO']);
+    expect(painelItem?.structuralRoles).not.toContain('RH');
+    expect(painelItem?.structuralRoles).not.toContain('VISITANTE');
+    expect(painelItem?.structuralRoles).not.toContain('USER');
+    expect(painelItem?.structuralRoles).not.toContain('COLABORADOR');
+    expect(painelItem?.structuralRoles).not.toContain('FINANCEIRO');
+
+    const colabGroups = filterNavigationByRole('COLABORADOR');
+    expect(
+      colabGroups.qualificacaoRegistral?.items.some(
+        (i) => i.href === '/qualificacao-registral/painel-oficial',
+      ),
+    ).toBe(false);
+    for (const role of ['SUBSTITUTO', 'ADMIN', 'MASTER']) {
+      const roleGroups = filterNavigationByRole(role);
+      expect(
+        roleGroups.qualificacaoRegistral?.items.some(
+          (i) => i.href === '/qualificacao-registral/painel-oficial',
+        ),
+      ).toBe(true);
+    }
   });
 
   it('mapeia caminhos do SiplanIA e matrículas LV2 com proteção contra path traversal', () => {
@@ -841,5 +879,139 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(migIaCode).toContain('REVOKE ALL ON TABLE fiorix_ia.ia_norma FROM PUBLIC, anon, authenticated;');
     expect(migIaCode).toContain('ENABLE ROW LEVEL SECURITY;');
     expect(migIaCode).not.toMatch(/FORCE\s+ROW\s+LEVEL\s+SECURITY/i);
+  });
+
+  it('Painel do Oficial & Correição CGJ-SP: urgência, priorização, fatores, CSV anti-Formula Injection e RBAC', () => {
+    const now = new Date('2026-12-21T15:00:00.000Z');
+    expect(classificarUrgenciaPrazo('2026-12-19T12:00:00.000Z', now).nivel).toBe('VENCIDO');
+    expect(classificarUrgenciaPrazo('2026-12-21T12:00:00.000Z', now)).toMatchObject({
+      nivel: 'URGENTE_3D',
+      diasRestantes: 0,
+      label: 'Vence hoje',
+    });
+    expect(classificarUrgenciaPrazo('2026-12-23T12:00:00.000Z', now).nivel).toBe('URGENTE_3D');
+    expect(classificarUrgenciaPrazo('2026-12-26T12:00:00.000Z', now).nivel).toBe('ATENCAO_7D');
+    expect(classificarUrgenciaPrazo('2027-01-05T12:00:00.000Z', now).nivel).toBe('NO_PRAZO');
+    expect(classificarUrgenciaPrazo(null, now).nivel).toBe('SEM_PRAZO');
+
+    const baseItem = (
+      overrides: Partial<PainelOficialDossieItemDTO>,
+    ): PainelOficialDossieItemDTO => ({
+      id: 'd-1',
+      recepcaoProcessoId: 100,
+      numeroProtocolo: '654001',
+      matriculas: ['266433'],
+      naturezaTitulo: 'Escritura',
+      dataLimiteValidade: null,
+      urgencia: classificarUrgenciaPrazo(overrides.dataLimiteValidade ?? null, now),
+      statusCanonico: 'EM_QUALIFICACAO',
+      qualificadorAtualNome: 'Ana Escrevente',
+      iniciadoEm: '2026-12-20T12:00:00.000Z',
+      ultimaAtividadeEm: '2026-12-21T12:00:00.000Z',
+      contraditorioAoVivoConfirmado: false,
+      contraditorioConfirmadoPorNome: null,
+      contraditorioConfirmadoEm: null,
+      gateDecisao: null,
+      gateUsuarioNome: null,
+      gatePapelRegistral: null,
+      gateHashMinutaAprovada: null,
+      gateJustificativa: null,
+      gateDecididoEm: null,
+      minutaHashSha256: 'hash-minuta-abc123',
+      notaDevolutivaHashSha256: null,
+      qtdExigencias: 0,
+      fatoresExigencia: [],
+      checklistOk: 5,
+      checklistTotal: 7,
+      checklistImpeditivos: 0,
+      qtdEventosWorm: 3,
+      qtdExportacoesDocx: 1,
+      ultimaExportacaoHash: 'hash-docx-xyz789',
+      ultimaExportacaoNome: 'minuta.docx',
+      ultimaExportacaoEm: '2026-12-21T13:00:00.000Z',
+      ...overrides,
+    });
+
+    const ordenados = ordenarFilaGatePrioritaria([
+      baseItem({ id: 'hom', statusCanonico: 'HOMOLOGADO_PARA_WEBRI', dataLimiteValidade: '2026-12-20T00:00:00Z' }),
+      baseItem({ id: 'em-sem', statusCanonico: 'EM_QUALIFICACAO', dataLimiteValidade: null }),
+      baseItem({ id: 'em-prazo', statusCanonico: 'EM_QUALIFICACAO', dataLimiteValidade: '2026-12-24T00:00:00Z' }),
+      baseItem({ id: 'bloq-tarde', statusCanonico: 'BLOQUEADO_AGUARDANDO_QUALIFICADOR', dataLimiteValidade: '2026-12-29T00:00:00Z' }),
+      baseItem({ id: 'bloq-cedo', statusCanonico: 'BLOQUEADO_AGUARDANDO_QUALIFICADOR', dataLimiteValidade: '2026-12-22T00:00:00Z' }),
+    ]);
+    expect(ordenados.map((x) => x.id)).toEqual([
+      'bloq-cedo',
+      'bloq-tarde',
+      'em-prazo',
+      'em-sem',
+      'hom',
+    ]);
+
+    const fatores = agregarDevolucoesPorFator([
+      'CONTINUIDADE',
+      'CONTINUIDADE',
+      'FISCAL_TRIBUTARIO',
+      'ESPECIALIDADE',
+    ]);
+    expect(fatores).toHaveLength(6);
+    expect(fatores[0]).toMatchObject({ fator: 'CONTINUIDADE', quantidade: 2, percentual: 50 });
+
+    const prod = agregarProdutividadeQualificadores(
+      [
+        baseItem({ id: '1', qualificadorAtualNome: 'Ana', statusCanonico: 'HOMOLOGADO_PARA_WEBRI' }),
+        baseItem({ id: '2', qualificadorAtualNome: 'Ana', statusCanonico: 'EM_QUALIFICACAO' }),
+        baseItem({ id: '3', qualificadorAtualNome: 'Bruno', statusCanonico: 'DEVOLVIDO_NOTA' }),
+      ],
+      new Map([
+        ['Ana', 7],
+        ['Bruno', 2],
+      ]),
+    );
+    expect(prod[0]).toMatchObject({
+      qualificadorNome: 'Ana',
+      totalDossies: 2,
+      emAndamento: 1,
+      homologados: 1,
+      devolvidos: 0,
+      eventosWorm: 7,
+    });
+
+    const csv = gerarCsvCorreicaoCgjSp([
+      baseItem({
+        numeroProtocolo: '=CMD|\' /C calc\'!A0',
+        naturezaTitulo: '+1+1',
+        qualificadorAtualNome: '-2+3',
+        contraditorioConfirmadoPorNome: '@SUM(A1)',
+        gateHashMinutaAprovada: 'sha256-aprovado',
+      }),
+    ]);
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain(';');
+    expect(csv).toContain(`"'=CMD|' /C calc'!A0"`);
+    expect(csv).toContain(`"'+1+1"`);
+    expect(csv).toContain(`"'-2+3"`);
+    expect(csv).toContain(`"'@SUM(A1)"`);
+    expect(csv).toContain('hash-minuta-abc123');
+    expect(csv).toContain('hash-docx-xyz789');
+
+    expect(canAcessarPainelOficial({ papelSistema: 'MASTER', canHomologarGate: false })).toBe(true);
+    expect(canAcessarPainelOficial({ papelSistema: 'ADMIN', canHomologarGate: false })).toBe(true);
+    expect(canAcessarPainelOficial({ papelSistema: 'SUBSTITUTO', canHomologarGate: false })).toBe(true);
+    expect(canAcessarPainelOficial({ papelSistema: 'COLABORADOR', canHomologarGate: true })).toBe(true);
+    expect(canAcessarPainelOficial({ papelSistema: 'COLABORADOR', canHomologarGate: false })).toBe(false);
+    expect(canAcessarPainelOficial({ papelSistema: 'USER', canHomologarGate: false })).toBe(false);
+    expect(canAcessarPainelOficial({ papelSistema: 'RH', canHomologarGate: false })).toBe(false);
+    expect(canAcessarPainelOficial({ papelSistema: 'VISITANTE', canHomologarGate: false })).toBe(false);
+
+    const painelClientPath = path.join(
+      process.cwd(),
+      'src/components/qualificacao-registral/PainelOficialClient.tsx',
+    );
+    const painelClientSrc = fs.readFileSync(painelClientPath, 'utf8');
+    expect(painelClientSrc).not.toMatch(/<header[\s>]/i);
+    expect(painelClientSrc).not.toMatch(/<nav[\s>]/i);
+    expect(painelClientSrc).toContain('dark:');
+    expect(painelClientSrc).toContain('/qualificacao-registral?recepcaoProcessoId=');
+    expect(painelClientSrc).toContain('/api/qualificacao-registral/painel-oficial/export-csv');
   });
 });

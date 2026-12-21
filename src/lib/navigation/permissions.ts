@@ -149,6 +149,9 @@ export function filterNavigationByRole(
 
       // COLABORADOR: em 'operacional' vê Rastreio, Impressões e Espera; em 'pessoas' vê todo MEU ESPAÇO
       if (isColaborador) {
+        if (key === "qualificacaoRegistral") {
+          return (item as { id?: string }).id !== "qualificacao_painel_oficial";
+        }
         if (key === "operacional") {
           return (
             item.href === "/trajetoria-titulo" ||

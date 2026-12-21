@@ -108,6 +108,17 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         keywords: ['base jurídica', 'base ia', 'fiorix_ia', 'pgvector', 'consultor', 'lrp', 'nscgj', 'itn', 'reforma 2027', 'cnj'],
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
       },
+      {
+        id: 'qualificacao_painel_oficial',
+        label: 'Painel do Oficial',
+        href: '/qualificacao-registral/painel-oficial',
+        groupId: 'qualificacaoRegistral',
+        groupLabel: 'QUALIFICAÇÃO REGISTRAL',
+        iconName: 'ShieldCheck',
+        description: 'Cockpit do Oficial e Substituto: fila prioritária do Gate Nominal, devoluções por fator, produtividade e exportação de Correição CGJ-SP',
+        keywords: ['painel do oficial', 'oficial', 'substituto', 'gate', 'correição', 'cgj', 'auditoria', 'worm', 'relatório', 'qualificação'],
+        structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO'],
+      },
     ],
   },
   {

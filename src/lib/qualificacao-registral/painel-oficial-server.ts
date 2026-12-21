@@ -1,0 +1,372 @@
+import { prisma } from '@/lib/prisma';
+import {
+  FATORES_EXIGENCIA_META,
+  normalizarChecklist,
+  normalizarExigencias,
+  type FatorExigenciaNota,
+  type StatusCanonicoQualificacao,
+} from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  agregarDevolucoesPorFator,
+  agregarProdutividadeQualificadores,
+  calcularInicioPeriodo,
+  classificarUrgenciaPrazo,
+  criarMapaStatusVazio,
+  normalizarPeriodoPainel,
+  ordenarFilaGatePrioritaria,
+  type PainelOficialDossieItemDTO,
+  type PainelOficialModeloTopDTO,
+  type PainelOficialPayloadDTO,
+  type PainelOficialPeriodo,
+} from '@/lib/qualificacao-registral/painel-oficial-engine';
+
+const FATORES_VALIDOS = new Set<string>(Object.keys(FATORES_EXIGENCIA_META));
+
+function isTabelaAusente(err: unknown): boolean {
+  const code = (err as { code?: string })?.code;
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    code === 'P2021' ||
+    code === 'P2022' ||
+    msg.includes('42P01') ||
+    msg.includes('does not exist')
+  );
+}
+
+async function contarConsultasBaseIa(
+  tenantId: string,
+  inicioPeriodo: Date | null,
+): Promise<{ total: number; aviso: string | null }> {
+  try {
+    const rows = inicioPeriodo
+      ? await prisma.$queryRaw<Array<{ total: bigint | number }>>`
+          SELECT COUNT(*)::bigint AS total
+          FROM fiorix_ia.ia_consulta_auditoria
+          WHERE tenant_id = ${tenantId}
+            AND criado_em >= ${inicioPeriodo}
+        `
+      : await prisma.$queryRaw<Array<{ total: bigint | number }>>`
+          SELECT COUNT(*)::bigint AS total
+          FROM fiorix_ia.ia_consulta_auditoria
+          WHERE tenant_id = ${tenantId}
+        `;
+    const raw = rows[0]?.total ?? 0;
+    return { total: Number(raw) || 0, aviso: null };
+  } catch (err) {
+    if (isTabelaAusente(err)) {
+      return {
+        total: 0,
+        aviso: 'Auditoria da base fiorix_ia ainda não inicializada neste ambiente.',
+      };
+    }
+    return {
+      total: 0,
+      aviso: 'Não foi possível consultar a contagem de auditoria da base fiorix_ia.',
+    };
+  }
+}
+
+export async function carregarPainelOficial(params: {
+  tenantId: string;
+  periodo?: PainelOficialPeriodo | string | null;
+  statusFiltro?: string | null;
+  qualificadorFiltro?: string | null;
+  busca?: string | null;
+}): Promise<PainelOficialPayloadDTO> {
+  const now = new Date();
+  const periodo = normalizarPeriodoPainel(params.periodo);
+  const inicioPeriodo = calcularInicioPeriodo(periodo, now);
+  const avisosDegradacao: string[] = [];
+
+  let tenantNome = '7º RI São Paulo';
+  try {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: params.tenantId },
+      select: { name: true },
+    });
+    if (tenant?.name) tenantNome = tenant.name;
+  } catch {
+    // Mantém rótulo padrão resiliente
+  }
+
+  let dossieRows: Array<{
+    id: string;
+    recepcaoProcessoId: number;
+    numeroProtocolo: string;
+    matriculasJson: unknown;
+    naturezaTitulo: string | null;
+    dataLimiteValidade: Date | null;
+    statusCanonico: string;
+    qualificadorAtualNome: string | null;
+    iniciadoEm: Date;
+    ultimaAtividadeEm: Date;
+    checklistJson: unknown;
+    exigenciasJson: unknown;
+    notaDevolutivaHashSha256: string | null;
+    minutaHashSha256: string | null;
+    contraditorioAoVivoConfirmado: boolean;
+    contraditorioConfirmadoPorNome: string | null;
+    contraditorioConfirmadoEm: Date | null;
+    gateDecisao: string | null;
+    gateUsuarioNome: string | null;
+    gatePapelRegistral: string | null;
+    gateHashMinutaAprovada: string | null;
+    gateJustificativa: string | null;
+    gateDecididoEm: Date | null;
+    _count: { anotacoes: number; exportacoes: number };
+    exportacoes: Array<{ hashSha256: string; nomeArquivo: string; createdAt: Date }>;
+  }> = [];
+
+  let anotacoesGroup: Array<{ usuarioNome: string; _count: { _all: number } }> = [];
+  let modelosRows: Array<{
+    id: string;
+    codigo: string;
+    fator: string;
+    titulo: string;
+    vezesUsada: number;
+    statusCuradoria: string;
+  }> = [];
+
+  const [dossiesRes, anotacoesRes, modelosRes, iaRes] = await Promise.all([
+    prisma.fiorixQualificacaoDossie
+      .findMany({
+        where: {
+          tenantId: params.tenantId,
+          ...(inicioPeriodo ? { ultimaAtividadeEm: { gte: inicioPeriodo } } : {}),
+        },
+        include: {
+          _count: { select: { anotacoes: true, exportacoes: true } },
+          exportacoes: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { hashSha256: true, nomeArquivo: true, createdAt: true },
+          },
+        },
+        orderBy: { ultimaAtividadeEm: 'desc' },
+        take: 500,
+      })
+      .catch((err: unknown) => {
+        if (isTabelaAusente(err)) {
+          avisosDegradacao.push(
+            'Tabela fiorix_qualificacao_dossies ainda não aplicada neste ambiente.',
+          );
+          return [];
+        }
+        throw err;
+      }),
+    prisma.fiorixQualificacaoAnotacao
+      .groupBy({
+        by: ['usuarioNome'],
+        where: {
+          tenantId: params.tenantId,
+          ...(inicioPeriodo ? { createdAt: { gte: inicioPeriodo } } : {}),
+        },
+        _count: { _all: true },
+      })
+      .catch((err: unknown) => {
+        if (isTabelaAusente(err)) return [];
+        throw err;
+      }),
+    prisma.fiorixQualificacaoModeloNota
+      .findMany({
+        where: {
+          tenantId: params.tenantId,
+          ativo: true,
+        },
+        orderBy: [{ vezesUsada: 'desc' }, { codigo: 'asc' }],
+        take: 8,
+        select: {
+          id: true,
+          codigo: true,
+          fator: true,
+          titulo: true,
+          vezesUsada: true,
+          statusCuradoria: true,
+        },
+      })
+      .catch((err: unknown) => {
+        if (isTabelaAusente(err)) {
+          avisosDegradacao.push(
+            'Biblioteca fiorix_qualificacao_modelos_nota ainda não aplicada neste ambiente.',
+          );
+          return [];
+        }
+        throw err;
+      }),
+    contarConsultasBaseIa(params.tenantId, inicioPeriodo),
+  ]);
+
+  dossieRows = dossiesRes;
+  anotacoesGroup = anotacoesRes as Array<{ usuarioNome: string; _count: { _all: number } }>;
+  modelosRows = modelosRes;
+  if (iaRes.aviso) avisosDegradacao.push(iaRes.aviso);
+
+  const porStatus = criarMapaStatusVazio();
+  const todasExigenciasFatores: FatorExigenciaNota[] = [];
+  const qualificadoresSet = new Set<string>();
+
+  let totalEventosWorm = 0;
+  let totalExportacoesDocx = 0;
+  let prazosCriticos = 0;
+
+  const todosDossies: PainelOficialDossieItemDTO[] = dossieRows.map((row) => {
+    const statusCanonico = (
+      row.statusCanonico in porStatus ? row.statusCanonico : 'EM_QUALIFICACAO'
+    ) as StatusCanonicoQualificacao;
+    porStatus[statusCanonico] += 1;
+
+    const matriculas = Array.isArray(row.matriculasJson)
+      ? row.matriculasJson.map((m) => String(m)).filter(Boolean)
+      : [];
+
+    const checklist = normalizarChecklist(row.checklistJson);
+    const checklistOk = checklist.filter((i) => i.status === 'OK').length;
+    const checklistImpeditivos = checklist.filter((i) => i.status === 'IMPEDITIVO').length;
+
+    const exigencias = normalizarExigencias(row.exigenciasJson);
+    const fatoresSet = new Set<FatorExigenciaNota>();
+    for (const ex of exigencias) {
+      todasExigenciasFatores.push(ex.fator);
+      fatoresSet.add(ex.fator);
+    }
+    const fatoresExigencia = Array.from(fatoresSet).sort(
+      (a, b) => FATORES_EXIGENCIA_META[a].order - FATORES_EXIGENCIA_META[b].order,
+    );
+
+    const dataLimiteIso = row.dataLimiteValidade
+      ? row.dataLimiteValidade.toISOString()
+      : null;
+    const urgencia = classificarUrgenciaPrazo(dataLimiteIso, now);
+
+    const isEncerrado =
+      statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+      statusCanonico === 'CONCLUIDO_WEBRI';
+    if (!isEncerrado && (urgencia.nivel === 'VENCIDO' || urgencia.nivel === 'URGENTE_3D')) {
+      prazosCriticos += 1;
+    }
+
+    if (row.qualificadorAtualNome && row.qualificadorAtualNome.trim()) {
+      qualificadoresSet.add(row.qualificadorAtualNome.trim());
+    }
+
+    const qtdEventosWorm = row._count.anotacoes;
+    const qtdExportacoesDocx = row._count.exportacoes;
+    totalEventosWorm += qtdEventosWorm;
+    totalExportacoesDocx += qtdExportacoesDocx;
+
+    const ultimaExp = row.exportacoes[0] ?? null;
+
+    return {
+      id: row.id,
+      recepcaoProcessoId: row.recepcaoProcessoId,
+      numeroProtocolo: row.numeroProtocolo,
+      matriculas,
+      naturezaTitulo: row.naturezaTitulo ?? null,
+      dataLimiteValidade: dataLimiteIso,
+      urgencia,
+      statusCanonico,
+      qualificadorAtualNome: row.qualificadorAtualNome ?? null,
+      iniciadoEm: row.iniciadoEm.toISOString(),
+      ultimaAtividadeEm: row.ultimaAtividadeEm.toISOString(),
+      contraditorioAoVivoConfirmado: row.contraditorioAoVivoConfirmado,
+      contraditorioConfirmadoPorNome: row.contraditorioConfirmadoPorNome ?? null,
+      contraditorioConfirmadoEm: row.contraditorioConfirmadoEm
+        ? row.contraditorioConfirmadoEm.toISOString()
+        : null,
+      gateDecisao: row.gateDecisao ?? null,
+      gateUsuarioNome: row.gateUsuarioNome ?? null,
+      gatePapelRegistral: row.gatePapelRegistral ?? null,
+      gateHashMinutaAprovada: row.gateHashMinutaAprovada ?? null,
+      gateJustificativa: row.gateJustificativa ?? null,
+      gateDecididoEm: row.gateDecididoEm ? row.gateDecididoEm.toISOString() : null,
+      minutaHashSha256: row.minutaHashSha256 ?? null,
+      notaDevolutivaHashSha256: row.notaDevolutivaHashSha256 ?? null,
+      qtdExigencias: exigencias.length,
+      fatoresExigencia,
+      checklistOk,
+      checklistTotal: checklist.length,
+      checklistImpeditivos,
+      qtdEventosWorm,
+      qtdExportacoesDocx,
+      ultimaExportacaoHash: ultimaExp?.hashSha256 ?? null,
+      ultimaExportacaoNome: ultimaExp?.nomeArquivo ?? null,
+      ultimaExportacaoEm: ultimaExp?.createdAt ? ultimaExp.createdAt.toISOString() : null,
+    };
+  });
+
+  const anotacoesPorUsuario = new Map<string, number>();
+  for (const grp of anotacoesGroup) {
+    const nome = (grp.usuarioNome || '').trim() || 'Não atribuído';
+    anotacoesPorUsuario.set(nome, (anotacoesPorUsuario.get(nome) ?? 0) + (grp._count._all || 0));
+  }
+
+  const homologados =
+    porStatus.HOMOLOGADO_PARA_WEBRI + porStatus.CONCLUIDO_WEBRI;
+  const devolvidosNota = porStatus.DEVOLVIDO_NOTA;
+  const decisoesFinais = homologados + devolvidosNota;
+
+  const statusFiltro = String(params.statusFiltro || '').trim().toUpperCase();
+  const qualificadorFiltro = String(params.qualificadorFiltro || '').trim().toLowerCase();
+  const busca = String(params.busca || '').trim().toLowerCase();
+
+  const filtrados = todosDossies.filter((item) => {
+    if (statusFiltro && statusFiltro !== 'TODOS' && item.statusCanonico !== statusFiltro) {
+      return false;
+    }
+    if (qualificadorFiltro && qualificadorFiltro !== 'todos') {
+      const qNome = (item.qualificadorAtualNome || 'não atribuído').toLowerCase();
+      if (qNome !== qualificadorFiltro) return false;
+    }
+    if (busca) {
+      const hay = [
+        item.numeroProtocolo,
+        String(item.recepcaoProcessoId),
+        item.matriculas.join(' '),
+        item.naturezaTitulo ?? '',
+        item.qualificadorAtualNome ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(busca)) return false;
+    }
+    return true;
+  });
+
+  const topModelosNota: PainelOficialModeloTopDTO[] = modelosRows.map((m) => ({
+    id: m.id,
+    codigo: m.codigo,
+    fator: (FATORES_VALIDOS.has(m.fator) ? m.fator : 'FORMALIDADE') as FatorExigenciaNota,
+    titulo: m.titulo,
+    vezesUsada: m.vezesUsada,
+    statusCuradoria: m.statusCuradoria,
+  }));
+
+  return {
+    periodo,
+    geradoEm: now.toISOString(),
+    tenantNome,
+    kpis: {
+      totalDossies: todosDossies.length,
+      emAnaliseOuPendente:
+        porStatus.EM_QUALIFICACAO + porStatus.PENDENTE_CONFERENCIA_VISUAL,
+      aguardandoGate: porStatus.BLOQUEADO_AGUARDANDO_QUALIFICADOR,
+      homologados,
+      devolvidosNota,
+      prazosCriticos,
+      totalEventosWorm,
+      totalExportacoesDocx,
+      consultasBaseIaPeriodo: iaRes.total,
+      taxaHomologacaoPct:
+        decisoesFinais > 0 ? Math.round((homologados / decisoesFinais) * 100) : 0,
+    },
+    porStatus,
+    devolucoesPorFator: agregarDevolucoesPorFator(todasExigenciasFatores),
+    produtividade: agregarProdutividadeQualificadores(todosDossies, anotacoesPorUsuario),
+    topModelosNota,
+    filaPrioritaria: ordenarFilaGatePrioritaria(filtrados),
+    qualificadoresDisponiveis: Array.from(qualificadoresSet).sort((a, b) =>
+      a.localeCompare(b, 'pt-BR'),
+    ),
+    avisosDegradacao,
+  };
+}

@@ -1,0 +1,1115 @@
+'use client';
+
+import React, { useCallback, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowUpRight,
+  BarChart3,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Download,
+  FileCheck2,
+  Filter,
+  Loader2,
+  Printer,
+  RefreshCw,
+  Scale,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  FATORES_EXIGENCIA_META,
+  STATUS_CANONICOS_QUALIFICACAO,
+  statusCanonicoMeta,
+  type StatusCanonicoQualificacao,
+} from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  PAINEL_OFICIAL_PERIODOS,
+  type PainelOficialDossieItemDTO,
+  type PainelOficialPayloadDTO,
+  type PainelOficialPeriodo,
+} from '@/lib/qualificacao-registral/painel-oficial-engine';
+
+interface PainelOficialClientProps {
+  painelInicial: PainelOficialPayloadDTO;
+  papelSistema: string;
+  papelRegistral: string;
+  canHomologarGate: boolean;
+}
+
+type AbaPainelOficial = 'fila' | 'indicadores' | 'correicao';
+
+function formatarDataCurta(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+
+function formatarDataHora(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function truncarHash(hash: string | null | undefined): string {
+  if (!hash) return '—';
+  if (hash.length <= 16) return hash;
+  return `${hash.slice(0, 8)}…${hash.slice(-6)}`;
+}
+
+export function PainelOficialClient({
+  painelInicial,
+  papelSistema,
+  papelRegistral,
+  canHomologarGate,
+}: PainelOficialClientProps) {
+  const [painel, setPainel] = useState<PainelOficialPayloadDTO>(painelInicial);
+  const [aba, setAba] = useState<AbaPainelOficial>('fila');
+  const [periodo, setPeriodo] = useState<PainelOficialPeriodo>(painelInicial.periodo);
+  const [statusFiltro, setStatusFiltro] = useState<string>('TODOS');
+  const [qualificadorFiltro, setQualificadorFiltro] = useState<string>('todos');
+  const [busca, setBusca] = useState<string>('');
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [hashCopiado, setHashCopiado] = useState<string | null>(null);
+
+  const carregarDados = useCallback(
+    async (opts?: {
+      periodo?: PainelOficialPeriodo;
+      status?: string;
+      qualificador?: string;
+      busca?: string;
+    }) => {
+      const p = opts?.periodo ?? periodo;
+      setCarregando(true);
+      setErro(null);
+      try {
+        const qs = new URLSearchParams();
+        qs.set('periodo', p);
+        const res = await fetch(`/api/qualificacao-registral/painel-oficial?${qs.toString()}`, {
+          cache: 'no-store',
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body?.ok || !body?.painel) {
+          setErro(body?.error || 'Não foi possível atualizar o Painel do Oficial.');
+          return;
+        }
+        setPainel(body.painel as PainelOficialPayloadDTO);
+      } catch {
+        setErro('Erro de comunicação ao atualizar o Painel do Oficial.');
+      } finally {
+        setCarregando(false);
+      }
+    },
+    [periodo],
+  );
+
+  const trocarPeriodo = useCallback(
+    (novoPeriodo: PainelOficialPeriodo) => {
+      setPeriodo(novoPeriodo);
+      void carregarDados({ periodo: novoPeriodo });
+    },
+    [carregarDados],
+  );
+
+  const copiarHash = useCallback(async (hash: string) => {
+    try {
+      await navigator.clipboard.writeText(hash);
+      setHashCopiado(hash);
+      setTimeout(() => {
+        setHashCopiado((prev) => (prev === hash ? null : prev));
+      }, 2000);
+    } catch {
+      // Silencioso caso clipboard não esteja disponível
+    }
+  }, []);
+
+  const itensFiltrados = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    const qual = qualificadorFiltro.trim().toLowerCase();
+    return painel.filaPrioritaria.filter((item) => {
+      if (statusFiltro !== 'TODOS' && item.statusCanonico !== statusFiltro) {
+        return false;
+      }
+      if (qual && qual !== 'todos') {
+        const nome = (item.qualificadorAtualNome || 'não atribuído').toLowerCase();
+        if (nome !== qual) return false;
+      }
+      if (q) {
+        const hay = [
+          item.numeroProtocolo,
+          String(item.recepcaoProcessoId),
+          item.matriculas.join(' '),
+          item.naturezaTitulo ?? '',
+          item.qualificadorAtualNome ?? '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [busca, painel.filaPrioritaria, qualificadorFiltro, statusFiltro]);
+
+  const exportCsvUrl = useMemo(() => {
+    const qs = new URLSearchParams();
+    qs.set('periodo', periodo);
+    if (statusFiltro !== 'TODOS') qs.set('status', statusFiltro);
+    if (qualificadorFiltro !== 'todos') qs.set('qualificador', qualificadorFiltro);
+    if (busca.trim()) qs.set('busca', busca.trim());
+    return `/api/qualificacao-registral/painel-oficial/export-csv?${qs.toString()}`;
+  }, [busca, periodo, qualificadorFiltro, statusFiltro]);
+
+  const maxFatorQtd = useMemo(() => {
+    return Math.max(1, ...painel.devolucoesPorFator.map((f) => f.quantidade));
+  }, [painel.devolucoesPorFator]);
+
+  const maxStatusQtd = useMemo(() => {
+    return Math.max(1, ...Object.values(painel.porStatus));
+  }, [painel.porStatus]);
+
+  const filtrosAtivos =
+    statusFiltro !== 'TODOS' || qualificadorFiltro !== 'todos' || busca.trim().length > 0;
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#0B1020] dark:text-slate-100">
+      <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+        {/* Faixa principal (banner acessível) */}
+        <div
+          role="banner"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]"
+        >
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                <Scale className="h-3.5 w-3.5" />
+                <span>Qualificação Registral · Governança do Oficial</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+                  Painel do Oficial &amp; Correição CGJ-SP
+                </h1>
+                <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
+                  {painel.tenantNome}
+                </span>
+                <span
+                  className={
+                    canHomologarGate
+                      ? 'inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                      : 'inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-200'
+                  }
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {canHomologarGate
+                    ? `Fé Pública · ${papelRegistral}`
+                    : `Visão Gerencial · ${papelSistema}`}
+                </span>
+              </div>
+              <p className="max-w-3xl text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
+                Fila prioritária do Gate Nominal (Lei nº 8.935/1994, art. 20), indicadores reais de
+                devolução por fator legal, produtividade da equipe e relatório consolidado de
+                auditoria WORM pronto para correição da CGJ-SP.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1 print:hidden">
+                <Link
+                  href="/qualificacao-registral"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Mesa de Qualificação
+                </Link>
+                <Link
+                  href="/qualificacao-registral/modelos-nota"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  Modelos de Nota
+                </Link>
+                <Link
+                  href="/qualificacao-registral/base-ia"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Base Jurídica IA
+                </Link>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5 sm:items-end print:hidden">
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/10 dark:bg-white/5">
+                {PAINEL_OFICIAL_PERIODOS.map((opt) => {
+                  const ativo = periodo === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => trocarPeriodo(opt.value)}
+                      disabled={carregando}
+                      className={
+                        ativo
+                          ? 'rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition'
+                          : 'rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:text-slate-300 dark:hover:bg-white/10'
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void carregarDados()}
+                  disabled={carregando}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                >
+                  {carregando ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  Atualizar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Imprimir
+                </button>
+                <a
+                  href={exportCsvUrl}
+                  download
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Exportar CSV Correição
+                </a>
+              </div>
+
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Consolidado em {formatarDataHora(painel.geradoEm)} · Zero escrita em .KEN
+              </p>
+            </div>
+          </div>
+
+          {(erro || painel.avisosDegradacao.length > 0) && (
+            <div className="mt-4 space-y-2">
+              {erro && (
+                <div className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{erro}</span>
+                </div>
+              )}
+              {painel.avisosDegradacao.map((aviso, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{aviso}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 6 Cards de KPIs Executivos */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <span>Dossiês</span>
+              <FileCheck2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+              {painel.kpis.totalDossies}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              no período selecionado
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <span>Gate / Análise</span>
+              <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+              {painel.kpis.aguardandoGate + painel.kpis.emAnaliseOuPendente}
+            </p>
+            <p
+              className={
+                painel.kpis.prazosCriticos > 0
+                  ? 'mt-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300'
+                  : 'mt-0.5 text-[11px] text-slate-500 dark:text-slate-400'
+              }
+            >
+              {painel.kpis.prazosCriticos > 0
+                ? `${painel.kpis.prazosCriticos} com prazo crítico (≤ 3d)`
+                : `${painel.kpis.aguardandoGate} aguardando gate`}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <span>Homologados</span>
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-emerald-700 dark:text-emerald-300">
+              {painel.kpis.homologados}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Taxa {painel.kpis.taxaHomologacaoPct}% s/ decisões
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <span>Devolvidos</span>
+              <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-rose-700 dark:text-rose-300">
+              {painel.kpis.devolvidosNota}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              com Nota Devolutiva
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <span>Eventos WORM</span>
+              <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+              {painel.kpis.totalEventosWorm}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              {painel.kpis.totalExportacoesDocx} export. DOCX
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <span>Consultas IA</span>
+              <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+              {painel.kpis.consultasBaseIaPeriodo}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              auditadas em fiorix_ia
+            </p>
+          </div>
+        </div>
+
+        {/* Abas do Cockpit */}
+        <div
+          role="tablist"
+          aria-label="Seções do Painel do Oficial"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-white/10 dark:bg-[#111827] print:hidden"
+        >
+          {(
+            [
+              {
+                id: 'fila' as const,
+                label: 'Fila do Gate',
+                count: itensFiltrados.length,
+                icon: Scale,
+              },
+              {
+                id: 'indicadores' as const,
+                label: 'Indicadores & Fatores',
+                count: painel.produtividade.length,
+                icon: BarChart3,
+              },
+              {
+                id: 'correicao' as const,
+                label: 'Auditoria WORM (Correição)',
+                count: itensFiltrados.length,
+                icon: ShieldCheck,
+              },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const ativo = aba === t.id;
+            return (
+              <button
+                key={t.id}
+                role="tab"
+                type="button"
+                aria-selected={ativo}
+                onClick={() => setAba(t.id)}
+                className={
+                  ativo
+                    ? 'inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition sm:text-sm'
+                    : 'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 sm:text-sm'
+                }
+              >
+                <Icon className="h-4 w-4" />
+                <span>{t.label}</span>
+                <span
+                  className={
+                    ativo
+                      ? 'rounded-full bg-indigo-500 px-2 py-0.5 text-[10px] font-bold text-white'
+                      : 'rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-white/10 dark:text-slate-300'
+                  }
+                >
+                  {t.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Barra de filtros compartilhada para Fila e Correição */}
+        {(aba === 'fila' || aba === 'correicao') && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827] print:hidden">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Buscar por protocolo, matrícula LV2, natureza ou escrevente..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Filter className="h-4 w-4 text-slate-400" />
+                <select
+                  aria-label="Filtrar por status canônico"
+                  value={statusFiltro}
+                  onChange={(e) => setStatusFiltro(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-200"
+                >
+                  <option value="TODOS">Todos os status</option>
+                  {STATUS_CANONICOS_QUALIFICACAO.map((st) => (
+                    <option key={st} value={st}>
+                      {statusCanonicoMeta(st).label}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filtrar por escrevente qualificador"
+                  value={qualificadorFiltro}
+                  onChange={(e) => setQualificadorFiltro(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-200"
+                >
+                  <option value="todos">Todos os qualificadores</option>
+                  {painel.qualificadoresDisponiveis.map((nome) => (
+                    <option key={nome} value={nome.toLowerCase()}>
+                      {nome}
+                    </option>
+                  ))}
+                  <option value="não atribuído">Não atribuído</option>
+                </select>
+
+                {filtrosAtivos && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBusca('');
+                      setStatusFiltro('TODOS');
+                      setQualificadorFiltro('todos');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/10"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Limpar
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ABA 1: FILA DO GATE */}
+        {aba === 'fila' && (
+          <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#111827]">
+            <div className="border-b border-slate-200 px-5 py-3.5 dark:border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Fila Prioritária do Gate Nominal
+                </h2>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {itensFiltrados.length} dossiê(s) ordenado(s) por urgência de atuação e prazo de prenotação
+                </span>
+              </div>
+            </div>
+
+            {itensFiltrados.length === 0 ? (
+              <div className="p-10 text-center">
+                <Scale className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
+                <p className="mt-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  Nenhum dossiê encontrado para o período e filtros selecionados.
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Abra protocolos na Mesa de Qualificação para iniciar dossiês WORM e acompanhá-los aqui.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop table */}
+                <div className="hidden overflow-x-auto lg:block">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                        <th className="px-4 py-3">Protocolo</th>
+                        <th className="px-4 py-3">Matrículas LV2</th>
+                        <th className="px-4 py-3">Prazo Prenotação</th>
+                        <th className="px-4 py-3">Status &amp; Checklist</th>
+                        <th className="px-4 py-3">Contraditório WebRI</th>
+                        <th className="px-4 py-3">Gate Nominal</th>
+                        <th className="px-4 py-3">Qualificador</th>
+                        <th className="px-4 py-3 text-right">Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                      {itensFiltrados.map((item) => (
+                        <FilaDesktopRow key={item.id} item={item} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile cards */}
+                <div className="divide-y divide-slate-100 dark:divide-white/5 lg:hidden">
+                  {itensFiltrados.map((item) => {
+                    const st = statusCanonicoMeta(item.statusCanonico);
+                    return (
+                      <div key={item.id} className="space-y-2.5 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-slate-900 dark:text-white">
+                              #{item.numeroProtocolo}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {item.naturezaTitulo || 'Natureza não informada'}
+                            </p>
+                          </div>
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${item.urgencia.badgeClass}`}
+                          >
+                            {item.urgencia.label}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${st.badgeClass}`}
+                          >
+                            {st.shortLabel}
+                          </span>
+                          {item.matriculas.map((m) => (
+                            <span
+                              key={m}
+                              className="inline-flex rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-mono font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                            >
+                              Mat. {m}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="flex items-center justify-between pt-1 text-xs text-slate-600 dark:text-slate-300">
+                          <span>{item.qualificadorAtualNome || 'Não atribuído'}</span>
+                          <Link
+                            href={`/qualificacao-registral?recepcaoProcessoId=${item.recepcaoProcessoId}`}
+                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                          >
+                            Abrir Estúdio
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ABA 2: INDICADORES & FATORES */}
+        {aba === 'indicadores' && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {/* Devoluções por Fator */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Devoluções por Fator Legal
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Distribuição real das exigências registradas nas Notas Devolutivas do período.
+              </p>
+              <div className="mt-4 space-y-3">
+                {painel.devolucoesPorFator.map((row) => {
+                  const widthPct = Math.round((row.quantidade / maxFatorQtd) * 100);
+                  const meta = FATORES_EXIGENCIA_META[row.fator];
+                  return (
+                    <div key={row.fator} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
+                          {row.label}
+                        </span>
+                        <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                          {row.quantidade} ({row.percentual}%)
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                        <div
+                          className="h-full rounded-full bg-indigo-600 transition-all dark:bg-indigo-400"
+                          style={{ width: `${row.quantidade > 0 ? Math.max(widthPct, 4) : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Funil por Status Canônico */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Funil por Status Canônico
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Situação consolidada dos dossiês de qualificação no período.
+              </p>
+              <div className="mt-4 space-y-3">
+                {STATUS_CANONICOS_QUALIFICACAO.map((st: StatusCanonicoQualificacao) => {
+                  const qtd = painel.porStatus[st] ?? 0;
+                  const widthPct = Math.round((qtd / maxStatusQtd) * 100);
+                  const meta = statusCanonicoMeta(st);
+                  return (
+                    <div key={st} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
+                          {meta.label}
+                        </span>
+                        <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                          {qtd}
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                        <div
+                          className="h-full rounded-full bg-emerald-600 transition-all dark:bg-emerald-400"
+                          style={{ width: `${qtd > 0 ? Math.max(widthPct, 4) : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Produtividade por Escrevente */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Produtividade por Escrevente Qualificador
+                </h2>
+              </div>
+              {painel.produtividade.length === 0 ? (
+                <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                  Ainda não há registros de produtividade no período selecionado.
+                </p>
+              ) : (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:border-white/10 dark:text-slate-400">
+                        <th className="py-2 pr-3">Escrevente</th>
+                        <th className="px-2 py-2 text-center">Dossiês</th>
+                        <th className="px-2 py-2 text-center">Em Análise</th>
+                        <th className="px-2 py-2 text-center">Homolog.</th>
+                        <th className="px-2 py-2 text-center">Devolv.</th>
+                        <th className="py-2 pl-2 text-right">WORM</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                      {painel.produtividade.map((p) => (
+                        <tr key={p.qualificadorNome}>
+                          <td className="py-2.5 pr-3 font-semibold text-slate-800 dark:text-slate-200">
+                            {p.qualificadorNome}
+                          </td>
+                          <td className="px-2 py-2.5 text-center font-mono font-bold text-slate-900 dark:text-white">
+                            {p.totalDossies}
+                          </td>
+                          <td className="px-2 py-2.5 text-center font-mono text-sky-700 dark:text-sky-300">
+                            {p.emAndamento}
+                          </td>
+                          <td className="px-2 py-2.5 text-center font-mono text-emerald-700 dark:text-emerald-300">
+                            {p.homologados}
+                          </td>
+                          <td className="px-2 py-2.5 text-center font-mono text-rose-700 dark:text-rose-300">
+                            {p.devolvidos}
+                          </td>
+                          <td className="py-2.5 pl-2 text-right font-mono text-slate-600 dark:text-slate-400">
+                            {p.eventosWorm}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Cláusulas mais usadas da Biblioteca 7º RI */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Cláusulas Mais Usadas (Biblioteca 7º RI)
+                  </h2>
+                </div>
+                <Link
+                  href="/qualificacao-registral/modelos-nota"
+                  className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                >
+                  Gerenciar biblioteca →
+                </Link>
+              </div>
+              {painel.topModelosNota.length === 0 ? (
+                <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                  Nenhuma cláusula cadastrada ou utilizada ainda.
+                </p>
+              ) : (
+                <ul className="mt-4 divide-y divide-slate-100 dark:divide-white/5">
+                  {painel.topModelosNota.map((m) => (
+                    <li
+                      key={m.id}
+                      className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                            {m.codigo}
+                          </span>
+                          <span
+                            className={`inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${FATORES_EXIGENCIA_META[m.fator].badgeClass}`}
+                          >
+                            {FATORES_EXIGENCIA_META[m.fator].label}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate font-medium text-slate-800 dark:text-slate-200">
+                          {m.titulo}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-slate-800 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
+                        {m.vezesUsada}×
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ABA 3: AUDITORIA WORM (CORREIÇÃO CGJ-SP) */}
+        {aba === 'correicao' && (
+          <div className="space-y-4">
+            <div className="flex flex-col gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                <div>
+                  <p className="font-bold">
+                    Conformidade de Correição CGJ-SP · Trilha Imutável (WORM)
+                  </p>
+                  <p className="mt-0.5 leading-relaxed opacity-90">
+                    A tabela <code className="font-mono">fiorix_qualificacao_anotacoes</code> possui
+                    trigger <code className="font-mono">BEFORE UPDATE OR DELETE</code> no PostgreSQL.
+                    O CSV exportado é sanitizado contra Formula Injection e <strong>não expõe</strong>{' '}
+                    anotações privadas internas — apenas contagens auditáveis e hashes SHA-256.
+                  </p>
+                </div>
+              </div>
+              <a
+                href={exportCsvUrl}
+                download
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 print:hidden"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Baixar CSV UTF-8
+              </a>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#111827]">
+              {itensFiltrados.length === 0 ? (
+                <div className="p-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Nenhum dossiê para exibir no relatório de correição com os filtros atuais.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                        <th className="px-4 py-3">Protocolo / Matrícula</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3">Contraditório Ao Vivo</th>
+                        <th className="px-4 py-3">Decisão Gate Nominal</th>
+                        <th className="px-4 py-3">Hash Minuta / Nota</th>
+                        <th className="px-4 py-3">Último Hash DOCX</th>
+                        <th className="px-4 py-3 text-center">WORM / DOCX</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                      {itensFiltrados.map((item) => {
+                        const st = statusCanonicoMeta(item.statusCanonico);
+                        const primaryHash =
+                          item.gateHashMinutaAprovada ||
+                          item.minutaHashSha256 ||
+                          item.notaDevolutivaHashSha256;
+                        return (
+                          <tr
+                            key={item.id}
+                            className="hover:bg-slate-50 dark:hover:bg-white/5"
+                          >
+                            <td className="px-4 py-3 align-top">
+                              <Link
+                                href={`/qualificacao-registral?recepcaoProcessoId=${item.recepcaoProcessoId}`}
+                                className="font-mono font-bold text-indigo-700 hover:underline dark:text-indigo-300"
+                              >
+                                #{item.numeroProtocolo}
+                              </Link>
+                              <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                {item.matriculas.length > 0
+                                  ? `Mat. ${item.matriculas.join(', ')}`
+                                  : 'Sem matrícula'}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 align-top">
+                              <span
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${st.badgeClass}`}
+                              >
+                                {st.shortLabel}
+                              </span>
+                              <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                                {item.qualificadorAtualNome || 'Não atribuído'}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 align-top">
+                              {item.contraditorioAoVivoConfirmado ? (
+                                <div>
+                                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    Confirmado
+                                  </span>
+                                  <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                    {item.contraditorioConfirmadoPorNome || '—'} ·{' '}
+                                    {formatarDataHora(item.contraditorioConfirmadoEm)}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-amber-700 dark:text-amber-300">Pendente</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 align-top">
+                              {item.gateDecisao ? (
+                                <div>
+                                  <span className="font-semibold text-slate-900 dark:text-white">
+                                    {item.gateDecisao}
+                                  </span>
+                                  <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                    {item.gateUsuarioNome || '—'} ({item.gatePapelRegistral || '—'})
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                    {formatarDataHora(item.gateDecididoEm)}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  Aguardando decisão
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 align-top">
+                              {primaryHash ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void copiarHash(primaryHash)}
+                                  title={primaryHash}
+                                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                                >
+                                  <span>{truncarHash(primaryHash)}</span>
+                                  {hashCopiado === primaryHash ? (
+                                    <Check className="h-3 w-3 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                </button>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 align-top">
+                              {item.ultimaExportacaoHash ? (
+                                <div>
+                                  <button
+                                    type="button"
+                                    onClick={() => void copiarHash(item.ultimaExportacaoHash!)}
+                                    title={item.ultimaExportacaoHash}
+                                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                                  >
+                                    <span>{truncarHash(item.ultimaExportacaoHash)}</span>
+                                    {hashCopiado === item.ultimaExportacaoHash ? (
+                                      <Check className="h-3 w-3 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="h-3 w-3" />
+                                    )}
+                                  </button>
+                                  <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                    {formatarDataHora(item.ultimaExportacaoEm)}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-center align-top font-mono text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                              {item.qtdEventosWorm} / {item.qtdExportacoesDocx}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FilaDesktopRow({ item }: { item: PainelOficialDossieItemDTO }) {
+  const st = statusCanonicoMeta(item.statusCanonico);
+  return (
+    <tr className="transition hover:bg-slate-50 dark:hover:bg-white/5">
+      <td className="px-4 py-3 align-top">
+        <div className="font-mono text-xs font-extrabold text-slate-900 dark:text-white">
+          #{item.numeroProtocolo}
+        </div>
+        <div className="mt-0.5 max-w-[190px] truncate text-[11px] text-slate-500 dark:text-slate-400">
+          {item.naturezaTitulo || 'Natureza não informada'}
+        </div>
+      </td>
+      <td className="px-4 py-3 align-top">
+        <div className="flex flex-wrap gap-1">
+          {item.matriculas.length === 0 ? (
+            <span className="text-slate-400">—</span>
+          ) : (
+            item.matriculas.slice(0, 3).map((m) => (
+              <span
+                key={m}
+                className="inline-flex rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+              >
+                Mat. {m}
+              </span>
+            ))
+          )}
+          {item.matriculas.length > 3 && (
+            <span className="text-[10px] text-slate-500 dark:text-slate-400">
+              +{item.matriculas.length - 3}
+            </span>
+          )}
+        </div>
+      </td>
+      <td className="px-4 py-3 align-top">
+        <span
+          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${item.urgencia.badgeClass}`}
+        >
+          {item.urgencia.label}
+        </span>
+        <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+          {formatarDataCurta(item.dataLimiteValidade)}
+        </div>
+      </td>
+      <td className="px-4 py-3 align-top">
+        <span
+          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.badgeClass}`}
+        >
+          {st.shortLabel}
+        </span>
+        <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+          Checklist {item.checklistOk}/{item.checklistTotal}
+          {item.checklistImpeditivos > 0 && (
+            <span className="ml-1 font-semibold text-rose-700 dark:text-rose-300">
+              · {item.checklistImpeditivos} imp.
+            </span>
+          )}
+        </div>
+      </td>
+      <td className="px-4 py-3 align-top">
+        {item.contraditorioAoVivoConfirmado ? (
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Confirmado
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+            <Clock className="h-3.5 w-3.5" />
+            Pendente
+          </span>
+        )}
+      </td>
+      <td className="px-4 py-3 align-top">
+        {item.gateDecisao ? (
+          <div>
+            <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+              {item.gateDecisao}
+            </span>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+              {item.gateUsuarioNome || '—'}
+            </div>
+          </div>
+        ) : (
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">Aguardando</span>
+        )}
+      </td>
+      <td className="px-4 py-3 align-top">
+        <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+          {item.qualificadorAtualNome || 'Não atribuído'}
+        </div>
+        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          {formatarDataHora(item.ultimaAtividadeEm)}
+        </div>
+      </td>
+      <td className="px-4 py-3 text-right align-top">
+        <Link
+          href={`/qualificacao-registral?recepcaoProcessoId=${item.recepcaoProcessoId}`}
+          className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-indigo-700"
+        >
+          Abrir Estúdio
+          <ArrowUpRight className="h-3.5 w-3.5" />
+        </Link>
+      </td>
+    </tr>
+  );
+}
