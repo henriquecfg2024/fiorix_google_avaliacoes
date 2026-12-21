@@ -1176,7 +1176,7 @@ export function MesaQualificacaoClient({
       setLoadingFiorixDossie(true);
       setLoadingDossie(true);
 
-      // Carrega pré-qualificação salva em segundo plano (com proteção contra troca rápida de protocolo)
+      // Carrega pré-qualificação salva em segundo plano (recalcula automaticamente se cache for de motor anterior)
       if (preQualPorProcesso[recepcaoProcessoId]) {
         setCopilotTab('validacao');
         fetch(`/api/qualificacao-registral/pre-analise?recepcaoProcessoId=${recepcaoProcessoId}`, {
@@ -1184,12 +1184,46 @@ export function MesaQualificacaoClient({
         })
           .then(async (r) => {
             const j = await r.json().catch(() => null);
-            if (
-              activeProcessoIdRef.current === recepcaoProcessoId &&
-              r.ok &&
-              j?.ok &&
-              j.analise
-            ) {
+            if (activeProcessoIdRef.current !== recepcaoProcessoId || !r.ok || !j?.ok) {
+              return;
+            }
+            if (j.motorDesatualizado) {
+              setLoadingPreAnalise(true);
+              try {
+                const rr = await fetch('/api/qualificacao-registral/pre-analise', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    mode: 'por_protocolo',
+                    recepcaoProcessoId,
+                    incluirWebri: true,
+                    usarLlm: false,
+                  }),
+                });
+                const jb = await rr.json().catch(() => null);
+                if (
+                  activeProcessoIdRef.current === recepcaoProcessoId &&
+                  rr.ok &&
+                  jb?.ok &&
+                  jb.analise
+                ) {
+                  setPreAnalise(jb.analise as PreAnaliseResultadoDTO);
+                  if (jb.resumo && typeof jb.resumo === 'object') {
+                    const resumoAtualizado = jb.resumo as PreQualificacaoFilaResumoDTO;
+                    setPreQualPorProcesso((prev) => ({
+                      ...prev,
+                      [resumoAtualizado.recepcaoProcessoId]: resumoAtualizado,
+                    }));
+                  }
+                }
+              } finally {
+                if (activeProcessoIdRef.current === recepcaoProcessoId) {
+                  setLoadingPreAnalise(false);
+                }
+              }
+              return;
+            }
+            if (j.analise) {
               setPreAnalise(j.analise as PreAnaliseResultadoDTO);
             }
           })

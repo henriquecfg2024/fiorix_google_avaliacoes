@@ -1,5 +1,10 @@
 export type PoloParticipacao = 'transmitente' | 'adquirente' | 'interveniente' | 'ato';
 
+export interface DocumentoPessoaDTO {
+  tipo: string | null;
+  numero: string;
+}
+
 export interface ParteParticipanteDTO {
   id: string;
   nome: string;
@@ -10,6 +15,7 @@ export interface ParteParticipanteDTO {
   origem: 'resumo_escritura' | 'ato_processo';
   documentoTipo: string | null;
   documentoNumero: string | null;
+  documentos?: DocumentoPessoaDTO[];
   percentual: string | null;
   estadoCivil: string | null;
   regimeBens: string | null;
@@ -190,12 +196,34 @@ export function normalizarRotuloParticipacao(
   return fallback;
 }
 
-function pickPrimaryDocument(rawDocs: unknown): {
-  tipo: string | null;
-  numero: string | null;
-} {
+function docDedupKey(doc: DocumentoPessoaDTO): string {
+  const tipo = (doc.tipo || '').trim().toUpperCase();
+  const num = onlyDigits(doc.numero) || doc.numero.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '');
+  return `${tipo}:${num}`;
+}
+
+function mergeDocumentosLista(
+  existing: DocumentoPessoaDTO[] | undefined,
+  incoming: DocumentoPessoaDTO[] | undefined,
+): DocumentoPessoaDTO[] {
+  const out: DocumentoPessoaDTO[] = [];
+  const seen = new Set<string>();
+  for (const list of [existing, incoming]) {
+    if (!list) continue;
+    for (const d of list) {
+      if (!d || !d.numero) continue;
+      const key = docDedupKey(d);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ tipo: d.tipo, numero: d.numero });
+    }
+  }
+  return out;
+}
+
+function extractAllDocuments(rawDocs: unknown): DocumentoPessoaDTO[] {
   const docs = safeParseJsonArray(rawDocs);
-  if (docs.length === 0) return { tipo: null, numero: null };
+  if (docs.length === 0) return [];
 
   const candidates = docs
     .map((d) => {
@@ -206,16 +234,23 @@ function pickPrimaryDocument(rawDocs: unknown): {
       if (!numero) return null;
       return { tipo, numero };
     })
-    .filter((d): d is { tipo: string | null; numero: string } => d !== null);
+    .filter((d): d is DocumentoPessoaDTO => d !== null);
 
-  if (candidates.length === 0) return { tipo: null, numero: null };
+  return mergeDocumentosLista(candidates, undefined);
+}
+
+function pickPrimaryDocument(docs: DocumentoPessoaDTO[]): {
+  tipo: string | null;
+  numero: string | null;
+} {
+  if (docs.length === 0) return { tipo: null, numero: null };
 
   const priority = ['CNPJ', 'CPF', 'OAB', 'RG', 'CNH', 'RNE'];
   for (const p of priority) {
-    const found = candidates.find((c) => c.tipo?.toUpperCase() === p);
+    const found = docs.find((c) => c.tipo?.toUpperCase() === p);
     if (found) return found;
   }
-  return candidates[0];
+  return docs[0];
 }
 
 function formatPercentual(val: unknown): string | null {
@@ -289,7 +324,8 @@ function mapPersonObject(
     papelPessoa,
     opts.fallbackLabel,
   );
-  const doc = pickPrimaryDocument(obj.Documentos ?? obj.documentos);
+  const documentos = extractAllDocuments(obj.Documentos ?? obj.documentos);
+  const doc = pickPrimaryDocument(documentos);
   const poloEfetivo =
     opts.origem === 'ato_processo' ? inferPoloFromLabel(tipoParticipacao) : opts.polo;
 
@@ -303,6 +339,7 @@ function mapPersonObject(
     origem: opts.origem,
     documentoTipo: doc.tipo,
     documentoNumero: doc.numero,
+    documentos,
     percentual: formatPercentual(obj.PercentualTransacao ?? obj.percentualTransacao),
     estadoCivil: cleanStr(obj.EstadoCivilWebRI ?? obj.EstadoCivil ?? obj.estadoCivil),
     regimeBens: cleanStr(obj.RegimeDeBensCasamento ?? obj.regimeDeBensCasamento),
@@ -417,6 +454,7 @@ export function extrairExtratoContraditorio(
         } else {
           // Mantém o primeiro registro e complementa documento/percentual se faltarem
           const existing = partes[idx];
+          existing.documentos = mergeDocumentosLista(existing.documentos, mapped.documentos);
           if (!existing.documentoNumero && mapped.documentoNumero) {
             existing.documentoTipo = mapped.documentoTipo;
             existing.documentoNumero = mapped.documentoNumero;
@@ -484,6 +522,7 @@ export function extrairExtratoContraditorio(
           partes.push(ap);
         } else {
           const existing = partes[idx];
+          existing.documentos = mergeDocumentosLista(existing.documentos, ap.documentos);
           if (!existing.documentoNumero && ap.documentoNumero) {
             existing.documentoTipo = ap.documentoTipo;
             existing.documentoNumero = ap.documentoNumero;

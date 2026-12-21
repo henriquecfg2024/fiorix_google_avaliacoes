@@ -16,6 +16,7 @@ import { buscarBaseVetorialHibrida } from '@/lib/qualificacao-registral/fiorix-i
 import { listarModelosNotaTenant } from '@/lib/qualificacao-registral/modelos-nota-server';
 import { extrairExtratoContraditorio } from '@/lib/qualificacao-registral/partes-extrato-parser';
 import {
+  PRE_ANALISE_MOTOR_VERSAO,
   executarPreAnaliseTituloMatricula,
   resumirPreAnaliseParaFila,
   vincularModeloBiblioteca7Ri,
@@ -446,6 +447,7 @@ interface RawPreQualRow {
   modelos_7ri_json: unknown;
   executado_por_nome: string;
   gerado_em: Date | string;
+  motor_versao?: number | null;
   resultado_json?: unknown;
 }
 
@@ -464,6 +466,10 @@ function mapRawPreQualResumo(row: RawPreQualRow): PreQualificacaoFilaResumoDTO {
     faixaRaw === 'ALTA' || faixaRaw === 'BAIXA' ? faixaRaw : 'MEDIA';
 
   return {
+    motorVersao:
+      typeof row.motor_versao === 'number'
+        ? row.motor_versao
+        : Number(row.motor_versao) || 1,
     recepcaoProcessoId: Number(row.recepcao_processo_id),
     numeroProtocolo: String(row.numero_protocolo || ''),
     roboAtualizadoEm: row.robo_atualizado_em ?? null,
@@ -580,7 +586,8 @@ export async function listarPreQualificacoesFila(params: {
         recepcao_processo_id, numero_protocolo, robo_atualizado_em,
         veredito, veredito_label, cobertura_pct, cobertura_faixa,
         criticos_count, atencao_count, ok_count, exigencias_count, atos_count,
-        webri_semaforo, modelos_7ri_json, executado_por_nome, gerado_em
+        webri_semaforo, modelos_7ri_json, executado_por_nome, gerado_em,
+        COALESCE((resultado_json->>'motorVersao')::int, 1) AS motor_versao
       FROM fiorix_ia.ia_pre_qualificacao_fila
       WHERE tenant_id = ${params.tenantId}
         AND recepcao_processo_id = ANY(${ids}::int[]);
@@ -602,6 +609,7 @@ export async function carregarPreQualificacaoSalva(params: {
 }): Promise<{
   resumo: PreQualificacaoFilaResumoDTO;
   analise: PreAnaliseResultadoDTO;
+  motorDesatualizado: boolean;
 } | null> {
   try {
     const rows = await prisma.$queryRaw<RawPreQualRow[]>`
@@ -609,7 +617,9 @@ export async function carregarPreQualificacaoSalva(params: {
         recepcao_processo_id, numero_protocolo, robo_atualizado_em,
         veredito, veredito_label, cobertura_pct, cobertura_faixa,
         criticos_count, atencao_count, ok_count, exigencias_count, atos_count,
-        webri_semaforo, modelos_7ri_json, executado_por_nome, gerado_em, resultado_json
+        webri_semaforo, modelos_7ri_json, executado_por_nome, gerado_em,
+        COALESCE((resultado_json->>'motorVersao')::int, 1) AS motor_versao,
+        resultado_json
       FROM fiorix_ia.ia_pre_qualificacao_fila
       WHERE tenant_id = ${params.tenantId}
         AND recepcao_processo_id = ${params.recepcaoProcessoId}
@@ -619,9 +629,11 @@ export async function carregarPreQualificacaoSalva(params: {
     if (!row || !row.resultado_json || typeof row.resultado_json !== 'object') {
       return null;
     }
+    const resumo = mapRawPreQualResumo(row);
     return {
-      resumo: mapRawPreQualResumo(row),
+      resumo,
       analise: row.resultado_json as PreAnaliseResultadoDTO,
+      motorDesatualizado: (resumo.motorVersao ?? 1) < PRE_ANALISE_MOTOR_VERSAO,
     };
   } catch (err) {
     if (isTabelaPreQualAusente(err)) return null;

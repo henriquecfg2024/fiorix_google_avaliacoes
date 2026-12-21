@@ -80,18 +80,22 @@ import {
   podePapelRegistralAprovarWebri,
 } from '@/lib/qualificacao-registral/outorgas-engine';
 import {
+  PRE_ANALISE_MOTOR_VERSAO,
   classificarFiltroPreQualificacao,
   classificarOnusAtivoMatricula,
+  corresponderTransmitenteComTitular,
   executarPreAnaliseTituloMatricula,
   formatarResumoParecerParaTrilha,
   isPreQualificacaoDesatualizada,
   mesclarChecklistSugerido,
   mesclarExigenciasSemDuplicar,
+  normalizarNomeSemPreposicoes,
   normalizarSqlDigitos,
   parsePercentualNumerico,
   parseValorMonetarioBr,
   preQualificacaoVereditoMeta,
   resumirPreAnaliseParaFila,
+  rgsCoincidem,
   selecionarCandidatosTriagemLote,
   validarCnpjMatematico,
   validarCpfMatematico,
@@ -2741,5 +2745,470 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     for (const s of ['N_A', 'N/A', 'Não se aplica', 'SEM_SITUACAO', 'Texto qualquer desconhecido', null, undefined, '']) {
       expect(statusSeloCorClasses(s), String(s)).toContain('slate');
     }
+  });
+
+  it('corrige continuidade do protocolo real 651853 (preposições, RG sem DV, DOCUMENTO_NOVO_PROTOCOLO, cônjuge anuente e partilha)', () => {
+    expect(normalizarNomeSemPreposicoes('FABIANA DE OMENA DEOGENES PESSOA')).toBe(
+      normalizarNomeSemPreposicoes('FABIANA OMENA DEOGENES PESSOA'),
+    );
+    expect(rgsCoincidem('23635770', '236357700')).toBe(true);
+    expect(rgsCoincidem('18582668', '185826684')).toBe(true);
+    expect(rgsCoincidem('123456', '1234567')).toBe(false);
+
+    // 1) Caso real do protocolo 651853 (Mat. 144.277, R. 03)
+    const res651853 = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: {
+          id: 1051,
+          webriIdentificador: null,
+          protocoloLocal: 651853,
+          numeroProtocoloExterno: '651853',
+          naturezaDescricao: 'Escritura',
+          roboStatus: 'concluido',
+          roboAtualizadoEm: '2026-12-16T14:04:06.200Z',
+          dataBaseProtocolo: '2026-11-30',
+          dataLimiteValidade: '2026-12-29',
+          dataLimiteTemPendencia: false,
+          encerradoEm: null,
+          temResumoEscritura: true,
+          matriculas: ['144277'],
+          resumoEscrituraJson: {
+            NegocioJuridicoPrincipal: 'Compra e Venda',
+            Vendedores: [
+              {
+                Nome: 'EDUARDO PIERETTI PESSOA',
+                PapelPessoa: 'Outorgante',
+                CasadoCom: 'FABIANA OMENA DEOGENES PESSOA',
+                EstadoCivilWebRI: 'casado',
+                Documentos: [
+                  { Tipo: 'RG', Numero: '18582668' },
+                  { Tipo: 'CPF', Numero: '11581157843' },
+                ],
+              },
+              {
+                Nome: 'FABIANA OMENA DEOGENES PESSOA',
+                PapelPessoa: 'Outorgante',
+                CasadoCom: 'EDUARDO PIERETTI PESSOA',
+                EstadoCivilWebRI: 'casado',
+                Documentos: [
+                  { Tipo: 'RG', Numero: '23635770' },
+                  { Tipo: 'CPF', Numero: '19480620898' },
+                ],
+              },
+            ],
+            Compradores: [
+              {
+                Nome: 'VIVIANE MARIA DA COSTA',
+                PapelPessoa: 'Outorgado',
+                EstadoCivilWebRI: 'solteiro',
+                Documentos: [
+                  { Tipo: 'RG', Numero: '275266461' },
+                  { Tipo: 'CPF', Numero: '24548470867' },
+                ],
+              },
+              {
+                Nome: 'VAGNO HERMES DA SILVA',
+                PapelPessoa: 'Outorgado',
+                EstadoCivilWebRI: 'solteiro',
+                Documentos: [
+                  { Tipo: 'RG', Numero: '24520245' },
+                  { Tipo: 'CPF', Numero: '18314061875' },
+                ],
+              },
+            ],
+          },
+          verificacoesRoboJson: null,
+          resumoEscrituraExtraidoEm: null,
+        },
+        documentos: [
+          {
+            id: 1,
+            recepcaoProcessosId: 1051,
+            nomeArquivo: '651853_titulo.pdf',
+            caminhoArquivo: 'K:/doc/651853_titulo.pdf',
+            origemArmazenamento: 'SIPLANIA',
+            isTitulo: true,
+            isReurb: false,
+            entrada: 1,
+            qtdPaginasOcr: 20,
+          },
+        ],
+        matriculas: [
+          {
+            numeroMatricula: '144277',
+            matriculaId: 144277,
+            ordem: 1,
+            origem: 'titulo',
+            ultimoAtoSequencia: 5,
+            ultimoAtoNumeroTipo: 'Av.5',
+            totalAtos: 6,
+            ultimoAtoSequenciaWebri: 7,
+            dataConsultaWebri: '2026-12-21T19:00:00Z',
+            titulares: [
+              {
+                nome: 'FABIANA DE OMENA DEOGENES PESSOA',
+                documento: '236357700',
+                tipoDocumento: 'RG',
+                percentual: '50%',
+                dataAtualizacao: '2026-12-01T11:29:16.318Z',
+              },
+              {
+                nome: 'EDUARDO PIERETTI PESSOA',
+                documento: '185826684',
+                tipoDocumento: 'RG',
+                percentual: '50%',
+                dataAtualizacao: '2026-12-01T11:29:16.318Z',
+              },
+            ],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [
+          {
+            id: 1,
+            tipo: 'DOCUMENTO_NOVO_PROTOCOLO',
+            status: 'Pendente',
+            descricao: 'O robô acrescentou 1 arquivo(s) a este protocolo.',
+            arquivoOrigem: '651853',
+            documentoPessoa: null,
+            criadoEm: null,
+            atualizadoEm: null,
+          },
+        ],
+        atos: [],
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: {
+        webriOk: true,
+        consultadoEm: '2026-12-21T19:00:00Z',
+        duracaoMs: 40,
+        semaforo: 'VERDE',
+        protocoloConsultado: 651853,
+        siplaniaRoboAtualizadoEm: '2026-12-16T14:04:06.200Z',
+        matriculasConsultadas: [144277],
+        protocoloAtual: null,
+        matriculas: [],
+        concorrentes: [],
+        alertas: [],
+        avisosDegradacao: [],
+      },
+    });
+
+    expect(res651853.motorVersao).toBe(PRE_ANALISE_MOTOR_VERSAO);
+    expect(res651853.veredito).toBe('APTO_PARA_REVISAO');
+    expect(res651853.exigenciasSugeridas).toHaveLength(0);
+    expect(
+      res651853.divergencias.some((d) => d.titulo.includes('não localizado')),
+    ).toBe(false);
+    expect(
+      res651853.divergencias.some(
+        (d) =>
+          d.origem === 'ROBO_SIPLANIA' &&
+          d.titulo.includes('DOCUMENTO_NOVO_PROTOCOLO') &&
+          d.incluirNaNota === false,
+      ),
+    ).toBe(true);
+    expect(
+      res651853.checklistSugerido.find((c) => c.codigo === 'cadeia_continuidade')?.statusSugerido,
+    ).toBe('OK');
+    expect(
+      res651853.checklistSugerido.find((c) => c.codigo === 'onus_cnib_constrijud')?.statusSugerido,
+    ).toBe('OK');
+
+    // Invalidação automática de cache de motor v1
+    expect(
+      isPreQualificacaoDesatualizada(
+        {
+          motorVersao: 1,
+          recepcaoProcessoId: 1051,
+          numeroProtocolo: '651853',
+          roboAtualizadoEm: '2026-12-16T14:04:06.200Z',
+          veredito: 'EXIGENCIAS_DETECTADAS',
+          vereditoLabel: 'Exigências detectadas',
+          coberturaPct: 100,
+          coberturaFaixa: 'ALTA',
+          criticos: 1,
+          atencao: 1,
+          ok: 2,
+          exigencias: 2,
+          atos: 5,
+          webriSemaforo: 'VERDE',
+          modelos7Ri: ['CONT-002'],
+          executadoPorNome: 'Teste',
+          geradoEm: '2026-12-21T22:24:37.326Z',
+        },
+        '2026-12-16T14:04:06.200Z',
+      ),
+    ).toBe(true);
+
+    // 2) Cônjuge anuente (RICARDO + GRACIELE) não gera CRITICO "não localizado"
+    const resConjuge = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: {
+          id: 3308,
+          webriIdentificador: null,
+          protocoloLocal: 654191,
+          numeroProtocoloExterno: '654191',
+          naturezaDescricao: 'Venda e Compra Simples - Escritura',
+          roboStatus: 'concluido',
+          roboAtualizadoEm: '2026-12-21T18:00:00Z',
+          dataBaseProtocolo: '2026-12-21',
+          dataLimiteValidade: null,
+          dataLimiteTemPendencia: false,
+          encerradoEm: null,
+          temResumoEscritura: true,
+          matriculas: ['37044'],
+          resumoEscrituraJson: {
+            Vendedores: [
+              {
+                Nome: 'RICARDO ENEAS DE LIMA',
+                PapelPessoa: 'Outorgante',
+                CasadoCom: 'GRACIELE NUNES GAGNO ENEAS',
+                EstadoCivilWebRI: 'casado',
+                Documentos: [
+                  { Tipo: 'RG', Numero: '362929488' },
+                  { Tipo: 'CPF', Numero: '25485532802' },
+                ],
+              },
+              {
+                Nome: 'GRACIELE NUNES GAGNO ENEAS',
+                PapelPessoa: 'Outorgante',
+                CasadoCom: 'RICARDO ENEAS DE LIMA',
+                EstadoCivilWebRI: 'casada',
+                Documentos: [
+                  { Tipo: 'RG', Numero: '37773434' },
+                  { Tipo: 'CPF', Numero: '07422790733' },
+                ],
+              },
+            ],
+          },
+          verificacoesRoboJson: null,
+          resumoEscrituraExtraidoEm: null,
+        },
+        documentos: [],
+        matriculas: [
+          {
+            numeroMatricula: '37044',
+            matriculaId: 37044,
+            ordem: 1,
+            origem: 'titulo',
+            ultimoAtoSequencia: 8,
+            ultimoAtoNumeroTipo: null,
+            totalAtos: 8,
+            ultimoAtoSequenciaWebri: 8,
+            dataConsultaWebri: null,
+            titulares: [
+              {
+                nome: 'RICARDO ENEAS DE LIMA',
+                documento: '362929488',
+                tipoDocumento: 'RG',
+                percentual: '100%',
+                dataAtualizacao: null,
+              },
+            ],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: [],
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: null,
+    });
+    expect(
+      resConjuge.divergencias.some(
+        (d) =>
+          d.severidade === 'CRITICO' && d.titulo.includes('GRACIELE NUNES GAGNO ENEAS'),
+      ),
+    ).toBe(false);
+    expect(
+      resConjuge.divergencias.some(
+        (d) =>
+          d.fator === 'QUALIFICACAO_REPRESENTACAO' &&
+          d.titulo.includes('Cônjuge anuente "GRACIELE NUNES GAGNO ENEAS"') &&
+          d.incluirNaNota === false,
+      ),
+    ).toBe(true);
+
+    // 3) Escritura de Partilha consolida cadeia sucessória como ATENCAO (não CRITICO)
+    const resPartilha = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: {
+          id: 3290,
+          webriIdentificador: null,
+          protocoloLocal: 654180,
+          numeroProtocoloExterno: '654180',
+          naturezaDescricao: 'Escritura de Partilha',
+          roboStatus: 'concluido',
+          roboAtualizadoEm: '2026-12-21T18:00:00Z',
+          dataBaseProtocolo: '2026-12-21',
+          dataLimiteValidade: null,
+          dataLimiteTemPendencia: false,
+          encerradoEm: null,
+          temResumoEscritura: true,
+          matriculas: ['195362'],
+          resumoEscrituraJson: {
+            Vendedores: [
+              { Nome: 'REMY DE OLIVEIRA SILVA', PapelPessoa: 'Outorgante', Documentos: [{ Tipo: 'CPF', Numero: '07218230849' }] },
+              { Nome: 'JULIANA HIERRO SILVA', PapelPessoa: 'Outorgante', Documentos: [{ Tipo: 'CPF', Numero: '30686450850' }] },
+              { Nome: 'MARCELO HIERRO SILVA', PapelPessoa: 'Outorgante', Documentos: [{ Tipo: 'CPF', Numero: '28989762880' }] },
+            ],
+          },
+          verificacoesRoboJson: null,
+          resumoEscrituraExtraidoEm: null,
+        },
+        documentos: [],
+        matriculas: [
+          {
+            numeroMatricula: '195362',
+            matriculaId: 195362,
+            ordem: 1,
+            origem: 'titulo',
+            ultimoAtoSequencia: 4,
+            ultimoAtoNumeroTipo: null,
+            totalAtos: 4,
+            ultimoAtoSequenciaWebri: 4,
+            dataConsultaWebri: null,
+            titulares: [
+              {
+                nome: 'Carmen Hierro Torné',
+                documento: '52571609',
+                tipoDocumento: 'RG',
+                percentual: '50%',
+                dataAtualizacao: null,
+              },
+            ],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: [],
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: null,
+    });
+    expect(
+      resPartilha.divergencias.filter(
+        (d) => d.fator === 'CONTINUIDADE' && d.severidade === 'CRITICO',
+      ),
+    ).toHaveLength(0);
+    expect(
+      resPartilha.divergencias.some(
+        (d) =>
+          d.fator === 'CONTINUIDADE' &&
+          d.severidade === 'ATENCAO' &&
+          d.incluirNaNota === false &&
+          d.titulo.includes('cadeia sucessória/aquisitiva de 3 outorgante(s)'),
+      ),
+    ).toBe(true);
+
+    // 4) Terceiro realmente estranho em Compra e Venda continua CRITICO
+    const resEstranho = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: {
+          id: 9999,
+          webriIdentificador: null,
+          protocoloLocal: 659999,
+          numeroProtocoloExterno: '659999',
+          naturezaDescricao: 'Venda e Compra Simples - Escritura',
+          roboStatus: 'concluido',
+          roboAtualizadoEm: '2026-12-21T18:00:00Z',
+          dataBaseProtocolo: '2026-12-21',
+          dataLimiteValidade: null,
+          dataLimiteTemPendencia: false,
+          encerradoEm: null,
+          temResumoEscritura: true,
+          matriculas: ['144277'],
+          resumoEscrituraJson: {
+            Vendedores: [
+              {
+                Nome: 'TERCEIRO ESTRANHO DA SILVA',
+                PapelPessoa: 'Outorgante',
+                Documentos: [{ Tipo: 'CPF', Numero: '52998224725' }],
+              },
+            ],
+          },
+          verificacoesRoboJson: null,
+          resumoEscrituraExtraidoEm: null,
+        },
+        documentos: [],
+        matriculas: [
+          {
+            numeroMatricula: '144277',
+            matriculaId: 144277,
+            ordem: 1,
+            origem: 'titulo',
+            ultimoAtoSequencia: 5,
+            ultimoAtoNumeroTipo: null,
+            totalAtos: 5,
+            ultimoAtoSequenciaWebri: 5,
+            dataConsultaWebri: null,
+            titulares: [
+              {
+                nome: 'FABIANA DE OMENA DEOGENES PESSOA',
+                documento: '236357700',
+                tipoDocumento: 'RG',
+                percentual: '50%',
+                dataAtualizacao: null,
+              },
+            ],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: [],
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: null,
+    });
+    expect(
+      resEstranho.divergencias.some(
+        (d) =>
+          d.fator === 'CONTINUIDADE' &&
+          d.severidade === 'CRITICO' &&
+          d.incluirNaNota === true &&
+          d.titulo.includes('TERCEIRO ESTRANHO DA SILVA'),
+      ),
+    ).toBe(true);
+
+    // 5) CPF divergente entre dois CPFs reais continua gerando cpfCnpjDivergente = true
+    const matchCpfDiv = corresponderTransmitenteComTitular(
+      {
+        nome: 'JOAO DE SOUZA',
+        documentoTipo: 'CPF',
+        documentoNumero: '123.456.789-09',
+        documentos: [{ tipo: 'CPF', numero: '123.456.789-09' }],
+      },
+      [
+        {
+          matricula: '100',
+          nome: 'JOAO SOUZA',
+          documento: '98765432100',
+          tipoDocumento: 'CPF',
+          percentual: '100%',
+        },
+      ],
+    );
+    expect(matchCpfDiv?.cpfCnpjDivergente).toBe(true);
   });
 });

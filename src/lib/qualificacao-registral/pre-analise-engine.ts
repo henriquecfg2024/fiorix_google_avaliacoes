@@ -37,7 +37,17 @@ import {
   type ModeloNotaDevolutivaDTO,
   type VigenciaEfetivaModelo,
 } from '@/lib/qualificacao-registral/modelos-nota-engine';
-import { extrairExtratoContraditorio } from '@/lib/qualificacao-registral/partes-extrato-parser';
+import {
+  extrairExtratoContraditorio,
+  type ParteParticipanteDTO,
+} from '@/lib/qualificacao-registral/partes-extrato-parser';
+
+/**
+ * Versão do motor determinístico de pré-análise Título × Matrícula.
+ * Incrementar sempre que regras de correspondência/continuidade mudarem para
+ * invalidar automaticamente caches salvos de versões anteriores.
+ */
+export const PRE_ANALISE_MOTOR_VERSAO = 2;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'
@@ -100,6 +110,7 @@ export interface PreAnaliseConfiancaDTO {
 }
 
 export interface PreAnaliseBaseDTO {
+  motorVersao?: number;
   veredito: PreAnaliseVeredito;
   vereditoLabel: string;
   vereditoResumo: string;
@@ -173,6 +184,243 @@ export function normalizarNomeComparacao(raw: string | null | undefined): string
     .replace(/[^A-Z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const PREPOSICOES_NOME_PT = new Set(['DA', 'DE', 'DO', 'DAS', 'DOS', 'E']);
+
+/**
+ * Normaliza nomes brasileiros removendo preposições/conectivos (DA, DE, DO, DAS, DOS, E)
+ * quando restarem ao menos 2 tokens, e unifica sufixo final "S A" -> "SA".
+ */
+export function normalizarNomeSemPreposicoes(raw: string | null | undefined): string {
+  const base = normalizarNomeComparacao(raw);
+  if (!base) return '';
+  const tokens = base.split(' ').filter(Boolean);
+  const semPrep = tokens.filter((t) => !PREPOSICOES_NOME_PT.has(t));
+  const escolhidos = semPrep.length >= 2 ? semPrep : tokens;
+  return escolhidos.join(' ').replace(/\bS A$/, 'SA');
+}
+
+export type TipoDocumentoPessoaClassificado = 'CPF' | 'CNPJ' | 'RG' | 'OUTRO';
+
+export function classificarTipoDocumentoPessoa(
+  tipo: string | null | undefined,
+  numero: string | null | undefined,
+): TipoDocumentoPessoaClassificado {
+  const t = normalizarNomeComparacao(tipo);
+  if (t.includes('CNPJ')) return 'CNPJ';
+  if (t.includes('CPF')) return 'CPF';
+  if (t === 'RG' || t.startsWith('RG ')) return 'RG';
+  if (t.includes('CNH') || t.includes('OAB') || t.includes('RNE')) return 'OUTRO';
+
+  const digits = String(numero || '').replace(/\D+/g, '');
+  if (digits.length === 14) return 'CNPJ';
+  if (digits.length === 11) return 'CPF';
+  if (digits.length >= 7 && digits.length <= 10) return 'RG';
+  return 'OUTRO';
+}
+
+export function normalizarRgComparacao(raw: string | null | undefined): string {
+  const clean = String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '')
+    .replace(/^0+/, '');
+  if (clean.length < 6 || clean.length > 12) return '';
+  return clean;
+}
+
+/**
+ * Compara dois RGs tolerando omissão do dígito verificador final (ex.: 23635770 vs 236357700).
+ */
+export function rgsCoincidem(
+  rgA: string | null | undefined,
+  rgB: string | null | undefined,
+): boolean {
+  const a = normalizarRgComparacao(rgA);
+  const b = normalizarRgComparacao(rgB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) === 1) {
+    const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+    if (shorter.length >= 7 && longer.startsWith(shorter)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export interface TitularMatriculaCandidato {
+  matricula: string;
+  nome?: string | null;
+  documento?: string | null;
+  tipoDocumento?: string | null;
+  percentual?: string | null;
+}
+
+export type TipoMatchTitularidade =
+  | 'CPF_CNPJ_EXATO'
+  | 'CPF_CNPJ_NOME_DIVERGENTE'
+  | 'NOME_EXATO_OU_PREPOSICAO'
+  | 'RG_COMPAGINADO'
+  | 'NOME_SUBCONJUNTO_SOBRENOME';
+
+export interface ResultadoMatchTitularidade<T extends TitularMatriculaCandidato> {
+  titular: T;
+  tipoMatch: TipoMatchTitularidade;
+  cpfCnpjDivergente: boolean;
+}
+
+function coletarDocumentosParte(tr: Pick<ParteParticipanteDTO, 'documentos' | 'documentoTipo' | 'documentoNumero'>): Array<{
+  tipo: TipoDocumentoPessoaClassificado;
+  numero: string;
+  digitos: string;
+}> {
+  const rawList: Array<{ tipo: string | null; numero: string }> = [];
+  if (Array.isArray(tr.documentos)) {
+    for (const d of tr.documentos) {
+      if (d?.numero) rawList.push({ tipo: d.tipo ?? null, numero: d.numero });
+    }
+  }
+  if (tr.documentoNumero) {
+    rawList.push({ tipo: tr.documentoTipo ?? null, numero: tr.documentoNumero });
+  }
+  const out: Array<{ tipo: TipoDocumentoPessoaClassificado; numero: string; digitos: string }> = [];
+  const seen = new Set<string>();
+  for (const item of rawList) {
+    const tipo = classificarTipoDocumentoPessoa(item.tipo, item.numero);
+    const digitos = String(item.numero).replace(/\D+/g, '');
+    const key = `${tipo}:${digitos || item.numero.toUpperCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ tipo, numero: item.numero, digitos });
+  }
+  return out;
+}
+
+function temConflitoCpfCnpj(
+  docsTr: ReturnType<typeof coletarDocumentosParte>,
+  titular: TitularMatriculaCandidato,
+): boolean {
+  const tipoTit = classificarTipoDocumentoPessoa(titular.tipoDocumento, titular.documento);
+  if (tipoTit !== 'CPF' && tipoTit !== 'CNPJ') return false;
+  const digTit = normalizarDocumentoDigitos(titular.documento);
+  if (!digTit) return false;
+  const mesmosTiposTr = docsTr.filter((d) => d.tipo === tipoTit && normalizarDocumentoDigitos(d.digitos));
+  if (mesmosTiposTr.length === 0) return false;
+  return !mesmosTiposTr.some((d) => normalizarDocumentoDigitos(d.digitos) === digTit);
+}
+
+/**
+ * Cruza um transmitente do título com os titulares da matrícula LV2 respeitando:
+ *  1. CPF/CNPJ exato (mesmo tipo documental — nunca compara CPF contra RG);
+ *  2. Nome normalizado sem preposições brasileiras (DA/DE/DO/DAS/DOS/E);
+ *  3. RG coincidente (tolerando DV final omitido no OCR/título);
+ *  4. Subconjunto de sobrenomes (alteração de estado civil / nome do meio omitido).
+ */
+export function corresponderTransmitenteComTitular<T extends TitularMatriculaCandidato>(
+  tr: Pick<ParteParticipanteDTO, 'nome' | 'documentos' | 'documentoTipo' | 'documentoNumero'>,
+  titulares: readonly T[],
+): ResultadoMatchTitularidade<T> | null {
+  if (titulares.length === 0) return null;
+  const docsTr = coletarDocumentosParte(tr);
+  const nomeTrSemPrep = normalizarNomeSemPreposicoes(tr.nome);
+  const tokensTr = nomeTrSemPrep ? nomeTrSemPrep.split(' ').filter(Boolean) : [];
+
+  // 1) Match exato de CPF ou CNPJ (mesmo tipo documental)
+  for (const docTr of docsTr) {
+    if (docTr.tipo !== 'CPF' && docTr.tipo !== 'CNPJ') continue;
+    const digTr = normalizarDocumentoDigitos(docTr.digitos);
+    if (!digTr) continue;
+    const found = titulares.find((t) => {
+      const tipoTit = classificarTipoDocumentoPessoa(t.tipoDocumento, t.documento);
+      if (tipoTit !== docTr.tipo) return false;
+      return normalizarDocumentoDigitos(t.documento) === digTr;
+    });
+    if (found) {
+      const nomeTitSemPrep = normalizarNomeSemPreposicoes(found.nome);
+      const nomeCoincide = !nomeTrSemPrep || !nomeTitSemPrep || nomeTrSemPrep === nomeTitSemPrep;
+      return {
+        titular: found,
+        tipoMatch: nomeCoincide ? 'CPF_CNPJ_EXATO' : 'CPF_CNPJ_NOME_DIVERGENTE',
+        cpfCnpjDivergente: false,
+      };
+    }
+  }
+
+  // 2) Match exato de nome (ignorando preposições DA/DE/DO/DAS/DOS/E)
+  if (nomeTrSemPrep) {
+    const foundByName = titulares.find(
+      (t) => normalizarNomeSemPreposicoes(t.nome) === nomeTrSemPrep,
+    );
+    if (foundByName) {
+      const divergente = temConflitoCpfCnpj(docsTr, foundByName);
+      return {
+        titular: foundByName,
+        tipoMatch: 'NOME_EXATO_OU_PREPOSICAO',
+        cpfCnpjDivergente: divergente,
+      };
+    }
+  }
+
+  // 3) Match por RG (tolerando DV final omitido no OCR/título)
+  const rgsTr = docsTr.filter((d) => d.tipo === 'RG');
+  if (rgsTr.length > 0) {
+    for (const t of titulares) {
+      const tipoTit = classificarTipoDocumentoPessoa(t.tipoDocumento, t.documento);
+      if (tipoTit !== 'RG') continue;
+      const rgBate = rgsTr.some((d) => rgsCoincidem(d.numero, t.documento));
+      if (!rgBate) continue;
+
+      const nomeTitSemPrep = normalizarNomeSemPreposicoes(t.nome);
+      const tokensTit = nomeTitSemPrep ? nomeTitSemPrep.split(' ').filter(Boolean) : [];
+      const mesmoPrimeiroNome =
+        tokensTr.length > 0 && tokensTit.length > 0 && tokensTr[0] === tokensTit[0];
+      const setTit = new Set(tokensTit);
+      const tokensEmComum = tokensTr.filter((tk) => setTit.has(tk)).length;
+      const rgExato = rgsTr.some((d) => {
+        const a = normalizarRgComparacao(d.numero);
+        const b = normalizarRgComparacao(t.documento);
+        return a.length >= 7 && a === b;
+      });
+
+      if (mesmoPrimeiroNome || tokensEmComum >= 2 || rgExato) {
+        const divergente = temConflitoCpfCnpj(docsTr, t);
+        return {
+          titular: t,
+          tipoMatch:
+            nomeTrSemPrep && nomeTitSemPrep && nomeTrSemPrep === nomeTitSemPrep
+              ? 'NOME_EXATO_OU_PREPOSICAO'
+              : 'RG_COMPAGINADO',
+          cpfCnpjDivergente: divergente,
+        };
+      }
+    }
+  }
+
+  // 4) Match por subconjunto de sobrenomes (casada/solteira ou nome do meio omitido)
+  if (tokensTr.length >= 2) {
+    for (const t of titulares) {
+      const nomeTitSemPrep = normalizarNomeSemPreposicoes(t.nome);
+      const tokensTit = nomeTitSemPrep ? nomeTitSemPrep.split(' ').filter(Boolean) : [];
+      if (tokensTit.length < 2) continue;
+      if (tokensTr[0] !== tokensTit[0]) continue;
+      if (temConflitoCpfCnpj(docsTr, t)) continue;
+
+      const [shorter, longer] =
+        tokensTr.length <= tokensTit.length ? [tokensTr, tokensTit] : [tokensTit, tokensTr];
+      const longerSet = new Set(longer);
+      const todosContidos = shorter.every((tk) => longerSet.has(tk));
+      if (todosContidos && shorter.length >= 2) {
+        return {
+          titular: t,
+          tipoMatch: 'NOME_SUBCONJUNTO_SOBRENOME',
+          cpfCnpjDivergente: false,
+        };
+      }
+    }
+  }
+
+  return null;
 }
 
 export function normalizarSqlDigitos(raw: string | null | undefined): string {
@@ -430,6 +678,7 @@ const TIPOS_PENDENCIA_OPERACIONAL_ROBO = new Set([
   'ERRO_PROCESSAMENTO',
   'ATOS_PENDENTE',
   'EXAME_PENDENTE',
+  'DOCUMENTO_NOVO_PROTOCOLO',
 ]);
 
 export type ClassificacaoOnusAtivo =
@@ -805,58 +1054,107 @@ export function executarPreAnaliseTituloMatricula(params: {
   // 2B) Continuidade subjetiva e disponibilidade quantitativa (frações ideais)
   if (transmitentes.length > 0 && titulares.length > 0) {
     let divergenciasTitularidade = 0;
+    const ehCadeiaSucessoriaOuAquisitivaEspecial =
+      /(PARTILHA|INVENTARIO|SOBREPARTILHA|USUCAPIAO|ADJUDICACAO)/.test(naturezaNorm);
 
-    for (const tr of transmitentes) {
-      const docTr = normalizarDocumentoDigitos(tr.documentoNumero);
-      const nomeTr = normalizarNomeComparacao(tr.nome);
+    const avaliacoes = transmitentes.map((tr) => ({
+      tr,
+      match: corresponderTransmitenteComTitular(tr, titulares),
+    }));
 
-      const matchDoc = docTr
-        ? titulares.find((t) => normalizarDocumentoDigitos(t.documento) === docTr)
-        : undefined;
-      const matchNome = nomeTr
-        ? titulares.find((t) => normalizarNomeComparacao(t.nome) === nomeTr)
-        : undefined;
+    const nomesTransmitentesCasadosComTitular = new Set<string>();
+    const conjugesDeTransmitentesComTitular = new Set<string>();
+    for (const av of avaliacoes) {
+      if (!av.match) continue;
+      const nomeAv = normalizarNomeSemPreposicoes(av.tr.nome);
+      if (nomeAv) nomesTransmitentesCasadosComTitular.add(nomeAv);
+      const conjAv = normalizarNomeSemPreposicoes(av.tr.casadoCom);
+      if (conjAv) conjugesDeTransmitentesComTitular.add(conjAv);
+    }
 
-      const titularAlvo = matchDoc ?? matchNome;
+    const semMatchCadeiaEspecial: string[] = [];
 
-      if (matchDoc || matchNome) {
-        if (!matchDoc && matchNome) {
-          const docTit = normalizarDocumentoDigitos(matchNome.documento);
-          if (docTr && docTit && docTr !== docTit) {
-            divergenciasTitularidade += 1;
-            pushDiv({
-              fator: 'ESPECIALIDADE',
-              severidade: 'CRITICO',
-              origem: 'TITULO_X_MATRICULA',
-              titulo: `CPF/CNPJ divergente para ${tr.nome}`,
-              detalhe: `No título consta documento ${tr.documentoNumero}, mas na Mat. ${matchNome.matricula} consta ${matchNome.documento}. Confira visualmente o documento e a matrícula.`,
-              baseLegalSugerida: 'LRP art. 176 § 1º, III, 2',
-              referencia: `Mat. ${matchNome.matricula}`,
-              incluirNaNota: true,
-              codigoModelo7Ri: 'ESP-002',
-            });
-          }
+    for (const { tr, match } of avaliacoes) {
+      if (match) {
+        const titularAlvo = match.titular;
+
+        if (match.cpfCnpjDivergente) {
+          divergenciasTitularidade += 1;
+          pushDiv({
+            fator: 'ESPECIALIDADE',
+            severidade: 'CRITICO',
+            origem: 'TITULO_X_MATRICULA',
+            titulo: `CPF/CNPJ divergente para ${tr.nome}`,
+            detalhe: `No título consta documento ${tr.documentoNumero}, mas na Mat. ${titularAlvo.matricula} consta ${titularAlvo.documento}. Confira visualmente o documento e a matrícula.`,
+            baseLegalSugerida: 'LRP art. 176 § 1º, III, 2',
+            referencia: `Mat. ${titularAlvo.matricula}`,
+            incluirNaNota: true,
+            codigoModelo7Ri: 'ESP-002',
+          });
+        } else if (
+          match.tipoMatch === 'CPF_CNPJ_NOME_DIVERGENTE' ||
+          match.tipoMatch === 'RG_COMPAGINADO' ||
+          match.tipoMatch === 'NOME_SUBCONJUNTO_SOBRENOME'
+        ) {
+          pushDiv({
+            fator: 'CONTINUIDADE',
+            severidade: 'ATENCAO',
+            origem: 'TITULO_X_MATRICULA',
+            titulo: `Conferir divergência de grafia/alteração de nome de "${tr.nome}" em relação ao titular "${titularAlvo.nome}" na Mat. ${titularAlvo.matricula}`,
+            detalhe:
+              'Foi identificada provável correspondência documental ou de sobrenome com o titular registrado na matrícula. Confirme se trata de erro de grafia ou alteração de nome pendente de averbação.',
+            baseLegalSugerida: 'LRP arts. 195 e 237; NSCGJ-SP Cap. XX',
+            referencia: `Mat. ${titularAlvo.matricula}`,
+            incluirNaNota: false,
+            codigoModelo7Ri: 'CONT-002',
+          });
         }
 
         // Disponibilidade quantitativa: fração transmitida > fração do titular na matrícula
-        if (titularAlvo) {
-          const pctTr = parsePercentualNumerico(tr.percentual);
-          const pctTit = parsePercentualNumerico(titularAlvo.percentual);
-          if (pctTr !== null && pctTit !== null && pctTr > pctTit + 0.05) {
-            divergenciasTitularidade += 1;
-            pushDiv({
-              fator: 'DISPONIBILIDADE',
-              severidade: 'CRITICO',
-              origem: 'TITULO_X_MATRICULA',
-              titulo: `Fração transmitida (${pctTr}%) excede a fração de ${tr.nome} na Mat. ${titularAlvo.matricula} (${pctTit}%)`,
-              detalhe: `O transmitente pretende dispor de ${pctTr}% do imóvel, mas consta como titular de apenas ${pctTit}% na matrícula LV2. Verifique aquisição intermediária ou erro de percentual.`,
-              baseLegalSugerida: 'LRP arts. 195 e 237 (disponibilidade quantitativa)',
-              referencia: `Mat. ${titularAlvo.matricula}`,
-              incluirNaNota: true,
-              codigoModelo7Ri: 'CONT-002',
-            });
-          }
+        const pctTr = parsePercentualNumerico(tr.percentual);
+        const pctTit = parsePercentualNumerico(titularAlvo.percentual);
+        if (pctTr !== null && pctTit !== null && pctTr > pctTit + 0.05) {
+          divergenciasTitularidade += 1;
+          pushDiv({
+            fator: 'DISPONIBILIDADE',
+            severidade: 'CRITICO',
+            origem: 'TITULO_X_MATRICULA',
+            titulo: `Fração transmitida (${pctTr}%) excede a fração de ${tr.nome} na Mat. ${titularAlvo.matricula} (${pctTit}%)`,
+            detalhe: `O transmitente pretende dispor de ${pctTr}% do imóvel, mas consta como titular de apenas ${pctTit}% na matrícula LV2. Verifique aquisição intermediária ou erro de percentual.`,
+            baseLegalSugerida: 'LRP arts. 195 e 237 (disponibilidade quantitativa)',
+            referencia: `Mat. ${titularAlvo.matricula}`,
+            incluirNaNota: true,
+            codigoModelo7Ri: 'CONT-002',
+          });
         }
+        continue;
+      }
+
+      // Cônjuge anuente (outorga conjugal): não quebra continuidade
+      const nomeTrSemPrep = normalizarNomeSemPreposicoes(tr.nome);
+      const conjTrSemPrep = normalizarNomeSemPreposicoes(tr.casadoCom);
+      const ehConjugeAnuente =
+        (conjTrSemPrep && nomesTransmitentesCasadosComTitular.has(conjTrSemPrep)) ||
+        (nomeTrSemPrep && conjugesDeTransmitentesComTitular.has(nomeTrSemPrep));
+      if (ehConjugeAnuente) {
+        pushDiv({
+          fator: 'QUALIFICACAO_REPRESENTACAO',
+          severidade: 'ATENCAO',
+          origem: 'TITULO_X_MATRICULA',
+          titulo: `Cônjuge anuente "${tr.nome}": conferir outorga conjugal ou averbação prévia de casamento na matrícula`,
+          detalhe:
+            'Parte vinculada por casamento a titular da matrícula. Confirme a necessidade de averbação prévia do casamento/regime de bens antes do registro.',
+          baseLegalSugerida: 'CC art. 1.647, I; LRP art. 167, II, 5',
+          referencia: tr.documentoNumero || undefined,
+          incluirNaNota: false,
+          codigoModelo7Ri: 'QUAL-002',
+        });
+        continue;
+      }
+
+      // Partilha / Inventário / Sobrepartilha / Usucapião / Adjudicação: consolida em aviso de cadeia sucessória/aquisitiva
+      if (ehCadeiaSucessoriaOuAquisitivaEspecial) {
+        semMatchCadeiaEspecial.push(tr.nome);
         continue;
       }
 
@@ -875,7 +1173,20 @@ export function executarPreAnaliseTituloMatricula(params: {
       });
     }
 
-    if (divergenciasTitularidade === 0) {
+    if (semMatchCadeiaEspecial.length > 0) {
+      pushDiv({
+        fator: 'CONTINUIDADE',
+        severidade: 'ATENCAO',
+        origem: 'TITULO_X_MATRICULA',
+        titulo: `Conferir cadeia sucessória/aquisitiva de ${semMatchCadeiaEspecial.length} outorgante(s) na ${dossie.processo.naturezaDescricao || 'natureza especial'}`,
+        detalhe: `Outorgante(s) sem correspondência direta no rol atual de titulares (${semMatchCadeiaEspecial.join(', ')}). Em títulos de partilha, inventário, usucapião ou adjudicação, confira o vínculo sucessório/aquisitivo no título e na matrícula.`,
+        baseLegalSugerida: 'LRP arts. 195 e 237',
+        incluirNaNota: false,
+        codigoModelo7Ri: 'CONT-002',
+      });
+    }
+
+    if (divergenciasTitularidade === 0 && semMatchCadeiaEspecial.length === 0) {
       pushOk({
         fator: 'CONTINUIDADE',
         origem: 'TITULO_X_MATRICULA',
@@ -1478,6 +1789,7 @@ export function executarPreAnaliseTituloMatricula(params: {
   }
 
   return {
+    motorVersao: PRE_ANALISE_MOTOR_VERSAO,
     veredito,
     vereditoLabel,
     vereditoResumo,
@@ -1881,6 +2193,7 @@ export type FiltroPreQualificacaoFila =
   | 'nao_analisado';
 
 export interface PreQualificacaoFilaResumoDTO {
+  motorVersao?: number;
   recepcaoProcessoId: number;
   numeroProtocolo: string;
   roboAtualizadoEm: string | null;
@@ -1914,6 +2227,7 @@ export function resumirPreAnaliseParaFila(params: {
   analise: PreAnaliseResultadoDTO;
 }): PreQualificacaoFilaResumoDTO {
   return {
+    motorVersao: params.analise.motorVersao ?? PRE_ANALISE_MOTOR_VERSAO,
     recepcaoProcessoId: params.recepcaoProcessoId,
     numeroProtocolo: params.numeroProtocolo,
     roboAtualizadoEm: params.roboAtualizadoEm ?? null,
@@ -1999,7 +2313,14 @@ export function isPreQualificacaoDesatualizada(
   resumo: PreQualificacaoFilaResumoDTO | null | undefined,
   roboAtualizadoEmAtual: string | null | undefined,
 ): boolean {
-  if (!resumo || !roboAtualizadoEmAtual) return false;
+  if (!resumo) return false;
+  if (
+    typeof resumo.motorVersao === 'number' &&
+    resumo.motorVersao < PRE_ANALISE_MOTOR_VERSAO
+  ) {
+    return true;
+  }
+  if (!roboAtualizadoEmAtual) return false;
   if (!resumo.roboAtualizadoEm) return true;
   return resumo.roboAtualizadoEm !== roboAtualizadoEmAtual;
 }

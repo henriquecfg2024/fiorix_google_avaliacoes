@@ -78,7 +78,12 @@ export async function GET(req: NextRequest) {
   });
 
   return NextResponse.json(
-    { ok: true, resumo: saved?.resumo ?? null, analise: saved?.analise ?? null },
+    {
+      ok: true,
+      resumo: saved?.resumo ?? null,
+      analise: saved?.analise ?? null,
+      motorDesatualizado: saved?.motorDesatualizado ?? false,
+    },
     { headers: { 'Cache-Control': 'no-store' } },
   );
 }
