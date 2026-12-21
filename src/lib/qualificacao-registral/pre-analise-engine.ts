@@ -47,7 +47,7 @@ import {
  * Incrementar sempre que regras de correspondência/continuidade mudarem para
  * invalidar automaticamente caches salvos de versões anteriores.
  */
-export const PRE_ANALISE_MOTOR_VERSAO = 2;
+export const PRE_ANALISE_MOTOR_VERSAO = 3;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'
@@ -254,6 +254,7 @@ export interface TitularMatriculaCandidato {
   nome?: string | null;
   documento?: string | null;
   tipoDocumento?: string | null;
+  documentos?: Array<{ tipo: string | null; numero: string }>;
   percentual?: string | null;
 }
 
@@ -297,17 +298,58 @@ function coletarDocumentosParte(tr: Pick<ParteParticipanteDTO, 'documentos' | 'd
   return out;
 }
 
+function coletarDocumentosTitular(
+  titular: Pick<TitularMatriculaCandidato, 'documentos' | 'tipoDocumento' | 'documento'>,
+): Array<{
+  tipo: TipoDocumentoPessoaClassificado;
+  numero: string;
+  digitos: string;
+}> {
+  const rawList: Array<{ tipo: string | null; numero: string }> = [];
+  if (Array.isArray(titular.documentos)) {
+    for (const d of titular.documentos) {
+      if (d?.numero) rawList.push({ tipo: d.tipo ?? null, numero: d.numero });
+    }
+  }
+  if (titular.documento) {
+    rawList.push({ tipo: titular.tipoDocumento ?? null, numero: titular.documento });
+  }
+  const out: Array<{ tipo: TipoDocumentoPessoaClassificado; numero: string; digitos: string }> = [];
+  const seen = new Set<string>();
+  for (const item of rawList) {
+    const tipo = classificarTipoDocumentoPessoa(item.tipo, item.numero);
+    const digitos = String(item.numero).replace(/\D+/g, '');
+    const key = `${tipo}:${digitos || item.numero.toUpperCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ tipo, numero: item.numero, digitos });
+  }
+  return out;
+}
+
 function temConflitoCpfCnpj(
   docsTr: ReturnType<typeof coletarDocumentosParte>,
   titular: TitularMatriculaCandidato,
 ): boolean {
-  const tipoTit = classificarTipoDocumentoPessoa(titular.tipoDocumento, titular.documento);
-  if (tipoTit !== 'CPF' && tipoTit !== 'CNPJ') return false;
-  const digTit = normalizarDocumentoDigitos(titular.documento);
-  if (!digTit) return false;
-  const mesmosTiposTr = docsTr.filter((d) => d.tipo === tipoTit && normalizarDocumentoDigitos(d.digitos));
-  if (mesmosTiposTr.length === 0) return false;
-  return !mesmosTiposTr.some((d) => normalizarDocumentoDigitos(d.digitos) === digTit);
+  const docsTit = coletarDocumentosTitular(titular);
+  for (const tipoChecar of ['CPF', 'CNPJ'] as const) {
+    const titDocsTipo = docsTit.filter(
+      (d) => d.tipo === tipoChecar && Boolean(normalizarDocumentoDigitos(d.digitos)),
+    );
+    const trDocsTipo = docsTr.filter(
+      (d) => d.tipo === tipoChecar && Boolean(normalizarDocumentoDigitos(d.digitos)),
+    );
+    if (titDocsTipo.length === 0 || trDocsTipo.length === 0) continue;
+    const algumBate = trDocsTipo.some((trD) =>
+      titDocsTipo.some(
+        (titD) =>
+          normalizarDocumentoDigitos(trD.digitos) ===
+          normalizarDocumentoDigitos(titD.digitos),
+      ),
+    );
+    if (!algumBate) return true;
+  }
+  return false;
 }
 
 /**
@@ -326,16 +368,16 @@ export function corresponderTransmitenteComTitular<T extends TitularMatriculaCan
   const nomeTrSemPrep = normalizarNomeSemPreposicoes(tr.nome);
   const tokensTr = nomeTrSemPrep ? nomeTrSemPrep.split(' ').filter(Boolean) : [];
 
-  // 1) Match exato de CPF ou CNPJ (mesmo tipo documental)
+  // 1) Match exato de CPF ou CNPJ (mesmo tipo documental, incluindo documentos[] enriquecidos)
   for (const docTr of docsTr) {
     if (docTr.tipo !== 'CPF' && docTr.tipo !== 'CNPJ') continue;
     const digTr = normalizarDocumentoDigitos(docTr.digitos);
     if (!digTr) continue;
-    const found = titulares.find((t) => {
-      const tipoTit = classificarTipoDocumentoPessoa(t.tipoDocumento, t.documento);
-      if (tipoTit !== docTr.tipo) return false;
-      return normalizarDocumentoDigitos(t.documento) === digTr;
-    });
+    const found = titulares.find((t) =>
+      coletarDocumentosTitular(t).some(
+        (dt) => dt.tipo === docTr.tipo && normalizarDocumentoDigitos(dt.digitos) === digTr,
+      ),
+    );
     if (found) {
       const nomeTitSemPrep = normalizarNomeSemPreposicoes(found.nome);
       const nomeCoincide = !nomeTrSemPrep || !nomeTitSemPrep || nomeTrSemPrep === nomeTitSemPrep;
@@ -362,13 +404,13 @@ export function corresponderTransmitenteComTitular<T extends TitularMatriculaCan
     }
   }
 
-  // 3) Match por RG (tolerando DV final omitido no OCR/título)
+  // 3) Match por RG (tolerando DV final omitido no OCR/título, incluindo documentos[] enriquecidos)
   const rgsTr = docsTr.filter((d) => d.tipo === 'RG');
   if (rgsTr.length > 0) {
     for (const t of titulares) {
-      const tipoTit = classificarTipoDocumentoPessoa(t.tipoDocumento, t.documento);
-      if (tipoTit !== 'RG') continue;
-      const rgBate = rgsTr.some((d) => rgsCoincidem(d.numero, t.documento));
+      const rgsTit = coletarDocumentosTitular(t).filter((dt) => dt.tipo === 'RG');
+      if (rgsTit.length === 0) continue;
+      const rgBate = rgsTr.some((d) => rgsTit.some((rt) => rgsCoincidem(d.numero, rt.numero)));
       if (!rgBate) continue;
 
       const nomeTitSemPrep = normalizarNomeSemPreposicoes(t.nome);
@@ -377,11 +419,13 @@ export function corresponderTransmitenteComTitular<T extends TitularMatriculaCan
         tokensTr.length > 0 && tokensTit.length > 0 && tokensTr[0] === tokensTit[0];
       const setTit = new Set(tokensTit);
       const tokensEmComum = tokensTr.filter((tk) => setTit.has(tk)).length;
-      const rgExato = rgsTr.some((d) => {
-        const a = normalizarRgComparacao(d.numero);
-        const b = normalizarRgComparacao(t.documento);
-        return a.length >= 7 && a === b;
-      });
+      const rgExato = rgsTr.some((d) =>
+        rgsTit.some((rt) => {
+          const a = normalizarRgComparacao(d.numero);
+          const b = normalizarRgComparacao(rt.numero);
+          return a.length >= 7 && a === b;
+        }),
+      );
 
       if (mesmoPrimeiroNome || tokensEmComum >= 2 || rgExato) {
         const divergente = temConflitoCpfCnpj(docsTr, t);

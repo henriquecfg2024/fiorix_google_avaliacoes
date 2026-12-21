@@ -641,8 +641,13 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
         (e) => e.id === 'imp-2026-12-21-srvsiplania-diagnostico-erro-robo-v2649',
       ),
     ).toBe(true);
+    expect(
+      OFFICIAL_INFRA_MEMORIAL_ENTRIES.some(
+        (e) => e.id === 'imp-2026-12-21-srvsiplania-cpf-titulares-matriculajson-v2650',
+      ),
+    ).toBe(true);
     const srvFiles = SERVERS_TOPOLOGY_7RI.find((s) => s.key === 'SRVFILES');
-    expect(srvFiles?.engines).toContain('v2.6.49');
+    expect(srvFiles?.engines).toContain('v2.6.50');
   });
 
   it('Biblioteca de Modelos de Nota: trava de vigência, importação 1-clique com deduplicação e RLS da migração', () => {
@@ -3210,5 +3215,35 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       ],
     );
     expect(matchCpfDiv?.cpfCnpjDivergente).toBe(true);
+
+    // 6) Titular enriquecido com CPF/CNPJ de public.matriculajson casa na prioridade #1 (CPF_CNPJ_EXATO)
+    const matchEnriquecido = corresponderTransmitenteComTitular(
+      {
+        nome: 'FABIANA OMENA DEOGENES PESSOA',
+        documentoTipo: 'CPF',
+        documentoNumero: '19480620898',
+        documentos: [
+          { tipo: 'CPF', numero: '19480620898' },
+          { tipo: 'RG', numero: '23635770' },
+        ],
+      },
+      [
+        {
+          matricula: '144277',
+          nome: 'FABIANA DE OMENA DEOGENES PESSOA',
+          documento: '236357700',
+          tipoDocumento: 'RG',
+          documentos: [
+            { tipo: 'CPF', numero: '194.806.208-98' },
+            { tipo: 'RG', numero: '23.635.770-0-SSP/SP' },
+          ],
+          percentual: '50%',
+        },
+      ],
+    );
+    expect(matchEnriquecido).toMatchObject({
+      tipoMatch: 'CPF_CNPJ_EXATO',
+      cpfCnpjDivergente: false,
+    });
   });
 });

@@ -4151,14 +4151,51 @@ export function MesaQualificacaoClient({
                                     <div className="font-semibold text-slate-800 dark:text-slate-200">
                                       Titulares ({mat.titulares.length})
                                     </div>
-                                    {mat.titulares.map((t, i) => (
-                                      <div
-                                        key={i}
-                                        className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
-                                      >
-                                        {t.nome || 'Sem nome'} · {t.percentual || '—'}
-                                      </div>
-                                    ))}
+                                    {mat.titulares.map((t, i) => {
+                                      const docPrincipal = formatarDocumentoPessoa(
+                                        t.tipoDocumento,
+                                        t.documento,
+                                      );
+                                      const docPrincipalDig = String(t.documento || '').replace(
+                                        /\D+/g,
+                                        '',
+                                      );
+                                      const docsSecundarios = (t.documentos || [])
+                                        .filter((d) => {
+                                          if (!d?.numero) return false;
+                                          const dDig = d.numero.replace(/\D+/g, '');
+                                          return dDig && dDig !== docPrincipalDig;
+                                        })
+                                        .map((d) => formatarDocumentoPessoa(d.tipo, d.numero))
+                                        .filter((s): s is string => Boolean(s));
+                                      return (
+                                        <div
+                                          key={i}
+                                          className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                                        >
+                                          <div>
+                                            <span className="font-medium text-slate-900 dark:text-slate-100">
+                                              {t.nome || 'Sem nome'}
+                                            </span>
+                                            {docPrincipal && (
+                                              <>
+                                                {' · '}
+                                                <span className="font-mono text-[10.5px] text-slate-700 dark:text-slate-200">
+                                                  {docPrincipal}
+                                                </span>
+                                              </>
+                                            )}
+                                            {' · '}
+                                            <span>{t.percentual || '—'}</span>
+                                          </div>
+                                          {docsSecundarios.length > 0 && (
+                                            <div className="mt-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                              {docsSecundarios.join(' · ')}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 )}
                                 <div className="space-y-1">

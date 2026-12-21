@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.49 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.50 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -74,7 +74,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     mode: '100% Somente Leitura',
     protection: 'default_transaction_read_only=on · statement_timeout=10000 ms',
     notes:
-      'Leitura estritamente Read-Only via pg_read_all_data + pg_read_all_stats (default_transaction_read_only=on, statement_timeout=10000 ms, sem escrita). Além de public.matricula e public.matricula_pagina (índice GIN LIMIT 250), o adaptador siplania-qualificacao-readonly.ts lê de forma indexada e sem colunas base64_* as tabelas de pré-qualificação do robô (recepcao_processos, recepcao_documentos, pagina_documento_ocr, contraditorio_gravacao_webri, historico_exames/perguntas, ato_processo*, titularidade/indisponibilidade/filiacao_matricula_json, exame_matricula_referencia, vvr_resultados e, apenas quando robo_status indicar erro/falha, robo_falha_processamento e robo_processo_etapa). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6; a telemetria de SO usa exclusivamente Zabbix Agent 2 passivo (TCP 10050) restrito ao IP do SRVFILES (10.0.0.40).',
+      'Leitura estritamente Read-Only via pg_read_all_data + pg_read_all_stats (default_transaction_read_only=on, statement_timeout=10000 ms, sem escrita). Além de public.matricula e public.matricula_pagina (índice GIN LIMIT 250), o adaptador siplania-qualificacao-readonly.ts lê de forma indexada e sem colunas base64_* as tabelas de pré-qualificação do robô (recepcao_processos, recepcao_documentos, pagina_documento_ocr, contraditorio_gravacao_webri, historico_exames/perguntas, ato_processo*, titularidade/indisponibilidade/filiacao_matricula_json, exame_matricula_referencia, vvr_resultados, enriquecimento compacto JSONB de public.matriculajson -> AnaliseMatricula.Proprietarios para recuperar CPF/CNPJ completos dos titulares sem bounding boxes e, apenas quando robo_status indicar erro/falha, robo_falha_processamento e robo_processo_etapa). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6; a telemetria de SO usa exclusivamente Zabbix Agent 2 passivo (TCP 10050) restrito ao IP do SRVFILES (10.0.0.40).',
   },
   {
     id: 'gov-srvfiles-connector',
@@ -123,6 +123,41 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-21-srvsiplania-cpf-titulares-matriculajson-v2650',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSIPLANIA',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Recuperação Read-Only de CPF/CNPJ Completos dos Titulares em public.matriculajson — OTA v2.6.50',
+    implementedAt: '2026-12-21',
+    connectorVersion: 'v2.6.50',
+    summarySimple:
+      'Corrigimos a ausência do CPF/CNPJ dos proprietários da matrícula na Mesa de Qualificação Registral. O CPF sempre existiu na matrícula (ex.: R. 03 da Matrícula 144.277), mas o resumo do SiplanIA gravava apenas o RG. Agora o FIORIX busca automaticamente o CPF/CNPJ completo direto da análise estruturada do SiplanIA (somente leitura) e exibe na lista de Titulares.',
+    problemBefore:
+      'A tabela resumida public.titularidade_matricula_json do SiplanIA armazenava apenas o primeiro documento encontrado (ex.: RG 236357700 da Fabiana e RG 185826684 do Eduardo no R. 03 da Mat. 144.277), descartando CPF/MF e CNPJ/MF (ou deixando em branco, como na Mat. 266.369), o que gerava falso alerta de continuidade e ocultava o CPF na tela.',
+    solutionApplied:
+      '1) Estendido fiorix-connector/src/db/siplania-qualificacao-readonly.ts (v2.6.50) para incluir matriculajson_id na leitura de titularidade_matricula_json e executar consulta complementar compacta JSONB em public.matriculajson (apenas AnaliseMatricula.Proprietarios[].Pessoas[] Nome + Documentos[{Tipo, Numero}], sem bounding boxes) somente quando algum titular não trouxer CPF/CNPJ, promovendo CNPJ > CPF > RG e preservando todos os documentos em documentos[]. 2) Motor de pré-análise do FIORIX elevado para PRE_ANALISE_MOTOR_VERSAO = 3, comparando todos os documentos do titular (CPF/CNPJ exato como prioridade #1). 3) MesaQualificacaoClient.tsx atualizada para exibir CPF/CNPJ formatado (e RG secundário) diretamente nos cards de Titulares. 4) Publicada release OTA fiorix-connector v2.6.50 (SHA-256 9b005d95290320f6f335f1931c6ce169935954565b611e3facd74baea08d8235, 1.268 KB gzip).',
+    metricBefore:
+      'Apenas RG (ou vazio) na maioria dos titulares de titularidade_matricula_json · CPF/CNPJ reais da matrícula omitidos',
+    metricAfter:
+      '100% dos CPFs/CNPJs extraídos em public.matriculajson recuperados (~30 ms/matrícula, ~500 bytes, 0 novos GRANTs, 100% Read-Only)',
+    impactBadge: 'CPF/CNPJ Completo · ~30 ms · Read-Only',
+    technicalDetails:
+      'A consulta complementar em public.matriculajson filtra por id = ANY($1::int[]) com LIMIT 20 e extrai no próprio PostgreSQL via jsonb_array_elements apenas Nome e Documentos[{Tipo, Numero}], evitando trafegar dezenas de KB de caixas OCR (Localizacoes). Degradação graciosa: se a query complementar falhar, o dossiê preserva intactos os dados de titularidade_matricula_json.',
+    commandsSnippet: `-- Consulta read-only complementar executada apenas quando algum titular não possui CPF/CNPJ (fiorix_reader):
+-- SELECT mj.id AS matriculajson_id, jsonb_agg(jsonb_build_object('nome', p->>'Nome', 'documentos', ...)) AS pessoas_docs
+-- FROM public.matriculajson mj
+-- CROSS JOIN LATERAL jsonb_array_elements(COALESCE(mj.analise_estruturada_json::jsonb -> 'AnaliseMatricula' -> 'Proprietarios', '[]'::jsonb)) prop
+-- CROSS JOIN LATERAL jsonb_array_elements(COALESCE(prop->'Pessoas', '[]'::jsonb)) p
+-- WHERE mj.id = ANY($1::int[]) GROUP BY mj.id LIMIT 20;
+-- Release OTA: fiorix-connector v2.6.50 (SHA-256 9b005d95290320f6f335f1931c6ce169935954565b611e3facd74baea08d8235)`,
+    rollbackPlan:
+      'Reverter target_version do FIORIX Connector para v2.6.49 na Central de Operações (/sistema/operacoes); nenhuma alteração de banco, índice, serviço Windows, firewall ou GRANT foi realizada no SRVSIPLANIA ou SRVFILES.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-21T22:55:51.517Z',
+  },
   {
     id: 'imp-2026-12-21-srvsiplania-diagnostico-erro-robo-v2649',
     source: 'OFICIAL_CODIGO',

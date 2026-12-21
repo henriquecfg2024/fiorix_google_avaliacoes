@@ -72,6 +72,7 @@ export interface QualificacaoMatriculaUpstreamDTO {
     nome: string | null;
     documento: string | null;
     tipoDocumento: string | null;
+    documentos?: Array<{ tipo: string | null; numero: string }>;
     percentual: string | null;
     dataAtualizacao: string | null;
   }>;
