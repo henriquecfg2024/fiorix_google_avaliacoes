@@ -5,6 +5,7 @@ import {
   avancarCursorProcessosSiplanIaReadOnly,
   consultarDossieQualificacaoSiplanIaReadOnly,
   consultarPaginasOcrDocumentoSiplanIaReadOnly,
+  enriquecerTitularesComDocumentosMatriculaJson,
   listarFilaProcessosSiplanIaReadOnly,
   type SiplanIaQueryable,
 } from '../src/db/siplania-qualificacao-readonly.js';
@@ -562,6 +563,139 @@ describe('siplania-qualificacao-readonly (SRVSIPLANIA somente leitura)', () => {
       etapa: 'ATOS_REGISTRO',
       etapaDetalhe: 'ATOS_REGISTRO',
       mensagem: 'Falha na minuta.',
+    });
+  });
+
+  it('enriquece titulares com CPF/CNPJ de public.matriculajson e degrada graciosamente em falha', async () => {
+    const enriquecidos = enriquecerTitularesComDocumentosMatriculaJson(
+      [
+        {
+          nome: 'FABIANA DE OMENA DEOGENES PESSOA',
+          documento: '236357700',
+          tipoDocumento: 'RG',
+          percentual: '50%',
+          dataAtualizacao: '2026-12-01T11:29:16.318Z',
+          matriculajsonId: 690,
+        },
+        {
+          nome: 'EDUARDO PIERETTI PESSOA',
+          documento: '185826684',
+          tipoDocumento: 'RG',
+          percentual: '50%',
+          dataAtualizacao: '2026-12-01T11:29:16.318Z',
+          matriculajsonId: 690,
+        },
+      ],
+      new Map([
+        [
+          690,
+          [
+            {
+              nome: 'FABIANA DE OMENA DEOGENES PESSOA',
+              documentos: [
+                { tipo: 'RG', numero: '23.635.770-0-SSP/SP' },
+                { tipo: 'CPF/MF', numero: '194.806.208-98' },
+              ],
+            },
+            {
+              nome: 'EDUARDO PIERETTI PESSOA',
+              documentos: [
+                { tipo: 'RG', numero: '18.582.668-4-SSP/SP' },
+                { tipo: 'CPF/MF', numero: '115.811.578-43' },
+              ],
+            },
+          ],
+        ],
+      ])
+    );
+
+    expect(enriquecidos[0]).toMatchObject({
+      nome: 'FABIANA DE OMENA DEOGENES PESSOA',
+      tipoDocumento: 'CPF',
+      documento: '19480620898',
+    });
+    expect(enriquecidos[0].documentos).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tipo: 'CPF', numero: '194.806.208-98' }),
+        expect.objectContaining({ tipo: 'RG', numero: '23.635.770-0-SSP/SP' }),
+      ])
+    );
+    expect(enriquecidos[1]).toMatchObject({
+      tipoDocumento: 'CPF',
+      documento: '11581157843',
+    });
+
+    // Degradação graciosa no fluxo completo de consultarDossieQualificacaoSiplanIaReadOnly
+    const fakePool: SiplanIaQueryable = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FROM public.recepcao_processos')) {
+          return {
+            rows: [
+              {
+                id: 1051,
+                webri_identificador: null,
+                protocolo_local: 651853,
+                numero_protocolo_externo: '651853',
+                natureza_siplan_ri_descricao: 'Escritura',
+                robo_status: 'concluido',
+                robo_atualizado_em: '2026-12-16T14:04:06.200Z',
+                data_base_protocolo: null,
+                data_limite_validade: null,
+                data_limite_tem_pendencia: false,
+                encerrado_em: null,
+                resumo_escritura_json: null,
+                verificacoes_robo_json: null,
+                resumo_escritura_extraido_em: null,
+              },
+            ],
+          };
+        }
+        if (sql.includes('FROM public.recepcao_processo_matriculas')) {
+          return {
+            rows: [
+              {
+                id: '30',
+                recepcao_processo_id: '1051',
+                numero_matricula: '144277',
+                numero_matricula_normalizado: '144277',
+                matricula_id: '144277',
+                ordem: 1,
+                origem: 'TITULO',
+                dados_complementares_json: null,
+              },
+            ],
+          };
+        }
+        if (sql.includes('FROM public.titularidade_matricula_json')) {
+          return {
+            rows: [
+              {
+                numero_matricula: 144277,
+                matriculajson_id: 690,
+                nome: 'FABIANA DE OMENA DEOGENES PESSOA',
+                documento: '236357700',
+                tipo_documento: 'RG',
+                percentual: '50%',
+                dataatualizacao: '2026-12-01T11:29:16.318Z',
+              },
+            ],
+          };
+        }
+        if (sql.includes('FROM public.matriculajson mj')) {
+          throw new Error('simulated jsonb error');
+        }
+        return { rows: [] };
+      }),
+    };
+
+    const dossie = await consultarDossieQualificacaoSiplanIaReadOnly(
+      { recepcaoProcessoId: 1051 },
+      fakePool
+    );
+    expect(dossie?.matriculas[0].titulares[0]).toMatchObject({
+      nome: 'FABIANA DE OMENA DEOGENES PESSOA',
+      tipoDocumento: 'RG',
+      documento: '236357700',
     });
   });
 });

@@ -188,6 +188,7 @@ const exameMatriculaRefRowSchema = z.object({
 
 const titularidadeRowSchema = z.object({
   numero_matricula: z.coerce.number().int(),
+  matriculajson_id: optNumber.optional().default(null),
   nome: optString,
   documento: optString,
   tipo_documento: optString,
@@ -384,12 +385,271 @@ export interface SiplanIaAtoProcesso {
   ultimaVersaoEm: string | null;
 }
 
+export interface SiplanIaTitularDocumento {
+  tipo: string | null;
+  numero: string;
+}
+
 export interface SiplanIaTitular {
   nome: string | null;
   documento: string | null;
   tipoDocumento: string | null;
+  documentos?: SiplanIaTitularDocumento[];
   percentual: string | null;
   dataAtualizacao: string | null;
+}
+
+export interface SiplanIaMatriculaJsonPessoaDocs {
+  nome: string | null;
+  documentos: SiplanIaTitularDocumento[];
+}
+
+const PREPOSICOES_TITULAR_PT = new Set(['DA', 'DE', 'DO', 'DAS', 'DOS', 'E']);
+
+function normalizarNomeTitularSemPrep(raw: string | null | undefined): string {
+  const base = String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!base) return '';
+  const tokens = base.split(' ').filter(Boolean);
+  const semPrep = tokens.filter((t) => !PREPOSICOES_TITULAR_PT.has(t));
+  const chosen = semPrep.length >= 2 ? semPrep : tokens;
+  return chosen.join(' ').replace(/\bS A$/, 'SA');
+}
+
+function normalizarTipoDocumentoTitular(
+  tipoRaw: string | null | undefined,
+  numeroRaw: string | null | undefined,
+): string | null {
+  const t = String(tipoRaw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim();
+  if (t.includes('CNPJ')) return 'CNPJ';
+  if (t.includes('CPF')) return 'CPF';
+  if (t === 'RG' || t.startsWith('RG ')) return 'RG';
+  if (t.includes('NIRE')) return 'NIRE';
+  if (t.includes('CNH')) return 'CNH';
+  if (t.includes('OAB')) return 'OAB';
+  if (t.includes('RNE')) return 'RNE';
+  if (t) return t;
+  const digits = String(numeroRaw || '').replace(/\D+/g, '');
+  if (digits.length === 14) return 'CNPJ';
+  if (digits.length === 11) return 'CPF';
+  if (digits.length >= 7 && digits.length <= 10) return 'RG';
+  return null;
+}
+
+function normalizarRgTitularComparacao(raw: string | null | undefined): string {
+  const clean = String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '')
+    .replace(/^0+/, '');
+  if (clean.length < 6 || clean.length > 12) return '';
+  return clean;
+}
+
+function rgsTitularCoincidem(
+  rgA: string | null | undefined,
+  rgB: string | null | undefined,
+): boolean {
+  const a = normalizarRgTitularComparacao(rgA);
+  const b = normalizarRgTitularComparacao(rgB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) === 1) {
+    const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+    if (shorter.length >= 7 && longer.startsWith(shorter)) return true;
+  }
+  return false;
+}
+
+function prioridadeTipoDocTitular(tipo: string | null): number {
+  switch (tipo) {
+    case 'CNPJ':
+      return 1;
+    case 'CPF':
+      return 2;
+    case 'RG':
+      return 3;
+    case 'CNH':
+      return 4;
+    case 'OAB':
+      return 5;
+    case 'RNE':
+      return 6;
+    default:
+      return 9;
+  }
+}
+
+function docTitularDedupKey(doc: SiplanIaTitularDocumento): string {
+  const tipo = normalizarTipoDocumentoTitular(doc.tipo, doc.numero) ?? 'OUTRO';
+  const digits = doc.numero.replace(/\D+/g, '');
+  return `${tipo}:${digits || doc.numero.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '')}`;
+}
+
+export function enriquecerTitularesComDocumentosMatriculaJson(
+  titulares: ReadonlyArray<SiplanIaTitular & { matriculajsonId?: number | null }>,
+  docsPorMjId: ReadonlyMap<number, readonly SiplanIaMatriculaJsonPessoaDocs[]>,
+): SiplanIaTitular[] {
+  return titulares.map((tit) => {
+    const mjId = tit.matriculajsonId;
+    const candidatos = mjId && mjId > 0 ? docsPorMjId.get(mjId) ?? [] : [];
+
+    const docsMesclados: SiplanIaTitularDocumento[] = [];
+    const seen = new Set<string>();
+    const addDoc = (tipoRaw: string | null | undefined, numeroRaw: string | null | undefined) => {
+      const numero = String(numeroRaw || '').trim();
+      if (!numero) return;
+      const tipo = normalizarTipoDocumentoTitular(tipoRaw, numero);
+      const item: SiplanIaTitularDocumento = { tipo, numero };
+      const key = docTitularDedupKey(item);
+      if (seen.has(key)) return;
+      seen.add(key);
+      docsMesclados.push(item);
+    };
+
+    const nomeTitNorm = normalizarNomeTitularSemPrep(tit.nome);
+    const tipoOrig = normalizarTipoDocumentoTitular(tit.tipoDocumento, tit.documento);
+
+    for (const cand of candidatos) {
+      const nomeCandNorm = normalizarNomeTitularSemPrep(cand.nome);
+      const nomeBate = nomeTitNorm && nomeCandNorm && nomeTitNorm === nomeCandNorm;
+      const rgBate =
+        !nomeBate &&
+        tipoOrig === 'RG' &&
+        tit.documento &&
+        cand.documentos.some(
+          (d) =>
+            normalizarTipoDocumentoTitular(d.tipo, d.numero) === 'RG' &&
+            rgsTitularCoincidem(d.numero, tit.documento)
+        );
+      if (!nomeBate && !rgBate) continue;
+      for (const d of cand.documentos) {
+        addDoc(d.tipo, d.numero);
+      }
+    }
+
+    // Preserva o documento original de titularidade_matricula_json caso não tenha vindo no JSON
+    addDoc(tit.tipoDocumento, tit.documento);
+
+    if (docsMesclados.length === 0) {
+      return {
+        nome: tit.nome,
+        documento: tit.documento,
+        tipoDocumento: tit.tipoDocumento,
+        percentual: tit.percentual,
+        dataAtualizacao: tit.dataAtualizacao,
+      };
+    }
+
+    const melhor = [...docsMesclados].sort(
+      (a, b) => prioridadeTipoDocTitular(a.tipo) - prioridadeTipoDocTitular(b.tipo)
+    )[0];
+
+    let docPrincipal = melhor.numero;
+    if (melhor.tipo === 'CPF') {
+      const d = melhor.numero.replace(/\D+/g, '');
+      if (d.length === 11) docPrincipal = d;
+    } else if (melhor.tipo === 'CNPJ') {
+      const d = melhor.numero.replace(/\D+/g, '');
+      if (d.length === 14) docPrincipal = d;
+    }
+
+    return {
+      nome: tit.nome,
+      documento: docPrincipal,
+      tipoDocumento: melhor.tipo,
+      documentos: docsMesclados,
+      percentual: tit.percentual,
+      dataAtualizacao: tit.dataAtualizacao,
+    };
+  });
+}
+
+async function enriquecerDocumentosTitularesMatriculaJson(
+  pool: SiplanIaQueryable,
+  matriculaJsonIds: readonly number[],
+): Promise<Map<number, SiplanIaMatriculaJsonPessoaDocs[]>> {
+  const out = new Map<number, SiplanIaMatriculaJsonPessoaDocs[]>();
+  const uniqueIds = Array.from(
+    new Set(matriculaJsonIds.filter((id) => Number.isInteger(id) && id > 0))
+  ).slice(0, 20);
+  if (uniqueIds.length === 0) return out;
+
+  try {
+    const res = await pool.query(
+      `
+      SELECT
+        mj.id AS matriculajson_id,
+        jsonb_agg(
+          jsonb_build_object(
+            'nome', p->>'Nome',
+            'documentos', COALESCE(
+              (
+                SELECT jsonb_agg(jsonb_build_object('tipo', d->>'Tipo', 'numero', d->>'Numero'))
+                FROM jsonb_array_elements(COALESCE(p->'Documentos', '[]'::jsonb)) d
+                WHERE NULLIF(btrim(COALESCE(d->>'Numero', '')), '') IS NOT NULL
+              ),
+              '[]'::jsonb
+            )
+          )
+        ) AS pessoas_docs
+      FROM public.matriculajson mj
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE
+          WHEN mj.analise_estruturada_json IS NOT NULL
+            AND left(ltrim(mj.analise_estruturada_json), 1) = '{'
+          THEN COALESCE(mj.analise_estruturada_json::jsonb -> 'AnaliseMatricula' -> 'Proprietarios', '[]'::jsonb)
+          ELSE '[]'::jsonb
+        END
+      ) prop
+      CROSS JOIN LATERAL jsonb_array_elements(COALESCE(prop->'Pessoas', '[]'::jsonb)) p
+      WHERE mj.id = ANY($1::int[])
+      GROUP BY mj.id
+      LIMIT 20
+      `,
+      [uniqueIds]
+    );
+
+    for (const row of res.rows) {
+      const mjId = Number(row.matriculajson_id);
+      if (!Number.isInteger(mjId) || mjId <= 0) continue;
+      const rawArr = Array.isArray(row.pessoas_docs) ? row.pessoas_docs : [];
+      const pessoas: SiplanIaMatriculaJsonPessoaDocs[] = [];
+      for (const item of rawArr) {
+        if (!item || typeof item !== 'object') continue;
+        const obj = item as Record<string, unknown>;
+        const nome = obj.nome === null || obj.nome === undefined ? null : String(obj.nome).trim() || null;
+        const rawDocs = Array.isArray(obj.documentos) ? obj.documentos : [];
+        const documentos: SiplanIaTitularDocumento[] = [];
+        for (const d of rawDocs) {
+          if (!d || typeof d !== 'object') continue;
+          const dObj = d as Record<string, unknown>;
+          const numero = String(dObj.numero ?? '').trim();
+          if (!numero) continue;
+          const tipoRaw = dObj.tipo === null || dObj.tipo === undefined ? null : String(dObj.tipo).trim() || null;
+          documentos.push({ tipo: tipoRaw, numero });
+        }
+        if (nome || documentos.length > 0) {
+          pessoas.push({ nome, documentos });
+        }
+      }
+      if (pessoas.length > 0) {
+        out.set(mjId, pessoas);
+      }
+    }
+  } catch {
+    // Degradação graciosa: mantém titularidade_matricula_json original
+  }
+
+  return out;
 }
 
 export interface SiplanIaIndisponibilidade {
@@ -1224,7 +1484,7 @@ export async function consultarDossieQualificacaoSiplanIaReadOnly(
     matInts.length > 0
       ? pool.query(
           `
-          SELECT numero_matricula, nome, documento, tipo_documento, percentual, dataatualizacao
+          SELECT numero_matricula, matriculajson_id, nome, documento, tipo_documento, percentual, dataatualizacao
           FROM public.titularidade_matricula_json
           WHERE numero_matricula = ANY($1::int[])
           ORDER BY numero_matricula, id
@@ -1276,23 +1536,43 @@ export async function consultarDossieQualificacaoSiplanIaReadOnly(
       : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
   ]);
 
-  const titByMat = new Map<number, SiplanIaTitular[]>();
+  const titRawByMat = new Map<number, Array<SiplanIaTitular & { matriculajsonId: number | null }>>();
+  const mjIdsPrecisamEnriquecer: number[] = [];
   if (titSettled.status === 'fulfilled') {
     for (const row of titSettled.value.rows) {
       const p = titularidadeRowSchema.safeParse(row);
       if (!p.success) continue;
-      const list = titByMat.get(p.data.numero_matricula) ?? [];
+      const list = titRawByMat.get(p.data.numero_matricula) ?? [];
+      const mjId =
+        typeof p.data.matriculajson_id === 'number' && Number.isInteger(p.data.matriculajson_id) && p.data.matriculajson_id > 0
+          ? p.data.matriculajson_id
+          : null;
+      const tipoNorm = normalizarTipoDocumentoTitular(p.data.tipo_documento, p.data.documento);
+      if (mjId && (!p.data.documento || (tipoNorm !== 'CPF' && tipoNorm !== 'CNPJ'))) {
+        mjIdsPrecisamEnriquecer.push(mjId);
+      }
       list.push({
         nome: p.data.nome,
         documento: p.data.documento,
         tipoDocumento: p.data.tipo_documento,
         percentual: p.data.percentual,
         dataAtualizacao: p.data.dataatualizacao,
+        matriculajsonId: mjId,
       });
-      titByMat.set(p.data.numero_matricula, list);
+      titRawByMat.set(p.data.numero_matricula, list);
     }
   } else {
     avisosDegradacao.push(`titularidade_matricula_json indisponível: ${sanitizeSqlError(titSettled.reason)}`);
+  }
+
+  const docsPorMjId =
+    mjIdsPrecisamEnriquecer.length > 0
+      ? await enriquecerDocumentosTitularesMatriculaJson(pool, mjIdsPrecisamEnriquecer)
+      : new Map<number, SiplanIaMatriculaJsonPessoaDocs[]>();
+
+  const titByMat = new Map<number, SiplanIaTitular[]>();
+  for (const [matNum, rawList] of titRawByMat.entries()) {
+    titByMat.set(matNum, enriquecerTitularesComDocumentosMatriculaJson(rawList, docsPorMjId));
   }
 
   const indAtivasByMat = new Map<number, SiplanIaIndisponibilidade[]>();
