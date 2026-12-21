@@ -679,7 +679,7 @@ export function PainelOficialClient({
               },
               {
                 id: 'outorgas' as const,
-                label: 'Outorgas & Prontidão',
+                label: 'Equipe Autorizada',
                 count: outorgas.resumo.aptosAprovarWebri,
                 icon: UserCheck,
               },

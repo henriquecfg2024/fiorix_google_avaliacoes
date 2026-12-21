@@ -1137,7 +1137,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       path.join(process.cwd(), 'src/components/qualificacao-registral/PainelOficialClient.tsx'),
       'utf8',
     );
-    expect(painelClientSrc).toContain('Outorgas & Prontidão');
+    expect(painelClientSrc).toContain("label: 'Equipe Autorizada'");
     expect(painelClientSrc).toContain('/api/qualificacao-registral/outorgas');
     expect(painelClientSrc).not.toMatch(/<header[\s>]/i);
     expect(painelClientSrc).not.toMatch(/<nav[\s>]/i);
