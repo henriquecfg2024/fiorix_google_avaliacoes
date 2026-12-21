@@ -80,6 +80,7 @@ import {
 } from '@/lib/qualificacao-registral/outorgas-engine';
 import {
   classificarFiltroPreQualificacao,
+  classificarOnusAtivoMatricula,
   executarPreAnaliseTituloMatricula,
   formatarResumoParecerParaTrilha,
   isPreQualificacaoDesatualizada,
@@ -2442,5 +2443,236 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(painelSrc).not.toMatch(/<header[\s>]/i);
     expect(painelSrc).not.toMatch(/<nav[\s>]/i);
     expect(painelSrc).not.toContain('WORM');
+  });
+
+  it('Calibração real 7º RI — ônus não impeditivos, concorrentes consolidados, SQL multi-imóvel e avisos do robô', () => {
+    // 1) Classificação de ônus ativos
+    const servidao = classificarOnusAtivoMatricula({
+      tipo: 'IMOVEL',
+      categoria: 'SERVIDAO',
+      descricao: 'Servidão gratuita em favor da SABESP.',
+    });
+    expect(servidao.classificacao).toBe('ONUS_NAO_IMPEDITIVO');
+    expect(servidao.severidade).toBe('ATENCAO');
+    expect(servidao.incluirNaNota).toBe(false);
+
+    const hipoteca = classificarOnusAtivoMatricula({
+      tipo: 'IMOVEL',
+      categoria: 'HIPOTECA',
+      descricao: 'Hipoteca em favor da Caixa Econômica Federal.',
+    });
+    expect(hipoteca.classificacao).toBe('GRAVAME_REAL_CONFERENCIA');
+    expect(hipoteca.severidade).toBe('ATENCAO');
+    expect(hipoteca.incluirNaNota).toBe(false);
+
+    const cnib = classificarOnusAtivoMatricula({
+      tipo: 'INDISPONIBILIDADE',
+      categoria: 'CNIB',
+      descricao: 'Ordem judicial de indisponibilidade.',
+    });
+    expect(cnib.classificacao).toBe('IMPEDITIVO_JUDICIAL');
+    expect(cnib.severidade).toBe('CRITICO');
+    expect(cnib.incluirNaNota).toBe(true);
+
+    // 2) Protocolo juridicamente limpo com servidão SABESP + avisos internos do robô + multi-imóvel SQL -> APTO_PARA_REVISAO
+    const resLimpo = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: {
+          id: 901,
+          webriIdentificador: null,
+          protocoloLocal: 654901,
+          numeroProtocoloExterno: '654901',
+          naturezaDescricao: 'Escritura de Partilha',
+          roboStatus: 'concluido',
+          roboAtualizadoEm: '2026-12-21T19:00:00Z',
+          dataBaseProtocolo: '2026-12-21',
+          dataLimiteValidade: null,
+          dataLimiteTemPendencia: false,
+          encerradoEm: null,
+          temResumoEscritura: true,
+          matriculas: ['242449', '151413'],
+          resumoEscrituraJson: {
+            NegocioJuridicoPrincipal: 'Escritura de Partilha',
+            Vendedores: [
+              {
+                Nome: 'João da Silva',
+                PapelPessoa: 'Outorgante',
+                PapelWebRI: 'transmitente',
+                EstadoCivilWebRI: 'solteiro',
+                Documentos: [{ Tipo: 'CPF', Numero: '123.456.789-09' }],
+              },
+            ],
+            Imoveis: [
+              { Matricula: '242449', NumerContribuinte: '116.314.0105-9' },
+              { Matricula: '151413', NumerContribuinte: '054.159.0110-8' },
+            ],
+          },
+          verificacoesRoboJson: null,
+          resumoEscrituraExtraidoEm: '2026-12-21T19:00:00Z',
+        },
+        documentos: [],
+        matriculas: [
+          {
+            numeroMatricula: '242449',
+            matriculaId: 1,
+            ordem: 1,
+            origem: 'LV2',
+            ultimoAtoSequencia: 5,
+            ultimoAtoNumeroTipo: 'R.05',
+            totalAtos: 5,
+            ultimoAtoSequenciaWebri: 5,
+            dataConsultaWebri: '2026-12-21T19:00:00Z',
+            titulares: [
+              {
+                nome: 'João da Silva',
+                documento: '12345678909',
+                tipoDocumento: 'CPF',
+                percentual: '100%',
+                dataAtualizacao: null,
+              },
+            ],
+            indisponibilidadesAtivas: [
+              {
+                tipo: 'IMOVEL',
+                categoria: 'ONUS',
+                nomeTitular: null,
+                descricao: 'Servidão gratuita em favor da SABESP.',
+                atoReferencia: 'Av.02',
+                textoAtoCompleto: null,
+                ativa: true,
+                dataAtualizacao: null,
+              },
+            ],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+          {
+            numeroMatricula: '151413',
+            matriculaId: 2,
+            ordem: 2,
+            origem: 'LV2',
+            ultimoAtoSequencia: 3,
+            ultimoAtoNumeroTipo: 'R.03',
+            totalAtos: 3,
+            ultimoAtoSequenciaWebri: 3,
+            dataConsultaWebri: '2026-12-21T19:00:00Z',
+            titulares: [],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [
+          { id: 1, arquivoOrigem: null, tipo: 'CONFERIR_CONTRADITORIO', descricao: 'Aviso 1', status: 'ABERTA', documentoPessoa: null, criadoEm: null, atualizadoEm: null },
+          { id: 2, arquivoOrigem: null, tipo: 'CONFERIR_CONTRADITORIO', descricao: 'Aviso 2', status: 'ABERTA', documentoPessoa: null, criadoEm: null, atualizadoEm: null },
+          { id: 3, arquivoOrigem: null, tipo: 'ERRO_PROCESSAMENTO', descricao: 'Órgão emissor não cadastrado', status: 'ABERTA', documentoPessoa: null, criadoEm: null, atualizadoEm: null },
+        ],
+        atos: [],
+        vvrResultados: [
+          {
+            id: 1,
+            recepcaoDocumentosId: 1,
+            matricula: '242449',
+            numeroContribuinte: '11631401059',
+            valorVenalReferencia: 'R$ 500.000,00',
+            endereco: 'Rua A',
+            possuiErro: false,
+            mensagemErro: null,
+            dataConsulta: null,
+          },
+        ],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: {
+        webriOk: true,
+        consultadoEm: '2026-12-21T19:00:00Z',
+        duracaoMs: 40,
+        semaforo: 'VERDE',
+        protocoloConsultado: 654901,
+        siplaniaRoboAtualizadoEm: null,
+        matriculasConsultadas: [242449],
+        protocoloAtual: null,
+        matriculas: [],
+        concorrentes: [],
+        alertas: [],
+        avisosDegradacao: [],
+      },
+    });
+    expect(resLimpo.veredito).toBe('APTO_PARA_REVISAO');
+    expect(resLimpo.exigenciasSugeridas).toHaveLength(0);
+    expect(resLimpo.checagensOk.some((o) => o.titulo.includes('Prioridade e disponibilidade'))).toBe(true);
+    expect(resLimpo.divergencias.some((d) => d.titulo.includes('CONFERIR_CONTRADITORIO (2x)'))).toBe(true);
+
+    // 3) Consolidação de 10 protocolos anteriores na mesma matrícula em 1 único alerta
+    const muitos = Array.from({ length: 10 }, (_, idx) => ({
+      matricula: 266369,
+      protocolo: 653000 + idx,
+      numPrenotacao: null,
+      protocoloEntidade: null,
+      situacao: 'ABERTO' as const,
+      ativo: true,
+      relacaoComAtual: 'ANTERIOR_PRIORITARIO' as const,
+      tipoPrenotacao: null,
+      tipoPrenotacaoDesc: null,
+      tipoEspecialBloqueio: false,
+      dtRecep: null,
+      dtPrenotacao: null,
+      dtExpiraPrn: null,
+      dtRetirada: null,
+      dtDevolucao: null,
+      dataUltimoRegistro: null,
+      entrouAposRoboSiplania: false,
+    }));
+    const resConc = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: {
+          id: 902,
+          webriIdentificador: null,
+          protocoloLocal: 654902,
+          numeroProtocoloExterno: '654902',
+          naturezaDescricao: 'Venda e Compra',
+          roboStatus: 'concluido',
+          roboAtualizadoEm: '2026-12-21T19:00:00Z',
+          dataBaseProtocolo: '2026-12-21',
+          dataLimiteValidade: null,
+          dataLimiteTemPendencia: false,
+          encerradoEm: null,
+          temResumoEscritura: true,
+          matriculas: ['266369'],
+          resumoEscrituraJson: {},
+          verificacoesRoboJson: null,
+          resumoEscrituraExtraidoEm: null,
+        },
+        documentos: [],
+        matriculas: [],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: [],
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: {
+        webriOk: true,
+        consultadoEm: '2026-12-21T19:00:00Z',
+        duracaoMs: 40,
+        semaforo: 'VERMELHO',
+        protocoloConsultado: 654902,
+        siplaniaRoboAtualizadoEm: null,
+        matriculasConsultadas: [266369],
+        protocoloAtual: null,
+        matriculas: [],
+        concorrentes: muitos,
+        alertas: [],
+        avisosDegradacao: [],
+      },
+    });
+    const alertasAnt = resConc.divergencias.filter((d) =>
+      d.titulo.includes('protocolos anteriores em aberto na Mat. 266369'),
+    );
+    expect(alertasAnt).toHaveLength(1);
+    expect(alertasAnt[0].titulo).toBe('10 protocolos anteriores em aberto na Mat. 266369');
   });
 });

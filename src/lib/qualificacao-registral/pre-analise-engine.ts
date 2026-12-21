@@ -423,6 +423,86 @@ export function vincularModeloBiblioteca7Ri(params: {
   return bestScore >= 2 ? best : sameFactor.length === 1 ? sameFactor[0] : null;
 }
 
+const TIPOS_PENDENCIA_OPERACIONAL_ROBO = new Set([
+  'CONFERIR_CONTRADITORIO',
+  'CONFERIR_PAPEL_CONTRADITORIO',
+  'PESSOA_SO_CITADA',
+  'ERRO_PROCESSAMENTO',
+  'ATOS_PENDENTE',
+  'EXAME_PENDENTE',
+]);
+
+export type ClassificacaoOnusAtivo =
+  | 'IMPEDITIVO_JUDICIAL'
+  | 'GRAVAME_REAL_CONFERENCIA'
+  | 'ONUS_NAO_IMPEDITIVO';
+
+export function classificarOnusAtivoMatricula(ind: {
+  tipo?: string | null;
+  categoria?: string | null;
+  descricao?: string | null;
+}): {
+  classificacao: ClassificacaoOnusAtivo;
+  severidade: 'CRITICO' | 'ATENCAO';
+  incluirNaNota: boolean;
+  codigoModelo7Ri: string | null;
+  tituloPrefixo: string;
+} {
+  const texto = normalizarNomeComparacao(
+    `${ind.tipo || ''} ${ind.categoria || ''} ${ind.descricao || ''}`,
+  );
+
+  // Indisponibilidades, penhoras, arrestos, bloqueios judiciais e cláusulas de inalienabilidade SEMPRE bloqueiam
+  if (
+    /(INDISPONIB|BLOQUEIO|PENHORA|ARRESTO|SEQUESTRO|INALIENAB|IMPENHORAB|CAUTELAR|ORDEM JUDICIAL|\bCNIB\b|CONSTRIJUD)/.test(
+      texto,
+    )
+  ) {
+    return {
+      classificacao: 'IMPEDITIVO_JUDICIAL',
+      severidade: 'CRITICO',
+      incluirNaNota: true,
+      codigoModelo7Ri: 'DISP-002',
+      tituloPrefixo: 'Ônus/Indisponibilidade ativa',
+    };
+  }
+
+  // Servidão administrativa (ex.: SABESP), convenção, tombamento e reserva legal acompanham o imóvel
+  if (/(SERVIDAO|CONVENCAO|TOMBAMENTO|RESERVA LEGAL)/.test(texto)) {
+    return {
+      classificacao: 'ONUS_NAO_IMPEDITIVO',
+      severidade: 'ATENCAO',
+      incluirNaNota: false,
+      codigoModelo7Ri: null,
+      tituloPrefixo: 'Ônus não impeditivo',
+    };
+  }
+
+  // Gravames reais (hipoteca, alienação fiduciária, usufruto etc.) exigem conferência de anuência/quitação
+  if (
+    /(HIPOTECA|ALIENACAO FIDUCIARIA|USUFRUTO|\bPENHOR\b|ANTICRESE|CLAUSULA RESOLUTIVA)/.test(
+      texto,
+    )
+  ) {
+    return {
+      classificacao: 'GRAVAME_REAL_CONFERENCIA',
+      severidade: 'ATENCAO',
+      incluirNaNota: false,
+      codigoModelo7Ri: 'DISP-002',
+      tituloPrefixo: 'Gravame real ativo',
+    };
+  }
+
+  // Tipo não reconhecido: postura conservadora de segurança registral
+  return {
+    classificacao: 'IMPEDITIVO_JUDICIAL',
+    severidade: 'CRITICO',
+    incluirNaNota: true,
+    codigoModelo7Ri: 'DISP-002',
+    tituloPrefixo: 'Ônus/Indisponibilidade ativa',
+  };
+}
+
 export function executarPreAnaliseTituloMatricula(params: {
   dossie: QualificacaoDossieDTO;
   contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
@@ -495,26 +575,39 @@ export function executarPreAnaliseTituloMatricula(params: {
     naturezaNorm.includes('REQUERIMENTO');
 
   // 1) DISPONIBILIDADE & PRIORIDADE (WebRI ao vivo + Indisponibilidades LV2)
-  let totalIndisponibilidadesAtivas = 0;
+  let totalIndisponibilidadesImpeditivas = 0;
   for (const mat of dossie.matriculas) {
     const ativas = mat.indisponibilidadesAtivas || [];
-    totalIndisponibilidadesAtivas += ativas.length;
     for (const ind of ativas) {
+      const clsOnus = classificarOnusAtivoMatricula(ind);
+      if (clsOnus.classificacao === 'IMPEDITIVO_JUDICIAL') {
+        totalIndisponibilidadesImpeditivas += 1;
+      }
+      const tituloOnus =
+        clsOnus.classificacao === 'ONUS_NAO_IMPEDITIVO'
+          ? `Ônus não impeditivo na Mat. ${mat.numeroMatricula} (acompanha o imóvel)`
+          : clsOnus.classificacao === 'GRAVAME_REAL_CONFERENCIA'
+            ? `Gravame real ativo na Mat. ${mat.numeroMatricula} (conferir anuência/quitação)`
+            : `Ônus/Indisponibilidade ativa na Mat. ${mat.numeroMatricula}`;
+
       pushDiv({
         fator: 'DISPONIBILIDADE',
-        severidade: 'CRITICO',
+        severidade: clsOnus.severidade,
         origem: 'TITULO_X_MATRICULA',
-        titulo: `Ônus/Indisponibilidade ativa na Mat. ${mat.numeroMatricula}`,
+        titulo: tituloOnus,
         detalhe:
           [ind.tipo || ind.categoria, ind.nomeTitular, ind.descricao]
             .filter(Boolean)
             .join(' · ') || 'Consta registro de ônus ou indisponibilidade ativa na matrícula.',
-        baseLegalSugerida: 'Prov. CNJ 149/2023 e 224/2026; LRP art. 237',
+        baseLegalSugerida:
+          clsOnus.classificacao === 'ONUS_NAO_IMPEDITIVO'
+            ? 'LRP art. 167, I (publicidade / acompanha o imóvel)'
+            : 'Prov. CNJ 149/2023 e 224/2026; LRP art. 237',
         referencia: ind.atoReferencia
           ? `Mat. ${mat.numeroMatricula} · ${ind.atoReferencia}`
           : `Mat. ${mat.numeroMatricula}`,
-        incluirNaNota: true,
-        codigoModelo7Ri: 'DISP-002',
+        incluirNaNota: clsOnus.incluirNaNota,
+        codigoModelo7Ri: clsOnus.codigoModelo7Ri,
       });
     }
   }
@@ -553,21 +646,41 @@ export function executarPreAnaliseTituloMatricula(params: {
       });
     }
 
+    // Consolida protocolos anteriores prioritários por matrícula (evita explosão de 50+ alertas repetidos)
+    const anterioresPorMat = new Map<number, number[]>();
     for (const conc of contraditorioWebri.concorrentes || []) {
       if (conc.relacaoComAtual === 'ANTERIOR_PRIORITARIO' && conc.ativo) {
-        pushDiv({
-          fator: 'DISPONIBILIDADE',
-          severidade: 'CRITICO',
-          origem: 'WEBRI_AO_VIVO',
-          titulo: `Protocolo anterior #${conc.protocolo} em aberto na Mat. ${conc.matricula}`,
-          detalhe:
-            'Há título anterior ainda ativo sobre a mesma matrícula. Deve ser respeitada a ordem de prioridade da prenotação.',
-          baseLegalSugerida: 'LRP arts. 186 e 191',
-          referencia: `Mat. ${conc.matricula} · Prot. #${conc.protocolo}`,
-          incluirNaNota: true,
-          codigoModelo7Ri: 'DISP-001',
-        });
+        const list = anterioresPorMat.get(conc.matricula) ?? [];
+        if (!list.includes(conc.protocolo)) {
+          list.push(conc.protocolo);
+        }
+        anterioresPorMat.set(conc.matricula, list);
       }
+    }
+    for (const [matNum, protos] of anterioresPorMat.entries()) {
+      const ordenados = [...protos].sort((a, b) => b - a);
+      const amostra = ordenados.slice(0, 3).map((p) => `#${p}`).join(', ');
+      const restante = ordenados.length > 3 ? ` e mais ${ordenados.length - 3}` : '';
+      pushDiv({
+        fator: 'DISPONIBILIDADE',
+        severidade: 'CRITICO',
+        origem: 'WEBRI_AO_VIVO',
+        titulo:
+          ordenados.length === 1
+            ? `Protocolo anterior #${ordenados[0]} em aberto na Mat. ${matNum}`
+            : `${ordenados.length} protocolos anteriores em aberto na Mat. ${matNum}`,
+        detalhe:
+          ordenados.length === 1
+            ? 'Há título anterior ainda ativo sobre a mesma matrícula. Deve ser respeitada a ordem de prioridade da prenotação.'
+            : `Há ${ordenados.length} títulos anteriores ativos sobre a mesma matrícula (${amostra}${restante}). Deve ser respeitada a ordem de prioridade da prenotação.`,
+        baseLegalSugerida: 'LRP arts. 186 e 191',
+        referencia:
+          ordenados.length === 1
+            ? `Mat. ${matNum} · Prot. #${ordenados[0]}`
+            : `Mat. ${matNum} (${ordenados.length} prot.)`,
+        incluirNaNota: true,
+        codigoModelo7Ri: 'DISP-001',
+      });
     }
 
     for (const mWeb of contraditorioWebri.matriculas || []) {
@@ -605,7 +718,7 @@ export function executarPreAnaliseTituloMatricula(params: {
 
     if (
       contraditorioWebri.semaforo === 'VERDE' &&
-      totalIndisponibilidadesAtivas === 0 &&
+      totalIndisponibilidadesImpeditivas === 0 &&
       !divergencias.some((d) => d.origem === 'WEBRI_AO_VIVO' && d.severidade === 'CRITICO')
     ) {
       pushOk({
@@ -850,11 +963,13 @@ export function executarPreAnaliseTituloMatricula(params: {
       const sqlImovel = normalizarSqlDigitos(imovel.contribuinteSql);
       if (!sqlImovel) continue;
       const matKey = normalizarMatriculaChave(imovel.matricula);
-      const vvrMatch =
-        (matKey
-          ? vvrValidos.find((v) => normalizarMatriculaChave(v.matricula) === matKey)
-          : undefined) ?? vvrValidos[0];
-      const sqlVvr = normalizarSqlDigitos(vvrMatch?.numeroContribuinte);
+      const vvrMatch = matKey
+        ? vvrValidos.find((v) => normalizarMatriculaChave(v.matricula) === matKey)
+        : extrato.imoveis.length === 1 && vvrValidos.length === 1
+          ? vvrValidos[0]
+          : undefined;
+      if (!vvrMatch) continue;
+      const sqlVvr = normalizarSqlDigitos(vvrMatch.numeroContribuinte);
       if (!sqlVvr) continue;
       if (sqlImovel !== sqlVvr) {
         sqlDivergiu = true;
@@ -1123,9 +1238,19 @@ export function executarPreAnaliseTituloMatricula(params: {
     }
   }
 
+  // Separa avisos internos operacionais do robô SiplanIA das exigências reais de Nota Devolutiva
+  const avisosRoboAgrupados = new Map<string, string[]>();
   for (const pend of dossie.pendencias || []) {
     const st = String(pend.status || '').toUpperCase();
     if (st === 'RESOLVIDA' || st === 'CONCLUIDA' || st === 'FECHADA') continue;
+    const tipoNorm = String(pend.tipo || '').trim().toUpperCase();
+    if (TIPOS_PENDENCIA_OPERACIONAL_ROBO.has(tipoNorm)) {
+      const lista = avisosRoboAgrupados.get(tipoNorm) ?? [];
+      const desc = (pend.descricao || pend.tipo || '').trim();
+      if (desc) lista.push(desc);
+      avisosRoboAgrupados.set(tipoNorm, lista);
+      continue;
+    }
     const tituloBase = (pend.tipo || pend.descricao || 'Pendência documental').trim();
     const fator = inferirFatorExigencia(`${tituloBase} ${pend.descricao || ''}`);
     pushDiv({
@@ -1140,6 +1265,22 @@ export function executarPreAnaliseTituloMatricula(params: {
       baseLegalSugerida: formatarBaseLegalPadrao(fator),
       referencia: pend.arquivoOrigem || undefined,
       incluirNaNota: true,
+    });
+  }
+  for (const [tipoNorm, descricoes] of avisosRoboAgrupados.entries()) {
+    const exemplo = descricoes[0] ? descricoes[0].slice(0, 260) : 'Aviso operacional interno do robô.';
+    const sufixoQtd = descricoes.length > 1 ? ` (${descricoes.length}x)` : '';
+    pushDiv({
+      fator: 'FORMALIDADE',
+      severidade: 'ATENCAO',
+      origem: 'ROBO_SIPLANIA',
+      titulo: `Avisos internos do robô SiplanIA: ${tipoNorm}${sufixoQtd}`,
+      detalhe:
+        descricoes.length > 1
+          ? `${exemplo} (+${descricoes.length - 1} ocorrência(s) semelhante(s) apenas para conferência interna — não incluídas na Nota Devolutiva).`
+          : `${exemplo} (apenas conferência interna — não incluída na Nota Devolutiva).`,
+      baseLegalSugerida: 'Conferência operacional interna',
+      incluirNaNota: false,
     });
   }
 

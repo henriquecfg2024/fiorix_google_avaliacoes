@@ -1978,6 +1978,7 @@ export function MesaQualificacaoClient({
   const showStart = filteredFila.length === 0 ? 0 : pageStartIdx + 1;
   const showEnd = Math.min(filteredFila.length, pageStartIdx + pageSize);
   const hasActiveFilters =
+    abaOperacional !== 'todos' ||
     statusFilter !== 'todos' ||
     filtroPreQual !== 'todos' ||
     ocultarCertidoes ||
@@ -1985,6 +1986,7 @@ export function MesaQualificacaoClient({
     Boolean(remoteSearchTerm.trim());
 
   const limparFiltrosFila = useCallback(() => {
+    setAbaOperacional('todos');
     setStatusFilter('todos');
     setFiltroPreQual('todos');
     setOcultarCertidoes(false);
@@ -2289,7 +2291,7 @@ export function MesaQualificacaoClient({
               [
                 { id: 'todos' as const, label: 'Todos', count: abaOperacionalStats.todos },
                 { id: 'sem_qualificacao' as const, label: 'Sem Qualificação', count: abaOperacionalStats.sem_qualificacao },
-                { id: 'aptos' as const, label: 'Qualificados / Aptos', count: abaOperacionalStats.aptos },
+                { id: 'aptos' as const, label: 'Aprovados (Escrevente)', count: abaOperacionalStats.aptos },
                 { id: 'exigencias' as const, label: 'Nota de Exigências', count: abaOperacionalStats.exigencias },
               ]
             ).map((tab) => {
@@ -2486,6 +2488,9 @@ export function MesaQualificacaoClient({
                       type="button"
                       onClick={() => {
                         setFiltroPreQual(chip.id);
+                        if (abaOperacional === 'aptos' || abaOperacional === 'exigencias') {
+                          setAbaOperacional('todos');
+                        }
                         setCurrentPage(1);
                       }}
                       className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition ${
@@ -2604,15 +2609,46 @@ export function MesaQualificacaoClient({
             </div>
           ) : filteredFila.length === 0 ? (
             <div className="space-y-3 px-4 py-12 text-center text-xs text-slate-600 dark:text-slate-400">
-              <p>Nenhum protocolo entre os {fila.length} carregados corresponde aos filtros atuais.</p>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={limparFiltrosFila}
-                  className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
-                >
-                  Limpar filtros
-                </button>
+              {abaOperacional === 'aptos' && abaOperacionalStats.aptos === 0 ? (
+                <>
+                  <p className="font-semibold text-slate-800 dark:text-slate-200">
+                    Nenhum protocolo aprovado por escrevente autorizado ainda.
+                  </p>
+                  <p className="mx-auto max-w-md text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    Esta aba exibe apenas títulos validados definitivamente em{' '}
+                    <strong>Aprovar para WebRI</strong>. As análises automáticas ficam na aba{' '}
+                    <strong>Todos</strong> com o selo <strong>Pré-Apto</strong>,{' '}
+                    <strong>Pré-Exigência</strong>, <strong>Bloqueio</strong> ou{' '}
+                    <strong>Conf. Visual</strong>.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAbaOperacional('todos');
+                        setCurrentPage(1);
+                      }}
+                      className="cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      {preQualStats.totalAnalisados > 0
+                        ? `Ver protocolos pré-qualificados (${preQualStats.totalAnalisados})`
+                        : 'Ver protocolos na fila'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p>Nenhum protocolo entre os {fila.length} carregados corresponde aos filtros atuais.</p>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={limparFiltrosFila}
+                      className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                    >
+                      Limpar filtros
+                    </button>
+                  )}
+                </>
               )}
             </div>
           ) : (
