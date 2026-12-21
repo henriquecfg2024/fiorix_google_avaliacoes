@@ -1332,17 +1332,17 @@ export function PainelOficialClient({
               </div>
             )}
 
-            {/* Seção 1: Checklist de Prontidão em Produção */}
+            {/* Seção 1: Etapas de Ativação do Sistema */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Prontidão em Produção — {painel.tenantNome}
+                    Etapas de Ativação do Sistema — {painel.tenantNome}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {outorgas.prontidao.concluidos} de {outorgas.prontidao.totalMarcos} etapa(s)
-                    concluída(s) ({outorgas.prontidao.percentualProntidao}% pronto para operação
-                    plena).
+                    {outorgas.prontidao.percentualProntidao === 100
+                      ? `Todas as ${outorgas.prontidao.totalMarcos} etapas foram concluídas — sistema pronto para uso completo no cartório (100%).`
+                      : `Veja o que já está pronto para uso completo no cartório: ${outorgas.prontidao.concluidos} de ${outorgas.prontidao.totalMarcos} ${outorgas.prontidao.concluidos === 1 ? 'etapa concluída' : 'etapas concluídas'} (${outorgas.prontidao.percentualProntidao}%).`}
                   </p>
                 </div>
 

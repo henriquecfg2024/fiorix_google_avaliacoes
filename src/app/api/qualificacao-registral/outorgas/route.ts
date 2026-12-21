@@ -61,7 +61,7 @@ export async function GET() {
     );
   } catch (err) {
     const msg =
-      err instanceof Error ? err.message : 'Falha ao carregar outorgas e prontidão.';
+      err instanceof Error ? err.message : 'Falha ao carregar equipe autorizada e etapas de ativação.';
     return NextResponse.json(
       { ok: false, error: msg },
       { status: 500, headers: { 'Cache-Control': 'no-store' } },

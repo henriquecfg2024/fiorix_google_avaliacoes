@@ -1143,6 +1143,8 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(painelClientSrc).not.toMatch(/<nav[\s>]/i);
     expect(painelClientSrc).not.toContain('WORM');
     expect(painelClientSrc).not.toContain('Gate Nominal');
+    expect(painelClientSrc).toContain('Etapas de Ativação do Sistema');
+    expect(painelClientSrc).not.toContain('Prontidão em Produção');
   });
 
   it('Passo 7 — Pré-qualificação Título × Matrícula (continuidade, disponibilidade, atos e deduplicação)', () => {
