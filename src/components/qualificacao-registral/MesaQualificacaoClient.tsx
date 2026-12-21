@@ -92,6 +92,11 @@ import {
 } from '@/lib/qualificacao-registral/modelos-nota-engine';
 import type { FiorixIaRespostaAssistenteDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import {
+  formatarResumoParecerParaTrilha,
+  mesclarExigenciasSemDuplicar,
+  type PreAnaliseResultadoDTO,
+} from '@/lib/qualificacao-registral/pre-analise-engine';
+import {
   carregarArquivoOriginalViaConnector,
   carregarLotePaginasKenTif,
   mapearCaminhoSiplanParaConnector,
@@ -419,6 +424,12 @@ export function MesaQualificacaoClient({
   const [iaResposta, setIaResposta] = useState<FiorixIaRespostaAssistenteDTO | null>(null);
   const [iaErro, setIaErro] = useState<string | null>(null);
 
+  // Assistente de Pré-Qualificação (Título × Matrícula)
+  const [preAnalise, setPreAnalise] = useState<PreAnaliseResultadoDTO | null>(null);
+  const [loadingPreAnalise, setLoadingPreAnalise] = useState(false);
+  const [erroPreAnalise, setErroPreAnalise] = useState<string | null>(null);
+  const [salvandoParecerPreAnalise, setSalvandoParecerPreAnalise] = useState(false);
+
   // Gate Humano Nominal
   const [gateKenConfirmado, setGateKenConfirmado] = useState(false);
   const [gateJustificativa, setGateJustificativa] = useState('');
@@ -591,6 +602,119 @@ export function MesaQualificacaoClient({
     },
     [contraditorioWebri, dossie, iaConsultando, iaPergunta],
   );
+
+  const executarPreAnalise = useCallback(async () => {
+    if (!dossie || loadingPreAnalise) return;
+    setLoadingPreAnalise(true);
+    setErroPreAnalise(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/pre-analise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dossie,
+          contraditorioWebri,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.ok || !body?.analise) {
+        setErroPreAnalise(body?.error || 'Não foi possível concluir a análise Título × Matrícula.');
+        return;
+      }
+      setPreAnalise(body.analise as PreAnaliseResultadoDTO);
+    } catch {
+      setErroPreAnalise('Erro de comunicação ao executar a análise Título × Matrícula.');
+    } finally {
+      setLoadingPreAnalise(false);
+    }
+  }, [contraditorioWebri, dossie, loadingPreAnalise]);
+
+  const aplicarExigenciasPreAnalise = useCallback(() => {
+    if (!dossie || !preAnalise || preAnalise.exigenciasSugeridas.length === 0) return;
+    const { merged, adicionadas, ignoradas } = mesclarExigenciasSemDuplicar(
+      exigenciasDraft,
+      preAnalise.exigenciasSugeridas,
+    );
+    setExigenciasDraft(merged);
+    if (adicionadas > 0) {
+      const proto = String(
+        dossie.processo.numeroProtocoloExterno ||
+          dossie.processo.protocoloLocal ||
+          dossie.processo.id,
+      );
+      setNotaTextoDraft(
+        montarTextoNotaDevolutivaLimpa({
+          numeroProtocolo: proto,
+          matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+          naturezaTitulo: dossie.processo.naturezaDescricao ?? null,
+          dataLimiteValidade: dossie.processo.dataLimiteValidade ?? null,
+          exigencias: merged,
+        }),
+      );
+      showFiorixFeedback(
+        'ok',
+        `${adicionadas} exigência(s) adicionada(s) à Nota Devolutiva${ignoradas > 0 ? ` (${ignoradas} já existente(s))` : ''}.`,
+      );
+    } else {
+      showFiorixFeedback('ok', 'Todas as exigências sugeridas já estavam incluídas na Nota Devolutiva.');
+    }
+    setCopilotTab('nota');
+  }, [dossie, exigenciasDraft, preAnalise, showFiorixFeedback]);
+
+  const salvarParecerPreAnaliseNaTrilha = useCallback(async () => {
+    if (!dossie || !preAnalise || salvandoParecerPreAnalise) return;
+    setSalvandoParecerPreAnalise(true);
+    setErroPreAnalise(null);
+    try {
+      if (!dossieFiorix) {
+        const proto = String(
+          dossie.processo.numeroProtocoloExterno ||
+            dossie.processo.protocoloLocal ||
+            dossie.processo.id,
+        );
+        const initRes = await fetch('/api/qualificacao-registral/dossie-fiorix', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: dossie.processo.id,
+            numeroProtocolo: proto,
+            matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+            naturezaTitulo: dossie.processo.naturezaDescricao ?? null,
+            dataLimiteValidade: dossie.processo.dataLimiteValidade ?? null,
+          }),
+        });
+        if (!initRes.ok) {
+          const errJson = await initRes.json().catch(() => null);
+          setErroPreAnalise(errJson?.error || 'Inicie o dossiê antes de salvar o parecer.');
+          return;
+        }
+      }
+
+      const res = await fetch('/api/qualificacao-registral/anotacoes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recepcaoProcessoId: dossie.processo.id,
+          tipoAnotacao: 'PARECER',
+          etapaDocumento: 'Pré-análise Título × Matrícula',
+          texto: formatarResumoParecerParaTrilha(preAnalise),
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.ok) {
+        setErroPreAnalise(body?.error || 'Falha ao salvar parecer no dossiê.');
+        return;
+      }
+      if (Array.isArray(body.anotacoes)) {
+        setAnotacoes(body.anotacoes as AnotacaoQualificacaoDTO[]);
+      }
+      showFiorixFeedback('ok', 'Parecer da pré-análise salvo no histórico do dossiê.');
+    } catch {
+      setErroPreAnalise('Erro de comunicação ao salvar parecer no dossiê.');
+    } finally {
+      setSalvandoParecerPreAnalise(false);
+    }
+  }, [dossie, dossieFiorix, preAnalise, salvandoParecerPreAnalise, showFiorixFeedback]);
 
   const revalidarContraditorioWebri = useCallback(
     async (targetDossie: QualificacaoDossieDTO) => {
@@ -973,6 +1097,8 @@ export function MesaQualificacaoClient({
       setGateKenConfirmado(false);
       setGateJustificativa('');
       setNoteRetificaId(null);
+      setPreAnalise(null);
+      setErroPreAnalise(null);
       setLoadingFiorixDossie(true);
       setLoadingDossie(true);
 
@@ -4148,6 +4274,193 @@ export function MesaQualificacaoClient({
 
                     {copilotTab === 'exame' && (
                       <>
+                        {/* Assistente de Pré-Qualificação 1-Clique (Título × Matrícula) */}
+                        <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-white p-3 shadow-sm dark:border-indigo-500/30 dark:bg-[#0B1020]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[11.5px] font-bold text-slate-900 dark:text-white">
+                                <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                                <span>Assistente de Pré-Qualificação</span>
+                              </div>
+                              <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                Cruza partes, matrícula LV2, prioridade WebRI, Exame IA e Base Jurídica.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={loadingPreAnalise}
+                              onClick={() => void executarPreAnalise()}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+                            >
+                              {loadingPreAnalise ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="h-3.5 w-3.5" />
+                              )}
+                              <span>
+                                {preAnalise ? 'Reanalisar' : 'Analisar Título × Matrícula'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {erroPreAnalise && (
+                            <div className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[10.5px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                              {erroPreAnalise}
+                            </div>
+                          )}
+
+                          {preAnalise && (
+                            <div className="space-y-2.5 border-t border-slate-100 pt-2.5 text-[11px] dark:border-white/10">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
+                                    preAnalise.veredito === 'APTO_PARA_REVISAO'
+                                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                      : preAnalise.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS'
+                                        ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
+                                        : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                  }`}
+                                >
+                                  {preAnalise.vereditoLabel}
+                                </span>
+                                <span className="font-mono text-[9.5px] text-slate-500 dark:text-slate-400">
+                                  {preAnalise.contadores.criticos} crít. · {preAnalise.contadores.atencao} aten. · {preAnalise.contadores.ok} ok · {preAnalise.duracaoMs} ms
+                                </span>
+                              </div>
+
+                              <p className="leading-snug text-slate-700 dark:text-slate-200">
+                                {preAnalise.sinteseExecutiva}
+                              </p>
+
+                              {preAnalise.divergencias.length > 0 && (
+                                <div className="space-y-1.5">
+                                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                    Pontos de Atenção e Divergências ({preAnalise.divergencias.length})
+                                  </div>
+                                  {preAnalise.divergencias.slice(0, 6).map((div) => (
+                                    <div
+                                      key={div.id}
+                                      className={`rounded-lg border p-2 text-[10.5px] ${
+                                        div.severidade === 'CRITICO'
+                                          ? 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10'
+                                          : 'border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10'
+                                      }`}
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-1">
+                                        <span className="font-bold text-slate-900 dark:text-white">
+                                          {div.titulo}
+                                        </span>
+                                        <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                                          {div.origemLabel}
+                                        </span>
+                                      </div>
+                                      <p className="mt-0.5 text-slate-700 dark:text-slate-300">
+                                        {div.detalhe}
+                                      </p>
+                                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[9.5px] text-slate-500 dark:text-slate-400">
+                                        <span>{FATORES_EXIGENCIA_META[div.fator].label}</span>
+                                        <span>· {div.baseLegalSugerida}</span>
+                                        {div.referencia && <span>· {div.referencia}</span>}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              {preAnalise.checagensOk.length > 0 && (
+                                <div className="space-y-1">
+                                  {preAnalise.checagensOk.map((okItem) => (
+                                    <div
+                                      key={okItem.id}
+                                      className="flex items-start gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2 py-1.5 text-[10.5px] text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+                                    >
+                                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                      <div>
+                                        <span className="font-semibold">{okItem.titulo}:</span>{' '}
+                                        <span>{okItem.detalhe}</span>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              {preAnalise.atosSugeridos.length > 0 && (
+                                <div className="space-y-1">
+                                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                    Atos Previstos ({preAnalise.atosSugeridos.length})
+                                  </div>
+                                  <div className="space-y-1">
+                                    {preAnalise.atosSugeridos.slice(0, 5).map((ato, idx) => (
+                                      <div
+                                        key={`${ato.codigoPrevisto}-${idx}`}
+                                        className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10.5px] dark:border-white/10 dark:bg-white/5"
+                                      >
+                                        <div className="min-w-0">
+                                          <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300">
+                                            {ato.codigoPrevisto}
+                                          </span>
+                                          {ato.matricula && (
+                                            <span className="ml-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                              Mat. {ato.matricula}
+                                            </span>
+                                          )}
+                                          <p className="truncate font-medium text-slate-800 dark:text-slate-200">
+                                            {ato.descricao}
+                                          </p>
+                                        </div>
+                                        <span className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-300">
+                                          {ato.tipo === 'AVERBACAO' ? 'Averbação' : 'Registro'}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {preAnalise.fontesVerificadas.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {preAnalise.fontesVerificadas.slice(0, 3).map((fc) => (
+                                    <span
+                                      key={fc.id}
+                                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9.5px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                                    >
+                                      {fc.identificacao} · {fc.codigoDispositivo}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {preAnalise.exigenciasSugeridas.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={aplicarExigenciasPreAnalise}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-emerald-700"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    <span>
+                                      Aplicar na Nota ({preAnalise.exigenciasSugeridas.length})
+                                    </span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={salvandoParecerPreAnalise}
+                                  onClick={() => void salvarParecerPreAnaliseNaTrilha()}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10.5px] font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                                >
+                                  {salvandoParecerPreAnalise ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Save className="h-3 w-3" />
+                                  )}
+                                  <span>Salvar Parecer no Dossiê</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
                         {/* Consultor Jurídico Contextual (fiorix_ia Closed-Book) */}
                         <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5 dark:border-indigo-500/30 dark:bg-indigo-500/10">
                           <div className="flex flex-wrap items-center justify-between gap-1.5">

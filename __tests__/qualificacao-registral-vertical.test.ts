@@ -65,6 +65,11 @@ import {
   canGerenciarOutorgasRegistrais,
   podePapelRegistralAprovarWebri,
 } from '@/lib/qualificacao-registral/outorgas-engine';
+import {
+  executarPreAnaliseTituloMatricula,
+  formatarResumoParecerParaTrilha,
+  mesclarExigenciasSemDuplicar,
+} from '@/lib/qualificacao-registral/pre-analise-engine';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -118,6 +123,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'app/api/qualificacao-registral/painel-oficial/route.ts',
       'app/api/qualificacao-registral/painel-oficial/export-csv/route.ts',
       'app/api/qualificacao-registral/outorgas/route.ts',
+      'app/api/qualificacao-registral/pre-analise/route.ts',
     ]) {
       expect(ROUTE_ACCESS_INVENTORY[key]).toBeDefined();
     }
@@ -1126,5 +1132,229 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(painelClientSrc).not.toMatch(/<nav[\s>]/i);
     expect(painelClientSrc).not.toContain('WORM');
     expect(painelClientSrc).not.toContain('Gate Nominal');
+  });
+
+  it('Passo 7 — Pré-qualificação Título × Matrícula (continuidade, disponibilidade, atos e deduplicação)', () => {
+    const makeDossie = (overrides?: {
+      titulares?: Array<{
+        nome: string | null;
+        documento: string | null;
+        tipoDocumento: string | null;
+        percentual: string | null;
+        dataAtualizacao: string | null;
+      }>;
+      transmitenteNome?: string;
+      transmitenteCpf?: string;
+      ultimoSeq?: number;
+    }) => ({
+      processo: {
+        id: 777,
+        webriIdentificador: null,
+        protocoloLocal: 655001,
+        numeroProtocoloExterno: '655001',
+        naturezaDescricao: 'Compra e Venda',
+        roboStatus: 'concluido',
+        roboAtualizadoEm: '2026-12-21T15:00:00Z',
+        dataBaseProtocolo: '2026-12-21',
+        dataLimiteValidade: '2027-01-20',
+        dataLimiteTemPendencia: false,
+        encerradoEm: null,
+        temResumoEscritura: true,
+        matriculas: ['266433'],
+        resumoEscrituraJson: {
+          NegocioJuridicoPrincipal: 'Compra e Venda',
+          Vendedores: [
+            {
+              Nome: overrides?.transmitenteNome ?? 'João da Silva',
+              PapelPessoa: 'Outorgante',
+              PapelWebRI: 'transmitente',
+              EstadoCivilWebRI: 'solteiro',
+              Documentos: [
+                { Tipo: 'CPF', Numero: overrides?.transmitenteCpf ?? '123.456.789-00' },
+              ],
+            },
+          ],
+          Compradores: [
+            {
+              Nome: 'Maria Oliveira',
+              PapelPessoa: 'Outorgado',
+              PapelWebRI: 'adquirente',
+              EstadoCivilWebRI: 'solteira',
+              Documentos: [{ Tipo: 'CPF', Numero: '987.654.321-11' }],
+            },
+          ],
+        },
+        verificacoesRoboJson: null,
+        resumoEscrituraExtraidoEm: '2026-12-21T15:00:00Z',
+      },
+      documentos: [],
+      matriculas: [
+        {
+          numeroMatricula: '266433',
+          matriculaId: 1,
+          ordem: 1,
+          origem: 'LV2',
+          ultimoAtoSequencia: overrides?.ultimoSeq ?? 5,
+          ultimoAtoNumeroTipo: 'R.05',
+          totalAtos: 5,
+          ultimoAtoSequenciaWebri: overrides?.ultimoSeq ?? 5,
+          dataConsultaWebri: '2026-12-21T15:00:00Z',
+          titulares: overrides?.titulares ?? [
+            {
+              nome: 'João da Silva',
+              documento: '12345678900',
+              tipoDocumento: 'CPF',
+              percentual: '100%',
+              dataAtualizacao: null,
+            },
+          ],
+          indisponibilidadesAtivas: [],
+          indisponibilidadesBaixadas: [],
+          filiacoes: [],
+        },
+      ],
+      contraditorios: [],
+      exameMaisRecente: null,
+      pendencias: [],
+      atos: [
+        {
+          id: 1,
+          tipoAto: 'Registro',
+          livro: '266433',
+          sequencia: '1',
+          origemRegistro: null,
+          sreiAtoCatalogoId: null,
+          dataRegistro: null,
+          registradoEm: null,
+          custas: null,
+          notaRegistroTexto: null,
+          ultimaVersaoTexto: null,
+          ultimaVersaoOrigem: null,
+          ultimaVersaoEm: null,
+        },
+      ],
+      vvrResultados: [],
+      avisosDegradacao: [],
+    });
+
+    const webriVerde = {
+      webriOk: true,
+      consultadoEm: '2026-12-21T15:00:00Z',
+      duracaoMs: 40,
+      semaforo: 'VERDE' as const,
+      protocoloConsultado: 655001,
+      siplaniaRoboAtualizadoEm: null,
+      matriculasConsultadas: [266433],
+      protocoloAtual: null,
+      matriculas: [
+        {
+          matricula: 266433,
+          complemento: null,
+          cnm: null,
+          situacao: 1,
+          temContrLivro: false,
+          bloqueioAtivo: false,
+          dataBloqueio: null,
+          dataBloqueioImovel: null,
+          dataCancelIndisponibilidade: null,
+          encerrada: false,
+          livroEncerradoData: null,
+          ultimoSeqAtoWebri: 5,
+          ultimoCompleAtoWebri: null,
+          ultimaDataAtoWebri: null,
+          ultimaDataDigitacaoWebri: null,
+          ultimoSeqAtoSiplania: 5,
+          novoAtoAposSiplania: false,
+        },
+      ],
+      concorrentes: [],
+      alertas: [],
+      avisosDegradacao: [],
+    };
+
+    // 1) Cenário limpo -> APTO_PARA_REVISAO e próxima sequência R.06
+    const okRes = executarPreAnaliseTituloMatricula({
+      dossie: makeDossie(),
+      contraditorioWebri: webriVerde,
+    });
+    expect(okRes.veredito).toBe('APTO_PARA_REVISAO');
+    expect(okRes.atosSugeridos[0]?.codigoPrevisto).toBe('R.06');
+
+    // 2) Transmitente não encontrado -> CRITICO CONTINUIDADE
+    const contRes = executarPreAnaliseTituloMatricula({
+      dossie: makeDossie({ transmitenteNome: 'Carlos Inexistente', transmitenteCpf: '111.222.333-44' }),
+      contraditorioWebri: webriVerde,
+    });
+    expect(contRes.veredito).toBe('EXIGENCIAS_DETECTADAS');
+    expect(
+      contRes.divergencias.some((d) => d.severidade === 'CRITICO' && d.fator === 'CONTINUIDADE'),
+    ).toBe(true);
+
+    // 3) Mesmo nome com CPF diferente -> CRITICO ESPECIALIDADE
+    const espRes = executarPreAnaliseTituloMatricula({
+      dossie: makeDossie({ transmitenteNome: 'João da Silva', transmitenteCpf: '555.666.777-88' }),
+      contraditorioWebri: webriVerde,
+    });
+    expect(
+      espRes.divergencias.some((d) => d.severidade === 'CRITICO' && d.fator === 'ESPECIALIDADE'),
+    ).toBe(true);
+
+    // 4) Concorrente anterior prioritário -> BLOQUEIO_PRIORIDADE_OU_ONUS
+    const bloqRes = executarPreAnaliseTituloMatricula({
+      dossie: makeDossie(),
+      contraditorioWebri: {
+        ...webriVerde,
+        semaforo: 'VERMELHO',
+        concorrentes: [
+          {
+            matricula: 266433,
+            protocolo: 650000,
+            numPrenotacao: null,
+            protocoloEntidade: null,
+            situacao: 'ABERTO',
+            ativo: true,
+            relacaoComAtual: 'ANTERIOR_PRIORITARIO',
+            tipoPrenotacao: null,
+            tipoPrenotacaoDesc: null,
+            tipoEspecialBloqueio: false,
+            dtRecep: null,
+            dtPrenotacao: null,
+            dtExpiraPrn: null,
+            dtRetirada: null,
+            dtDevolucao: null,
+            dataUltimoRegistro: null,
+            entrouAposRoboSiplania: false,
+          },
+        ],
+      },
+    });
+    expect(bloqRes.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+
+    // 5) Deduplicação e parecer sem jargões
+    const merged1 = mesclarExigenciasSemDuplicar([], contRes.exigenciasSugeridas);
+    expect(merged1.adicionadas).toBeGreaterThan(0);
+    const merged2 = mesclarExigenciasSemDuplicar(merged1.merged, contRes.exigenciasSugeridas);
+    expect(merged2.adicionadas).toBe(0);
+
+    const parecer = formatarResumoParecerParaTrilha({
+      ...okRes,
+      modoAnalise: 'DETERMINISTICO',
+      modoBuscaBaseIa: 'FTS_DETERMINISTICO',
+      modeloLlm: 'deterministico-7ri',
+      sinteseExecutiva: okRes.vereditoResumo,
+      proximosPassos: [],
+      fontesVerificadas: [],
+      avisoVigencia: 'Conferir vigência.',
+      duracaoMs: 12,
+      geradoEm: '2026-12-21T15:00:00Z',
+    });
+    expect(parecer).not.toMatch(/worm|gate/i);
+
+    const mesaSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
+      'utf8',
+    );
+    expect(mesaSrc).toContain('/api/qualificacao-registral/pre-analise');
+    expect(mesaSrc).toContain('Analisar Título × Matrícula');
   });
 });

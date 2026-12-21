@@ -305,6 +305,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/qualificacao-registral/painel-oficial/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'KPIs reais, fila do Gate Nominal, devoluções por fator e auditoria WORM do Painel do Oficial.' }),
   'app/api/qualificacao-registral/painel-oficial/export-csv/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Exportação CSV UTF-8 BOM sanitizada contra Formula Injection para Correição CGJ-SP.' }),
   'app/api/qualificacao-registral/outorgas/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Listagem e atribuição auditada de outorgas registrais nominais (Lei 8.935/94 art. 20) e checklist de prontidão do 7º RI.' }),
+  'app/api/qualificacao-registral/pre-analise/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Assistente de pré-qualificação Título × Matrícula com cruzamento determinístico e citações verificadas da base fiorix_ia.' }),
 
   'app/api/aprenda-mais/agenda-resumo/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Resumo de normativas publicadas do departamento do usuário para card e resumo da Agenda Inteligente.' }),
   'app/api/aprenda-mais/assistente/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Tira-dúvidas determinístico via FAQ e taxEngine7RI com rate-limit e mascaramento PII.' }),
