@@ -1223,7 +1223,7 @@ export function MesaQualificacaoClient({
         });
         const body = await res.json();
         if (!res.ok || !body.ok) {
-          showFiorixFeedback('err', body?.error || 'Decisão bloqueada pelas regras do Gate.');
+          showFiorixFeedback('err', body?.error || 'Decisão bloqueada pelas regras de aprovação.');
           return;
         }
         syncFiorixState({
@@ -1236,10 +1236,10 @@ export function MesaQualificacaoClient({
           'ok',
           decisao === 'HOMOLOGADO_PARA_WEBRI'
             ? 'Homologado para lavratura no WebRI (hash SHA-256 registrado).'
-            : 'Dossiê bloqueado no Gate, aguardando qualificador.',
+            : 'Dossiê bloqueado, aguardando aprovação do qualificador.',
         );
       } catch {
-        showFiorixFeedback('err', 'Erro de comunicação ao acionar o Gate.');
+        showFiorixFeedback('err', 'Erro de comunicação ao registrar a aprovação.');
       } finally {
         setSavingFiorix(false);
       }
@@ -1602,7 +1602,7 @@ export function MesaQualificacaoClient({
               <span>
                 {canHomologarGate
                   ? `Outorga: ${papelRegistral}`
-                  : `Modo Apoio (${papelSistema} · sem gate)`}
+                  : `Modo Apoio (${papelSistema} · sem aprovação)`}
               </span>
             </span>
             <button
@@ -3325,7 +3325,7 @@ export function MesaQualificacaoClient({
                             },
                             {
                               id: 'atos',
-                              label: 'Atos/Gate',
+                              label: 'Atos/Aprovação',
                               count: dossie.atos.length,
                             },
                             {
@@ -4321,7 +4321,7 @@ export function MesaQualificacaoClient({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-200">
                               <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                              <span>[PRÉVIA / NÃO ASSENTADA] — Gate Humano Obrigatório</span>
+                              <span>[PRÉVIA / NÃO ASSENTADA] — Aprovação Humana Obrigatória</span>
                             </span>
                             <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
                               .KEN protegido · Somente leitura
@@ -4747,7 +4747,7 @@ export function MesaQualificacaoClient({
                         {/* Painel de Decisão do Gate Humano Nominal (Lei nº 8.935/1994, art. 20) */}
                         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
                           <div className="text-[11px] font-bold text-slate-900 dark:text-white">
-                            Decisão no Gate Humano Nominal
+                            Decisão de Aprovação Final
                           </div>
 
                           {dossieFiorix?.gateDecisao === 'HOMOLOGADO_PARA_WEBRI' && (
@@ -4767,7 +4767,7 @@ export function MesaQualificacaoClient({
 
                           {!dossieFiorix ? (
                             <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                              Inicie o dossiê na aba <strong>Dossiê</strong> (ou clique em <strong>Iniciar qualificação</strong> acima) para registrar decisões no Gate.
+                              Inicie o dossiê na aba <strong>Dossiê</strong> (ou clique em <strong>Iniciar qualificação</strong> acima) para registrar a aprovação ou bloqueio.
                             </p>
                           ) : (
                             <>

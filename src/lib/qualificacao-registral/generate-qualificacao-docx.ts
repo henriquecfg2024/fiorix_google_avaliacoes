@@ -422,7 +422,7 @@ export function gerarDocxMinutaQualificacao(params: {
     wParagraph(
       wRun(
         `Documento gerado pelo FIORIX (${params.tenantNome}) em ${formatDateTimePt(params.emitidoEm)}. ` +
-          `Esta exportação editável NÃO substitui o gate nominal do escrevente qualificador (Lei nº 8.935/1994, art. 20) ` +
+          `Esta exportação editável NÃO substitui a aprovação final do escrevente qualificador (Lei nº 8.935/1994, art. 20) ` +
           `nem autoriza gravação direta no arquivo .KEN. A lavratura, selagem e assinatura ocorrem exclusivamente no WebRI.`,
         { sizeHalfPt: 15, color: '475569', italic: true },
       ),

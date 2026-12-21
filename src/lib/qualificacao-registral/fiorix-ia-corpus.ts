@@ -215,7 +215,7 @@ export const CORPUS_CANONICO_7RI: readonly CorpusNormaSeed[] = [
         textoIntegral:
           'Os notários e os oficiais de registro poderão, para o desempenho de suas funções, contratar escreventes, dentre eles escolhendo os substitutos. Os substitutos poderão praticar todos os atos que o oficial entender necessários, inclusive homologação e qualificação final.',
         resumoPratico:
-          'Perfis técnicos (`ADMIN`/`MASTER`) sem outorga registral nominal não substituem o Gate Humano de qualificação no FIORIX.',
+          'Perfis técnicos (`ADMIN`/`MASTER`) sem outorga registral nominal não substituem a aprovação humana de qualificação no FIORIX.',
       },
     ],
   },
@@ -331,7 +331,7 @@ export const CORPUS_CANONICO_7RI: readonly CorpusNormaSeed[] = [
         textoIntegral:
           'Exige-se consulta atualizada de indisponibilidades e constrições eletrônicas (CNIB e Constrijud) antes da efetivação de atos de disposição ou oneração. Conferir vigência e eventuais alterações no portal oficial do CNJ.',
         resumoPratico:
-          'Mesmo com o semáforo `VERDE` do `SRVSQL\\WEBRI`, o escrevente deve confirmar CNIB e Constrijud antes do Gate.',
+          'Mesmo com o semáforo `VERDE` do `SRVSQL\\WEBRI`, o escrevente deve confirmar CNIB e Constrijud antes da aprovação final.',
       },
     ],
   },

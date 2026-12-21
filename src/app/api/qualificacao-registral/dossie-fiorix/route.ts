@@ -288,7 +288,7 @@ export async function PATCH(req: Request) {
         {
           ok: false,
           error:
-            'A homologação exige validação no endpoint do Gate Nominal (/api/qualificacao-registral/gate).',
+            'A aprovação final exige validação pela ação de aprovação do qualificador.',
         },
         { status: 403 },
       );
@@ -363,7 +363,7 @@ export async function PATCH(req: Request) {
         autoNotes.push({
           tipo: 'BLOQUEIO',
           etapa: 'Integridade da Minuta',
-          texto: 'Minuta alterada após homologação anterior; gate reaberto automaticamente.',
+          texto: 'Minuta alterada após aprovação anterior; nova aprovação exigida automaticamente.',
         });
       }
     }

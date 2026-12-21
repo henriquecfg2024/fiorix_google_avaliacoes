@@ -30,6 +30,7 @@ import {
   classificarAbaOperacional,
   montarTextoNotaDevolutivaLimpa,
   normalizarChecklist,
+  statusCanonicoMeta,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
   gerarDocxMinutaQualificacao,
@@ -1013,5 +1014,29 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(painelClientSrc).toContain('dark:');
     expect(painelClientSrc).toContain('/qualificacao-registral?recepcaoProcessoId=');
     expect(painelClientSrc).toContain('/api/qualificacao-registral/painel-oficial/export-csv');
+
+    // Textos visíveis substituem jargão "Gate" por linguagem clara ("Aprovação")
+    expect(statusCanonicoMeta('BLOQUEADO_AGUARDANDO_QUALIFICADOR').shortLabel).toBe(
+      'Aguard. aprovação',
+    );
+    expect(painelClientSrc).toContain('Fila de Aprovação');
+    expect(painelClientSrc).toContain('Aprovação / Análise');
+    expect(painelClientSrc).not.toContain('Fila do Gate');
+    expect(painelClientSrc).not.toContain('Gate Nominal');
+
+    const mesaClientSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
+      'utf8',
+    );
+    expect(mesaClientSrc).toContain('Atos/Aprovação');
+    expect(mesaClientSrc).toContain('Aprovação Humana Obrigatória');
+    expect(mesaClientSrc).toContain('Decisão de Aprovação Final');
+    expect(mesaClientSrc).toContain('sem aprovação');
+
+    const csvHeader = csv.split(/\r?\n/)[0] ?? '';
+    expect(csvHeader).toContain('Decisão de Aprovação');
+    expect(csvHeader).toContain('Responsável pela Aprovação');
+    expect(csvHeader).toContain('Data da Aprovação (ISO)');
+    expect(csvHeader).not.toMatch(/gate/i);
   });
 });

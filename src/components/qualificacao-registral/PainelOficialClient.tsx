@@ -223,7 +223,7 @@ export function PainelOficialClient({
                 </span>
               </div>
               <p className="max-w-3xl text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-                Fila prioritária do Gate Nominal (Lei nº 8.935/1994, art. 20), indicadores reais de
+                Fila prioritária de aprovação (Lei nº 8.935/1994, art. 20), indicadores reais de
                 devolução por fator legal, produtividade da equipe e relatório consolidado de
                 auditoria WORM pronto para correição da CGJ-SP.
               </p>
@@ -351,7 +351,7 @@ export function PainelOficialClient({
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <span>Gate / Análise</span>
+              <span>Aprovação / Análise</span>
               <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -366,7 +366,7 @@ export function PainelOficialClient({
             >
               {painel.kpis.prazosCriticos > 0
                 ? `${painel.kpis.prazosCriticos} com prazo crítico (≤ 3d)`
-                : `${painel.kpis.aguardandoGate} aguardando gate`}
+                : `${painel.kpis.aguardandoGate} aguardando aprovação`}
             </p>
           </div>
 
@@ -433,7 +433,7 @@ export function PainelOficialClient({
             [
               {
                 id: 'fila' as const,
-                label: 'Fila do Gate',
+                label: 'Fila de Aprovação',
                 count: itensFiltrados.length,
                 icon: Scale,
               },
@@ -553,7 +553,7 @@ export function PainelOficialClient({
             <div className="border-b border-slate-200 px-5 py-3.5 dark:border-white/10">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Fila Prioritária do Gate Nominal
+                  Fila Prioritária de Aprovação
                 </h2>
                 <span className="text-xs text-slate-500 dark:text-slate-400">
                   {itensFiltrados.length} dossiê(s) ordenado(s) por urgência de atuação e prazo de prenotação
@@ -583,7 +583,7 @@ export function PainelOficialClient({
                         <th className="px-4 py-3">Prazo Prenotação</th>
                         <th className="px-4 py-3">Status &amp; Checklist</th>
                         <th className="px-4 py-3">Contraditório WebRI</th>
-                        <th className="px-4 py-3">Gate Nominal</th>
+                        <th className="px-4 py-3">Aprovação</th>
                         <th className="px-4 py-3">Qualificador</th>
                         <th className="px-4 py-3 text-right">Ação</th>
                       </tr>
@@ -871,7 +871,7 @@ export function PainelOficialClient({
                         <th className="px-4 py-3">Protocolo / Matrícula</th>
                         <th className="px-4 py-3">Status</th>
                         <th className="px-4 py-3">Contraditório Ao Vivo</th>
-                        <th className="px-4 py-3">Decisão Gate Nominal</th>
+                        <th className="px-4 py-3">Decisão de Aprovação</th>
                         <th className="px-4 py-3">Hash Minuta / Nota</th>
                         <th className="px-4 py-3">Último Hash DOCX</th>
                         <th className="px-4 py-3 text-center">WORM / DOCX</th>

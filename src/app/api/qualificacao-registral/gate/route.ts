@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     const parsed = gateSchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
-        { ok: false, error: 'Parâmetros inválidos para o Gate Humano.' },
+        { ok: false, error: 'Parâmetros inválidos para a aprovação.' },
         { status: 400 },
       );
     }
@@ -57,7 +57,7 @@ export async function POST(req: Request) {
 
     if (!dossie) {
       return NextResponse.json(
-        { ok: false, error: 'Inicie o dossiê antes de registrar decisão no Gate.' },
+        { ok: false, error: 'Inicie o dossiê antes de registrar a aprovação ou bloqueio.' },
         { status: 404 },
       );
     }
@@ -67,8 +67,8 @@ export async function POST(req: Request) {
 
     if (data.decisao === 'BLOQUEADO') {
       const textoEvento = data.justificativa
-        ? `Dossiê bloqueado no Gate por ${userNome}: ${data.justificativa}`
-        : `Dossiê bloqueado no Gate por ${userNome}, aguardando qualificador.`;
+        ? `Dossiê bloqueado para aprovação por ${userNome}: ${data.justificativa}`
+        : `Dossiê bloqueado por ${userNome}, aguardando aprovação do qualificador.`;
 
       const updated = await prisma.$transaction(async (tx) => {
         await tx.fiorixQualificacaoDossie.update({
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
             usuarioId: ctx.user.id,
             usuarioNome: userNome,
             papelRegistral: ctx.papelRegistral,
-            etapaDocumento: 'Gate Humano',
+            etapaDocumento: 'Aprovação Final',
             tipoAnotacao: 'BLOQUEIO',
             texto: textoEvento,
             hashEventoSha256: buildEventHash({
@@ -128,7 +128,7 @@ export async function POST(req: Request) {
         {
           ok: false,
           error:
-            'Apenas usuários com outorga registral ativa (OFICIAL, OFICIAL_SUBSTITUTO ou ESCREVENTE_AUTORIZADO) podem homologar no Gate (Lei nº 8.935/1994, art. 20).',
+            'Apenas usuários com outorga registral ativa (OFICIAL, OFICIAL_SUBSTITUTO ou ESCREVENTE_AUTORIZADO) podem aprovar para o WebRI (Lei nº 8.935/1994, art. 20).',
         },
         { status: 403 },
       );
@@ -205,7 +205,7 @@ export async function POST(req: Request) {
           usuarioId: ctx.user.id,
           usuarioNome: userNome,
           papelRegistral: ctx.papelRegistral,
-          etapaDocumento: 'Gate Humano',
+          etapaDocumento: 'Aprovação Final',
           tipoAnotacao: 'LIBERACAO',
           texto: textoEvento,
           hashEventoSha256: buildEventHash({
@@ -238,7 +238,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: err.message }, { status: err.status });
     }
     return NextResponse.json(
-      { ok: false, error: 'Erro interno ao registrar decisão no Gate Humano.' },
+      { ok: false, error: 'Erro interno ao registrar a decisão de aprovação.' },
       { status: 500 },
     );
   }

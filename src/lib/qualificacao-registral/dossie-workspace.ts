@@ -300,7 +300,7 @@ export function statusCanonicoMeta(
     case 'BLOQUEADO_AGUARDANDO_QUALIFICADOR':
       return {
         label: 'Bloqueado — aguardando qualificador',
-        shortLabel: 'Aguard. gate',
+        shortLabel: 'Aguard. aprovação',
         badgeClass:
           'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
       };
