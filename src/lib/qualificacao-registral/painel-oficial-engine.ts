@@ -7,6 +7,7 @@
  */
 
 import { buildCsvUtf8Bom, sanitizeCsvCell } from '@/lib/aprenda-mais/csv';
+import type { PainelAssertividadeDTO } from '@/lib/qualificacao-registral/assertividade-engine';
 import {
   FATORES_EXIGENCIA_META,
   STATUS_CANONICOS_QUALIFICACAO,
@@ -118,6 +119,7 @@ export interface PainelOficialPayloadDTO {
   filaPrioritaria: PainelOficialDossieItemDTO[];
   qualificadoresDisponiveis: string[];
   avisosDegradacao: string[];
+  assertividade?: PainelAssertividadeDTO;
 }
 
 export const PAINEL_OFICIAL_PERIODOS: readonly { value: PainelOficialPeriodo; label: string }[] = [

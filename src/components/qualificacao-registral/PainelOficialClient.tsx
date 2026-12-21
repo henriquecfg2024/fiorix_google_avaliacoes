@@ -49,6 +49,7 @@ import {
   type PainelOficialPayloadDTO,
   type PainelOficialPeriodo,
 } from '@/lib/qualificacao-registral/painel-oficial-engine';
+import type { DivergenciaCalibracaoDTO } from '@/lib/qualificacao-registral/assertividade-engine';
 
 interface PainelOficialClientProps {
   painelInicial: PainelOficialPayloadDTO;
@@ -121,6 +122,84 @@ export function PainelOficialClient({
     kind: 'ok' | 'err';
     text: string;
   } | null>(null);
+
+  // Fase 4 — Aprendizado Contínuo (salvar divergência como Entendimento 7º RI)
+  const [entendimentoAlvo, setEntendimentoAlvo] = useState<DivergenciaCalibracaoDTO | null>(null);
+  const [entIdentDraft, setEntIdentDraft] = useState('');
+  const [entTituloDraft, setEntTituloDraft] = useState('');
+  const [entResumoDraft, setEntResumoDraft] = useState('');
+  const [entTextoDraft, setEntTextoDraft] = useState('');
+  const [salvandoEntendimento, setSalvandoEntendimento] = useState(false);
+  const [erroEntendimento, setErroEntendimento] = useState<string | null>(null);
+  const [entendimentosSalvos, setEntendimentosSalvos] = useState<Record<number, true>>({});
+  const [feedbackAssertividade, setFeedbackAssertividade] = useState<string | null>(null);
+
+  const abrirModalEntendimento = useCallback((div: DivergenciaCalibracaoDTO) => {
+    setEntendimentoAlvo(div);
+    setEntIdentDraft(div.rascunhoEntendimento7Ri.identificacao);
+    setEntTituloDraft(div.rascunhoEntendimento7Ri.titulo);
+    setEntResumoDraft(div.rascunhoEntendimento7Ri.resumoExecutivo);
+    setEntTextoDraft(div.rascunhoEntendimento7Ri.textoIntegral);
+    setErroEntendimento(null);
+  }, []);
+
+  const salvarEntendimento7Ri = useCallback(async () => {
+    if (!entendimentoAlvo || salvandoEntendimento) return;
+    setSalvandoEntendimento(true);
+    setErroEntendimento(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/assistente-ia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'cadastrar_memoria',
+          tipoNorma: 'ENTENDIMENTO_7RI',
+          identificacao: entIdentDraft.trim(),
+          titulo: entTituloDraft.trim(),
+          orgaoEmissor: '7º Oficial de Registro de Imóveis de São Paulo',
+          resumoExecutivo: entResumoDraft.trim() || null,
+          textoIntegral: entTextoDraft.trim(),
+          status: 'VIGENTE',
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok) {
+        setErroEntendimento(
+          body?.error || 'Não foi possível salvar o entendimento na Base Jurídica IA.',
+        );
+        return;
+      }
+      const procId = entendimentoAlvo.recepcaoProcessoId;
+      const proto = entendimentoAlvo.numeroProtocolo;
+      setEntendimentosSalvos((prev) => ({ ...prev, [procId]: true }));
+      setEntendimentoAlvo(null);
+      setFeedbackAssertividade(
+        `Entendimento do protocolo #${proto} salvo na Base Jurídica IA do 7º RI.`,
+      );
+    } catch {
+      setErroEntendimento('Erro de comunicação ao salvar na Base Jurídica IA.');
+    } finally {
+      setSalvandoEntendimento(false);
+    }
+  }, [
+    entIdentDraft,
+    entResumoDraft,
+    entTextoDraft,
+    entTituloDraft,
+    entendimentoAlvo,
+    salvandoEntendimento,
+  ]);
+
+  useEffect(() => {
+    if (!entendimentoAlvo) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !salvandoEntendimento) {
+        setEntendimentoAlvo(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [entendimentoAlvo, salvandoEntendimento]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -888,6 +967,237 @@ export function PainelOficialClient({
         {/* ABA 2: INDICADORES & FATORES */}
         {aba === 'indicadores' && (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {/* Assertividade Real da Qualificação Automática (Fase 4) */}
+            {(() => {
+              const assert = painel.assertividade;
+              return (
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2 dark:border-white/10 dark:bg-[#111827]">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                          Assertividade da Qualificação Automática
+                        </h2>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        Comparação real entre as sugestões automáticas e as decisões finais dos
+                        escreventes autorizados no período.
+                      </p>
+                    </div>
+                    <Link
+                      href="/qualificacao-registral/base-ia"
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                    >
+                      <span>Abrir Base Jurídica IA</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+
+                  {feedbackAssertividade && (
+                    <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+                      <span>{feedbackAssertividade}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackAssertividade(null)}
+                        className="cursor-pointer rounded p-0.5 hover:opacity-80"
+                        aria-label="Fechar aviso"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {!assert ? (
+                    <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
+                      Dados de assertividade indisponíveis neste momento.
+                    </div>
+                  ) : (
+                    <div className="mt-4 space-y-4">
+                      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            Assertividade Geral
+                          </p>
+                          <p className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
+                            {assert.taxaAssertividadeGeralPct !== null
+                              ? `${assert.taxaAssertividadeGeralPct}%`
+                              : '—'}
+                          </p>
+                          <p className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                            {assert.totalProtocolosComparados} comparado(s)
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            Concordância Exata
+                          </p>
+                          <p className="mt-1 font-mono text-2xl font-bold text-indigo-700 dark:text-indigo-300">
+                            {assert.taxaConcordanciaExataPct !== null
+                              ? `${assert.taxaConcordanciaExataPct}%`
+                              : '—'}
+                          </p>
+                          <p className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                            {assert.concordanciaTotal} exato(s) · {assert.acertoComAjuste} c/ ajuste
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            Sem Exigência Perdida
+                          </p>
+                          <p
+                            className={`mt-1 font-mono text-2xl font-bold ${
+                              assert.falsosNegativos > 0
+                                ? 'text-rose-700 dark:text-rose-300'
+                                : assert.taxaSemFalsoNegativoPct === 100
+                                  ? 'text-emerald-700 dark:text-emerald-300'
+                                  : 'text-slate-900 dark:text-white'
+                            }`}
+                          >
+                            {assert.taxaSemFalsoNegativoPct !== null
+                              ? `${assert.taxaSemFalsoNegativoPct}%`
+                              : '—'}
+                          </p>
+                          <p className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                            {assert.falsosNegativos} exigência(s) nova(s)
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            Conferência Visual Ativada
+                          </p>
+                          <p className="mt-1 font-mono text-2xl font-bold text-amber-700 dark:text-amber-300">
+                            {assert.conferenciaVisualConfirmada}
+                          </p>
+                          <p className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                            {assert.falsosPositivos} alerta(s) descartado(s)
+                          </p>
+                        </div>
+                      </div>
+
+                      {assert.totalProtocolosComparados === 0 ? (
+                        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
+                          Ainda não há protocolos comparáveis no período (
+                          <strong>{assert.totalFinalizadosNoPeriodo}</strong> finalizado(s),{' '}
+                          <strong>{assert.semPreQualificacaoCount}</strong> sem pré-qualificação
+                          salva). Use <strong>Pré-Qualificar Concluídos</strong> na Mesa de
+                          Qualificação e finalize um protocolo para iniciar a medição real.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 dark:border-white/10 dark:bg-white/[0.02]">
+                            <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                              Desempenho por Tipo de Ato
+                            </h3>
+                            <div className="space-y-2.5">
+                              {assert.porNatureza.map((row) => (
+                                <div key={row.natureza} className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2 text-xs">
+                                    <span className="truncate font-semibold text-slate-800 dark:text-slate-200">
+                                      {row.natureza}
+                                    </span>
+                                    <span className="shrink-0 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                                      {row.taxaAssertividadePct !== null
+                                        ? `${row.taxaAssertividadePct}%`
+                                        : 'Visual'}
+                                    </span>
+                                  </div>
+                                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
+                                    <div
+                                      className="h-full rounded-full bg-emerald-600 transition-all dark:bg-emerald-400"
+                                      style={{
+                                        width: `${row.taxaAssertividadePct !== null ? Math.max(row.taxaAssertividadePct, 4) : 0}%`,
+                                      }}
+                                    />
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                                    {row.acertos} acerto(s) · {row.falsosPositivos} descartado(s) ·{' '}
+                                    {row.falsosNegativos} exig. nova(s) · {row.conferenciaVisual}{' '}
+                                    visual
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 dark:border-white/10 dark:bg-white/[0.02]">
+                            <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                              Divergências para Calibração &amp; Aprendizado Contínuo
+                            </h3>
+                            {assert.divergenciasRecentes.length === 0 ? (
+                              <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                                Nenhuma divergência registrada — concordância de 100% nos
+                                protocolos analisados até aqui.
+                              </p>
+                            ) : (
+                              <div className="space-y-2">
+                                {assert.divergenciasRecentes.slice(0, 5).map((div) => {
+                                  const salvo = Boolean(
+                                    entendimentosSalvos[div.recepcaoProcessoId],
+                                  );
+                                  return (
+                                    <div
+                                      key={div.recepcaoProcessoId}
+                                      className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5 text-xs dark:border-white/10 dark:bg-[#0B1020]"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                        <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                          #{div.numeroProtocolo} · {div.naturezaTitulo}
+                                        </span>
+                                        <span
+                                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                            div.classificacao === 'FALSO_NEGATIVO'
+                                              ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200'
+                                              : div.classificacao === 'FALSO_POSITIVO'
+                                                ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                                : 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-200'
+                                          }`}
+                                        >
+                                          {div.classificacaoLabel}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                                        Automático: <strong>{div.vereditoIaLabel}</strong> →
+                                        Escrevente: <strong>{div.decisaoHumanaLabel}</strong>
+                                      </p>
+                                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                          {div.fatoresDivergentes.join(', ') || 'Ajuste geral'}
+                                        </span>
+                                        {salvo ? (
+                                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                            <CheckCircle2 className="h-3.5 w-3.5" />
+                                            <span>Salvo na Base IA ✓</span>
+                                          </span>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            disabled={!podeGerenciarOutorgas}
+                                            onClick={() => abrirModalEntendimento(div)}
+                                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10.5px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white disabled:opacity-50 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                          >
+                                            <Sparkles className="h-3 w-3" />
+                                            <span>Salvar como Entendimento 7º RI</span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Devoluções por Fator */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1703,6 +2013,153 @@ export function PainelOficialClient({
           </div>
         )}
       </div>
+
+      {/* Modal — Salvar divergência como Entendimento Interno 7º RI */}
+      {entendimentoAlvo && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-entendimento-7ri-titulo"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+          onClick={() => {
+            if (!salvandoEntendimento) setEntendimentoAlvo(null);
+          }}
+        >
+          <div
+            className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#0F172A]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id="modal-entendimento-7ri-titulo"
+                  className="text-sm font-bold text-slate-900 dark:text-white"
+                >
+                  Salvar como Entendimento Interno do 7º RI
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Revise o texto antes de gravar na Base Jurídica IA (usado nas próximas análises
+                  automáticas).
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={salvandoEntendimento}
+                onClick={() => setEntendimentoAlvo(null)}
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10"
+                aria-label="Fechar janela"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {erroEntendimento && (
+              <div className="mt-3 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                {erroEntendimento}
+              </div>
+            )}
+
+            <div className="mt-4 space-y-3 text-xs">
+              <div>
+                <label
+                  htmlFor="ent7ri-ident"
+                  className="mb-1 block font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Identificação
+                </label>
+                <input
+                  id="ent7ri-ident"
+                  type="text"
+                  maxLength={140}
+                  value={entIdentDraft}
+                  onChange={(e) => setEntIdentDraft(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ent7ri-titulo"
+                  className="mb-1 block font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Título
+                </label>
+                <input
+                  id="ent7ri-titulo"
+                  type="text"
+                  maxLength={240}
+                  value={entTituloDraft}
+                  onChange={(e) => setEntTituloDraft(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ent7ri-resumo"
+                  className="mb-1 block font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Resumo prático (opcional)
+                </label>
+                <input
+                  id="ent7ri-resumo"
+                  type="text"
+                  maxLength={600}
+                  value={entResumoDraft}
+                  onChange={(e) => setEntResumoDraft(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ent7ri-texto"
+                  className="mb-1 block font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Texto integral do entendimento
+                </label>
+                <textarea
+                  id="ent7ri-texto"
+                  rows={6}
+                  maxLength={30000}
+                  value={entTextoDraft}
+                  onChange={(e) => setEntTextoDraft(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={salvandoEntendimento}
+                onClick={() => setEntendimentoAlvo(null)}
+                className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={
+                  salvandoEntendimento ||
+                  entIdentDraft.trim().length < 3 ||
+                  entTituloDraft.trim().length < 5 ||
+                  entTextoDraft.trim().length < 30
+                }
+                onClick={() => void salvarEntendimento7Ri()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {salvandoEntendimento ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                <span>Salvar na Base Jurídica IA</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

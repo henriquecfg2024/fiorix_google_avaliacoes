@@ -1,11 +1,16 @@
 import { prisma } from '@/lib/prisma';
 import {
+  calcularPainelAssertividade,
+  type AssertividadeEntradaComparacao,
+} from '@/lib/qualificacao-registral/assertividade-engine';
+import {
   FATORES_EXIGENCIA_META,
   normalizarChecklist,
   normalizarExigencias,
   type FatorExigenciaNota,
   type StatusCanonicoQualificacao,
 } from '@/lib/qualificacao-registral/dossie-workspace';
+import type { PreAnaliseVeredito } from '@/lib/qualificacao-registral/pre-analise-engine';
 import {
   agregarDevolucoesPorFator,
   agregarProdutividadeQualificadores,
@@ -341,6 +346,105 @@ export async function carregarPainelOficial(params: {
     statusCuradoria: m.statusCuradoria,
   }));
 
+  // Fase 4: Cruza decisões finais reais com pré-qualificações salvas em fiorix_ia
+  const finalizadosRows = dossieRows.filter(
+    (r) =>
+      r.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+      r.statusCanonico === 'CONCLUIDO_WEBRI' ||
+      r.statusCanonico === 'DEVOLVIDO_NOTA',
+  );
+  const comparacoes: AssertividadeEntradaComparacao[] = [];
+
+  if (finalizadosRows.length > 0) {
+    const finIds = finalizadosRows
+      .map((r) => r.recepcaoProcessoId)
+      .filter((n) => Number.isInteger(n) && n > 0);
+    if (finIds.length > 0) {
+      const preRows = await prisma
+        .$queryRaw<
+          Array<{
+            recepcao_processo_id: number;
+            veredito: string;
+            veredito_label: string;
+            cobertura_pct: number;
+            modelos_7ri_json: unknown;
+            resultado_json: unknown;
+          }>
+        >`
+          SELECT
+            recepcao_processo_id, veredito, veredito_label,
+            cobertura_pct, modelos_7ri_json, resultado_json
+          FROM fiorix_ia.ia_pre_qualificacao_fila
+          WHERE tenant_id = ${params.tenantId}
+            AND recepcao_processo_id = ANY(${finIds}::int[]);
+        `
+        .catch(() => []);
+
+      const preMap = new Map(
+        preRows.map((p) => [Number(p.recepcao_processo_id), p]),
+      );
+
+      for (const row of finalizadosRows) {
+        const pre = preMap.get(row.recepcaoProcessoId);
+        if (!pre) continue;
+
+        const fatoresIaSet = new Set<FatorExigenciaNota>();
+        const resObj =
+          pre.resultado_json && typeof pre.resultado_json === 'object'
+            ? (pre.resultado_json as Record<string, unknown>)
+            : null;
+        if (resObj && Array.isArray(resObj.divergencias)) {
+          for (const d of resObj.divergencias) {
+            if (d && typeof d === 'object') {
+              const f = String((d as Record<string, unknown>).fator || '');
+              if (FATORES_VALIDOS.has(f)) {
+                fatoresIaSet.add(f as FatorExigenciaNota);
+              }
+            }
+          }
+        }
+        if (resObj && Array.isArray(resObj.exigenciasSugeridas)) {
+          for (const ex of resObj.exigenciasSugeridas) {
+            if (ex && typeof ex === 'object') {
+              const f = String((ex as Record<string, unknown>).fator || '');
+              if (FATORES_VALIDOS.has(f)) {
+                fatoresIaSet.add(f as FatorExigenciaNota);
+              }
+            }
+          }
+        }
+
+        const exigenciasFinais = normalizarExigencias(row.exigenciasJson).map((e) => ({
+          fator: e.fator,
+          titulo: e.titulo,
+        }));
+        const modelos7RiIa = Array.isArray(pre.modelos_7ri_json)
+          ? pre.modelos_7ri_json.map((m) => String(m)).filter(Boolean)
+          : [];
+
+        comparacoes.push({
+          recepcaoProcessoId: row.recepcaoProcessoId,
+          numeroProtocolo: row.numeroProtocolo,
+          naturezaTitulo: row.naturezaTitulo ?? null,
+          statusFinal: row.statusCanonico as StatusCanonicoQualificacao,
+          qualificadorNome: row.qualificadorAtualNome ?? null,
+          decididoEm: (row.gateDecididoEm ?? row.ultimaAtividadeEm).toISOString(),
+          exigenciasFinais,
+          vereditoIa: pre.veredito as PreAnaliseVeredito,
+          vereditoIaLabel: String(pre.veredito_label || pre.veredito),
+          coberturaPct: Number(pre.cobertura_pct) || 0,
+          fatoresIa: Array.from(fatoresIaSet),
+          modelos7RiIa,
+        });
+      }
+    }
+  }
+
+  const assertividade = calcularPainelAssertividade({
+    comparacoes,
+    totalFinalizadosNoPeriodo: finalizadosRows.length,
+  });
+
   return {
     periodo,
     geradoEm: now.toISOString(),
@@ -368,5 +472,6 @@ export async function carregarPainelOficial(params: {
       a.localeCompare(b, 'pt-BR'),
     ),
     avisosDegradacao,
+    assertividade,
   };
 }

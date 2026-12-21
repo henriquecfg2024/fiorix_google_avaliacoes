@@ -96,6 +96,10 @@ import {
   vincularModeloBiblioteca7Ri,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
 import { avaliarProntidaoValidacaoFinal } from '@/lib/qualificacao-registral/validacao-rapida-engine';
+import {
+  calcularPainelAssertividade,
+  classificarConcordanciaItem,
+} from '@/lib/qualificacao-registral/assertividade-engine';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -2302,5 +2306,141 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(tabSlice).toContain('Enviar p/ Fila de Aprovação');
     expect(tabSlice).toContain('Registrar Devolução');
     expect(tabSlice).not.toMatch(/\b(WORM|Gate)\b/);
+  });
+
+  it('Fase 4 — Painel de Assertividade Real & Aprendizado Contínuo 7º RI', () => {
+    // 1) Sem protocolos comparados -> taxas nulas (jamais simula 100%)
+    const vazio = calcularPainelAssertividade({
+      comparacoes: [],
+      totalFinalizadosNoPeriodo: 3,
+    });
+    expect(vazio.totalProtocolosComparados).toBe(0);
+    expect(vazio.semPreQualificacaoCount).toBe(3);
+    expect(vazio.taxaAssertividadeGeralPct).toBeNull();
+    expect(vazio.taxaConcordanciaExataPct).toBeNull();
+    expect(vazio.taxaSemFalsoNegativoPct).toBeNull();
+
+    // 2) Classificação dos 5 cenários reais
+    const baseComp = {
+      recepcaoProcessoId: 1,
+      numeroProtocolo: '655100',
+      naturezaTitulo: 'Compra e Venda',
+      qualificadorNome: 'Escrevente 1',
+      decididoEm: '2026-12-21T18:00:00Z',
+      exigenciasFinais: [],
+      vereditoIaLabel: 'Apto para revisão final',
+      coberturaPct: 85,
+      fatoresIa: [],
+      modelos7RiIa: [],
+    };
+
+    const cExatoApto = {
+      ...baseComp,
+      recepcaoProcessoId: 1,
+      statusFinal: 'HOMOLOGADO_PARA_WEBRI' as const,
+      vereditoIa: 'APTO_PARA_REVISAO' as const,
+    };
+    const cExatoDev = {
+      ...baseComp,
+      recepcaoProcessoId: 2,
+      numeroProtocolo: '655102',
+      statusFinal: 'DEVOLVIDO_NOTA' as const,
+      vereditoIa: 'EXIGENCIAS_DETECTADAS' as const,
+      vereditoIaLabel: 'Exigências detectadas',
+      fatoresIa: ['FISCAL_TRIBUTARIO' as const],
+      exigenciasFinais: [{ fator: 'FISCAL_TRIBUTARIO' as const, titulo: 'Falta ITBI' }],
+    };
+    const cAjuste = {
+      ...baseComp,
+      recepcaoProcessoId: 3,
+      numeroProtocolo: '655103',
+      statusFinal: 'DEVOLVIDO_NOTA' as const,
+      vereditoIa: 'EXIGENCIAS_DETECTADAS' as const,
+      vereditoIaLabel: 'Exigências detectadas',
+      fatoresIa: ['FISCAL_TRIBUTARIO' as const],
+      exigenciasFinais: [
+        { fator: 'FISCAL_TRIBUTARIO' as const, titulo: 'Falta ITBI' },
+        { fator: 'CONTINUIDADE' as const, titulo: 'Estado civil desatualizado' },
+      ],
+    };
+    const cFalsoPos = {
+      ...baseComp,
+      recepcaoProcessoId: 4,
+      numeroProtocolo: '655104',
+      naturezaTitulo: 'Escritura de Partilha',
+      statusFinal: 'HOMOLOGADO_PARA_WEBRI' as const,
+      vereditoIa: 'EXIGENCIAS_DETECTADAS' as const,
+      vereditoIaLabel: 'Exigências detectadas',
+      fatoresIa: ['QUALIFICACAO_REPRESENTACAO' as const],
+    };
+    const cFalsoNeg = {
+      ...baseComp,
+      recepcaoProcessoId: 5,
+      numeroProtocolo: '655105',
+      naturezaTitulo: 'Escritura de Partilha',
+      statusFinal: 'DEVOLVIDO_NOTA' as const,
+      vereditoIa: 'APTO_PARA_REVISAO' as const,
+      exigenciasFinais: [{ fator: 'CONTINUIDADE' as const, titulo: 'Falta averbação de óbito' }],
+    };
+    const cVisual = {
+      ...baseComp,
+      recepcaoProcessoId: 6,
+      numeroProtocolo: '655106',
+      statusFinal: 'HOMOLOGADO_PARA_WEBRI' as const,
+      vereditoIa: 'PENDENTE_CONFERENCIA_VISUAL' as const,
+      vereditoIaLabel: 'Pendente conferência visual',
+    };
+
+    expect(classificarConcordanciaItem(cExatoApto)).toBe('CONCORDANCIA_TOTAL');
+    expect(classificarConcordanciaItem(cExatoDev)).toBe('CONCORDANCIA_TOTAL');
+    expect(classificarConcordanciaItem(cAjuste)).toBe('ACERTO_COM_AJUSTE');
+    expect(classificarConcordanciaItem(cFalsoPos)).toBe('FALSO_POSITIVO');
+    expect(classificarConcordanciaItem(cFalsoNeg)).toBe('FALSO_NEGATIVO');
+    expect(classificarConcordanciaItem(cVisual)).toBe('CONFERENCIA_VISUAL_CONFIRMADA');
+
+    const painel = calcularPainelAssertividade({
+      comparacoes: [cExatoApto, cExatoDev, cAjuste, cFalsoPos, cFalsoNeg, cVisual],
+      totalFinalizadosNoPeriodo: 7,
+    });
+    expect(painel.totalProtocolosComparados).toBe(6);
+    expect(painel.semPreQualificacaoCount).toBe(1);
+    expect(painel.concordanciaTotal).toBe(2);
+    expect(painel.acertoComAjuste).toBe(1);
+    expect(painel.conferenciaVisualConfirmada).toBe(1);
+    expect(painel.falsosPositivos).toBe(1);
+    expect(painel.falsosNegativos).toBe(1);
+    // Base direcional = 5 (exclui conferência visual)
+    expect(painel.taxaAssertividadeGeralPct).toBe(60); // (2 + 1) / 5
+    expect(painel.taxaConcordanciaExataPct).toBe(40); // 2 / 5
+    expect(painel.taxaSemFalsoNegativoPct).toBe(80); // 4 / 5
+    expect(painel.porNatureza.find((n) => n.natureza === 'Compra e Venda')?.taxaAssertividadePct).toBe(100);
+    expect(painel.porNatureza.find((n) => n.natureza === 'Escritura de Partilha')?.taxaAssertividadePct).toBe(0);
+
+    // Rascunho de entendimento 7º RI válido e sem jargões WORM/Gate
+    expect(painel.divergenciasRecentes).toHaveLength(3);
+    for (const div of painel.divergenciasRecentes) {
+      expect(div.rascunhoEntendimento7Ri.textoIntegral.length).toBeGreaterThanOrEqual(60);
+      expect(div.rascunhoEntendimento7Ri.textoIntegral).not.toMatch(/\b(WORM|Gate)\b/);
+    }
+
+    // Contratos de integração no servidor e na UI
+    const serverSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/lib/qualificacao-registral/painel-oficial-server.ts'),
+      'utf8',
+    );
+    expect(serverSrc).toContain('ia_pre_qualificacao_fila');
+    expect(serverSrc).toContain('calcularPainelAssertividade');
+
+    const painelSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/PainelOficialClient.tsx'),
+      'utf8',
+    );
+    expect(painelSrc).toContain('Assertividade da Qualificação Automática');
+    expect(painelSrc).toContain('Salvar como Entendimento 7º RI');
+    expect(painelSrc).toContain('cadastrar_memoria');
+    expect(painelSrc).toContain('ENTENDIMENTO_7RI');
+    expect(painelSrc).not.toMatch(/<header[\s>]/i);
+    expect(painelSrc).not.toMatch(/<nav[\s>]/i);
+    expect(painelSrc).not.toContain('WORM');
   });
 });
