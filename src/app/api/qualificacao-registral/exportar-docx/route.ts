@@ -12,6 +12,7 @@ import {
   gerarDocxMinutaQualificacao,
   gerarDocxNotaDevolutiva,
 } from '@/lib/qualificacao-registral/generate-qualificacao-docx';
+import { filtrarExigenciasPendentesReexame } from '@/lib/qualificacao-registral/reexame-engine';
 import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
@@ -126,14 +127,21 @@ export async function POST(req: Request) {
       fileName = `Minuta_${sanitizeFileSegment(numeroProtocolo)}${atoSeg}.docx`;
     } else {
       const exigencias = normalizarExigencias(dossie?.exigenciasJson);
+      const pendentesReexame = filtrarExigenciasPendentesReexame(exigencias);
+      const temResolvidas = exigencias.some(
+        (e) => e.statusReexame === 'ATENDIDA' || e.statusReexame === 'DISPENSADA',
+      );
+      // Em reexame com pendências restantes, o Bloco Externo lista somente as exigências pendentes
+      const exigenciasParaDocx =
+        temResolvidas && pendentesReexame.length > 0 ? pendentesReexame : exigencias;
       const textoLivre = (data.textoOverride ?? dossie?.notaDevolutivaTexto ?? '').trim() || null;
-      if (!textoLivre && exigencias.length === 0) {
+      if (!textoLivre && exigenciasParaDocx.length === 0) {
         return NextResponse.json(
           { ok: false, error: 'Adicione ao menos uma exigência ou redija o texto da Nota Devolutiva.' },
           { status: 400 },
         );
       }
-      contentHash = sha256Hex(textoLivre || JSON.stringify(exigencias));
+      contentHash = sha256Hex(textoLivre || JSON.stringify(exigenciasParaDocx));
       bytes = gerarDocxNotaDevolutiva({
         tenantNome,
         numeroProtocolo,
@@ -142,7 +150,7 @@ export async function POST(req: Request) {
         dataLimiteValidade:
           data.dataLimiteValidade ??
           (dossie?.dataLimiteValidade ? dossie.dataLimiteValidade.toISOString() : null),
-        exigencias,
+        exigencias: exigenciasParaDocx,
         textoLivreExterno: textoLivre,
         hashSha256Conteudo: contentHash,
         emitidoEm: now,

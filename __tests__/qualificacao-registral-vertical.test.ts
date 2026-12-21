@@ -30,8 +30,15 @@ import {
   classificarAbaOperacional,
   montarTextoNotaDevolutivaLimpa,
   normalizarChecklist,
+  normalizarExigencias,
   statusCanonicoMeta,
 } from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  atualizarStatusReexameItem,
+  avaliarResumoReexame,
+  filtrarExigenciasPendentesReexame,
+  formatarEventoReexameParaTrilha,
+} from '@/lib/qualificacao-registral/reexame-engine';
 import {
   gerarDocxMinutaQualificacao,
   gerarDocxNotaDevolutiva,
@@ -1356,5 +1363,145 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     );
     expect(mesaSrc).toContain('/api/qualificacao-registral/pre-analise');
     expect(mesaSrc).toContain('Analisar Título × Matrícula');
+  });
+
+  it('Passo 8 — Fluxo de Reexame (2ª Entrada): controle item a item, prazo LRP 205 e 2ª Nota Complementar', () => {
+    const norm = normalizarExigencias([
+      {
+        id: 'ex-1',
+        fator: 'FISCAL_TRIBUTARIO',
+        titulo: 'Apresentar guia de ITBI quitada',
+        descricao: 'Anexar guia e comprovante bancário.',
+        baseLegal: 'LRP art. 289',
+        conferirVigencia: true,
+        statusReexame: 'ATENDIDA',
+        observacaoReexame: 'SEGREDO_INTERNO_DO_ESCREVENTE_999',
+        entradaOrigem: 1,
+      },
+      {
+        id: 'ex-2',
+        fator: 'CONTINUIDADE',
+        titulo: 'Averbar certidão de casamento atualizada',
+        descricao: 'Necessária para continuidade subjetiva.',
+        baseLegal: 'LRP art. 195',
+        conferirVigencia: true,
+        statusReexame: 'PENDENTE',
+      },
+      {
+        id: 'ex-3',
+        fator: 'FORMALIDADE',
+        titulo: 'Reconhecer firma no instrumento',
+        descricao: 'Firma por semelhança.',
+        baseLegal: 'LRP art. 221',
+        conferirVigencia: true,
+        statusReexame: 'DISPENSADA',
+        observacaoReexame: 'Dispensa interna conferida',
+      },
+    ]);
+    expect(norm[0]).toMatchObject({
+      statusReexame: 'ATENDIDA',
+      observacaoReexame: 'SEGREDO_INTERNO_DO_ESCREVENTE_999',
+      entradaOrigem: 1,
+    });
+
+    const resumo = avaliarResumoReexame({
+      statusCanonico: 'DEVOLVIDO_NOTA',
+      exigencias: norm,
+      dataLimiteValidade: '2027-01-20T00:00:00Z',
+      contraditorioWebri: {
+        webriOk: true,
+        consultadoEm: '2026-12-21T15:00:00Z',
+        duracaoMs: 30,
+        semaforo: 'AMARELO',
+        protocoloConsultado: 655001,
+        siplaniaRoboAtualizadoEm: null,
+        matriculasConsultadas: [266433],
+        protocoloAtual: {
+          protocolo: 655001,
+          numPrenotacao: 655001,
+          protocoloEntidade: null,
+          situacao: 'RETIRADO_EM_EXIGENCIA',
+          tipoPrenotacao: null,
+          tipoPrenotacaoDesc: null,
+          nuncaExpira: false,
+          duvida: false,
+          dtRecep: null,
+          dtPrenotacao: null,
+          dtExpiraPrn: '2027-01-10T00:00:00Z',
+          dtExpiraReentrada: '2026-12-23T00:00:00Z',
+          dataUltimaReentrada: '2026-12-21T12:00:00Z',
+          dataLimitePermanenciaContraditorio: null,
+          dtPrevisaoEntrega: null,
+          dtRetirada: null,
+          dtDevolucao: '2026-12-10T00:00:00Z',
+          dtDevolucaoLimite: null,
+          dtCancelamento: null,
+          dtParalisacao: null,
+          obsParalisacao: null,
+          dtEnvioJudicial: null,
+          dtCancelJudicial: null,
+          dataUltimoRegistro: null,
+          flagRetirada: true,
+          flagRegParcial: false,
+          flagCancelamento: false,
+          flagCancelPedParte: false,
+          flagExpiraPrn: false,
+          deferido: false,
+          aptoQualificacao: false,
+          qtdTitulosLinhas: 1,
+          qtdAtosTotal: 0,
+          qtdAndamentoMax: 0,
+          protocoloAnterior: null,
+          protocoloPosterior: null,
+        },
+        matriculas: [],
+        concorrentes: [],
+        alertas: [],
+        avisosDegradacao: [],
+      },
+      now: new Date('2026-12-21T15:00:00Z'),
+    });
+    expect(resumo.emReexame).toBe(true);
+    expect(resumo.prazoLegalIso).toBe('2026-12-23T00:00:00Z');
+    expect(resumo.urgenciaPrazo.nivel).toBe('URGENTE_3D');
+    expect(resumo).toMatchObject({
+      totalExigencias: 3,
+      pendentes: 1,
+      atendidas: 1,
+      dispensadas: 1,
+      todasSanadas: false,
+      percentualSanado: 67,
+    });
+
+    const pendentes = filtrarExigenciasPendentesReexame(norm);
+    expect(pendentes.map((e) => e.id)).toEqual(['ex-2']);
+
+    const segundaNota = montarTextoNotaDevolutivaLimpa({
+      numeroProtocolo: '655001',
+      matriculas: ['266433'],
+      exigencias: norm,
+      modoReexame: true,
+    });
+    expect(segundaNota).toContain('NOTA DEVOLUTIVA COMPLEMENTAR (REEXAME)');
+    expect(segundaNota).toContain('Averbar certidão de casamento atualizada');
+    expect(segundaNota).not.toContain('Apresentar guia de ITBI quitada');
+    expect(segundaNota).not.toContain('Reconhecer firma no instrumento');
+    expect(segundaNota).not.toContain('SEGREDO_INTERNO_DO_ESCREVENTE_999');
+
+    const atualizadas = atualizarStatusReexameItem(norm, 'ex-2', 'ATENDIDA', 'ok');
+    expect(
+      avaliarResumoReexame({ statusCanonico: 'EM_QUALIFICACAO', exigencias: atualizadas })
+        .todasSanadas,
+    ).toBe(true);
+
+    const evento = formatarEventoReexameParaTrilha({ tipo: 'REENTRADA', resumo });
+    expect(evento).not.toMatch(/worm|gate/i);
+
+    const mesaSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
+      'utf8',
+    );
+    expect(mesaSrc).toContain('Registrar Reentrada (2ª Entrada)');
+    expect(mesaSrc).toContain('Retomar para Aprovação Final');
   });
 });

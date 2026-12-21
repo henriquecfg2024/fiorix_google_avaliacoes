@@ -135,6 +135,8 @@ export const FATORES_EXIGENCIA_META: Record<
   },
 };
 
+export type StatusReexameExigencia = 'PENDENTE' | 'ATENDIDA' | 'DISPENSADA';
+
 export interface ExigenciaNotaDTO {
   id: string;
   fator: FatorExigenciaNota;
@@ -143,6 +145,10 @@ export interface ExigenciaNotaDTO {
   baseLegal: string;
   conferirVigencia: boolean;
   referenciaPaginaOuAto?: string;
+  statusReexame?: StatusReexameExigencia;
+  observacaoReexame?: string;
+  entradaOrigem?: number;
+  reexaminadaEm?: string;
 }
 
 export type TipoAnotacaoQualificacao =
@@ -394,6 +400,27 @@ export function normalizarExigencias(raw: unknown): ExigenciaNotaDTO[] {
       ? (fatorRaw as FatorExigenciaNota)
       : 'FORMALIDADE';
 
+    const statusReexameRaw = String(obj.statusReexame || '').toUpperCase();
+    const statusReexame: StatusReexameExigencia | undefined =
+      statusReexameRaw === 'PENDENTE' ||
+      statusReexameRaw === 'ATENDIDA' ||
+      statusReexameRaw === 'DISPENSADA'
+        ? statusReexameRaw
+        : undefined;
+    const observacaoReexame =
+      typeof obj.observacaoReexame === 'string' && obj.observacaoReexame.trim()
+        ? obj.observacaoReexame.trim().slice(0, 500)
+        : undefined;
+    const entradaOrigemRaw = Number(obj.entradaOrigem);
+    const entradaOrigem =
+      Number.isInteger(entradaOrigemRaw) && entradaOrigemRaw >= 1 && entradaOrigemRaw <= 20
+        ? entradaOrigemRaw
+        : undefined;
+    const reexaminadaEm =
+      typeof obj.reexaminadaEm === 'string' && obj.reexaminadaEm.trim()
+        ? obj.reexaminadaEm.trim().slice(0, 64)
+        : undefined;
+
     out.push({
       id:
         typeof obj.id === 'string' && obj.id.trim()
@@ -408,6 +435,10 @@ export function normalizarExigencias(raw: unknown): ExigenciaNotaDTO[] {
         typeof obj.referenciaPaginaOuAto === 'string' && obj.referenciaPaginaOuAto.trim()
           ? obj.referenciaPaginaOuAto.trim().slice(0, 120)
           : undefined,
+      ...(statusReexame ? { statusReexame } : {}),
+      ...(observacaoReexame ? { observacaoReexame } : {}),
+      ...(entradaOrigem ? { entradaOrigem } : {}),
+      ...(reexaminadaEm ? { reexaminadaEm } : {}),
     });
   }
 
@@ -424,6 +455,7 @@ export function montarTextoNotaDevolutivaLimpa(params: {
   naturezaTitulo?: string | null;
   dataLimiteValidade?: string | null;
   exigencias: ExigenciaNotaDTO[];
+  modoReexame?: boolean;
 }): string {
   const matLabel =
     params.matriculas.length > 0
@@ -433,8 +465,18 @@ export function montarTextoNotaDevolutivaLimpa(params: {
     ? params.dataLimiteValidade.slice(0, 10)
     : 'conforme prazo legal da prenotação';
 
+  const resolvidasCount = params.exigencias.filter(
+    (e) => e.statusReexame === 'ATENDIDA' || e.statusReexame === 'DISPENSADA',
+  ).length;
+  const ehReexame = Boolean(params.modoReexame) || resolvidasCount > 0;
+  const exigenciasAtivas = ehReexame
+    ? params.exigencias.filter((e) => (e.statusReexame ?? 'PENDENTE') === 'PENDENTE')
+    : params.exigencias;
+
   const lines: string[] = [
-    `NOTA DEVOLUTIVA — EXIGÊNCIAS REGISTRAIS`,
+    ehReexame
+      ? `NOTA DEVOLUTIVA COMPLEMENTAR (REEXAME) — EXIGÊNCIAS PENDENTES`
+      : `NOTA DEVOLUTIVA — EXIGÊNCIAS REGISTRAIS`,
     `Protocolo / Prenotação: ${params.numeroProtocolo}`,
     `Matrícula(s): ${matLabel}`,
     ...(params.naturezaTitulo ? [`Natureza do título: ${params.naturezaTitulo}`] : []),
@@ -442,15 +484,21 @@ export function montarTextoNotaDevolutivaLimpa(params: {
     '',
     'Prezado(a) apresentante,',
     '',
-    'Submetido o título à qualificação registral nos termos da Lei nº 6.015/1973 e das Normas de Serviço da Corregedoria Geral da Justiça de São Paulo (NSCGJ-SP), para prosseguimento do registro ou averbação solicitamos o atendimento das seguintes exigências:',
+    ehReexame && resolvidasCount > 0
+      ? `Em reexame do título nos termos da Lei nº 6.015/1973 e das Normas de Serviço da Corregedoria Geral da Justiça de São Paulo (NSCGJ-SP), registramos que ${resolvidasCount} exigência(s) anterior(es) já foi(ram) atendida(s) ou dispensada(s). Permanecem pendentes, para prosseguimento do ato, exclusivamente as seguintes exigências:`
+      : 'Submetido o título à qualificação registral nos termos da Lei nº 6.015/1973 e das Normas de Serviço da Corregedoria Geral da Justiça de São Paulo (NSCGJ-SP), para prosseguimento do registro ou averbação solicitamos o atendimento das seguintes exigências:',
     '',
   ];
 
-  if (params.exigencias.length === 0) {
-    lines.push('1. [Inserir exigência objetiva para atendimento pelo apresentante]');
+  if (exigenciasAtivas.length === 0) {
+    lines.push(
+      ehReexame && params.exigencias.length > 0
+        ? 'Nenhuma exigência pendente remanescente.'
+        : '1. [Inserir exigência objetiva para atendimento pelo apresentante]',
+    );
   } else {
     const grouped = new Map<FatorExigenciaNota, ExigenciaNotaDTO[]>();
-    for (const ex of params.exigencias) {
+    for (const ex of exigenciasAtivas) {
       const list = grouped.get(ex.fator) ?? [];
       list.push(ex);
       grouped.set(ex.fator, list);

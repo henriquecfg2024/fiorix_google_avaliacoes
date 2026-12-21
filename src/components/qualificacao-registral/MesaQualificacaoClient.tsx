@@ -76,7 +76,13 @@ import {
   type ExportacaoQualificacaoDTO,
   type FatorExigenciaNota,
   type StatusCanonicoQualificacao,
+  type StatusReexameExigencia,
 } from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  atualizarStatusReexameItem,
+  avaliarResumoReexame,
+  formatarEventoReexameParaTrilha,
+} from '@/lib/qualificacao-registral/reexame-engine';
 import type {
   QualificacaoContraditorioWebriDTO,
   QualificacaoDocumentoDTO,
@@ -554,6 +560,16 @@ export function MesaQualificacaoClient({
       existentes: exigenciasDraft,
     });
   }, [contraditorioWebri, dossie, exigenciasDraft]);
+
+  const resumoReexame = useMemo(() => {
+    return avaliarResumoReexame({
+      statusCanonico: dossieFiorix?.statusCanonico ?? null,
+      exigencias: exigenciasDraft,
+      dataLimiteValidade:
+        dossie?.processo.dataLimiteValidade ?? dossieFiorix?.dataLimiteValidade ?? null,
+      contraditorioWebri,
+    });
+  }, [contraditorioWebri, dossie?.processo.dataLimiteValidade, dossieFiorix?.dataLimiteValidade, dossieFiorix?.statusCanonico, exigenciasDraft]);
 
   const consultarBaseJuridicaIa = useCallback(
     async (perguntaOverride?: string) => {
@@ -1224,6 +1240,7 @@ export function MesaQualificacaoClient({
         notaDevolutivaTexto?: string | null;
         minutaTexto?: string | null;
         contraditorioAoVivoConfirmado?: boolean;
+        eventoReexameTexto?: string;
       },
       successMsg: string,
     ) => {
@@ -5161,6 +5178,138 @@ export function MesaQualificacaoClient({
                           BLOCO EXTERNO — Nota Devolutiva à Parte (sem anotações internas)
                         </div>
 
+                        {/* Painel de Reexame (2ª Entrada) e Prazo da Prenotação (LRP art. 205) */}
+                        {(resumoReexame.emReexame || exigenciasDraft.length > 0) && (
+                          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 text-[11px] dark:border-white/10 dark:bg-[#0B1020]">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <span className="font-bold text-slate-900 dark:text-white">
+                                Reexame (2ª Entrada) &amp; Prazo Legal
+                              </span>
+                              <span
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${resumoReexame.urgenciaPrazo.badgeClass}`}
+                              >
+                                {resumoReexame.urgenciaPrazo.label}
+                              </span>
+                            </div>
+
+                            <div className="text-[10.5px] text-slate-600 dark:text-slate-400">
+                              <span>{resumoReexame.prazoFonteLabel}: </span>
+                              <strong className="text-slate-800 dark:text-slate-200">
+                                {resumoReexame.prazoLegalIso
+                                  ? formatDateBr(resumoReexame.prazoLegalIso)
+                                  : 'A conferir'}
+                              </strong>
+                            </div>
+
+                            {exigenciasDraft.length > 0 && (
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400">
+                                  <span>
+                                    Progresso: <strong>{resumoReexame.percentualSanado}%</strong> sanado
+                                  </span>
+                                  <span>
+                                    {resumoReexame.atendidas} atend. · {resumoReexame.dispensadas} disp. ·{' '}
+                                    {resumoReexame.pendentes} pend.
+                                  </span>
+                                </div>
+                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                                  <div
+                                    className="h-full rounded-full bg-emerald-600 transition-all dark:bg-emerald-400"
+                                    style={{ width: `${resumoReexame.percentualSanado}%` }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {dossieFiorix?.statusCanonico === 'DEVOLVIDO_NOTA' && (
+                                <button
+                                  type="button"
+                                  disabled={savingFiorix}
+                                  onClick={() =>
+                                    void patchDossieFiorix(
+                                      {
+                                        statusCanonico: 'EM_QUALIFICACAO',
+                                        exigencias: exigenciasDraft,
+                                        eventoReexameTexto: formatarEventoReexameParaTrilha({
+                                          tipo: 'REENTRADA',
+                                          resumo: resumoReexame,
+                                        }),
+                                      },
+                                      'Reentrada (2ª entrada) registrada no histórico do dossiê.',
+                                    )
+                                  }
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                                >
+                                  <RefreshCw className="h-3 w-3" />
+                                  <span>Registrar Reentrada (2ª Entrada)</span>
+                                </button>
+                              )}
+
+                              {resumoReexame.todasSanadas && (
+                                <button
+                                  type="button"
+                                  disabled={savingFiorix}
+                                  onClick={() => {
+                                    void patchDossieFiorix(
+                                      {
+                                        statusCanonico: 'EM_QUALIFICACAO',
+                                        exigencias: exigenciasDraft,
+                                        eventoReexameTexto: formatarEventoReexameParaTrilha({
+                                          tipo: 'CONCLUIDO_APTO',
+                                          resumo: resumoReexame,
+                                        }),
+                                      },
+                                      'Exigências sanadas! Dossiê retomado para aprovação final.',
+                                    );
+                                    setCopilotTab('atos');
+                                  }}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  <span>Retomar para Aprovação Final</span>
+                                </button>
+                              )}
+
+                              {resumoReexame.pendentes > 0 &&
+                                resumoReexame.atendidas + resumoReexame.dispensadas > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const proto = String(
+                                        dossie.processo.numeroProtocoloExterno ||
+                                          dossie.processo.protocoloLocal ||
+                                          dossie.processo.id,
+                                      );
+                                      setNotaTextoDraft(
+                                        montarTextoNotaDevolutivaLimpa({
+                                          numeroProtocolo: proto,
+                                          matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+                                          naturezaTitulo: dossie.processo.naturezaDescricao,
+                                          dataLimiteValidade:
+                                            resumoReexame.prazoLegalIso ??
+                                            dossie.processo.dataLimiteValidade,
+                                          exigencias: exigenciasDraft,
+                                          modoReexame: true,
+                                        }),
+                                      );
+                                      showFiorixFeedback(
+                                        'ok',
+                                        `2ª Nota gerada somente com ${resumoReexame.pendentes} exigência(s) pendente(s).`,
+                                      );
+                                    }}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[10.5px] font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
+                                  >
+                                    <FileText className="h-3 w-3" />
+                                    <span>
+                                      Gerar 2ª Nota (só {resumoReexame.pendentes} pend.)
+                                    </span>
+                                  </button>
+                                )}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Pré-preenchimento em 1 clique a partir dos alertas IA + WebRI */}
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 dark:border-indigo-500/30 dark:bg-indigo-500/10">
                           <div className="min-w-0 flex-1 text-[10.5px] text-indigo-900 dark:text-indigo-200">
@@ -5410,47 +5559,117 @@ export function MesaQualificacaoClient({
                           </button>
                         </div>
 
-                        {/* Lista de Exigências */}
+                        {/* Lista de Exigências com Controle de Reexame (2ª Entrada) */}
                         {exigenciasDraft.length > 0 && (
                           <div className="space-y-1.5">
-                            {exigenciasDraft.map((ex) => (
-                              <div
-                                key={ex.id}
-                                className="space-y-1 rounded-lg border border-slate-200 bg-white p-2 text-[11px] dark:border-white/10 dark:bg-white/[0.03]"
-                              >
-                                <div className="flex items-start justify-between gap-1.5">
-                                  <span
-                                    className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${FATORES_EXIGENCIA_META[ex.fator].badgeClass}`}
-                                  >
-                                    {FATORES_EXIGENCIA_META[ex.fator].label}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    title="Remover exigência"
-                                    onClick={() =>
-                                      setExigenciasDraft((prev) =>
-                                        prev.filter((i) => i.id !== ex.id),
-                                      )
-                                    }
-                                    className="cursor-pointer rounded p-0.5 text-slate-400 hover:text-rose-600"
-                                  >
-                                    <Trash2 className="h-3 w-3" />
-                                  </button>
-                                </div>
-                                <div className="font-semibold text-slate-900 dark:text-white">
-                                  {ex.titulo}
-                                </div>
-                                {ex.descricao && (
-                                  <p className="text-slate-600 dark:text-slate-400">{ex.descricao}</p>
-                                )}
-                                {ex.baseLegal && (
-                                  <div className="text-[10px] italic text-slate-500 dark:text-slate-400">
-                                    {ex.baseLegal}
-                                    {ex.conferirVigencia ? ' [conferir vigência]' : ''}
+                            {exigenciasDraft.map((ex) => {
+                              const stReexame: StatusReexameExigencia = ex.statusReexame ?? 'PENDENTE';
+                              return (
+                                <div
+                                  key={ex.id}
+                                  className={`space-y-1.5 rounded-lg border p-2 text-[11px] transition ${
+                                    stReexame === 'ATENDIDA'
+                                      ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10'
+                                      : stReexame === 'DISPENSADA'
+                                        ? 'border-slate-200 bg-slate-50 opacity-85 dark:border-white/10 dark:bg-white/[0.02]'
+                                        : 'border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]'
+                                  }`}
+                                >
+                                  <div className="flex items-start justify-between gap-1.5">
+                                    <span
+                                      className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${FATORES_EXIGENCIA_META[ex.fator].badgeClass}`}
+                                    >
+                                      {FATORES_EXIGENCIA_META[ex.fator].label}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      title="Remover exigência"
+                                      onClick={() =>
+                                        setExigenciasDraft((prev) =>
+                                          prev.filter((i) => i.id !== ex.id),
+                                        )
+                                      }
+                                      className="cursor-pointer rounded p-0.5 text-slate-400 hover:text-rose-600"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
                                   </div>
-                                )}
-                              </div>
-                            ))}
+                                  <div
+                                    className={`font-semibold ${
+                                      stReexame === 'DISPENSADA'
+                                        ? 'line-through text-slate-500 dark:text-slate-400'
+                                        : 'text-slate-900 dark:text-white'
+                                    }`}
+                                  >
+                                    {ex.titulo}
+                                  </div>
+                                  {ex.descricao && (
+                                    <p className="text-slate-600 dark:text-slate-400">{ex.descricao}</p>
+                                  )}
+                                  {ex.baseLegal && (
+                                    <div className="text-[10px] italic text-slate-500 dark:text-slate-400">
+                                      {ex.baseLegal}
+                                      {ex.conferirVigencia ? ' [conferir vigência]' : ''}
+                                    </div>
+                                  )}
+
+                                  <div className="flex flex-wrap items-center gap-1 border-t border-slate-100 pt-1.5 dark:border-white/10">
+                                    {(
+                                      [
+                                        { value: 'PENDENTE' as const, label: 'Pendente' },
+                                        { value: 'ATENDIDA' as const, label: 'Atendida' },
+                                        { value: 'DISPENSADA' as const, label: 'Dispensada' },
+                                      ] as const
+                                    ).map((opt) => {
+                                      const active = stReexame === opt.value;
+                                      const activeCls =
+                                        opt.value === 'ATENDIDA'
+                                          ? 'bg-emerald-600 text-white'
+                                          : opt.value === 'DISPENSADA'
+                                            ? 'bg-slate-600 text-white'
+                                            : 'bg-amber-600 text-white';
+                                      return (
+                                        <button
+                                          key={opt.value}
+                                          type="button"
+                                          onClick={() =>
+                                            setExigenciasDraft((prev) =>
+                                              atualizarStatusReexameItem(prev, ex.id, opt.value),
+                                            )
+                                          }
+                                          className={`cursor-pointer rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                                            active
+                                              ? activeCls
+                                              : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                          }`}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  {stReexame !== 'PENDENTE' && (
+                                    <input
+                                      type="text"
+                                      value={ex.observacaoReexame ?? ''}
+                                      onChange={(e) =>
+                                        setExigenciasDraft((prev) =>
+                                          atualizarStatusReexameItem(
+                                            prev,
+                                            ex.id,
+                                            stReexame,
+                                            e.target.value,
+                                          ),
+                                        )
+                                      }
+                                      placeholder="Observação interna do reexame (não sai na Nota)..."
+                                      className="w-full rounded border border-slate-200 bg-white px-2 py-1 text-[10.5px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
 

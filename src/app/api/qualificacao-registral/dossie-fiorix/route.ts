@@ -45,6 +45,10 @@ const exigenciaSchema = z.object({
   baseLegal: z.string().trim().max(300).optional().default(''),
   conferirVigencia: z.boolean().optional().default(true),
   referenciaPaginaOuAto: z.string().trim().max(120).optional(),
+  statusReexame: z.enum(['PENDENTE', 'ATENDIDA', 'DISPENSADA']).optional(),
+  observacaoReexame: z.string().trim().max(500).optional(),
+  entradaOrigem: z.number().int().min(1).max(20).optional(),
+  reexaminadaEm: z.string().trim().max(64).optional(),
 });
 
 const initSchema = z.object({
@@ -73,6 +77,7 @@ const patchSchema = z.object({
   notaDevolutivaTexto: z.string().max(120_000).nullable().optional(),
   minutaTexto: z.string().max(200_000).nullable().optional(),
   contraditorioAoVivoConfirmado: z.boolean().optional(),
+  eventoReexameTexto: z.string().trim().max(1000).optional(),
 });
 
 function parseOptionalDate(raw: string | null | undefined): Date | null {
@@ -392,6 +397,14 @@ export async function PATCH(req: Request) {
           texto: `Confirmação de contraditório ao vivo desmarcada por ${userNome}.`,
         });
       }
+    }
+
+    if (data.eventoReexameTexto && data.eventoReexameTexto.trim()) {
+      autoNotes.push({
+        tipo: 'CONFERENCIA',
+        etapa: 'Reexame (2ª Entrada)',
+        texto: data.eventoReexameTexto.trim(),
+      });
     }
 
     const updated = await prisma.$transaction(async (tx) => {
