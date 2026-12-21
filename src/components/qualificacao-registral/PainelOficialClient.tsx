@@ -667,7 +667,7 @@ export function PainelOficialClient({
               },
               {
                 id: 'indicadores' as const,
-                label: 'Indicadores & Fatores',
+                label: 'Resumo & Desempenho',
                 count: painel.produtividade.length,
                 icon: BarChart3,
               },
