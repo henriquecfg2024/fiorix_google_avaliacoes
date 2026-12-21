@@ -15,7 +15,7 @@
  * Não grava em `.KEN` e não substitui a validação final do escrevente qualificador.
  */
 
-import { formatAtoMetadata } from '@/lib/qualificacao-registral/ato-rtf-parser';
+import { formatAtoMetadata, resolverNomeAtoSrei } from '@/lib/qualificacao-registral/ato-rtf-parser';
 import type {
   QualificacaoContraditorioWebriDTO,
   QualificacaoDossieDTO,
@@ -1688,7 +1688,8 @@ export function executarPreAnaliseTituloMatricula(params: {
   }
 
   const atosSugeridos: PreAnaliseAtoSugeridoDTO[] = [];
-  for (const ato of dossie.atos || []) {
+  for (let atoIdx = 0; atoIdx < (dossie.atos || []).length; atoIdx += 1) {
+    const ato = dossie.atos[atoIdx];
     const meta = formatAtoMetadata(ato);
     const ehAverbacao = meta.tipoRotulo.toLowerCase().includes('averb');
     const matKey = meta.matriculaNumero || dossie.matriculas[0]?.numeroMatricula || null;
@@ -1698,12 +1699,16 @@ export function executarPreAnaliseTituloMatricula(params: {
       seqPorMatricula.set(matKey, nextSeq);
       codigoPrevisto = `${ehAverbacao ? 'Av' : 'R'}.${pad2(nextSeq)}`;
     }
+    const nomeAtoSrei = resolverNomeAtoSrei(
+      ato.sreiAtoCatalogoId,
+      extrato.negocios[atoIdx]?.nome ?? extrato.negocioPrincipal,
+    );
     atosSugeridos.push({
       tipo: ehAverbacao ? 'AVERBACAO' : 'REGISTRO',
       codigoPrevisto,
       matricula: matKey,
       descricao:
-        extrato.negocioPrincipal ||
+        nomeAtoSrei ||
         dossie.processo.naturezaDescricao ||
         meta.tipoRotulo,
       motivo: ehAverbacao

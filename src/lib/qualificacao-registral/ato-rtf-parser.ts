@@ -629,3 +629,194 @@ export function formatAtoMetadata(ato: {
     statusAssentamento: ato.registradoEm ? 'ASSENTADO' : 'PRÉVIA / NÃO ASSENTADA',
   };
 }
+
+/**
+ * Catálogo SREI de atos mais usados no 7º Oficial de Registro de Imóveis de São Paulo
+ * (espelha `public.srei_ato_catalogo` do SRVSIPLANIA\SiplanIA).
+ */
+export const SREI_ATO_CATALOGO_NOMES: Readonly<Record<number, string>> = {
+  4: 'Adjudicação por óbito',
+  7: 'Arrematação',
+  10: 'Compra e venda',
+  11: 'Dação em pagamento',
+  13: 'Doação',
+  16: 'Integralização de capital social',
+  20: 'Partilha por óbito',
+  24: 'Transmissão de direitos',
+  35: 'Usucapião',
+  44: 'Direito de usufruto',
+  53: 'Extinção de direito de usufruto',
+  63: 'Alienação fiduciária',
+  65: 'Hipoteca',
+  67: 'Cessão de crédito com imóvel em garantia',
+  73: 'Extinção de alienação fiduciária',
+  75: 'Extinção de hipoteca',
+  81: 'Emissão de cédula de crédito imobiliário',
+  86: 'Leilão negativo e quitação de dívida',
+  94: 'Promessa de cessão de direitos',
+  100: 'Casamento com comunicação de bens',
+  105: 'Alteração de dados de casamento com comunicação de bens',
+  109: 'Casamento sem comunicação de bens',
+  121: 'Divórcio',
+  129: 'Alteração de denominação de pessoa jurídica',
+  131: 'Alteração de dados de qualificação pessoa jurídica',
+  132: 'Alteração de cadastro do imóvel',
+  197: 'Contrato de locação com cláusula de vigência',
+  208: 'Cláusula de incomunicabilidade',
+  210: 'Alteração contratual',
+  223: 'Penhora',
+};
+
+export function resolverNomeAtoSrei(
+  sreiAtoCatalogoId: number | null | undefined,
+  fallbackNegocio?: string | null,
+): string | null {
+  if (typeof sreiAtoCatalogoId === 'number' && Number.isFinite(sreiAtoCatalogoId)) {
+    const mapped = SREI_ATO_CATALOGO_NOMES[Math.trunc(sreiAtoCatalogoId)];
+    if (mapped) return mapped;
+  }
+  const fb = String(fallbackNegocio || '').trim();
+  return fb || null;
+}
+
+/**
+ * Detecta se o texto vindo do SiplanIA é vazio ou o modelo genérico quebrado
+ * ("Em 06 de abril de 2022 / Pela Escritura Pública do 1ºTabelião ... 25 de janeiro de 2024"),
+ * impedindo que minuta falsa/incompleta seja exportada como ato válido.
+ */
+export function isTemplateIncompletoSiplania(textoOuRtf: string | null | undefined): boolean {
+  const raw = String(textoOuRtf || '').trim();
+  if (!raw) return true;
+  const parsed = parseAtoRichText(raw);
+  const plain = (parsed.plainText || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!plain) return true;
+
+  if (plain.includes('06 de abril de 2022') && plain.includes('25 de janeiro de 2024')) {
+    return true;
+  }
+  if (plain.includes('1ºtabeliao de notas de sao paulo, datado de 25 de janeiro de 2024')) {
+    return true;
+  }
+  if (plain.includes('1otabeliao de notas de sao paulo, datado de 25 de janeiro de 2024')) {
+    return true;
+  }
+
+  // Remove bloco padrão de emolumentos e placeholders para verificar se há narrativa real
+  const semTabela = plain
+    .replace(/emolumentos:.*$/i, '')
+    .replace(/r\$\s*\[\s*(?:\.{3}|…)\s*\]/g, '')
+    .replace(/registro\s+\d+\/[\d.]+/g, '')
+    .replace(/[|—–\-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (plain.includes('emolumentos:') && (plain.includes('[…]') || plain.includes('[...]')) && semTabela.length < 80) {
+    return true;
+  }
+
+  return false;
+}
+
+export interface MinutaAtoConsolidadoItem {
+  id: number;
+  codigoAto: string;
+  tipoAto: string;
+  nomeNegocio: string | null;
+  matricula: string | null;
+  textoOriginal: string;
+  textoOuRtf: string;
+  textoPlano: string;
+  templateIncompleto: boolean;
+  editadoManualmente: boolean;
+  partesAto?: Array<{ nome: string; tipoParticipacao: string; documento?: string | null }>;
+}
+
+export function montarMinutaConsolidadaAtos(
+  atos: ReadonlyArray<{
+    id: number;
+    tipoAto?: string | null;
+    livro?: string | null;
+    sequencia?: string | null;
+    matriculaRef?: string | null;
+    sreiAtoCatalogoId?: number | null;
+    ultimaVersaoOrigem?: string | null;
+    ultimaVersaoTexto?: string | null;
+    notaRegistroTexto?: string | null;
+    registradoEm?: string | null;
+  }>,
+  opts?: {
+    negocios?: ReadonlyArray<{ nome?: string | null }>;
+    overridesPorAtoId?: Readonly<Record<number, string | undefined>>;
+    partesPorAtoId?: Readonly<
+      Record<
+        number,
+        Array<{ nome: string; tipoParticipacao: string; documento?: string | null }> | undefined
+      >
+    >;
+  },
+): {
+  itens: MinutaAtoConsolidadoItem[];
+  textoConsolidado: string;
+  qtdIncompletos: number;
+} {
+  const itens: MinutaAtoConsolidadoItem[] = [];
+  let qtdIncompletos = 0;
+
+  atos.forEach((ato, idx) => {
+    const meta = formatAtoMetadata(ato);
+    const nomeNegocio = resolverNomeAtoSrei(
+      ato.sreiAtoCatalogoId,
+      opts?.negocios?.[idx]?.nome ?? null,
+    );
+    const rawOriginal = ato.ultimaVersaoTexto || ato.notaRegistroTexto || '';
+    const override = opts?.overridesPorAtoId?.[ato.id]?.trim() || '';
+
+    const editadoManualmente = Boolean(override);
+    const templateIncompleto = !editadoManualmente && isTemplateIncompletoSiplania(rawOriginal);
+    if (templateIncompleto) qtdIncompletos += 1;
+
+    const avisoPendente = `[MINUTA PENDENTE — ${meta.codigoAto}${nomeNegocio ? ` (${nomeNegocio})` : ''}: o robô SiplanIA gravou modelo genérico sem preenchimento. Cole o texto redigido no WebRI ou edite este ato antes de lavrar.]`;
+
+    const textoOuRtf = editadoManualmente
+      ? override
+      : templateIncompleto
+        ? avisoPendente
+        : rawOriginal;
+    const textoPlano = editadoManualmente
+      ? parseAtoRichText(override).plainText || override
+      : templateIncompleto
+        ? avisoPendente
+        : parseAtoRichText(rawOriginal).plainText || rawOriginal;
+
+    itens.push({
+      id: ato.id,
+      codigoAto: meta.codigoAto,
+      tipoAto: meta.tipoRotulo,
+      nomeNegocio,
+      matricula: meta.matriculaNumero,
+      textoOriginal: rawOriginal,
+      textoOuRtf,
+      textoPlano,
+      templateIncompleto,
+      editadoManualmente,
+      partesAto: opts?.partesPorAtoId?.[ato.id],
+    });
+  });
+
+  const textoConsolidado = itens
+    .map((item) => {
+      if (itens.length === 1) return item.textoPlano.trim();
+      const headerParts = [item.codigoAto, item.tipoAto, item.nomeNegocio].filter(Boolean);
+      return `=== ${headerParts.join(' — ')} ===\n${item.textoPlano.trim()}`;
+    })
+    .filter(Boolean)
+    .join('\n\n');
+
+  return { itens, textoConsolidado, qtdIncompletos };
+}

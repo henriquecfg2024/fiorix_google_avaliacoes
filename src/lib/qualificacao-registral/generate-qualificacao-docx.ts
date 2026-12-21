@@ -333,46 +333,43 @@ function buildDocxPackage(bodyXml: string): Uint8Array {
   ]);
 }
 
-/**
- * Gera `.docx` limpo (BLOCO EXTERNO) para Minuta de Ato (Registro ou Averbação).
- * Não inclui anotações internas privadas do escrevente e não autoriza escrita direta em `.KEN`.
- */
-export function gerarDocxMinutaQualificacao(params: {
-  tenantNome: string;
-  numeroProtocolo: string;
-  matriculas: string[];
+export interface MinutaAtoDocxItem {
   codigoAto?: string | null;
   tipoAto?: string | null;
-  statusGateLabel: string;
-  hashSha256Conteudo: string;
-  emitidoEm: string | Date;
+  nomeNegocio?: string | null;
+  matricula?: string | null;
   textoOuRtf: string;
+  templateIncompleto?: boolean;
   partesAto?: Array<{ nome: string; tipoParticipacao: string; documento?: string | null }>;
-}): Uint8Array {
-  const parts: string[] = [];
-  const matText = params.matriculas.length > 0 ? params.matriculas.join(', ') : '—';
-  const titulo = [params.codigoAto, params.tipoAto].filter(Boolean).join(' — ') || 'Minuta de Ato Registral';
+}
 
-  parts.push(
-    wParagraph(
-      wRun(`[${params.statusGateLabel}]`, { bold: true, sizeHalfPt: 20, color: '3730A3' }) +
-        wRun(`  |  Protocolo: ${params.numeroProtocolo}  |  Matrícula(s): ${matText}`, {
-          sizeHalfPt: 18,
-          color: '1E293B',
-        }),
-      { align: 'center', before: 40, after: 180, shading: 'EEF2FF', borderBox: 'C7D2FE' },
-    ),
-  );
+function renderBlocoCorpoAto(
+  parts: string[],
+  item: {
+    textoOuRtf: string;
+    templateIncompleto?: boolean;
+    partesAto?: Array<{ nome: string; tipoParticipacao: string; documento?: string | null }>;
+  },
+): void {
+  if (item.templateIncompleto) {
+    parts.push(
+      wParagraph(
+        wRun('MINUTA PENDENTE DE PREENCHIMENTO: ', {
+          bold: true,
+          sizeHalfPt: 20,
+          color: '92400E',
+        }) +
+          wRun(item.textoOuRtf || 'O robô SiplanIA gravou modelo genérico sem preenchimento. Cole o texto redigido no WebRI ou edite este ato antes de lavrar.', {
+            sizeHalfPt: 20,
+            color: '78350F',
+          }),
+        { align: 'both', before: 60, after: 160, shading: 'FEF3C7', borderBox: 'F59E0B' },
+      ),
+    );
+    return;
+  }
 
-  parts.push(
-    wParagraph(wRun(titulo, { bold: true, sizeHalfPt: 24, color: '0F172A' }), {
-      before: 40,
-      after: 120,
-      borderBottom: 'CBD5E1',
-    }),
-  );
-
-  if (params.partesAto && params.partesAto.length > 0) {
+  if (item.partesAto && item.partesAto.length > 0) {
     parts.push(
       wParagraph(wRun('PARTES DO ATO', { bold: true, sizeHalfPt: 18, color: '475569' }), {
         before: 80,
@@ -382,16 +379,16 @@ export function gerarDocxMinutaQualificacao(params: {
     parts.push(
       wTable([
         ['Tipo de Participação', 'Nome', 'Documento'],
-        ...params.partesAto.map((p) => [p.tipoParticipacao, p.nome, p.documento || '—']),
+        ...item.partesAto.map((p) => [p.tipoParticipacao, p.nome, p.documento || '—']),
       ]),
     );
     parts.push(wParagraph(wRun('', { sizeHalfPt: 8 }), { before: 0, after: 80 }));
   }
 
-  const parsed = parseAtoRichText(params.textoOuRtf);
+  const parsed = parseAtoRichText(item.textoOuRtf);
   if (parsed.blocks.length === 0) {
     parts.push(
-      wParagraph(wRun(params.textoOuRtf || 'Sem conteúdo textual.', { sizeHalfPt: 22 }), {
+      wParagraph(wRun(item.textoOuRtf || 'Sem conteúdo textual.', { sizeHalfPt: 22 }), {
         align: 'both',
         after: 140,
       }),
@@ -416,6 +413,78 @@ export function gerarDocxMinutaQualificacao(params: {
         parts.push(wParagraph(wRun('', { sizeHalfPt: 8 }), { before: 0, after: 80 }));
       }
     }
+  }
+}
+
+/**
+ * Gera `.docx` limpo (BLOCO EXTERNO) para Minuta de Ato (Registro ou Averbação),
+ * suportando um único ato ou múltiplos atos consolidados (ex.: R.06 Compra e Venda + R.07 Alienação Fiduciária).
+ * Não inclui anotações internas privadas do escrevente e não autoriza escrita direta em `.KEN`.
+ */
+export function gerarDocxMinutaQualificacao(params: {
+  tenantNome: string;
+  numeroProtocolo: string;
+  matriculas: string[];
+  codigoAto?: string | null;
+  tipoAto?: string | null;
+  statusGateLabel: string;
+  hashSha256Conteudo: string;
+  emitidoEm: string | Date;
+  textoOuRtf: string;
+  partesAto?: Array<{ nome: string; tipoParticipacao: string; documento?: string | null }>;
+  atos?: MinutaAtoDocxItem[];
+}): Uint8Array {
+  const parts: string[] = [];
+  const matText = params.matriculas.length > 0 ? params.matriculas.join(', ') : '—';
+  const multiAtos = params.atos && params.atos.length > 0 ? params.atos : null;
+  const atosResumoBanner =
+    multiAtos && multiAtos.length > 1
+      ? `  |  Atos: ${multiAtos.map((a) => a.codigoAto).filter(Boolean).join(', ')}`
+      : '';
+
+  parts.push(
+    wParagraph(
+      wRun(`[${params.statusGateLabel}]`, { bold: true, sizeHalfPt: 20, color: '3730A3' }) +
+        wRun(
+          `  |  Protocolo: ${params.numeroProtocolo}  |  Matrícula(s): ${matText}${atosResumoBanner}`,
+          {
+            sizeHalfPt: 18,
+            color: '1E293B',
+          },
+        ),
+      { align: 'center', before: 40, after: 180, shading: 'EEF2FF', borderBox: 'C7D2FE' },
+    ),
+  );
+
+  if (multiAtos) {
+    multiAtos.forEach((atoItem, idx) => {
+      const matSuffix = atoItem.matricula ? ` (Mat. ${atoItem.matricula})` : '';
+      const tituloAto =
+        [atoItem.codigoAto, atoItem.tipoAto, atoItem.nomeNegocio]
+          .filter(Boolean)
+          .join(' — ') || `Minuta de Ato ${idx + 1}`;
+      parts.push(
+        wParagraph(wRun(`${tituloAto}${matSuffix}`, { bold: true, sizeHalfPt: 24, color: '0F172A' }), {
+          before: idx > 0 ? 220 : 40,
+          after: 120,
+          borderBottom: 'CBD5E1',
+        }),
+      );
+      renderBlocoCorpoAto(parts, atoItem);
+    });
+  } else {
+    const titulo = [params.codigoAto, params.tipoAto].filter(Boolean).join(' — ') || 'Minuta de Ato Registral';
+    parts.push(
+      wParagraph(wRun(titulo, { bold: true, sizeHalfPt: 24, color: '0F172A' }), {
+        before: 40,
+        after: 120,
+        borderBottom: 'CBD5E1',
+      }),
+    );
+    renderBlocoCorpoAto(parts, {
+      textoOuRtf: params.textoOuRtf,
+      partesAto: params.partesAto,
+    });
   }
 
   parts.push(

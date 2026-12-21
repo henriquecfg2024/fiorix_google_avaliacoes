@@ -24,7 +24,10 @@ import {
 } from '@/lib/qualificacao-registral/partes-extrato-parser';
 import {
   formatAtoMetadata,
+  isTemplateIncompletoSiplania,
+  montarMinutaConsolidadaAtos,
   parseAtoRichText,
+  resolverNomeAtoSrei,
 } from '@/lib/qualificacao-registral/ato-rtf-parser';
 import {
   TIPO_ANOTACAO_META,
@@ -3245,5 +3248,84 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       tipoMatch: 'CPF_CNPJ_EXATO',
       cpfCnpjDivergente: false,
     });
+  });
+
+  it('consolida múltiplos atos (Compra e Venda + Alienação Fiduciária) no .docx e bloqueia boilerplate vazio do SiplanIA', () => {
+    expect(resolverNomeAtoSrei(10)).toBe('Compra e venda');
+    expect(resolverNomeAtoSrei(63)).toBe('Alienação fiduciária');
+    expect(resolverNomeAtoSrei(null, 'Hipoteca')).toBe('Hipoteca');
+
+    const textoR06Real =
+      'R 06, em (Aguardando Registro) - (PRENOTAÇÃO nº 651853 de 30/11/2026). Pelo instrumento particular de 19/11/2026, EDUARDO e FABIANA VENDERAM a VIVIANE e VAGNO pelo valor de R$ 1.050.000,00.';
+    const boilerplateR07Siplania =
+      'Registro 7/144277 Em 06 de abril de 2022\nPela Escritura Pública do 1ºTabelião de Notas de São Paulo, datado de 25 de janeiro de 2024,\nEmolumentos: | Estado: | Total:\nR$ […] | R$ […] | R$ […]';
+    const textoR07WebriReal =
+      'R. 07, em (aguardando registro!)- (PRENOTAÇÃO nº 651.853 de 30/11/2026). Pelo instrumento particular de 19/11/2026, VIVIANE MARIA DA COSTA e VAGNO HERMES DA SILVA ALIENARAM FIDUCIARIAMENTE o imóvel ao BANCO SANTANDER (BRASIL) S/A, para garantia da dívida de R$400.000,00.';
+
+    expect(isTemplateIncompletoSiplania(textoR06Real)).toBe(false);
+    expect(isTemplateIncompletoSiplania(textoR07WebriReal)).toBe(false);
+    expect(isTemplateIncompletoSiplania(boilerplateR07Siplania)).toBe(true);
+    expect(isTemplateIncompletoSiplania('')).toBe(true);
+
+    const atos = [
+      {
+        id: 622,
+        tipoAto: 'Registro',
+        sequencia: '6',
+        livro: '144277',
+        sreiAtoCatalogoId: 10,
+        ultimaVersaoTexto: textoR06Real,
+        notaRegistroTexto: textoR06Real,
+      },
+      {
+        id: 623,
+        tipoAto: 'Registro',
+        sequencia: '7',
+        livro: '144277',
+        sreiAtoCatalogoId: 63,
+        ultimaVersaoTexto: boilerplateR07Siplania,
+        notaRegistroTexto: boilerplateR07Siplania,
+      },
+    ];
+
+    // Sem override: inclui R.06 e R.07 com aviso pendente (jamais imprime texto falso de 2022/2024)
+    const consSemOverride = montarMinutaConsolidadaAtos(atos);
+    expect(consSemOverride.itens).toHaveLength(2);
+    expect(consSemOverride.qtdIncompletos).toBe(1);
+    expect(consSemOverride.textoConsolidado).toContain('R.06 — Registro — Compra e venda');
+    expect(consSemOverride.textoConsolidado).toContain('R.07 — Registro — Alienação fiduciária');
+    expect(consSemOverride.textoConsolidado).toContain('MINUTA PENDENTE');
+    expect(consSemOverride.textoConsolidado).not.toContain('06 de abril de 2022');
+
+    // Com override manual no R.07: exporta os dois atos completos no .docx
+    const consComOverride = montarMinutaConsolidadaAtos(atos, {
+      overridesPorAtoId: { 623: textoR07WebriReal },
+    });
+    expect(consComOverride.qtdIncompletos).toBe(0);
+    expect(consComOverride.textoConsolidado).toContain('ALIENARAM FIDUCIARIAMENTE');
+
+    const docxBytes = gerarDocxMinutaQualificacao({
+      tenantNome: '7º Oficial de Registro de Imóveis de São Paulo',
+      numeroProtocolo: '651853',
+      matriculas: ['144277'],
+      statusGateLabel: 'HOMOLOGADO_PARA_WEBRI',
+      hashSha256Conteudo: 'abc123',
+      emitidoEm: new Date('2026-12-21T23:00:00Z'),
+      textoOuRtf: '',
+      atos: consComOverride.itens.map((i) => ({
+        codigoAto: i.codigoAto,
+        tipoAto: i.tipoAto,
+        nomeNegocio: i.nomeNegocio,
+        matricula: i.matricula,
+        textoOuRtf: i.textoOuRtf,
+        templateIncompleto: i.templateIncompleto,
+      })),
+    });
+    const xmlText = Buffer.from(docxBytes).toString('utf8');
+    expect(xmlText).toContain('R.06');
+    expect(xmlText).toContain('Compra e venda');
+    expect(xmlText).toContain('R.07');
+    expect(xmlText).toContain('Alienação fiduciária');
+    expect(xmlText).toContain('ALIENARAM FIDUCIARIAMENTE');
   });
 });

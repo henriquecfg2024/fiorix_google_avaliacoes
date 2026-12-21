@@ -55,9 +55,13 @@ import { construirUrlIframePdf } from '@/lib/documental/visualizadorHelpers';
 import { sanitizeDocumentHtml } from '@/lib/security/html-sanitizer';
 import {
   formatAtoMetadata,
+  isTemplateIncompletoSiplania,
+  montarMinutaConsolidadaAtos,
   parseAtoRichText,
+  resolverNomeAtoSrei,
   type RtfBlock,
 } from '@/lib/qualificacao-registral/ato-rtf-parser';
+import type { MinutaAtoDocxItem } from '@/lib/qualificacao-registral/generate-qualificacao-docx';
 import {
   CHECKLIST_REGISTRAL_PADRAO,
   FATORES_EXIGENCIA_META,
@@ -407,6 +411,8 @@ export function MesaQualificacaoClient({
   const [mostrarTodosConcorrentes, setMostrarTodosConcorrentes] = useState(false);
   const [copiedAtoId, setCopiedAtoId] = useState<number | null>(null);
   const [atoTextoModo, setAtoTextoModo] = useState<Record<number, 'minuta' | 'nota'>>({});
+  const [atoTextoEditado, setAtoTextoEditado] = useState<Record<number, string>>({});
+  const [atoEditandoId, setAtoEditandoId] = useState<number | null>(null);
 
   // Dossiê persistido FIORIX (histórico protegido, Checklist, Nota Devolutiva e Aprovação Nominal)
   const [dossieFiorix, setDossieFiorix] = useState<DossieFiorixCompletoDTO | null>(null);
@@ -1163,6 +1169,8 @@ export function MesaQualificacaoClient({
       setErroContraditorioWebri(null);
       setWebriUpdateRequired(false);
       setMostrarTodosConcorrentes(false);
+      setAtoTextoEditado({});
+      setAtoEditandoId(null);
       setDossieFiorix(null);
       setAnotacoes([]);
       setExportacoes([]);
@@ -1294,12 +1302,24 @@ export function MesaQualificacaoClient({
     void abrirDossiePorId(parsedId);
   }, [abrirDossiePorId]);
 
+  const minutaConsolidada = useMemo(() => {
+    if (!dossie || dossie.atos.length === 0) {
+      return { itens: [], textoConsolidado: '', qtdIncompletos: 0 };
+    }
+    const negocios = extrairExtratoContraditorio(
+      dossie.processo.resumoEscrituraJson,
+      dossie.atos,
+    ).negocios;
+    return montarMinutaConsolidadaAtos(dossie.atos, {
+      negocios,
+      overridesPorAtoId: atoTextoEditado,
+    });
+  }, [atoTextoEditado, dossie]);
+
   const obterMinutaPrincipalTexto = useCallback((): string => {
-    if (!dossie || dossie.atos.length === 0) return dossieFiorix?.minutaTexto || '';
-    const first = dossie.atos[0];
-    const raw = first.ultimaVersaoTexto || first.notaRegistroTexto || '';
-    return parseAtoRichText(raw).plainText || raw;
-  }, [dossie, dossieFiorix?.minutaTexto]);
+    if (minutaConsolidada.textoConsolidado) return minutaConsolidada.textoConsolidado;
+    return dossieFiorix?.minutaTexto || '';
+  }, [dossieFiorix?.minutaTexto, minutaConsolidada.textoConsolidado]);
 
   const iniciarOuRetomarDossie = useCallback(async () => {
     if (!dossie || savingFiorix) return;
@@ -1688,6 +1708,7 @@ export function MesaQualificacaoClient({
       tipoAto?: string;
       textoOverride?: string;
       partesAto?: Array<{ nome: string; tipoParticipacao: string; documento?: string | null }>;
+      atos?: MinutaAtoDocxItem[];
     }) => {
       if (!dossie || exportingDocxKey) return;
       setExportingDocxKey(params.key);
@@ -1712,6 +1733,7 @@ export function MesaQualificacaoClient({
             tipoAto: params.tipoAto,
             textoOverride: params.textoOverride,
             partesAto: params.partesAto,
+            atos: params.atos,
           }),
         });
         if (!res.ok) {
@@ -1763,6 +1785,45 @@ export function MesaQualificacaoClient({
       }
     },
     [dossie, dossieFiorix, exportingDocxKey, showFiorixFeedback],
+  );
+
+  const exportarTodosAtosDocx = useCallback(
+    async (key: string) => {
+      if (!dossie) return;
+      if (minutaConsolidada.itens.length === 0) {
+        await exportarDocx({
+          key,
+          tipoDocumento: 'MINUTA_ATO',
+          textoOverride: dossieFiorix?.minutaTexto || undefined,
+        });
+        return;
+      }
+      const atosDocx: MinutaAtoDocxItem[] = minutaConsolidada.itens.map((item) => {
+        const rawAto = dossie.atos.find((a) => a.id === item.id);
+        const partes = rawAto
+          ? parseParticipantesAto(rawAto.participantes, item.codigoAto).map((ap) => ({
+              nome: ap.nome,
+              tipoParticipacao: ap.tipoParticipacao,
+              documento: formatarDocumentoPessoa(ap.documentoTipo, ap.documentoNumero),
+            }))
+          : [];
+        return {
+          codigoAto: item.codigoAto,
+          tipoAto: item.tipoAto,
+          nomeNegocio: item.nomeNegocio,
+          matricula: item.matricula,
+          textoOuRtf: item.textoOuRtf,
+          templateIncompleto: item.templateIncompleto,
+          partesAto: partes,
+        };
+      });
+      await exportarDocx({
+        key,
+        tipoDocumento: 'MINUTA_ATO',
+        atos: atosDocx,
+      });
+    },
+    [dossie, dossieFiorix?.minutaTexto, exportarDocx, minutaConsolidada.itens],
   );
 
   const filaStats = useMemo(() => {
@@ -4669,20 +4730,30 @@ export function MesaQualificacaoClient({
                                   SHA-256: {dossieFiorix.gateHashMinutaAprovada.slice(0, 24)}…
                                 </div>
                               )}
+                              {minutaConsolidada.qtdIncompletos > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCopilotTab('atos')}
+                                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-left text-[10.5px] font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200"
+                                >
+                                  <span>
+                                    {minutaConsolidada.qtdIncompletos} ato(s) vieram com modelo genérico vazio do SiplanIA — clique para colar/editar antes de exportar.
+                                  </span>
+                                  <span className="shrink-0 font-semibold underline">Abrir Atos →</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 disabled={exportingDocxKey === 'validacao-minuta'}
-                                onClick={() =>
-                                  void exportarDocx({
-                                    key: 'validacao-minuta',
-                                    tipoDocumento: 'MINUTA_ATO',
-                                    textoOverride: obterMinutaPrincipalTexto() || undefined,
-                                  })
-                                }
+                                onClick={() => void exportarTodosAtosDocx('validacao-minuta')}
                                 className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
                               >
                                 <FileDown className="h-3.5 w-3.5" />
-                                <span>Exportar Minuta (.docx)</span>
+                                <span>
+                                  {dossie.atos.length > 1
+                                    ? `Exportar Minuta Completa (${dossie.atos.length} atos · .docx)`
+                                    : 'Exportar Minuta (.docx)'}
+                                </span>
                               </button>
                             </div>
                           ) : dossieFiorix?.statusCanonico === 'DEVOLVIDO_NOTA' ? (
@@ -6156,13 +6227,41 @@ export function MesaQualificacaoClient({
                           </div>
                         </div>
 
+                        {dossie.atos.length > 1 && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-2 text-[11px] dark:border-indigo-500/30 dark:bg-indigo-500/10">
+                            <span className="font-semibold text-indigo-900 dark:text-indigo-200">
+                              {dossie.atos.length} atos vinculados a este protocolo
+                              {minutaConsolidada.qtdIncompletos > 0
+                                ? ` · ${minutaConsolidada.qtdIncompletos} com minuta pendente`
+                                : ''}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={exportingDocxKey === 'todos-atos'}
+                              onClick={() => void exportarTodosAtosDocx('todos-atos')}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                              {exportingDocxKey === 'todos-atos' ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <FileDown className="h-3.5 w-3.5" />
+                              )}
+                              <span>Exportar todos os {dossie.atos.length} atos (.docx)</span>
+                            </button>
+                          </div>
+                        )}
+
                         {dossie.atos.length === 0 ? (
                           <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
                             Nenhum ato proposto em <code>ato_processo</code> até o momento.
                           </div>
                         ) : (
-                          dossie.atos.map((ato) => {
+                          dossie.atos.map((ato, atoIdx) => {
                             const meta = formatAtoMetadata(ato);
+                            const nomeNegocioSrei = resolverNomeAtoSrei(
+                              ato.sreiAtoCatalogoId,
+                              extratoContraditorio?.negocios[atoIdx]?.nome ?? null,
+                            );
                             const atoPartes = parseParticipantesAto(
                               ato.participantes,
                               meta.codigoAto,
@@ -6175,12 +6274,21 @@ export function MesaQualificacaoClient({
                               rawMinuta.trim() !== rawNota.trim();
                             const activeMode =
                               atoTextoModo[ato.id] ?? (rawMinuta.trim() ? 'minuta' : 'nota');
-                            const selectedRaw =
+                            const selectedRawBase =
                               activeMode === 'nota'
                                 ? rawNota || rawMinuta
                                 : rawMinuta || rawNota;
+                            const overrideAto = atoTextoEditado[ato.id];
+                            const hasOverride = Boolean(overrideAto && overrideAto.trim());
+                            const selectedRaw = hasOverride ? overrideAto! : selectedRawBase;
+                            const templateQuebrado =
+                              !hasOverride && isTemplateIncompletoSiplania(selectedRawBase);
                             const parsed = parseAtoRichText(selectedRaw);
                             const isCopied = copiedAtoId === ato.id;
+                            const isEditandoAto = atoEditandoId === ato.id;
+                            const textoParaExportarAto = templateQuebrado
+                              ? `[MINUTA PENDENTE — ${meta.codigoAto}${nomeNegocioSrei ? ` (${nomeNegocioSrei})` : ''}: o robô SiplanIA gravou modelo genérico sem preenchimento. Cole o texto redigido no WebRI ou edite este ato antes de lavrar.]`
+                              : selectedRaw;
 
                             return (
                               <div
@@ -6197,6 +6305,11 @@ export function MesaQualificacaoClient({
                                       <span className="text-xs font-bold text-slate-900 dark:text-white">
                                         {meta.tipoRotulo}
                                       </span>
+                                      {nomeNegocioSrei && (
+                                        <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
+                                          {nomeNegocioSrei}
+                                        </span>
+                                      )}
                                       <span
                                         className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
                                           meta.statusAssentamento === 'ASSENTADO'
@@ -6223,7 +6336,26 @@ export function MesaQualificacaoClient({
                                     </div>
 
                                     <div className="flex shrink-0 items-center gap-1">
-                                      {parsed.plainText && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (isEditandoAto) {
+                                            setAtoEditandoId(null);
+                                          } else {
+                                            if (!hasOverride && !templateQuebrado && parsed.plainText) {
+                                              setAtoTextoEditado((prev) => ({
+                                                ...prev,
+                                                [ato.id]: parsed.plainText,
+                                              }));
+                                            }
+                                            setAtoEditandoId(ato.id);
+                                          }
+                                        }}
+                                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                                      >
+                                        <span>{isEditandoAto ? 'Fechar edição' : templateQuebrado ? 'Colar/Editar minuta' : 'Editar'}</span>
+                                      </button>
+                                      {(parsed.plainText || templateQuebrado) && (
                                         <button
                                           type="button"
                                           disabled={exportingDocxKey === `ato-${ato.id}`}
@@ -6232,16 +6364,27 @@ export function MesaQualificacaoClient({
                                               key: `ato-${ato.id}`,
                                               tipoDocumento: 'MINUTA_ATO',
                                               codigoAto: meta.codigoAto,
-                                              tipoAto: meta.tipoRotulo,
-                                              textoOverride: selectedRaw,
-                                              partesAto: atoPartes.map((ap) => ({
-                                                nome: ap.nome,
-                                                tipoParticipacao: ap.tipoParticipacao,
-                                                documento: formatarDocumentoPessoa(
-                                                  ap.documentoTipo,
-                                                  ap.documentoNumero,
-                                                ),
-                                              })),
+                                              tipoAto: [meta.tipoRotulo, nomeNegocioSrei]
+                                                .filter(Boolean)
+                                                .join(' — '),
+                                              atos: [
+                                                {
+                                                  codigoAto: meta.codigoAto,
+                                                  tipoAto: meta.tipoRotulo,
+                                                  nomeNegocio: nomeNegocioSrei,
+                                                  matricula: meta.matriculaNumero,
+                                                  textoOuRtf: textoParaExportarAto,
+                                                  templateIncompleto: templateQuebrado,
+                                                  partesAto: atoPartes.map((ap) => ({
+                                                    nome: ap.nome,
+                                                    tipoParticipacao: ap.tipoParticipacao,
+                                                    documento: formatarDocumentoPessoa(
+                                                      ap.documentoTipo,
+                                                      ap.documentoNumero,
+                                                    ),
+                                                  })),
+                                                },
+                                              ],
                                             })
                                           }
                                           title="Exportar minuta limpa em .docx (sem notas internas)"
@@ -6383,6 +6526,91 @@ export function MesaQualificacaoClient({
                                             </div>
                                           );
                                         })}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {/* Aviso de modelo genérico quebrado do SiplanIA ou editor manual do ato */}
+                                  {templateQuebrado && !isEditandoAto && (
+                                    <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11.5px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+                                      <div className="space-y-0.5">
+                                        <div className="font-bold">
+                                          Minuta genérica/vazia enviada pelo robô SiplanIA
+                                          {nomeNegocioSrei ? ` (${nomeNegocioSrei})` : ''}
+                                        </div>
+                                        <div>
+                                          O texto real redigido no Editor WebRI não está exposto em leitura para o FIORIX. Cole o texto abaixo para incluí-lo corretamente no .docx e no hash de aprovação.
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setAtoEditandoId(ato.id)}
+                                        className="shrink-0 cursor-pointer rounded-lg bg-amber-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700"
+                                      >
+                                        Colar/Editar minuta
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  {isEditandoAto && (
+                                    <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+                                      <div className="text-[11px] font-semibold text-indigo-900 dark:text-indigo-200">
+                                        Texto da minuta de {meta.codigoAto}
+                                        {nomeNegocioSrei ? ` — ${nomeNegocioSrei}` : ''}
+                                      </div>
+                                      <textarea
+                                        rows={8}
+                                        value={atoTextoEditado[ato.id] ?? ''}
+                                        onChange={(e) =>
+                                          setAtoTextoEditado((prev) => ({
+                                            ...prev,
+                                            [ato.id]: e.target.value,
+                                          }))
+                                        }
+                                        placeholder={`Cole aqui o texto completo de ${meta.codigoAto}${nomeNegocioSrei ? ` (${nomeNegocioSrei})` : ''} copiado do Editor WebRI...`}
+                                        className="w-full rounded-lg border border-slate-300 bg-white p-2.5 font-serif text-[12.5px] text-slate-900 placeholder:text-slate-400 dark:border-white/15 dark:bg-[#0B1020] dark:text-slate-100"
+                                      />
+                                      <div className="flex flex-wrap items-center justify-end gap-2">
+                                        {hasOverride && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setAtoTextoEditado((prev) => {
+                                                const next = { ...prev };
+                                                delete next[ato.id];
+                                                return next;
+                                              });
+                                              setAtoEditandoId(null);
+                                            }}
+                                            className="cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
+                                          >
+                                            Restaurar original
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          disabled={savingFiorix}
+                                          onClick={() => {
+                                            const consolidadoAtual = montarMinutaConsolidadaAtos(
+                                              dossie.atos,
+                                              {
+                                                negocios: extratoContraditorio?.negocios,
+                                                overridesPorAtoId: atoTextoEditado,
+                                              },
+                                            ).textoConsolidado;
+                                            setAtoEditandoId(null);
+                                            if (consolidadoAtual.trim()) {
+                                              void patchDossieFiorix(
+                                                { minutaTexto: consolidadoAtual },
+                                                `Minuta de ${meta.codigoAto} salva no dossiê consolidado.`,
+                                              );
+                                            }
+                                          }}
+                                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                                        >
+                                          <Save className="h-3.5 w-3.5" />
+                                          <span>Salvar no dossiê</span>
+                                        </button>
                                       </div>
                                     </div>
                                   )}

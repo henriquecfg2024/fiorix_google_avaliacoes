@@ -40,6 +40,29 @@ const exportSchema = z.object({
     )
     .max(60)
     .optional(),
+  atos: z
+    .array(
+      z.object({
+        codigoAto: z.string().trim().max(60).nullable().optional(),
+        tipoAto: z.string().trim().max(60).nullable().optional(),
+        nomeNegocio: z.string().trim().max(160).nullable().optional(),
+        matricula: z.string().trim().max(40).nullable().optional(),
+        textoOuRtf: z.string().max(200_000),
+        templateIncompleto: z.boolean().optional(),
+        partesAto: z
+          .array(
+            z.object({
+              nome: z.string().max(240),
+              tipoParticipacao: z.string().max(120),
+              documento: z.string().max(80).nullable().optional(),
+            }),
+          )
+          .max(60)
+          .optional(),
+      }),
+    )
+    .max(30)
+    .optional(),
 });
 
 function sanitizeFileSegment(raw: string): string {
@@ -103,28 +126,54 @@ export async function POST(req: Request) {
     let contentHash: string;
 
     if (data.tipoDocumento === 'MINUTA_ATO') {
-      const texto = (data.textoOverride ?? dossie?.minutaTexto ?? '').trim();
-      if (!texto) {
-        return NextResponse.json(
-          { ok: false, error: 'Não há texto de minuta disponível para exportação.' },
-          { status: 400 },
+      const hasMultiAtos = Boolean(data.atos && data.atos.length > 0);
+      if (hasMultiAtos && data.atos) {
+        contentHash = sha256Hex(
+          data.atos
+            .map((a) => `${a.codigoAto ?? ''}|${a.nomeNegocio ?? ''}|${a.textoOuRtf}`)
+            .join('\n---\n'),
         );
+        bytes = gerarDocxMinutaQualificacao({
+          tenantNome,
+          numeroProtocolo,
+          matriculas,
+          codigoAto: data.codigoAto,
+          tipoAto: data.tipoAto,
+          statusGateLabel,
+          hashSha256Conteudo: contentHash,
+          emitidoEm: now,
+          textoOuRtf: '',
+          atos: data.atos,
+        });
+        const atoSeg = data.codigoAto ? `_${sanitizeFileSegment(data.codigoAto)}` : '';
+        fileName =
+          data.atos.length > 1 && !data.codigoAto
+            ? `Minuta_${sanitizeFileSegment(numeroProtocolo)}_${data.atos.length}atos.docx`
+            : `Minuta_${sanitizeFileSegment(numeroProtocolo)}${atoSeg}.docx`;
+      } else {
+        const texto = (data.textoOverride ?? dossie?.minutaTexto ?? '').trim();
+        if (!texto) {
+          return NextResponse.json(
+            { ok: false, error: 'Não há texto de minuta disponível para exportação.' },
+            { status: 400 },
+          );
+        }
+        contentHash = sha256Hex(texto);
+        bytes = gerarDocxMinutaQualificacao({
+          tenantNome,
+          numeroProtocolo,
+          matriculas,
+          codigoAto: data.codigoAto,
+          tipoAto: data.tipoAto,
+          statusGateLabel,
+          hashSha256Conteudo: contentHash,
+          emitidoEm: now,
+          textoOuRtf: texto,
+          partesAto: data.partesAto,
+        });
+        const atoSeg = data.codigoAto ? `_${sanitizeFileSegment(data.codigoAto)}` : '';
+        fileName = `Minuta_${sanitizeFileSegment(numeroProtocolo)}${atoSeg}.docx`;
       }
-      contentHash = sha256Hex(texto);
-      bytes = gerarDocxMinutaQualificacao({
-        tenantNome,
-        numeroProtocolo,
-        matriculas,
-        codigoAto: data.codigoAto,
-        tipoAto: data.tipoAto,
-        statusGateLabel,
-        hashSha256Conteudo: contentHash,
-        emitidoEm: now,
-        textoOuRtf: texto,
-        partesAto: data.partesAto,
-      });
-      const atoSeg = data.codigoAto ? `_${sanitizeFileSegment(data.codigoAto)}` : '';
-      fileName = `Minuta_${sanitizeFileSegment(numeroProtocolo)}${atoSeg}.docx`;
     } else {
       const exigencias = normalizarExigencias(dossie?.exigenciasJson);
       const pendentesReexame = filtrarExigenciasPendentesReexame(exigencias);
