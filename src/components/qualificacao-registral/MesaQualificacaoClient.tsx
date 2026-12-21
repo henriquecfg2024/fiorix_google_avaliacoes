@@ -31,6 +31,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Users,
   X,
   ZoomIn,
   ZoomOut,
@@ -61,6 +62,12 @@ import {
   type RoboSortBucket,
   type SortDirection,
 } from '@/lib/qualificacao-registral/fila-sort';
+import {
+  extrairExtratoContraditorio,
+  formatarDocumentoPessoa,
+  parseParticipantesAto,
+  type PoloParticipacao,
+} from '@/lib/qualificacao-registral/partes-extrato-parser';
 import type { QualificacaoRadarNormaDTO } from '@/lib/qualificacao-registral/radar-bridge';
 
 interface MesaQualificacaoClientProps {
@@ -75,9 +82,22 @@ type ViewTab = 'fila' | 'estudio' | 'radar';
 type CopilotTab = 'contraditorio' | 'exame' | 'atos' | 'avisos';
 type RoboBucket = RoboSortBucket;
 type PageSize = 12 | 20 | 40;
-type StudioFocus = 'split3' | 'split2' | 'painel1' | 'painel2';
+type StudioFocus = 'split3' | 'split2' | 'painel1' | 'painel2' | 'painel3';
 type Painel1Mode = 'original' | 'ocr';
 type Painel2Mode = 'ken' | 'gemeo';
+
+function poloBadgeClasses(polo: PoloParticipacao): string {
+  switch (polo) {
+    case 'transmitente':
+      return 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300';
+    case 'adquirente':
+      return 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300';
+    case 'ato':
+      return 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300';
+    default:
+      return 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200';
+  }
+}
 
 const FILA_SORT_COLUMNS: ReadonlyArray<{ key: FilaSortKey; label: string }> = [
   { key: 'protocolo', label: 'Protocolo' },
@@ -753,7 +773,16 @@ export function MesaQualificacaoClient({
       : studioFocus === 'split2'
         ? 'lg:col-span-6'
         : 'lg:col-span-4';
-  const showCopilot = studioFocus === 'split3';
+  const painel3ColSpan = studioFocus === 'painel3' ? 'lg:col-span-12' : 'lg:col-span-3';
+  const showCopilot = studioFocus === 'split3' || studioFocus === 'painel3';
+
+  const extratoContraditorio = useMemo(
+    () =>
+      dossie
+        ? extrairExtratoContraditorio(dossie.processo.resumoEscrituraJson, dossie.atos)
+        : null,
+    [dossie],
+  );
 
   const totalIndispAtivas = useMemo(
     () =>
@@ -1546,7 +1575,7 @@ export function MesaQualificacaoClient({
 
               <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
                 {/* PAINEL 1: DOCUMENTO ORIGINAL (PDF / TIF / JPG / DOC) + OCR DE APOIO */}
-                {studioFocus !== 'painel2' && (
+                {studioFocus !== 'painel2' && studioFocus !== 'painel3' && (
                   <div
                     className={`flex h-[calc(100vh-290px)] min-h-[580px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${painel1ColSpan} dark:border-white/10 dark:bg-[#0B1020]`}
                   >
@@ -1948,7 +1977,7 @@ export function MesaQualificacaoClient({
                 )}
 
                 {/* PAINEL 2: MATRÍCULA LV2 (.KEN REAL + GÊMEO/ÔNUS DE APOIO) */}
-                {studioFocus !== 'painel1' && (
+                {studioFocus !== 'painel1' && studioFocus !== 'painel3' && (
                   <div
                     className={`flex h-[calc(100vh-290px)] min-h-[580px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${painel2ColSpan} dark:border-white/10 dark:bg-[#0B1020]`}
                   >
@@ -2338,36 +2367,314 @@ export function MesaQualificacaoClient({
                   </div>
                 )}
 
-                {/* PAINEL DIREITO: COPILOTO FORENSE */}
+                {/* PAINEL DIREITO: PARTES, CONTRADITÓRIO & ANÁLISE IA */}
                 {showCopilot && (
-                  <div className="flex h-[calc(100vh-290px)] min-h-[580px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-3 dark:border-white/10 dark:bg-[#0B1020]">
-                    <div className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 p-2 dark:border-white/10 dark:bg-white/[0.03]">
-                      {(
-                        [
-                          { id: 'contraditorio', label: 'Contraditório' },
-                          { id: 'exame', label: 'Exame IA' },
-                          { id: 'atos', label: 'Atos & Gate' },
-                          { id: 'avisos', label: 'VVR & Avisos' },
-                        ] as const
-                      ).map((ct) => (
+                  <div
+                    className={`flex h-[calc(100vh-290px)] min-h-[580px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${painel3ColSpan} dark:border-white/10 dark:bg-[#0B1020]`}
+                  >
+                    <div className="space-y-2 border-b border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                          Painel 3 · Partes &amp; Análise IA
+                        </span>
                         <button
-                          key={ct.id}
                           type="button"
-                          onClick={() => setCopilotTab(ct.id)}
-                          className={`shrink-0 cursor-pointer rounded-md border px-2 py-1 text-[11px] font-semibold ${
-                            copilotTab === ct.id
-                              ? 'border-indigo-600 bg-indigo-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                          }`}
+                          title={studioFocus === 'painel3' ? 'Restaurar painéis' : 'Expandir Painel 3'}
+                          onClick={() =>
+                            setStudioFocus((prev) => (prev === 'painel3' ? 'split3' : 'painel3'))
+                          }
+                          className="shrink-0 cursor-pointer rounded-md border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
                         >
-                          {ct.label}
+                          {studioFocus === 'painel3' ? (
+                            <Minimize2 className="h-3.5 w-3.5" />
+                          ) : (
+                            <Maximize2 className="h-3.5 w-3.5" />
+                          )}
                         </button>
-                      ))}
+                      </div>
+
+                      <div
+                        className={
+                          studioFocus === 'painel3'
+                            ? 'flex flex-wrap gap-1.5'
+                            : 'grid grid-cols-2 gap-1'
+                        }
+                      >
+                        {(
+                          [
+                            {
+                              id: 'contraditorio',
+                              label: 'Contraditório',
+                              count: extratoContraditorio?.partes.length ?? 0,
+                            },
+                            {
+                              id: 'exame',
+                              label: 'Exame IA',
+                              count: dossie.exameMaisRecente?.perguntas.length ?? 0,
+                            },
+                            {
+                              id: 'atos',
+                              label: 'Atos & Gate',
+                              count: dossie.atos.length,
+                            },
+                            {
+                              id: 'avisos',
+                              label: 'VVR & Avisos',
+                              count: dossie.vvrResultados.length + dossie.pendencias.length,
+                            },
+                          ] as const
+                        ).map((ct) => {
+                          const active = copilotTab === ct.id;
+                          return (
+                            <button
+                              key={ct.id}
+                              type="button"
+                              onClick={() => setCopilotTab(ct.id)}
+                              className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                                active
+                                  ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+                              }`}
+                            >
+                              <span className="truncate">{ct.label}</span>
+                              {ct.count > 0 && (
+                                <span
+                                  className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                                    active
+                                      ? 'bg-indigo-500/80 text-white'
+                                      : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {ct.count}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div className="flex-1 space-y-3 overflow-auto p-3 text-xs">
                     {copilotTab === 'contraditorio' && (
                       <>
+                        {/* Bloco 1: Ato / Negócio Jurídico Identificado */}
+                        {extratoContraditorio &&
+                          (extratoContraditorio.negocioPrincipal ||
+                            extratoContraditorio.negocios.length > 0 ||
+                            extratoContraditorio.orgaoOrigem ||
+                            extratoContraditorio.valorNegocio) && (
+                            <div className="space-y-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                                Ato / Negócio Identificado
+                              </div>
+                              {extratoContraditorio.negocioPrincipal && (
+                                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                                  {extratoContraditorio.negocioPrincipal}
+                                </div>
+                              )}
+                              {extratoContraditorio.negocios.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {extratoContraditorio.negocios.slice(0, 4).map((neg, i) => (
+                                    <span
+                                      key={i}
+                                      className="rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-indigo-800 dark:border-indigo-500/30 dark:bg-white/5 dark:text-indigo-200"
+                                    >
+                                      {neg.codigoAtoSrei ? `${neg.codigoAtoSrei} · ` : ''}
+                                      {neg.nome}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
+                                {extratoContraditorio.orgaoOrigem && (
+                                  <span>{extratoContraditorio.orgaoOrigem}</span>
+                                )}
+                                {extratoContraditorio.dataLavratura && (
+                                  <span className="font-mono">
+                                    Data: {extratoContraditorio.dataLavratura}
+                                  </span>
+                                )}
+                                {extratoContraditorio.livroFolha && (
+                                  <span className="font-mono">{extratoContraditorio.livroFolha}</span>
+                                )}
+                                {extratoContraditorio.valorNegocio && (
+                                  <span>
+                                    Valor: <strong>{extratoContraditorio.valorNegocio}</strong>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                        {/* Bloco 2: Partes do Ato e Tipos de Participação */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                              <Users className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                              <span>Partes do Ato e Participações</span>
+                            </div>
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                              {extratoContraditorio?.partes.length ?? 0} parte(s)
+                            </span>
+                          </div>
+
+                          {!extratoContraditorio || extratoContraditorio.partes.length === 0 ? (
+                            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
+                              Nenhuma parte extraída no resumo do SiplanIA ou nos atos deste protocolo até o momento.
+                            </div>
+                          ) : (
+                            <div
+                              className={
+                                studioFocus === 'painel3'
+                                  ? 'grid gap-2 md:grid-cols-2 lg:grid-cols-3'
+                                  : 'space-y-2'
+                              }
+                            >
+                              {extratoContraditorio.partes.map((parte) => {
+                                const docFormatado = formatarDocumentoPessoa(
+                                  parte.documentoTipo,
+                                  parte.documentoNumero,
+                                );
+                                const showPapelExtra =
+                                  parte.papelPessoa &&
+                                  parte.papelPessoa.toLowerCase() !==
+                                    parte.tipoParticipacao.toLowerCase() &&
+                                  !parte.tipoParticipacao
+                                    .toLowerCase()
+                                    .includes(parte.papelPessoa.toLowerCase());
+
+                                return (
+                                  <div
+                                    key={parte.id}
+                                    className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm dark:border-white/10 dark:bg-white/[0.03]"
+                                  >
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      <span
+                                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold leading-none ${poloBadgeClasses(
+                                          parte.polo,
+                                        )}`}
+                                      >
+                                        {parte.tipoParticipacao}
+                                      </span>
+                                      {showPapelExtra && (
+                                        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                                          {parte.papelPessoa}
+                                        </span>
+                                      )}
+                                      {parte.percentual && (
+                                        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
+                                          {parte.percentual}
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="text-xs font-semibold leading-snug text-slate-900 dark:text-white">
+                                      {parte.nome}
+                                    </div>
+
+                                    {(docFormatado ||
+                                      parte.estadoCivil ||
+                                      parte.regimeBens ||
+                                      parte.profissao ||
+                                      parte.casadoCom) && (
+                                      <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                                        {docFormatado && (
+                                          <span className="font-mono text-slate-700 dark:text-slate-300">
+                                            {docFormatado}
+                                          </span>
+                                        )}
+                                        {parte.estadoCivil && <span>{parte.estadoCivil}</span>}
+                                        {parte.regimeBens && <span>({parte.regimeBens})</span>}
+                                        {parte.profissao && <span>{parte.profissao}</span>}
+                                        {parte.casadoCom && (
+                                          <span>Cônjuge: {parte.casadoCom}</span>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Bloco 3: Imóvel(is) do Título */}
+                        {extratoContraditorio && extratoContraditorio.imoveis.length > 0 && (
+                          <div className="space-y-1.5">
+                            <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                              Imóvel(is) do Título ({extratoContraditorio.imoveis.length})
+                            </div>
+                            {extratoContraditorio.imoveis.map((im, i) => (
+                              <div
+                                key={i}
+                                className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] dark:border-white/10 dark:bg-white/[0.03]"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                  {im.matricula ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => void carregarMatriculaKen(im.matricula!, false)}
+                                      className="cursor-pointer rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-800 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                    >
+                                      Abrir Mat. {im.matricula} (.KEN)
+                                    </button>
+                                  ) : (
+                                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                      {im.tipoImovel || 'Imóvel'}
+                                    </span>
+                                  )}
+                                  {im.valorImovel && (
+                                    <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                                      {im.valorImovel}
+                                    </span>
+                                  )}
+                                </div>
+                                {im.contribuinteSql && (
+                                  <div className="font-mono text-slate-600 dark:text-slate-400">
+                                    SQL: {im.contribuinteSql}
+                                  </div>
+                                )}
+                                {im.endereco && (
+                                  <div className="text-slate-700 dark:text-slate-300">
+                                    {im.endereco}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Bloco 4: Gravação do Contraditório no WebRI + Janela do Robô */}
+                        <div className="space-y-2 border-t border-slate-200 pt-2 dark:border-white/10">
+                          <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                            Histórico de Gravação no WebRI
+                          </div>
+                          {dossie.contraditorios.length === 0 ? (
+                            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
+                              Nenhum registro gravado em <code>contraditorio_gravacao_webri</code> para este processo.
+                            </div>
+                          ) : (
+                            dossie.contraditorios.map((c) => (
+                              <div
+                                key={c.id}
+                                className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusPillClasses(c.situacao)}`}>
+                                    {c.situacao || 'SEM_SITUACAO'}
+                                  </span>
+                                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    {formatDateTimeBr(c.atualizadoEm || c.gravadoEm)}
+                                  </span>
+                                </div>
+                                <p className="text-slate-700 dark:text-slate-300">
+                                  {c.resumo || 'Sem resumo textual.'}
+                                </p>
+                              </div>
+                            ))
+                          )}
+                        </div>
+
                         <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                           <div className="font-bold">Janela do Robô Horário SiplanIA</div>
                           <p>
@@ -2383,31 +2690,6 @@ export function MesaQualificacaoClient({
                             <span>Confirmei contraditório atualizado em tempo real no WebRI</span>
                           </label>
                         </div>
-
-                        {dossie.contraditorios.length === 0 ? (
-                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
-                            Nenhum registro gravado em <code>contraditorio_gravacao_webri</code> para este processo.
-                          </div>
-                        ) : (
-                          dossie.contraditorios.map((c) => (
-                            <div
-                              key={c.id}
-                              className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]"
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusPillClasses(c.situacao)}`}>
-                                  {c.situacao || 'SEM_SITUACAO'}
-                                </span>
-                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                  {formatDateTimeBr(c.atualizadoEm || c.gravadoEm)}
-                                </span>
-                              </div>
-                              <p className="text-slate-700 dark:text-slate-300">
-                                {c.resumo || 'Sem resumo textual.'}
-                              </p>
-                            </div>
-                          ))
-                        )}
                       </>
                     )}
 
@@ -2485,19 +2767,62 @@ export function MesaQualificacaoClient({
                             Nenhum ato proposto em <code>ato_processo</code> até o momento.
                           </div>
                         ) : (
-                          dossie.atos.map((ato) => (
-                            <div
-                              key={ato.id}
-                              className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]"
-                            >
-                              <div className="font-mono font-bold text-slate-900 dark:text-white">
-                                {ato.sequencia || ato.tipoAto || `Ato #${ato.id}`} (Livro {ato.livro || '—'})
+                          dossie.atos.map((ato) => {
+                            const atoPartes = parseParticipantesAto(
+                              ato.participantes,
+                              ato.sequencia || ato.tipoAto,
+                            );
+                            return (
+                              <div
+                                key={ato.id}
+                                className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]"
+                              >
+                                <div className="font-mono font-bold text-slate-900 dark:text-white">
+                                  {ato.sequencia || ato.tipoAto || `Ato #${ato.id}`} (Livro {ato.livro || '—'})
+                                </div>
+                                {atoPartes.length > 0 && (
+                                  <div className="space-y-1 rounded-lg border border-slate-200 bg-white p-2 dark:border-white/10 dark:bg-white/[0.02]">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                      Partes do Ato ({atoPartes.length})
+                                    </div>
+                                    <div className="space-y-1">
+                                      {atoPartes.map((ap) => {
+                                        const docFmt = formatarDocumentoPessoa(
+                                          ap.documentoTipo,
+                                          ap.documentoNumero,
+                                        );
+                                        return (
+                                          <div
+                                            key={ap.id}
+                                            className="flex flex-wrap items-center gap-1.5 text-[11px]"
+                                          >
+                                            <span
+                                              className={`rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none ${poloBadgeClasses(
+                                                ap.polo,
+                                              )}`}
+                                            >
+                                              {ap.tipoParticipacao}
+                                            </span>
+                                            <span className="font-semibold text-slate-900 dark:text-white">
+                                              {ap.nome}
+                                            </span>
+                                            {docFmt && (
+                                              <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                                {docFmt}
+                                              </span>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                                <p className="whitespace-pre-wrap text-slate-700 dark:text-slate-300">
+                                  {ato.ultimaVersaoTexto || ato.notaRegistroTexto || 'Sem minuta textual.'}
+                                </p>
                               </div>
-                              <p className="whitespace-pre-wrap text-slate-700 dark:text-slate-300">
-                                {ato.ultimaVersaoTexto || ato.notaRegistroTexto || 'Sem minuta textual.'}
-                              </p>
-                            </div>
-                          ))
+                            );
+                          })
                         )}
                       </>
                     )}

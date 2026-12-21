@@ -13,6 +13,10 @@ import {
   mapearMatriculaLv2ParaConnector,
 } from '@/lib/qualificacao-registral/document-viewer-bridge';
 import { sortFilaQualificacao } from '@/lib/qualificacao-registral/fila-sort';
+import {
+  extrairExtratoContraditorio,
+  parseParticipantesAto,
+} from '@/lib/qualificacao-registral/partes-extrato-parser';
 
 describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   it('valida os 3 contratos de job read-only no documental', () => {
@@ -188,6 +192,109 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     ).toEqual([1, 3, 2]);
   });
 
+  it('extrai partes do ato, tipos de participação e imóveis de resumo_escritura_json e ato_processo', () => {
+    const resumo = {
+      NegocioJuridicoPrincipal: 'Venda e Compra',
+      NegociosJuridicosPrincipais: [
+        { Nome: 'Venda e Compra', CodigoAtoSrei: '2.01.01.001', NomeAtoSrei: 'Compra e venda' },
+      ],
+      TabelionatoOrgaoOrigem: '12º Tabelião de Notas de SP',
+      DataLavratura: '04/12/2026',
+      ValorNegocio: 'R$ 500.000,00',
+      InformacoesTitulo: { Livro: '4064', FolhaInicial: '265', FolhaFinal: '269' },
+      Vendedores: [
+        {
+          Nome: 'CBR 222 EMPREENDIMENTOS IMOBILIÁRIOS LTDA',
+          PapelPessoa: 'Outorgante',
+          PapelWebRI: 'transmitente',
+          Documentos: [{ Tipo: 'CNPJ', Numero: '58338945000106' }],
+        },
+      ],
+      Compradores: [
+        {
+          Nome: 'GIOVANNA DI LORENZO NEPOMUCENO',
+          PapelPessoa: 'Outorgado',
+          PapelWebRI: 'adquirente',
+          EstadoCivilWebRI: 'solteira',
+          Documentos: [
+            { Tipo: 'RG', Numero: '382700405' },
+            { Tipo: 'CPF', Numero: '40879980885' },
+          ],
+        },
+      ],
+      Intervenientes: [
+        {
+          Nome: 'Norberto Luiz Mantovani Di Nardo',
+          PapelPessoa: 'Declarante',
+          PapelWebRI: '',
+          Documentos: [{ Tipo: 'OAB', Numero: '368005' }],
+        },
+      ],
+      Imoveis: [
+        {
+          Matricula: '131082',
+          NumerContribuinte: '02807900011',
+          ValorImovel: 'R$ 500.000,00',
+          Endereco: 'Rua Teste, 100',
+        },
+      ],
+    };
+
+    const atos = [
+      {
+        id: 1,
+        tipoAto: 'Registro',
+        sequencia: 'R.05',
+        participantes: JSON.stringify([
+          {
+            TipoParticipacao: 'Credor',
+            Nome: 'Caixa Econômica Federal',
+            Documentos: [{ Tipo: 'CNPJ', Numero: '00360305000104' }],
+          },
+          {
+            TipoParticipacao: 'Outorgado',
+            Nome: 'GIOVANNA DI LORENZO NEPOMUCENO',
+            PercentualTransacao: 100,
+            Documentos: [{ Tipo: 'CPF', Numero: '40879980885' }],
+          },
+        ]),
+      },
+    ];
+
+    const parsed = extrairExtratoContraditorio(resumo, atos);
+    expect(parsed.negocioPrincipal).toBe('Venda e Compra');
+    expect(parsed.livroFolha).toBe('Livro 4064 · fls. 265–269');
+    expect(parsed.imoveis[0]).toMatchObject({
+      matricula: '131082',
+      contribuinteSql: '02807900011',
+    });
+    // 3 do resumo + 1 nova (Caixa) do ato, com Giovanna enriquecida sem duplicar
+    expect(parsed.partes).toHaveLength(4);
+    expect(parsed.partes[0]).toMatchObject({
+      tipoParticipacao: 'Transmitente',
+      polo: 'transmitente',
+      documentoNumero: '58338945000106',
+    });
+    expect(parsed.partes[1]).toMatchObject({
+      tipoParticipacao: 'Adquirente',
+      polo: 'adquirente',
+      percentual: '100%',
+      atoReferencia: 'R.05',
+    });
+    expect(parsed.partes[2]).toMatchObject({
+      tipoParticipacao: 'Declarante',
+      polo: 'interveniente',
+    });
+    expect(parsed.partes[3]).toMatchObject({
+      nome: 'Caixa Econômica Federal',
+      tipoParticipacao: 'Credor',
+      origem: 'ato_processo',
+    });
+
+    expect(parseParticipantesAto('{json-invalido')).toEqual([]);
+    expect(extrairExtratoContraditorio(null).partes).toEqual([]);
+  });
+
   it('MesaQualificacaoClient mantém tema claro/escuro e bloqueia escrita em .KEN', () => {
     const clientPath = path.join(
       process.cwd(),
@@ -208,5 +315,8 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(src).toContain('construirUrlIframePdf');
     expect(src).toContain('aria-sort');
     expect(src).toContain('handleSortColumn');
+    expect(src).toContain('Partes do Ato');
+    expect(src).toContain('grid-cols-2');
+    expect(src).toContain('painel3');
   });
 });

@@ -154,6 +154,8 @@ export interface QualificacaoDossieDTO {
     sreiAtoCatalogoId: number | null;
     dataRegistro: string | null;
     registradoEm: string | null;
+    participantes?: unknown;
+    matriculaRef?: string | null;
     custas: unknown;
     notaRegistroTexto: string | null;
     ultimaVersaoTexto: string | null;
