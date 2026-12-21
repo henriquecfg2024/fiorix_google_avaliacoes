@@ -42,6 +42,11 @@ import {
 } from '../db/pesquisa-registral-readonly.js';
 import { revalidarPrenotacoesReurbReadOnly } from '../db/reurb-readonly.js';
 import { auditarCompetenciaMapaRegistralReadOnly } from '../db/mapa-registral-readonly.js';
+import {
+  consultarDossieQualificacaoSiplanIaReadOnly,
+  consultarPaginasOcrDocumentoSiplanIaReadOnly,
+  listarFilaProcessosSiplanIaReadOnly,
+} from '../db/siplania-qualificacao-readonly.js';
 
 interface ClaimedJob {
   id: string;
@@ -97,6 +102,9 @@ export interface DocumentWorkerTelemetry {
     pesquisa_registral_catalogos: number;
     reurb_revalidar: number;
     mapa_registral_auditar: number;
+    qualificacao_fila: number;
+    qualificacao_dossie: number;
+    qualificacao_documento_ocr: number;
   };
   fileServer: EstatisticasServidorArquivos | null;
   searchEngine: DocumentSearchTelemetry | null;
@@ -289,6 +297,24 @@ function buildJobTargetIdentity(job: ClaimedJob): { key: string; label: string }
       label: 'Auditoria Mapa Registral (ITN 003)',
     };
   }
+  if (jobType === 'qualificacao_fila') {
+    return {
+      key: 'qualificacao_fila::siplania',
+      label: 'Fila Qualificação Registral (SiplanIA)',
+    };
+  }
+  if (jobType === 'qualificacao_dossie') {
+    return {
+      key: 'qualificacao_dossie::siplania',
+      label: 'Dossiê Qualificação Registral (SiplanIA)',
+    };
+  }
+  if (jobType === 'qualificacao_documento_ocr') {
+    return {
+      key: 'qualificacao_documento_ocr::siplania',
+      label: 'OCR de Documento (SiplanIA)',
+    };
+  }
   if (job.rootId && job.relativePath) {
     const cleanRel = job.relativePath.replace(/\\/g, '/').trim();
     const base = path.basename(cleanRel) || cleanRel;
@@ -353,6 +379,9 @@ const workerRuntime = {
     pesquisa_registral_catalogos: 0,
     reurb_revalidar: 0,
     mapa_registral_auditar: 0,
+    qualificacao_fila: 0,
+    qualificacao_dossie: 0,
+    qualificacao_documento_ocr: 0,
   },
 };
 
@@ -819,6 +848,61 @@ export function startDocumentWorker(): () => void {
               throw new Error('Informe ano e mês válidos (1 a 12) para auditoria do Mapa Registral.');
             }
             result = await auditarCompetenciaMapaRegistralReadOnly({ ano, mes, cns });
+          } else if (job.type === 'qualificacao_fila') {
+            let payload: {
+              limit?: number;
+              cursorId?: number | null;
+              apenasAbertos?: boolean;
+              roboStatus?: string | null;
+              searchProtocolo?: string | null;
+            } = {};
+            try {
+              payload = JSON.parse(job.query || '{}') as typeof payload;
+            } catch {
+              throw new Error('Parâmetros inválidos para consulta da fila de Qualificação Registral.');
+            }
+            const items = await listarFilaProcessosSiplanIaReadOnly({
+              limit: payload.limit,
+              cursorId: payload.cursorId ?? null,
+              apenasAbertos: Boolean(payload.apenasAbertos),
+              roboStatus: payload.roboStatus ?? null,
+              searchProtocolo: payload.searchProtocolo ?? null,
+            });
+            result = { ok: true, items, coletadoEm: new Date().toISOString() };
+          } else if (job.type === 'qualificacao_dossie') {
+            let payload: { recepcaoProcessoId?: number; numeroProtocolo?: string } = {};
+            try {
+              payload = JSON.parse(job.query || '{}') as typeof payload;
+            } catch {
+              throw new Error('Parâmetros inválidos para consulta de dossiê de Qualificação Registral.');
+            }
+            const hasId = typeof payload.recepcaoProcessoId === 'number' && Number.isInteger(payload.recepcaoProcessoId) && payload.recepcaoProcessoId > 0;
+            const hasProt = typeof payload.numeroProtocolo === 'string' && payload.numeroProtocolo.trim().length > 0;
+            if (!hasId && !hasProt) {
+              throw new Error('Informe recepcaoProcessoId ou numeroProtocolo para consultar o dossiê.');
+            }
+            const dossie = await consultarDossieQualificacaoSiplanIaReadOnly({
+              recepcaoProcessoId: hasId ? payload.recepcaoProcessoId : undefined,
+              numeroProtocolo: hasProt ? payload.numeroProtocolo : undefined,
+            });
+            result = { ok: true, dossie, coletadoEm: new Date().toISOString() };
+          } else if (job.type === 'qualificacao_documento_ocr') {
+            let payload: { recepcaoDocumentoId?: number; paginaInicial?: number; limitePaginas?: number } = {};
+            try {
+              payload = JSON.parse(job.query || '{}') as typeof payload;
+            } catch {
+              throw new Error('Parâmetros inválidos para leitura de OCR do documento.');
+            }
+            const docId = Number(payload.recepcaoDocumentoId);
+            if (!Number.isInteger(docId) || docId <= 0) {
+              throw new Error('Informe recepcaoDocumentoId válido para leitura de OCR.');
+            }
+            const paginas = await consultarPaginasOcrDocumentoSiplanIaReadOnly({
+              recepcaoDocumentoId: docId,
+              paginaInicial: payload.paginaInicial,
+              limitePaginas: payload.limitePaginas,
+            });
+            result = { ok: true, paginas, coletadoEm: new Date().toISOString() };
           } else {
             result = await searchDocuments(activeRoots, job.query || '');
           }
