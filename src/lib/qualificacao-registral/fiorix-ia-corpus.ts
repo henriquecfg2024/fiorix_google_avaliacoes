@@ -12,7 +12,9 @@ export type TipoNormaFiorixIa =
   | 'PROVIMENTO_CNJ'
   | 'ITN_ONR'
   | 'DECISAO_1VRP_CSM'
-  | 'COMUNICADO_ANOREG_ARISP';
+  | 'COMUNICADO_CGJ_SP'
+  | 'COMUNICADO_ANOREG_ARISP'
+  | 'ENTENDIMENTO_7RI';
 
 export type EsferaFiorixIa =
   | 'FEDERAL'
@@ -31,7 +33,9 @@ export const TIPO_NORMA_LABELS: Record<TipoNormaFiorixIa, string> = {
   PROVIMENTO_CNJ: 'Provimento CNJ',
   ITN_ONR: 'ITN / ONR',
   DECISAO_1VRP_CSM: '1ª VRP-SP / CSM-SP',
+  COMUNICADO_CGJ_SP: 'Comunicado CGJ-SP',
   COMUNICADO_ANOREG_ARISP: 'Comunicado ANOREG/ARISP',
+  ENTENDIMENTO_7RI: 'Entendimento Interno 7º RI',
 };
 
 export interface CorpusDispositivoSeed {
@@ -527,4 +531,166 @@ export function validarCitacoesClosedBook(
     }
   }
   return out;
+}
+
+export function inferirEsferaPorTipoNorma(tipo: TipoNormaFiorixIa): EsferaFiorixIa {
+  switch (tipo) {
+    case 'ENTENDIMENTO_7RI':
+      return 'SERVENTIA';
+    case 'DECISAO_1VRP_CSM':
+    case 'COMUNICADO_CGJ_SP':
+    case 'NSCGJ_SP':
+    case 'LEI_ESTADUAL_SP':
+    case 'COMUNICADO_ANOREG_ARISP':
+      return 'ESTADUAL_SP';
+    case 'LEI_MUNICIPAL_SP':
+      return 'MUNICIPAL_SP';
+    case 'PROVIMENTO_CNJ':
+    case 'ITN_ONR':
+      return 'ONR_CNJ';
+    default:
+      return 'FEDERAL';
+  }
+}
+
+export function validarUrlOficialSegura(raw: string | null | undefined): string | null {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+const MARCADOR_JURIDICO_REGEX =
+  /^(Art\.?\s*\d+[º°oA-Za-z-]*|Enunciado\s*\d+[º°oA-Za-z-]*|Item\s*[\d.]+[A-Za-z-]*|EMENTA|DECISÃO|DECISAO|CONCLUSÃO|CONCLUSAO|VOTO)(?=\s|[:.;-]|$)/i;
+
+function extrairPrimeiraFraseCurta(texto: string): string {
+  const clean = texto.replace(/\s+/g, ' ').trim();
+  if (clean.length <= 240) return clean;
+  const match = clean.match(/^(.{40,235}?[.!?])(?:\s|$)/);
+  if (match) return match[1].trim();
+  return `${clean.slice(0, 237).trim()}…`;
+}
+
+function fatiarBlocoLongo(texto: string, maxChars: number): string[] {
+  const clean = texto.trim();
+  if (clean.length <= maxChars) return [clean];
+  const partes: string[] = [];
+  let cursor = 0;
+  while (cursor < clean.length) {
+    if (clean.length - cursor <= maxChars) {
+      partes.push(clean.slice(cursor).trim());
+      break;
+    }
+    const slice = clean.slice(cursor, cursor + maxChars);
+    let breakAt = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('\n'), slice.lastIndexOf('; '));
+    if (breakAt < Math.floor(maxChars * 0.4)) {
+      breakAt = slice.lastIndexOf(' ');
+    }
+    if (breakAt < Math.floor(maxChars * 0.3)) {
+      breakAt = maxChars;
+    } else {
+      breakAt += 1;
+    }
+    partes.push(clean.slice(cursor, cursor + breakAt).trim());
+    cursor += breakAt;
+  }
+  return partes.filter(Boolean);
+}
+
+/**
+ * Particiona ementas, decisões, comunicados ou entendimentos internos em dispositivos/trechos
+ * indexáveis para busca lexical e vetorial (`fiorix_ia.ia_norma_dispositivo_chunk`).
+ */
+export function particionarTextoEmDispositivos(
+  textoBruto: string,
+  opts?: {
+    prefixoCodigo?: string;
+    caminhoBase?: string;
+    maxCharsPorTrecho?: number;
+    maxTrechos?: number;
+  },
+): CorpusDispositivoSeed[] {
+  const normalized = String(textoBruto || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\u00a0/g, ' ')
+    .trim();
+  if (!normalized) return [];
+
+  const maxChars = Math.max(250, Math.min(2400, opts?.maxCharsPorTrecho ?? 900));
+  const maxTrechos = Math.max(1, Math.min(40, opts?.maxTrechos ?? 20));
+  const prefixo = (opts?.prefixoCodigo || 'Trecho').trim();
+  const caminhoBase = (opts?.caminhoBase || 'Memória Jurídica 7º RI').trim();
+
+  // Divide por parágrafos duplos ou linhas que iniciem por marcador jurídico
+  const rawParagraphs = normalized
+    .split(/\n{2,}/)
+    .flatMap((block) => {
+      const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+      const sub: string[] = [];
+      for (const line of lines) {
+        if (sub.length > 0 && MARCADOR_JURIDICO_REGEX.test(line)) {
+          sub.push(line);
+        } else if (sub.length > 0) {
+          sub[sub.length - 1] = `${sub[sub.length - 1]}\n${line}`;
+        } else {
+          sub.push(line);
+        }
+      }
+      return sub;
+    })
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  // Agrupa parágrafos curtos sem marcador até maxChars
+  const grouped: Array<{ codigoHint: string | null; texto: string }> = [];
+  for (const para of rawParagraphs) {
+    const markerMatch = para.match(MARCADOR_JURIDICO_REGEX);
+    const hint = markerMatch ? markerMatch[1].replace(/\s+/g, ' ').trim() : null;
+    const prev = grouped[grouped.length - 1];
+    if (!hint && prev && !prev.codigoHint && prev.texto.length + para.length + 2 <= maxChars) {
+      prev.texto = `${prev.texto}\n\n${para}`;
+    } else {
+      grouped.push({ codigoHint: hint, texto: para });
+    }
+  }
+
+  // Fatia blocos que excedam maxChars
+  const expanded: Array<{ codigoHint: string | null; texto: string }> = [];
+  for (const g of grouped) {
+    const fatias = fatiarBlocoLongo(g.texto, maxChars);
+    fatias.forEach((f, idx) => {
+      expanded.push({
+        codigoHint: g.codigoHint
+          ? fatias.length > 1
+            ? `${g.codigoHint} (${idx + 1})`
+            : g.codigoHint
+          : null,
+        texto: f,
+      });
+    });
+  }
+
+  const limited = expanded.slice(0, maxTrechos);
+  const usedCodes = new Map<string, number>();
+
+  return limited.map((item, idx) => {
+    const baseCode = item.codigoHint || `${prefixo} ${String(idx + 1).padStart(2, '0')}`;
+    const count = (usedCodes.get(baseCode) ?? 0) + 1;
+    usedCodes.set(baseCode, count);
+    const codigoDispositivo = count === 1 ? baseCode : `${baseCode} (${count})`;
+
+    return {
+      codigoDispositivo,
+      caminhoHierarquico: `${caminhoBase} > ${codigoDispositivo}`,
+      textoIntegral: item.texto,
+      resumoPratico: extrairPrimeiraFraseCurta(item.texto),
+    };
+  });
 }

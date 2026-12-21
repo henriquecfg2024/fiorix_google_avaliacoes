@@ -9,7 +9,9 @@ import {
   Database,
   ExternalLink,
   Loader2,
+  Plus,
   RefreshCw,
+  Scale,
   Search,
   Send,
   ShieldCheck,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   TIPO_NORMA_LABELS,
+  particionarTextoEmDispositivos,
   type FiorixIaEstatisticasDTO,
   type FiorixIaNormaResumoDTO,
   type FiorixIaRespostaAssistenteDTO,
@@ -83,6 +86,125 @@ export function BaseJuridicaIaClient({
   // Filtro do Acervo
   const [buscaAcervo, setBuscaAcervo] = useState('');
   const [tipoAcervo, setTipoAcervo] = useState<'' | TipoNormaFiorixIa>('');
+
+  // Cadastro da Memória Jurídica Exclusiva do 7º RI
+  const [formAberto, setFormAberto] = useState(false);
+  const [memTipo, setMemTipo] = useState<TipoNormaFiorixIa>('ENTENDIMENTO_7RI');
+  const [memIdentificacao, setMemIdentificacao] = useState('');
+  const [memOrgao, setMemOrgao] = useState('7º RI de São Paulo');
+  const [memTitulo, setMemTitulo] = useState('');
+  const [memStatus, setMemStatus] = useState<'VIGENTE' | 'A_VALIDAR'>('VIGENTE');
+  const [memUrl, setMemUrl] = useState('');
+  const [memResumo, setMemResumo] = useState('');
+  const [memTexto, setMemTexto] = useState('');
+  const [salvandoMemoria, setSalvandoMemoria] = useState(false);
+  const [alterandoStatusId, setAlterandoStatusId] = useState<string | null>(null);
+
+  const previewTrechos = useMemo(() => {
+    if (!memTexto.trim()) return [];
+    return particionarTextoEmDispositivos(memTexto, {
+      prefixoCodigo: 'Trecho',
+      maxCharsPorTrecho: 900,
+      maxTrechos: 20,
+    });
+  }, [memTexto]);
+
+  const aplicarAtalhoOrigem = (
+    tipo: TipoNormaFiorixIa,
+    orgao: string,
+  ) => {
+    setMemTipo(tipo);
+    setMemOrgao(orgao);
+  };
+
+  const salvarMemoria7Ri = async () => {
+    if (salvandoMemoria) return;
+    setSalvandoMemoria(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/assistente-ia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'cadastrar_memoria',
+          tipoNorma: memTipo,
+          identificacao: memIdentificacao.trim(),
+          titulo: memTitulo.trim(),
+          orgaoEmissor: memOrgao.trim(),
+          resumoExecutivo: memResumo.trim() || null,
+          textoIntegral: memTexto.trim(),
+          urlOficial: memUrl.trim() || null,
+          status: memStatus,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.ok) {
+        setFeedback({
+          kind: 'err',
+          text: body?.error || 'Não foi possível salvar na Memória Jurídica do 7º RI.',
+        });
+        return;
+      }
+      if (body.stats) setStats(body.stats as FiorixIaEstatisticasDTO);
+      if (Array.isArray(body.normas)) setNormas(body.normas as FiorixIaNormaResumoDTO[]);
+      const r = (body.resultado ?? {}) as {
+        chunksCriados?: number;
+        embeddingsGerados?: number;
+        avisoSemChave?: string | null;
+      };
+      setFeedback({
+        kind: 'ok',
+        text: `Registro indexado com sucesso (${r.chunksCriados ?? 0} trecho(s) e ${r.embeddingsGerados ?? 0} vetor(es) semântico(s)).${
+          r.avisoSemChave ? ` ${r.avisoSemChave}` : ''
+        }`,
+      });
+      setMemIdentificacao('');
+      setMemTitulo('');
+      setMemUrl('');
+      setMemResumo('');
+      setMemTexto('');
+      setFormAberto(false);
+    } catch {
+      setFeedback({ kind: 'err', text: 'Erro de comunicação ao salvar na Base Jurídica IA.' });
+    } finally {
+      setSalvandoMemoria(false);
+    }
+  };
+
+  const alterarStatusNorma = async (normaId: string, novoStatus: StatusNormaFiorixIa) => {
+    if (alterandoStatusId) return;
+    setAlterandoStatusId(normaId);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/assistente-ia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'alterar_status',
+          normaId,
+          status: novoStatus,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.ok) {
+        setFeedback({
+          kind: 'err',
+          text: body?.error || 'Não foi possível atualizar a vigência.',
+        });
+        return;
+      }
+      if (body.stats) setStats(body.stats as FiorixIaEstatisticasDTO);
+      if (Array.isArray(body.normas)) setNormas(body.normas as FiorixIaNormaResumoDTO[]);
+      setFeedback({
+        kind: 'ok',
+        text: `Vigência atualizada para ${statusNormaBadge(novoStatus).label}.`,
+      });
+    } catch {
+      setFeedback({ kind: 'err', text: 'Erro de rede ao atualizar vigência.' });
+    } finally {
+      setAlterandoStatusId(null);
+    }
+  };
 
   const normasFiltradas = useMemo(() => {
     const q = buscaAcervo.trim().toLowerCase();
@@ -199,16 +321,33 @@ export function BaseJuridicaIaClient({
             <BookOpen className="h-3.5 w-3.5" />
             <span>Modelos de Nota</span>
           </Link>
+          <Link
+            href="/qualificacao-registral/painel-oficial"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+          >
+            <Scale className="h-3.5 w-3.5" />
+            <span>Painel do Oficial</span>
+          </Link>
           {canSincronizar && (
-            <button
-              type="button"
-              disabled={sincronizando}
-              onClick={() => void sincronizar()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${sincronizando ? 'animate-spin' : ''}`} />
-              <span>Sincronizar Radar &amp; Vetores</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setFormAberto((prev) => !prev)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Cadastrar Decisão / Entendimento</span>
+              </button>
+              <button
+                type="button"
+                disabled={sincronizando}
+                onClick={() => void sincronizar()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${sincronizando ? 'animate-spin' : ''}`} />
+                <span>Sincronizar Radar &amp; Vetores</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -292,6 +431,203 @@ export function BaseJuridicaIaClient({
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
+      )}
+
+      {/* Cadastro da Memória Jurídica Exclusiva do 7º RI */}
+      {canSincronizar && formAberto && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void salvarMemoria7Ri();
+          }}
+          className="space-y-3 rounded-2xl border border-emerald-300 bg-white p-4 shadow-sm dark:border-emerald-500/30 dark:bg-[#0B1020]"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Memória Jurídica Exclusiva do 7º RI
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                Cadastre decisões da 1ª VRP-SP, CSM-SP, Comunicados da CGJ-SP ou entendimentos
+                internos da serventia. O texto é dividido automaticamente em trechos para o Consultor
+                IA citar como fonte.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFormAberto(false)}
+              className="cursor-pointer rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-white/10 dark:text-slate-400 dark:hover:bg-white/10"
+              aria-label="Fechar formulário"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Atalho rápido:
+            </span>
+            {[
+              { label: '1ª VRP-SP', tipo: 'DECISAO_1VRP_CSM' as const, orgao: '1ª Vara de Registros Públicos - SP' },
+              { label: 'CSM-SP', tipo: 'DECISAO_1VRP_CSM' as const, orgao: 'Conselho Superior da Magistratura - SP' },
+              { label: 'Comunicado CGJ-SP', tipo: 'COMUNICADO_CGJ_SP' as const, orgao: 'CGJ-SP' },
+              { label: 'Entendimento 7º RI', tipo: 'ENTENDIMENTO_7RI' as const, orgao: '7º RI de São Paulo' },
+            ].map((at) => (
+              <button
+                key={at.label}
+                type="button"
+                onClick={() => aplicarAtalhoOrigem(at.tipo, at.orgao)}
+                className="cursor-pointer rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
+              >
+                {at.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <label className="space-y-1 text-xs">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">Categoria</span>
+              <select
+                value={memTipo}
+                onChange={(e) => setMemTipo(e.target.value as TipoNormaFiorixIa)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+              >
+                {(Object.keys(TIPO_NORMA_LABELS) as TipoNormaFiorixIa[]).map((t) => (
+                  <option key={t} value={t}>
+                    {TIPO_NORMA_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Identificação / Processo *
+              </span>
+              <input
+                type="text"
+                required
+                value={memIdentificacao}
+                onChange={(e) => setMemIdentificacao(e.target.value)}
+                placeholder="Ex.: Processo 1002345-12.2026.8.26.0100"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-white"
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">Órgão Emissor *</span>
+              <input
+                type="text"
+                required
+                value={memOrgao}
+                onChange={(e) => setMemOrgao(e.target.value)}
+                placeholder="Ex.: 7º RI de São Paulo"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-white"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+            <label className="space-y-1 text-xs md:col-span-2">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Título / Assunto *
+              </span>
+              <input
+                type="text"
+                required
+                value={memTitulo}
+                onChange={(e) => setMemTitulo(e.target.value)}
+                placeholder="Ex.: Dispensa de averbação prévia em cessão de direitos"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-white"
+              />
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">Situação</span>
+              <select
+                value={memStatus}
+                onChange={(e) => setMemStatus(e.target.value as 'VIGENTE' | 'A_VALIDAR')}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 dark:border-white/10 dark:bg-[#111827] dark:text-white"
+              >
+                <option value="VIGENTE">Vigente</option>
+                <option value="A_VALIDAR">A Validar</option>
+              </select>
+            </label>
+
+            <label className="space-y-1 text-xs">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Link Oficial (opcional)
+              </span>
+              <input
+                type="url"
+                value={memUrl}
+                onChange={(e) => setMemUrl(e.target.value)}
+                placeholder="https://www.tjsp.jus.br/..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-white"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1 text-xs">
+            <span className="font-semibold text-slate-700 dark:text-slate-300">
+              Resumo Prático (opcional)
+            </span>
+            <input
+              type="text"
+              value={memResumo}
+              onChange={(e) => setMemResumo(e.target.value)}
+              placeholder="Síntese rápida de como a equipe do 7º RI deve aplicar este entendimento..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+          </label>
+
+          <label className="block space-y-1 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Texto / Ementa / Decisão *
+              </span>
+              <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                {memTexto.length} carac. · {previewTrechos.length} trecho(s) detectado(s)
+              </span>
+            </div>
+            <textarea
+              required
+              rows={6}
+              value={memTexto}
+              onChange={(e) => setMemTexto(e.target.value)}
+              placeholder="Cole aqui a ementa, decisão, comunicado ou enunciado interno (mínimo 30 caracteres). O sistema divide automaticamente por Art., Enunciado, Item, Ementa ou parágrafos."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setFormAberto(false)}
+              className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={
+                salvandoMemoria ||
+                memIdentificacao.trim().length < 3 ||
+                memTitulo.trim().length < 5 ||
+                memOrgao.trim().length < 2 ||
+                memTexto.trim().length < 30
+              }
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {salvandoMemoria ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              <span>Salvar e Indexar na Base IA</span>
+            </button>
+          </div>
+        </form>
       )}
 
       {/* Consultor Jurídico Registral */}
@@ -523,17 +859,34 @@ export function BaseJuridicaIaClient({
                   <span className="font-mono">
                     {n.qtdChunks} disp. · {n.qtdEmbeddings} vet.
                   </span>
-                  {n.urlOficial && (
-                    <a
-                      href={n.urlOficial}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-0.5 font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
-                    >
-                      <span>Fonte</span>
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {canSincronizar && (
+                      <button
+                        type="button"
+                        disabled={alterandoStatusId === n.id}
+                        onClick={() =>
+                          void alterarStatusNorma(
+                            n.id,
+                            n.status === 'VIGENTE' ? 'REVOGADO' : 'VIGENTE',
+                          )
+                        }
+                        className="cursor-pointer rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                      >
+                        {n.status === 'VIGENTE' ? 'Revogar' : 'Marcar Vigente'}
+                      </button>
+                    )}
+                    {n.urlOficial && (
+                      <a
+                        href={n.urlOficial}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                      >
+                        <span>Fonte</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             );

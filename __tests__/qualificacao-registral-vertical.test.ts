@@ -52,10 +52,14 @@ import {
 } from '@/lib/qualificacao-registral/modelos-nota-engine';
 import {
   CORPUS_CANONICO_7RI,
+  TIPO_NORMA_LABELS,
   combinarRankingRrf,
   formatarVectorSqlLiteral,
+  inferirEsferaPorTipoNorma,
   mapearStatusRadarParaIa,
+  particionarTextoEmDispositivos,
   validarCitacoesClosedBook,
+  validarUrlOficialSegura,
 } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import { filterNavigationByRole } from '@/lib/navigation/permissions';
 import {
@@ -1503,5 +1507,50 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     );
     expect(mesaSrc).toContain('Registrar Reentrada (2ª Entrada)');
     expect(mesaSrc).toContain('Retomar para Aprovação Final');
+  });
+
+  it('Passo 9 — Memória Jurídica do 7º RI: particionamento, novos tipos e sanitização de URL', () => {
+    expect(TIPO_NORMA_LABELS.COMUNICADO_CGJ_SP).toBe('Comunicado CGJ-SP');
+    expect(TIPO_NORMA_LABELS.ENTENDIMENTO_7RI).toBe('Entendimento Interno 7º RI');
+    expect(inferirEsferaPorTipoNorma('ENTENDIMENTO_7RI')).toBe('SERVENTIA');
+    expect(inferirEsferaPorTipoNorma('COMUNICADO_CGJ_SP')).toBe('ESTADUAL_SP');
+    expect(inferirEsferaPorTipoNorma('DECISAO_1VRP_CSM')).toBe('ESTADUAL_SP');
+
+    expect(validarUrlOficialSegura('https://www.tjsp.jus.br/decisao')).toBe(
+      'https://www.tjsp.jus.br/decisao',
+    );
+    expect(validarUrlOficialSegura('javascript:alert(1)')).toBeNull();
+    expect(validarUrlOficialSegura('data:text/html,<script>x</script>')).toBeNull();
+    expect(validarUrlOficialSegura('')).toBeNull();
+
+    expect(particionarTextoEmDispositivos('')).toEqual([]);
+
+    const articulado = particionarTextoEmDispositivos(
+      [
+        'Art. 1º Em títulos de compra e venda, observar a continuidade subjetiva.',
+        '',
+        'Art. 2º Divergências de estado civil exigem averbação prévia com certidão atualizada.',
+      ].join('\n'),
+    );
+    expect(articulado).toHaveLength(2);
+    expect(articulado[0].codigoDispositivo).toContain('Art. 1º');
+    expect(articulado[1].codigoDispositivo).toContain('Art. 2º');
+
+    const longo = particionarTextoEmDispositivos(
+      'Parágrafo longo sobre qualificação registral e indisponibilidade. '.repeat(30),
+      { maxCharsPorTrecho: 400 },
+    );
+    expect(longo.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(longo.map((c) => c.codigoDispositivo)).size).toBe(longo.length);
+
+    const baseIaSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/BaseJuridicaIaClient.tsx'),
+      'utf8',
+    );
+    expect(baseIaSrc).toContain('Cadastrar Decisão / Entendimento');
+    expect(baseIaSrc).toContain('cadastrar_memoria');
+    expect(baseIaSrc).toContain('alterar_status');
+    expect(baseIaSrc).not.toMatch(/<header[\s>]/i);
+    expect(baseIaSrc).not.toMatch(/<nav[\s>]/i);
   });
 });

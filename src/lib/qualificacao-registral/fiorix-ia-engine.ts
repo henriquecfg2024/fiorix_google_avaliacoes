@@ -6,11 +6,15 @@ import type { FatorExigenciaNota } from './dossie-workspace';
 import { inferirFatorExigencia } from './modelos-nota-engine';
 import {
   CORPUS_CANONICO_7RI,
+  TIPO_NORMA_LABELS,
   combinarRankingRrf,
   formatarVectorSqlLiteral,
+  inferirEsferaPorTipoNorma,
   mapearStatusRadarParaIa,
   mapearTipoRadarParaIa,
+  particionarTextoEmDispositivos,
   validarCitacoesClosedBook,
+  validarUrlOficialSegura,
   type EsferaFiorixIa,
   type FiorixIaChunkCitacaoDTO,
   type FiorixIaEstatisticasDTO,
@@ -888,4 +892,229 @@ export async function listarNormasFiorixIa(opts?: {
     qtdEmbeddings: r.qtd_embeddings,
     atualizadoEm: r.atualizado_em.toISOString(),
   }));
+}
+
+/**
+ * Cadastra ou atualiza um registro na Memória Jurídica Exclusiva do 7º RI
+ * (1ª VRP-SP, CSM-SP, Comunicado CGJ-SP ou Entendimento Interno 7º RI),
+ * particionando em trechos e gerando embeddings pgvector quando a chave de IA estiver ativa.
+ */
+export async function cadastrarMemoriaJuridica7Ri(params: {
+  tipoNorma: TipoNormaFiorixIa;
+  identificacao: string;
+  titulo: string;
+  orgaoEmissor: string;
+  resumoExecutivo?: string | null;
+  textoIntegral: string;
+  urlOficial?: string | null;
+  vigenciaInicio?: string | null;
+  status?: StatusNormaFiorixIa;
+}): Promise<{
+  normaId: string;
+  chunksCriados: number;
+  embeddingsGerados: number;
+  avisoSemChave: string | null;
+}> {
+  await garantirSeedBaseFiorixIa();
+
+  const identificacao = params.identificacao.trim();
+  const titulo = params.titulo.trim();
+  const orgaoEmissor = params.orgaoEmissor.trim();
+  const status: StatusNormaFiorixIa = params.status ?? 'VIGENTE';
+  const esfera = inferirEsferaPorTipoNorma(params.tipoNorma);
+  const urlSegura = validarUrlOficialSegura(params.urlOficial);
+  const resumoExecutivo =
+    params.resumoExecutivo && params.resumoExecutivo.trim()
+      ? params.resumoExecutivo.trim().slice(0, 600)
+      : null;
+
+  const dispositivos = particionarTextoEmDispositivos(params.textoIntegral, {
+    prefixoCodigo: 'Trecho',
+    caminhoBase: `${TIPO_NORMA_LABELS[params.tipoNorma]} > ${identificacao}`,
+    maxCharsPorTrecho: 900,
+    maxTrechos: 20,
+  });
+
+  if (dispositivos.length === 0) {
+    throw new Error('O texto jurídico informado não possui conteúdo válido para indexação.');
+  }
+
+  const normaIdSeed = makeStableId(
+    'mem7ri',
+    `${params.tipoNorma}|${identificacao.toLowerCase()}`,
+  );
+  const normaHash = sha256Hex(
+    [
+      params.tipoNorma,
+      identificacao,
+      titulo,
+      orgaoEmissor,
+      status,
+      resumoExecutivo ?? '',
+      urlSegura ?? '',
+      params.textoIntegral.trim(),
+    ].join('|'),
+  );
+  const vigSql =
+    params.vigenciaInicio && /^\d{4}-\d{2}-\d{2}$/.test(params.vigenciaInicio)
+      ? params.vigenciaInicio
+      : null;
+
+  const upsertedRows = await prisma.$queryRaw<Array<{ id: string }>>`
+    INSERT INTO fiorix_ia.ia_norma (
+      id, tipo_norma, esfera, identificacao, titulo, orgao_emissor,
+      status, vigencia_inicio, url_oficial, hash_sha256, versao, resumo_executivo
+    )
+    VALUES (
+      ${normaIdSeed},
+      ${params.tipoNorma},
+      ${esfera},
+      ${identificacao},
+      ${titulo},
+      ${orgaoEmissor},
+      ${status},
+      ${vigSql}::date,
+      ${urlSegura},
+      ${normaHash},
+      1,
+      ${resumoExecutivo}
+    )
+    ON CONFLICT (identificacao, versao) DO UPDATE SET
+      tipo_norma = EXCLUDED.tipo_norma,
+      esfera = EXCLUDED.esfera,
+      titulo = EXCLUDED.titulo,
+      orgao_emissor = EXCLUDED.orgao_emissor,
+      status = EXCLUDED.status,
+      vigencia_inicio = EXCLUDED.vigencia_inicio,
+      url_oficial = EXCLUDED.url_oficial,
+      hash_sha256 = EXCLUDED.hash_sha256,
+      resumo_executivo = EXCLUDED.resumo_executivo,
+      atualizado_em = now()
+    RETURNING id;
+  `;
+
+  const normaId = upsertedRows[0]?.id ?? normaIdSeed;
+  const codigosAtuais = dispositivos.map((d) => d.codigoDispositivo);
+
+  // Remove trechos antigos caso o texto tenha sido reeditado com menos seções
+  await prisma.$executeRaw`
+    DELETE FROM fiorix_ia.ia_norma_dispositivo_chunk
+    WHERE norma_id = ${normaId}
+      AND NOT (codigo_dispositivo = ANY(${codigosAtuais}::text[]));
+  `;
+
+  let chunksCriados = 0;
+  for (const disp of dispositivos) {
+    const chunkId = makeStableId('chk', `${normaId}|${disp.codigoDispositivo}`);
+    const chunkHash = sha256Hex(
+      `${disp.codigoDispositivo}|${disp.textoIntegral}|${disp.resumoPratico}`,
+    );
+
+    await prisma.$executeRaw`
+      INSERT INTO fiorix_ia.ia_norma_dispositivo_chunk (
+        id, norma_id, codigo_dispositivo, caminho_hierarquico,
+        texto_integral, resumo_pratico, status, vigencia_inicio, chunk_hash_sha256
+      )
+      VALUES (
+        ${chunkId},
+        ${normaId},
+        ${disp.codigoDispositivo},
+        ${disp.caminhoHierarquico},
+        ${disp.textoIntegral},
+        ${disp.resumoPratico},
+        ${status},
+        ${vigSql}::date,
+        ${chunkHash}
+      )
+      ON CONFLICT (norma_id, codigo_dispositivo) DO UPDATE SET
+        caminho_hierarquico = EXCLUDED.caminho_hierarquico,
+        texto_integral = EXCLUDED.texto_integral,
+        resumo_pratico = EXCLUDED.resumo_pratico,
+        status = EXCLUDED.status,
+        vigencia_inicio = EXCLUDED.vigencia_inicio,
+        embedding = CASE
+          WHEN fiorix_ia.ia_norma_dispositivo_chunk.chunk_hash_sha256 = EXCLUDED.chunk_hash_sha256
+          THEN fiorix_ia.ia_norma_dispositivo_chunk.embedding
+          ELSE NULL
+        END,
+        chunk_hash_sha256 = EXCLUDED.chunk_hash_sha256,
+        atualizado_em = now();
+    `;
+    chunksCriados += 1;
+  }
+
+  // Gera embeddings imediatamente quando houver chave configurada
+  let embeddingsGerados = 0;
+  let avisoSemChave: string | null = null;
+  if (!getEmbeddingProviderConfigurado()) {
+    avisoSemChave =
+      'Registro salvo e pronto para busca por texto. Configure a chave Gemini/OpenAI na produção para gerar os vetores semânticos.';
+  } else {
+    const pendentes = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        codigo_dispositivo: string;
+        texto_integral: string;
+        resumo_pratico: string | null;
+      }>
+    >`
+      SELECT id, codigo_dispositivo, texto_integral, resumo_pratico
+      FROM fiorix_ia.ia_norma_dispositivo_chunk
+      WHERE norma_id = ${normaId}
+        AND embedding IS NULL
+      ORDER BY codigo_dispositivo ASC
+      LIMIT 25;
+    `;
+
+    for (const p of pendentes) {
+      const emb = await gerarEmbedding768(
+        `${identificacao} ${p.codigo_dispositivo}\n${p.texto_integral}\n${p.resumo_pratico || ''}`,
+      );
+      if (!emb) break;
+      const literal = formatarVectorSqlLiteral(emb.vector, EXPECTED_EMBEDDING_DIM);
+      if (!literal) continue;
+      await prisma.$executeRaw`
+        UPDATE fiorix_ia.ia_norma_dispositivo_chunk
+        SET embedding = ${literal}::extensions.vector,
+            atualizado_em = now()
+        WHERE id = ${p.id};
+      `;
+      embeddingsGerados += 1;
+    }
+  }
+
+  return {
+    normaId,
+    chunksCriados,
+    embeddingsGerados,
+    avisoSemChave,
+  };
+}
+
+/**
+ * Atualiza a vigência de uma norma/decisão e propaga imediatamente para todos os seus trechos.
+ */
+export async function atualizarStatusNormaFiorixIa(params: {
+  normaId: string;
+  status: StatusNormaFiorixIa;
+}): Promise<{ updated: boolean }> {
+  const count = await prisma.$transaction(async (tx) => {
+    const affected = await tx.$executeRaw`
+      UPDATE fiorix_ia.ia_norma
+      SET status = ${params.status},
+          atualizado_em = now()
+      WHERE id = ${params.normaId};
+    `;
+    if (affected > 0) {
+      await tx.$executeRaw`
+        UPDATE fiorix_ia.ia_norma_dispositivo_chunk
+        SET status = ${params.status},
+            atualizado_em = now()
+        WHERE norma_id = ${params.normaId};
+      `;
+    }
+    return Number(affected);
+  });
+
+  return { updated: count > 0 };
 }
