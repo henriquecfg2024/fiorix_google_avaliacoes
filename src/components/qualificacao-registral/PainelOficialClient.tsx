@@ -372,6 +372,20 @@ export function PainelOficialClient({
     return Math.max(1, ...Object.values(painel.porStatus));
   }, [painel.porStatus]);
 
+  const totalUsosModelos = useMemo(() => {
+    return painel.topModelosNota.reduce((acc, m) => acc + m.vezesUsada, 0);
+  }, [painel.topModelosNota]);
+
+  const maxUsoModelo = useMemo(() => {
+    return Math.max(1, ...painel.topModelosNota.map((m) => m.vezesUsada));
+  }, [painel.topModelosNota]);
+
+  const modelosExibidos = useMemo(() => {
+    return totalUsosModelos === 0
+      ? painel.topModelosNota.slice(0, 5)
+      : painel.topModelosNota;
+  }, [painel.topModelosNota, totalUsosModelos]);
+
   const filtrosAtivos =
     statusFiltro !== 'TODOS' || qualificadorFiltro !== 'todos' || busca.trim().length > 0;
 
@@ -997,54 +1011,125 @@ export function PainelOficialClient({
               )}
             </div>
 
-            {/* Cláusulas mais usadas da Biblioteca 7º RI */}
+            {/* Exigências Padrão Mais Usadas */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111827]">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <BookOpen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Cláusulas Mais Usadas (Biblioteca 7º RI)
-                  </h2>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Exigências Padrão Mais Usadas
+                    </h2>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Ranking dos textos prontos mais aplicados pela equipe nas Notas Devolutivas.
+                  </p>
                 </div>
                 <Link
                   href="/qualificacao-registral/modelos-nota"
-                  className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                  className="shrink-0 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
                 >
-                  Gerenciar biblioteca →
+                  Ver todos os modelos →
                 </Link>
               </div>
+
               {painel.topModelosNota.length === 0 ? (
                 <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-                  Nenhuma cláusula cadastrada ou utilizada ainda.
+                  Nenhum texto pronto cadastrado ou utilizado ainda.
                 </p>
               ) : (
-                <ul className="mt-4 divide-y divide-slate-100 dark:divide-white/5">
-                  {painel.topModelosNota.map((m) => (
-                    <li
-                      key={m.id}
-                      className="flex items-center justify-between gap-3 py-2.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                            {m.codigo}
-                          </span>
-                          <span
-                            className={`inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${FATORES_EXIGENCIA_META[m.fator].badgeClass}`}
+                <div className="mt-4 space-y-3">
+                  {totalUsosModelos === 0 && (
+                    <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs leading-relaxed text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
+                      Nenhum texto pronto foi utilizado em Notas Devolutivas ainda. Abaixo estão
+                      exemplos já disponíveis para acelerar a redação na Mesa de Qualificação.
+                    </div>
+                  )}
+
+                  <ul className="divide-y divide-slate-100 dark:divide-white/5">
+                    {modelosExibidos.map((m, idx) => {
+                      const hasUso = m.vezesUsada > 0;
+                      const widthPct = Math.round((m.vezesUsada / maxUsoModelo) * 100);
+                      return (
+                        <li
+                          key={m.id}
+                          className="flex items-start gap-3 py-3 text-xs"
+                        >
+                          <div
+                            className={
+                              hasUso
+                                ? 'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white'
+                                : 'mt-2 h-2 w-2 shrink-0 rounded-full bg-slate-300 dark:bg-slate-600'
+                            }
                           >
-                            {FATORES_EXIGENCIA_META[m.fator].label}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate font-medium text-slate-800 dark:text-slate-200">
-                          {m.titulo}
-                        </p>
-                      </div>
-                      <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-slate-800 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
-                        {m.vezesUsada}×
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                            {hasUso ? idx + 1 : null}
+                          </div>
+
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <p className="min-w-0 flex-1 line-clamp-2 font-semibold leading-snug text-slate-900 dark:text-white">
+                                {m.titulo}
+                              </p>
+                              <span
+                                className={
+                                  hasUso
+                                    ? 'shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200'
+                                    : 'shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400'
+                                }
+                              >
+                                {hasUso
+                                  ? m.vezesUsada === 1
+                                    ? '1 uso'
+                                    : `${m.vezesUsada} usos`
+                                  : 'Ainda não usado'}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${FATORES_EXIGENCIA_META[m.fator].badgeClass}`}
+                              >
+                                {FATORES_EXIGENCIA_META[m.fator].label}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                Ref.: {m.codigo}
+                              </span>
+                              {m.statusCuradoria === 'REVISAO_NORMATIVA' && (
+                                <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                                  Revisar norma
+                                </span>
+                              )}
+                            </div>
+
+                            {hasUso && (
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                                <div
+                                  className="h-full rounded-full bg-indigo-600 transition-all dark:bg-indigo-400"
+                                  style={{ width: `${Math.max(widthPct, 6)}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {totalUsosModelos === 0 &&
+                    painel.topModelosNota.length > modelosExibidos.length && (
+                      <p className="border-t border-slate-100 pt-2.5 text-[11px] text-slate-500 dark:border-white/5 dark:text-slate-400">
+                        Exibindo {modelosExibidos.length} de {painel.topModelosNota.length} textos
+                        disponíveis neste resumo. Clique em{' '}
+                        <Link
+                          href="/qualificacao-registral/modelos-nota"
+                          className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                        >
+                          Ver todos os modelos
+                        </Link>{' '}
+                        para consultar a lista completa.
+                      </p>
+                    )}
+                </div>
               )}
             </div>
           </div>
