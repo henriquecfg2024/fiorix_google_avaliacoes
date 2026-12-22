@@ -47,7 +47,10 @@ import {
   consultarPaginasOcrDocumentoSiplanIaReadOnly,
   listarFilaProcessosSiplanIaReadOnly,
 } from '../db/siplania-qualificacao-readonly.js';
-import { consultarContraditorioAoVivoWebriReadOnly } from '../db/webri-contraditorio-readonly.js';
+import {
+  consultarContraditorioAoVivoWebriReadOnly,
+  consultarSituacaoLoteWebriReadOnly,
+} from '../db/webri-contraditorio-readonly.js';
 
 interface ClaimedJob {
   id: string;
@@ -877,7 +880,28 @@ export function startDocumentWorker(): () => void {
               roboStatus: payload.roboStatus ?? null,
               searchProtocolo: payload.searchProtocolo ?? null,
             });
-            result = { ok: true, items, coletadoEm: new Date().toISOString() };
+            let webriResumoPorProtocolo: Record<string, unknown> = {};
+            try {
+              const protoNums = items
+                .map((it) => it.numeroProtocoloExterno ?? it.protocoloLocal)
+                .filter((v): v is string | number => v !== null && v !== undefined && String(v).trim().length > 0);
+              webriResumoPorProtocolo = await consultarSituacaoLoteWebriReadOnly(protoNums);
+            } catch {
+              webriResumoPorProtocolo = {};
+            }
+            const itemsEnriquecidos = items.map((it) => {
+              const key = String(it.numeroProtocoloExterno ?? it.protocoloLocal ?? '').replace(/\D+/g, '');
+              return {
+                ...it,
+                webriResumo: key ? (webriResumoPorProtocolo[key] ?? null) : null,
+              };
+            });
+            result = {
+              ok: true,
+              items: itemsEnriquecidos,
+              webriResumoPorProtocolo,
+              coletadoEm: new Date().toISOString(),
+            };
           } else if (job.type === 'qualificacao_dossie') {
             let payload: { recepcaoProcessoId?: number; numeroProtocolo?: string } = {};
             try {

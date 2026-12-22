@@ -34,6 +34,60 @@ export type SituacaoProtocoloWebri =
   | 'CANCELADO'
   | 'NAO_ENCONTRADO';
 
+export type FaseOperacionalProtocoloWebri =
+  | 'AGUARDANDO_COMPLEMENTO_DEPOSITO'
+  | 'MINUTA_PRONTA_DEPOSITO_COBERTO'
+  | 'MINUTA_EM_DIGITACAO'
+  | 'EM_ANALISE'
+  | 'REGISTRADO'
+  | 'RETIRADO_EM_EXIGENCIA'
+  | 'PARALISADO_OU_JUDICIAL'
+  | 'EXPIRADO'
+  | 'CANCELADO'
+  | 'NAO_ENCONTRADO';
+
+export interface WebriMinutaProtocoloDTO {
+  atoId: number;
+  matricula: number;
+  seqAto: number;
+  compleAto: string | null;
+  dataDigitacao: string | null;
+  dataVersao: string | null;
+  versao: number | null;
+  impresso: boolean;
+  valorAtoTotal: number;
+  conferido: boolean;
+  verificado: boolean;
+  registradoUsuario: boolean;
+}
+
+export interface WebriFinanceiroProtocoloDTO {
+  valorTotalDeposito: number;
+  valorCredito: number;
+  saldoDisponivel: number;
+  valorTotalCustasLancadas: number;
+  valorTotalMinutas: number;
+  valorComplementoPendente: number;
+  enviarCustasArisp: boolean;
+  dtExpiraPgto: string | null;
+}
+
+export interface WebriResumoFilaProtocoloDTO {
+  protocolo: number;
+  situacao: Exclude<SituacaoProtocoloWebri, 'NAO_ENCONTRADO'>;
+  faseOperacionalWebri: Exclude<FaseOperacionalProtocoloWebri, 'NAO_ENCONTRADO'>;
+  qtdMinutasSemRegistro: number;
+  qtdAtosRegistrados: number;
+  valorTotalDeposito: number;
+  saldoDisponivel: number;
+  valorTotalMinutas: number;
+  valorComplementoPendente: number;
+  enviarCustasArisp: boolean;
+  dtExpiraPrn: string | null;
+  dtDevolucao: string | null;
+  dataUltimoRegistro: string | null;
+}
+
 export type SemaforoContraditorioWebri = 'VERDE' | 'AMARELO' | 'VERMELHO';
 
 export type NivelAlertaContraditorioWebri = 'CRITICO' | 'ATENCAO' | 'INFO';
@@ -43,6 +97,9 @@ export interface WebriContraditorioProtocoloDTO {
   numPrenotacao: number | null;
   protocoloEntidade: string | null;
   situacao: SituacaoProtocoloWebri;
+  faseOperacionalWebri: FaseOperacionalProtocoloWebri;
+  financeiro: WebriFinanceiroProtocoloDTO;
+  minutasEmDigitacao: WebriMinutaProtocoloDTO[];
   tipoPrenotacao: number | null;
   tipoPrenotacaoDesc: string | null;
   nuncaExpira: boolean;
@@ -440,6 +497,31 @@ function sanitizeDegradacaoError(prefix: string, err: unknown): string {
   return `${prefix}: indisponível temporariamente no SRVSQL\\WEBRI.`;
 }
 
+function toOptNumber(raw: unknown): number {
+  if (raw === null || raw === undefined || raw === '') return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Number(n.toFixed(2)) : 0;
+}
+
+function formatBrlSimple(value: number): string {
+  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function classificarFaseOperacionalWebri(
+  situacao: SituacaoProtocoloWebri,
+  minutas: WebriMinutaProtocoloDTO[],
+  financeiro: WebriFinanceiroProtocoloDTO,
+): FaseOperacionalProtocoloWebri {
+  if (situacao !== 'ABERTO') return situacao;
+  if (minutas.length === 0) return 'EM_ANALISE';
+  if (financeiro.valorTotalMinutas > 0) {
+    return financeiro.valorComplementoPendente > 0
+      ? 'AGUARDANDO_COMPLEMENTO_DEPOSITO'
+      : 'MINUTA_PRONTA_DEPOSITO_COBERTO';
+  }
+  return 'MINUTA_EM_DIGITACAO';
+}
+
 function buildProtocoloAtualDto(
   rows: Record<string, unknown>[],
   hojeBrt: string,
@@ -450,6 +532,25 @@ function buildProtocoloAtualDto(
   const flagCancelamento = rows.some((r) => normalizeCharFlag(r.FlagCancelamento));
   const flagCancelPedParte = rows.some((r) => normalizeCharFlag(r.FlagCancelPedPArte));
   const flagExpiraPrn = rows.some((r) => normalizeCharFlag(r.FlagExpiraPrn));
+
+  const valorTotalDeposito = toOptNumber(first.VlrTotalDeposito);
+  const valorCredito = toOptNumber(first.VlrCredito);
+  const saldoRaw = toOptNumber(first.Saldo);
+  const saldoDisponivel = Math.max(0, saldoRaw);
+  const valorTotalCustasLancadas = toOptNumber(first.VlrTotCustas);
+  const enviarCustasArisp = toBool(first.EnviarCustasArisp);
+  const dtExpiraPgto = sanitizeWebriDateOnly(first.DtExpiraPgto);
+
+  const financeiro: WebriFinanceiroProtocoloDTO = {
+    valorTotalDeposito,
+    valorCredito,
+    saldoDisponivel,
+    valorTotalCustasLancadas,
+    valorTotalMinutas: 0,
+    valorComplementoPendente: 0,
+    enviarCustasArisp,
+    dtExpiraPgto,
+  };
 
   const dtRecep = sanitizeWebriDateTimeBrt(first.DtRecep);
   const dtPrenotacao = sanitizeWebriDateTimeBrt(first.DtPrenotacao);
@@ -519,6 +620,9 @@ function buildProtocoloAtualDto(
     numPrenotacao: toOptInt(first.NumPrenotacao),
     protocoloEntidade: toOptString(first.ProtocoloEntidade),
     situacao,
+    faseOperacionalWebri: classificarFaseOperacionalWebri(situacao, [], financeiro),
+    financeiro,
+    minutasEmDigitacao: [],
     tipoPrenotacao: toOptInt(first.TipoPrenotacao),
     tipoPrenotacaoDesc: toOptString(first.TipoPrenotacaoDesc),
     nuncaExpira,
@@ -647,6 +751,7 @@ SELECT TOP (10)
   rec.DataLimitePermanenciaContraditorio, rec.DtParalisacao, rec.ObsParalisacao,
   rec.DtEnvioJudicial, rec.DtCancelJudicial, rec.Deferido, rec.AptoQualificacao,
   rec.PK_RecepcaoAnterior, rec.PK_RecepcaoPosterior,
+  rec.VlrTotalDeposito, rec.VlrCredito, rec.Saldo, rec.VlrTotCustas, rec.EnviarCustasArisp, rec.DtExpiraPgto,
   t.PK_SeqTitulo, t.DtPrevisaoEntrega, t.DtRetirada, t.DtDevolucao, t.DtDevolucaoLimite,
   t.DataUltimoRegistro, t.QtdAtos, t.QtdAndamento
 FROM dbo.tblWRIRecepcao rec WITH (NOLOCK)
@@ -664,13 +769,117 @@ WHERE rec.PK_FlagRecepcao = 1 AND rec.PK_Recepcao = @Proto;`,
         alertas.push({
           nivel: 'ATENCAO',
           codigo: 'PROTOCOLO_NAO_ENCONTRADO',
-          titulo: `Protocolo #${protocoloAtual} não localizado no WebRI`,
+          titulo: `Protocolo ${protocoloAtual} não localizado no WebRI`,
           detalhe: 'Verifique se o número pertence à recepção de títulos (PK_FlagRecepcao = 1).',
           protocolo: protocoloAtual,
         });
       }
     } catch (err) {
       avisosDegradacao.push(sanitizeDegradacaoError('Consulta do protocolo atual', err));
+    }
+
+    // Query 5 — Atos/minutas vinculados ao protocolo em tblWRIAtosTitulos + tblWRIAtos + tblWRIVersoesExtratos
+    // (detecta minutas S/Registro e também confirma atos reais registrados quando tblWRITitulos.QtdAtos = 0, ex.: 600237/626601)
+    if (protocoloAtualDto) {
+      try {
+        const minutaRows = await queryable.query(
+          `${SQL_HEADER}
+SELECT TOP (25)
+  a.PK_Id AS atoId,
+  r.PK_Num_Livro AS matricula,
+  a.PK_SeqAto AS seqAto,
+  NULLIF(LTRIM(RTRIM(ISNULL(a.CompleAto, ''))), '') AS compleAto,
+  a.DataAto AS dataAto,
+  a.DataDigitacao AS dataDigitacao,
+  a.Impresso AS impresso,
+  ISNULL(a.ValorTotAtoTotal, 0) AS valorAtoTotal,
+  v.Versao AS versao,
+  v.Data AS dataVersao,
+  v.FK_tblWRIUsuarios_Confere AS usuarioConfere,
+  v.FK_tblWRIUsuarios_Verifica AS usuarioVerifica,
+  v.FK_tblWRIUsuarios_Registra AS usuarioRegistra
+FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)
+INNER JOIN dbo.tblWRIAtos a WITH (NOLOCK) ON a.PK_Id = at.FK_tblWRIAtos_Id
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = a.FK_tblWRIReal_Id
+OUTER APPLY (
+  SELECT TOP (1)
+    ve.Versao, ve.Data,
+    ve.FK_tblWRIUsuarios_Confere, ve.FK_tblWRIUsuarios_Verifica, ve.FK_tblWRIUsuarios_Registra
+  FROM dbo.tblWRIVersoesExtratos ve WITH (NOLOCK)
+  WHERE ve.FK_tblWRIAtos_Id = a.PK_Id
+  ORDER BY ve.Versao DESC, ve.PK_Id DESC
+) v
+WHERE at.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND at.FK_tblWRIRecepcaoRecepcao = @Proto
+ORDER BY r.PK_Num_Livro ASC, a.PK_SeqAto ASC, a.PK_Id ASC;`,
+          { Proto: { type: 'int', value: protocoloAtual } },
+        );
+
+        const minutas: WebriMinutaProtocoloDTO[] = [];
+        let somaValorMinutas = 0;
+        let qtdAtosRegistradosWebri = 0;
+        for (const row of minutaRows) {
+          const dataAtoValid = sanitizeWebriDateTimeBrt(row.dataAto);
+          if (dataAtoValid) {
+            qtdAtosRegistradosWebri += 1;
+            continue;
+          }
+          const atoId = toOptInt(row.atoId);
+          const matricula = parsePositiveInt(row.matricula, 9_999_999);
+          const seqAto = toOptInt(row.seqAto);
+          if (atoId === null || matricula === null || seqAto === null) continue;
+          const valorAtoTotal = Math.max(0, toOptNumber(row.valorAtoTotal));
+          somaValorMinutas += valorAtoTotal;
+          minutas.push({
+            atoId,
+            matricula,
+            seqAto,
+            compleAto: toOptString(row.compleAto),
+            dataDigitacao: sanitizeWebriDateTimeBrt(row.dataDigitacao),
+            dataVersao: sanitizeWebriDateTimeBrt(row.dataVersao),
+            versao: toOptInt(row.versao),
+            impresso: toBool(row.impresso),
+            valorAtoTotal,
+            conferido: toOptInt(row.usuarioConfere) !== null,
+            verificado: toOptInt(row.usuarioVerifica) !== null,
+            registradoUsuario: toOptInt(row.usuarioRegistra) !== null,
+          });
+        }
+
+        const valorTotalMinutas = Number(somaValorMinutas.toFixed(2));
+        const valorComplementoPendente = Math.max(
+          0,
+          Number((valorTotalMinutas - protocoloAtualDto.financeiro.saldoDisponivel).toFixed(2)),
+        );
+        const financeiroAtualizado: WebriFinanceiroProtocoloDTO = {
+          ...protocoloAtualDto.financeiro,
+          valorTotalMinutas,
+          valorComplementoPendente,
+        };
+        const situacaoCorrigida =
+          protocoloAtualDto.situacao !== 'CANCELADO' &&
+          protocoloAtualDto.situacao !== 'REGISTRADO' &&
+          protocoloAtualDto.dataUltimoRegistro !== null &&
+          qtdAtosRegistradosWebri > 0 &&
+          minutas.length === 0
+            ? 'REGISTRADO'
+            : protocoloAtualDto.situacao;
+        const qtdAtosFinal = Math.max(protocoloAtualDto.qtdAtosTotal, qtdAtosRegistradosWebri);
+        protocoloAtualDto = {
+          ...protocoloAtualDto,
+          situacao: situacaoCorrigida,
+          qtdAtosTotal: qtdAtosFinal,
+          minutasEmDigitacao: minutas,
+          financeiro: financeiroAtualizado,
+          faseOperacionalWebri: classificarFaseOperacionalWebri(
+            situacaoCorrigida,
+            minutas,
+            financeiroAtualizado,
+          ),
+        };
+      } catch (err) {
+        avisosDegradacao.push(sanitizeDegradacaoError('Consulta de minutas do protocolo', err));
+      }
     }
 
     // Query 2 — Matrículas LV2 vinculadas ao protocolo no WebRI
@@ -995,7 +1204,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
       alertas.push({
         nivel: 'CRITICO',
         codigo: 'PROTOCOLO_CANCELADO',
-        titulo: `Protocolo #${protocoloAtualDto.protocolo} está CANCELADO no WebRI`,
+        titulo: `Protocolo ${protocoloAtualDto.protocolo} está CANCELADO no WebRI`,
         detalhe: protocoloAtualDto.dtCancelamento
           ? `Cancelamento registrado em ${formatDateBrFromIso(protocoloAtualDto.dtCancelamento)}.`
           : 'Flag de cancelamento ativa no WebRI.',
@@ -1006,7 +1215,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
       alertas.push({
         nivel: 'CRITICO',
         codigo: 'PROTOCOLO_EXPIRADO',
-        titulo: `Prenotação #${protocoloAtualDto.protocolo} EXPIRADA`,
+        titulo: `Prenotação ${protocoloAtualDto.protocolo} EXPIRADA`,
         detalhe: protocoloAtualDto.dtExpiraPrn
           ? `Validade encerrada em ${formatDateBrFromIso(protocoloAtualDto.dtExpiraPrn)}.`
           : 'Flag de expiração de prenotação ativa no WebRI.',
@@ -1017,7 +1226,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
       alertas.push({
         nivel: 'CRITICO',
         codigo: 'PROTOCOLO_JA_REGISTRADO',
-        titulo: `Protocolo #${protocoloAtualDto.protocolo} já consta como REGISTRADO`,
+        titulo: `Protocolo ${protocoloAtualDto.protocolo} já consta como REGISTRADO`,
         detalhe: `${protocoloAtualDto.qtdAtosTotal} ato(s) contabilizado(s)${
           protocoloAtualDto.dataUltimoRegistro
             ? ` em ${formatDateBrFromIso(protocoloAtualDto.dataUltimoRegistro)}`
@@ -1030,7 +1239,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
       alertas.push({
         nivel: 'ATENCAO',
         codigo: 'PROTOCOLO_PARALISADO_JUDICIAL',
-        titulo: `Protocolo #${protocoloAtualDto.protocolo} com paralisação ou trâmite judicial`,
+        titulo: `Protocolo ${protocoloAtualDto.protocolo} com paralisação ou trâmite judicial`,
         detalhe:
           protocoloAtualDto.obsParalisacao ||
           'Confira o andamento de dúvida/paralisação diretamente no WebRI antes de decidir.',
@@ -1041,10 +1250,18 @@ ORDER BY rec.PK_Recepcao DESC;`,
       alertas.push({
         nivel: 'ATENCAO',
         codigo: 'PROTOCOLO_RETIRADO_EXIGENCIA',
-        titulo: `Protocolo #${protocoloAtualDto.protocolo} consta como retirado / em exigência`,
+        titulo: `Protocolo ${protocoloAtualDto.protocolo} consta como retirado / em exigência`,
         detalhe: protocoloAtualDto.dtDevolucao
           ? `Última devolução em ${formatDateBrFromIso(protocoloAtualDto.dtDevolucao)}.`
           : 'Confirme eventual reentrada e prazo de prenotação no WebRI.',
+        protocolo: protocoloAtualDto.protocolo,
+      });
+    } else if (protocoloAtualDto.faseOperacionalWebri === 'AGUARDANDO_COMPLEMENTO_DEPOSITO') {
+      alertas.push({
+        nivel: 'INFO',
+        codigo: 'AGUARDANDO_COMPLEMENTO_DEPOSITO',
+        titulo: 'Qualificado no WebRI — aguardando complemento de depósito (pagamento)',
+        detalhe: `Custas dos atos: ${formatBrlSimple(protocoloAtualDto.financeiro.valorTotalMinutas)} · Saldo em depósito: ${formatBrlSimple(protocoloAtualDto.financeiro.saldoDisponivel)} · Complemento pendente: ${formatBrlSimple(protocoloAtualDto.financeiro.valorComplementoPendente)}.`,
         protocolo: protocoloAtualDto.protocolo,
       });
     }
@@ -1113,7 +1330,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
       alertas.push({
         nivel: 'CRITICO',
         codigo: 'NOVO_PROTOCOLO_POS_ROBO',
-        titulo: `Protocolo #${c.protocolo} ingressou na Mat. ${c.matricula} APÓS o robô do SiplanIA`,
+        titulo: `Protocolo ${c.protocolo} ingressou na Mat. ${c.matricula} APÓS o robô do SiplanIA`,
         detalhe: `Entrada em ${formatDateBrFromIso(c.dtRecep)} (${c.tipoPrenotacaoDesc || c.situacao}). Janela cega horária detectada ao vivo.`,
         matricula: c.matricula,
         protocolo: c.protocolo,
@@ -1123,7 +1340,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
       alertas.push({
         nivel: 'CRITICO',
         codigo: 'CONCORRENTE_BLOQUEIO_INDISP',
-        titulo: `Bloqueio/Indisponibilidade/Dúvida #${c.protocolo} na Mat. ${c.matricula}`,
+        titulo: `Bloqueio/Indisponibilidade/Dúvida ${c.protocolo} na Mat. ${c.matricula}`,
         detalhe: `${c.tipoPrenotacaoDesc || 'Restrição especial'} em aberto (entrada: ${formatDateBrFromIso(c.dtRecep)}).`,
         matricula: c.matricula,
         protocolo: c.protocolo,
@@ -1133,7 +1350,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
       alertas.push({
         nivel: 'CRITICO',
         codigo: 'CONCORRENTE_ANTERIOR_PRIORITARIO',
-        titulo: `Protocolo anterior #${c.protocolo} em aberto na Mat. ${c.matricula}`,
+        titulo: `Protocolo anterior ${c.protocolo} em aberto na Mat. ${c.matricula}`,
         detalhe: `Precedência legal (LRP arts. 186 e 191). Situação: ${c.situacao} · entrada: ${formatDateBrFromIso(c.dtRecep)}.`,
         matricula: c.matricula,
         protocolo: c.protocolo,
@@ -1143,7 +1360,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
       alertas.push({
         nivel: 'ATENCAO',
         codigo: 'CONCORRENTE_POSTERIOR',
-        titulo: `Protocolo posterior #${c.protocolo} na fila da Mat. ${c.matricula}`,
+        titulo: `Protocolo posterior ${c.protocolo} na fila da Mat. ${c.matricula}`,
         detalhe: `${c.tipoPrenotacaoDesc || c.situacao} · entrada em ${formatDateBrFromIso(c.dtRecep)}.`,
         matricula: c.matricula,
         protocolo: c.protocolo,
@@ -1171,4 +1388,184 @@ ORDER BY rec.PK_Recepcao DESC;`,
     alertas,
     avisosDegradacao,
   };
+}
+
+/**
+ * Consulta em lote (1 única query SQL 100% somente leitura, ~44 ms para 100 protocolos)
+ * o estágio operacional real no `SRVSQL\WEBRI` para TODAS as prenotações da fila da Mesa:
+ * `REGISTRADO`, `CANCELADO`, `EXPIRADO`, `PARALISADO_OU_JUDICIAL`, `RETIRADO_EM_EXIGENCIA`,
+ * `AGUARDANDO_COMPLEMENTO_DEPOSITO`, `MINUTA_PRONTA_DEPOSITO_COBERTO`, `MINUTA_EM_DIGITACAO`
+ * ou `EM_ANALISE`.
+ */
+export async function consultarSituacaoLoteWebriReadOnly(
+  rawProtocolos: Array<number | string>,
+  options?: { queryable?: WebriContraditorioQueryable; now?: Date },
+): Promise<Record<string, WebriResumoFilaProtocoloDTO>> {
+  const uniq = new Set<number>();
+  for (const raw of rawProtocolos) {
+    const n = parsePositiveInt(raw);
+    if (n !== null) {
+      uniq.add(n);
+      if (uniq.size >= 120) break;
+    }
+  }
+  const protos = Array.from(uniq);
+  if (protos.length === 0) return {};
+
+  let queryable = options?.queryable ?? null;
+  if (!queryable) {
+    const pool = await getWebriContraditorioPool();
+    if (!pool) return {};
+    queryable = createPoolQueryable(pool);
+  }
+
+  const hojeBrt = getTodayBrtDateStr(options?.now ?? new Date());
+  const params: Record<string, WebriContraditorioParam> = {};
+  const placeholders: string[] = [];
+  protos.forEach((p, idx) => {
+    const key = `P${idx}`;
+    params[key] = { type: 'int', value: p };
+    placeholders.push(`@${key}`);
+  });
+
+  try {
+    const rows = await queryable.query(
+      `${SQL_HEADER}
+SELECT
+  rec.PK_Recepcao AS protocolo,
+  rec.DtExpiraPrn,
+  rec.DtCancelamento,
+  rec.FlagCancelamento,
+  rec.FlagCancelPedPArte,
+  rec.FlagRetirada,
+  rec.FlagExpiraPrn,
+  rec.DtParalisacao,
+  rec.DtEnvioJudicial,
+  rec.DtCancelJudicial,
+  rec.VlrTotalDeposito,
+  rec.Saldo,
+  rec.EnviarCustasArisp,
+  tp.NuncaExpira,
+  tp.Duvida,
+  tit.QtdTitulos,
+  tit.QtdTitulosReg,
+  tit.QtdAtosTotal,
+  tit.DtRetirada,
+  tit.DtDevolucao,
+  tit.DataUltimoRegistro,
+  ISNULL(mn.QtdMinutas, 0) AS QtdMinutas,
+  ISNULL(mn.QtdAtosRegistrados, 0) AS QtdAtosRegistrados,
+  ISNULL(mn.SomaValorMinutas, 0) AS SomaValorMinutas
+FROM dbo.tblWRIRecepcao rec WITH (NOLOCK)
+LEFT JOIN dbo.tblWRITipoPrenotacao tp WITH (NOLOCK) ON tp.PK_ID = rec.TipoPrenotacao
+OUTER APPLY (
+  SELECT
+    COUNT(*) AS QtdTitulos,
+    SUM(CASE WHEN t.DataUltimoRegistro IS NOT NULL AND t.DataUltimoRegistro > '1901-12-31' THEN 1 ELSE 0 END) AS QtdTitulosReg,
+    SUM(ISNULL(t.QtdAtos, 0)) AS QtdAtosTotal,
+    MAX(CASE WHEN t.DtRetirada > '1901-12-31' THEN t.DtRetirada END) AS DtRetirada,
+    MAX(CASE WHEN t.DtDevolucao > '1901-12-31' THEN t.DtDevolucao END) AS DtDevolucao,
+    MAX(CASE WHEN t.DataUltimoRegistro > '1901-12-31' THEN t.DataUltimoRegistro END) AS DataUltimoRegistro
+  FROM dbo.tblWRITitulos t WITH (NOLOCK)
+  WHERE t.FK_tblWRIRecepcaoFlagRecepcao = rec.PK_FlagRecepcao
+    AND t.FK_tblWRIRecepcaoRecepcao = rec.PK_Recepcao
+) tit
+OUTER APPLY (
+  SELECT
+    SUM(CASE WHEN a.DataAto IS NULL OR a.DataAto <= '1901-12-31' THEN 1 ELSE 0 END) AS QtdMinutas,
+    SUM(CASE WHEN a.DataAto IS NOT NULL AND a.DataAto > '1901-12-31' THEN 1 ELSE 0 END) AS QtdAtosRegistrados,
+    SUM(CASE WHEN a.DataAto IS NULL OR a.DataAto <= '1901-12-31' THEN ISNULL(a.ValorTotAtoTotal, 0) ELSE 0 END) AS SomaValorMinutas
+  FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)
+  INNER JOIN dbo.tblWRIAtos a WITH (NOLOCK) ON a.PK_Id = at.FK_tblWRIAtos_Id
+  WHERE at.FK_tblWRIRecepcaoFlagRecepcao = rec.PK_FlagRecepcao
+    AND at.FK_tblWRIRecepcaoRecepcao = rec.PK_Recepcao
+) mn
+WHERE rec.PK_FlagRecepcao = 1
+  AND rec.PK_Recepcao IN (${placeholders.join(', ')});`,
+      params,
+    );
+
+    const out: Record<string, WebriResumoFilaProtocoloDTO> = {};
+    for (const r of rows) {
+      const protocolo = parsePositiveInt(r.protocolo);
+      if (protocolo === null) continue;
+      const qtdTitulos = Math.max(0, toOptInt(r.QtdTitulos) ?? 0);
+      const qtdTitulosReg = Math.max(0, toOptInt(r.QtdTitulosReg) ?? 0);
+      const qtdAtosTotal = Math.max(0, toOptInt(r.QtdAtosTotal) ?? 0);
+      const qtdAtosRegistrados = Math.max(0, toOptInt(r.QtdAtosRegistrados) ?? 0);
+      const qtdMinutasSemRegistro = Math.max(0, toOptInt(r.QtdMinutas) ?? 0);
+
+      const dtExpiraPrn = sanitizeWebriDateOnly(r.DtExpiraPrn);
+      const dtDevolucao = sanitizeWebriDateOnly(r.DtDevolucao);
+      const dtRetirada = sanitizeWebriDateOnly(r.DtRetirada);
+      const dataUltimoRegistro = sanitizeWebriDateTimeBrt(r.DataUltimoRegistro);
+      const dtCancelamento = sanitizeWebriDateTimeBrt(r.DtCancelamento);
+      const dtCancelJudicial = sanitizeWebriDateTimeBrt(r.DtCancelJudicial);
+      const dtParalisacao = sanitizeWebriDateTimeBrt(r.DtParalisacao);
+      const dtEnvioJudicial = sanitizeWebriDateTimeBrt(r.DtEnvioJudicial);
+
+      const situacao = classifySituacao({
+        flagCancelamento: normalizeCharFlag(r.FlagCancelamento),
+        flagCancelPedParte: normalizeCharFlag(r.FlagCancelPedPArte),
+        dtCancelamento,
+        dtCancelJudicial,
+        allTitulosRegistrados: qtdTitulos > 0 && qtdTitulosReg === qtdTitulos,
+        qtdAtosTotal: Math.max(qtdAtosTotal, qtdAtosRegistrados),
+        flagExpiraPrn: normalizeCharFlag(r.FlagExpiraPrn),
+        nuncaExpira: toBool(r.NuncaExpira),
+        dtExpiraPrn,
+        dtParalisacao,
+        dtEnvioJudicial,
+        duvida: toBool(r.Duvida),
+        flagRetirada: normalizeCharFlag(r.FlagRetirada),
+        dtRetirada,
+        dtDevolucao,
+        hojeBrt,
+      });
+
+      const valorTotalDeposito = toOptNumber(r.VlrTotalDeposito);
+      const saldoDisponivel = Math.max(0, toOptNumber(r.Saldo));
+      const valorTotalMinutas = Math.max(0, toOptNumber(r.SomaValorMinutas));
+      const valorComplementoPendente = Math.max(
+        0,
+        Number((valorTotalMinutas - saldoDisponivel).toFixed(2)),
+      );
+      const enviarCustasArisp = toBool(r.EnviarCustasArisp);
+
+      let faseOperacionalWebri: Exclude<FaseOperacionalProtocoloWebri, 'NAO_ENCONTRADO'>;
+      if (situacao !== 'ABERTO') {
+        faseOperacionalWebri = situacao;
+      } else if (qtdMinutasSemRegistro > 0) {
+        if (valorTotalMinutas > 0) {
+          faseOperacionalWebri =
+            valorComplementoPendente > 0
+              ? 'AGUARDANDO_COMPLEMENTO_DEPOSITO'
+              : 'MINUTA_PRONTA_DEPOSITO_COBERTO';
+        } else {
+          faseOperacionalWebri = 'MINUTA_EM_DIGITACAO';
+        }
+      } else {
+        faseOperacionalWebri = 'EM_ANALISE';
+      }
+
+      out[String(protocolo)] = {
+        protocolo,
+        situacao,
+        faseOperacionalWebri,
+        qtdMinutasSemRegistro,
+        qtdAtosRegistrados: Math.max(qtdAtosTotal, qtdAtosRegistrados),
+        valorTotalDeposito,
+        saldoDisponivel,
+        valorTotalMinutas,
+        valorComplementoPendente,
+        enviarCustasArisp,
+        dtExpiraPrn,
+        dtDevolucao,
+        dataUltimoRegistro,
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }

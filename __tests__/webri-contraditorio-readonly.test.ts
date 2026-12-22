@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   consultarContraditorioAoVivoWebriReadOnly,
+  consultarSituacaoLoteWebriReadOnly,
   sanitizeWebriDateOnly,
   sanitizeWebriDateTimeBrt,
   type WebriContraditorioQueryable,
@@ -8,6 +9,7 @@ import {
 
 function createMockQueryable(handlers: {
   proto?: Record<string, unknown>[];
+  minutas?: Record<string, unknown>[];
   links?: Record<string, unknown>[];
   mats?: Record<string, unknown>[];
   comp?: Record<string, unknown>[];
@@ -19,6 +21,9 @@ function createMockQueryable(handlers: {
       sqlLog.push(sqlText);
       if (sqlText.includes('FROM dbo.tblWRIRecepcao rec WITH (NOLOCK)')) {
         return handlers.proto ?? [];
+      }
+      if (sqlText.includes('FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)')) {
+        return handlers.minutas ?? [];
       }
       if (sqlText.includes('SELECT DISTINCT r.PK_Num_Livro AS matricula')) {
         return handlers.links ?? [];
@@ -130,15 +135,15 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
     expect(out.protocoloAtual?.dtExpiraReentrada).toBeNull();
     expect(out.matriculas[0]?.novoAtoAposSiplania).toBe(false);
 
-    // Auditoria estrita read-only em TODAS as queries geradas
-    expect(sqlLog.length).toBe(4);
+    // Auditoria estrita read-only em TODAS as queries geradas (Queries 1, 5, 2, 3, 4)
+    expect(sqlLog.length).toBe(5);
     for (const q of sqlLog) {
       expect(q).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
       expect(q).toContain('SET LOCK_TIMEOUT 2000;');
       expect(q).toContain('WITH (NOLOCK)');
       expect(q).not.toMatch(/\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|DROP|ALTER|CREATE|TRUNCATE)\b/i);
     }
-    const query3 = sqlLog.find((q) => q.includes('OUTER APPLY'));
+    const query3 = sqlLog.find((q) => q.includes('FROM dbo.tblWRIReal r WITH (NOLOCK)') && q.includes('OUTER APPLY'));
     expect(query3).toContain('a.DataAto IS NOT NULL');
     expect(query3).toContain("a.DataAto > '1901-12-31'");
   });
@@ -338,5 +343,301 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
     expect(out.protocoloAtual?.situacao).toBe('RETIRADO_EM_EXIGENCIA');
     expect(out.avisosDegradacao.length).toBeGreaterThan(0);
     expect(out.avisosDegradacao[0]).toContain('permissão de leitura');
+  });
+
+  it('detecta 652756 como AGUARDANDO_COMPLEMENTO_DEPOSITO com semáforo VERDE quando minuta tem custas acima do saldo', async () => {
+    const { queryable } = createMockQueryable({
+      proto: [
+        {
+          PK_FlagRecepcao: 1,
+          PK_Recepcao: 652756,
+          NumPrenotacao: 652756,
+          ProtocoloEntidade: 'AC017083892',
+          FlagRetirada: 'N',
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagExpiraPrn: ' ',
+          TipoPrenotacao: 1,
+          DtExpiraPrn: new Date('2027-01-11T00:00:00.000Z'),
+          VlrTotalDeposito: 80.14,
+          VlrCredito: 0,
+          Saldo: 80.14,
+          VlrTotCustas: 0,
+          EnviarCustasArisp: true,
+          PK_SeqTitulo: 1,
+          QtdAtos: 0,
+        },
+      ],
+      minutas: [
+        {
+          atoId: 5429081,
+          matricula: 247572,
+          seqAto: 6,
+          compleAto: null,
+          dataDigitacao: new Date('2026-12-17T09:46:00.000Z'),
+          impresso: false,
+          valorAtoTotal: 2001.17,
+          versao: 1,
+          dataVersao: new Date('2026-12-17T15:59:51.000Z'),
+          usuarioConfere: null,
+          usuarioVerifica: null,
+          usuarioRegistra: null,
+        },
+      ],
+      links: [{ matricula: 247572 }],
+      mats: [{ matricula: 247572, ultimoSeqAto: 5, ultimaDataAto: new Date('2026-09-10T10:00:00.000Z') }],
+      comp: [],
+    });
+
+    const out = await consultarContraditorioAoVivoWebriReadOnly(
+      {
+        numeroProtocolo: 652756,
+        matriculas: [247572],
+        ultimosAtosSiplania: { '247572': 5 },
+      },
+      { queryable, now: FIXED_NOW },
+    );
+
+    expect(out.semaforo).toBe('VERDE');
+    expect(out.matriculas[0]?.novoAtoAposSiplania).toBe(false);
+    expect(out.protocoloAtual?.faseOperacionalWebri).toBe('AGUARDANDO_COMPLEMENTO_DEPOSITO');
+    expect(out.protocoloAtual?.financeiro.valorTotalMinutas).toBe(2001.17);
+    expect(out.protocoloAtual?.financeiro.saldoDisponivel).toBe(80.14);
+    expect(out.protocoloAtual?.financeiro.valorComplementoPendente).toBe(1921.03);
+    expect(out.protocoloAtual?.financeiro.enviarCustasArisp).toBe(true);
+    expect(out.protocoloAtual?.minutasEmDigitacao).toHaveLength(1);
+    expect(out.alertas.some((a) => a.codigo === 'NOVO_ATO_APOS_SIPLANIA')).toBe(false);
+    expect(out.alertas.some((a) => a.codigo === 'AGUARDANDO_COMPLEMENTO_DEPOSITO' && a.nivel === 'INFO')).toBe(true);
+  });
+
+  it('classifica MINUTA_PRONTA_DEPOSITO_COBERTO quando saldo cobre integralmente as custas', async () => {
+    const { queryable } = createMockQueryable({
+      proto: [
+        {
+          PK_FlagRecepcao: 1,
+          PK_Recepcao: 654078,
+          FlagRetirada: 'N',
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagExpiraPrn: ' ',
+          DtExpiraPrn: new Date('2027-01-21T00:00:00.000Z'),
+          VlrTotalDeposito: 4559.16,
+          Saldo: 4559.16,
+          VlrTotCustas: 0,
+          PK_SeqTitulo: 1,
+          QtdAtos: 0,
+        },
+      ],
+      minutas: [{ atoId: 9001, matricula: 100001, seqAto: 4, valorAtoTotal: 4559.16 }],
+      links: [{ matricula: 100001 }],
+      mats: [{ matricula: 100001, ultimoSeqAto: 3 }],
+      comp: [],
+    });
+
+    const out = await consultarContraditorioAoVivoWebriReadOnly(
+      { numeroProtocolo: 654078, matriculas: [100001], ultimosAtosSiplania: { '100001': 3 } },
+      { queryable, now: FIXED_NOW },
+    );
+
+    expect(out.semaforo).toBe('VERDE');
+    expect(out.protocoloAtual?.faseOperacionalWebri).toBe('MINUTA_PRONTA_DEPOSITO_COBERTO');
+    expect(out.protocoloAtual?.financeiro.valorComplementoPendente).toBe(0);
+  });
+
+  it('classifica MINUTA_EM_DIGITACAO quando minuta existe mas custas ainda não foram calculadas', async () => {
+    const { queryable } = createMockQueryable({
+      proto: [
+        {
+          PK_FlagRecepcao: 1,
+          PK_Recepcao: 653609,
+          FlagRetirada: 'N',
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagExpiraPrn: ' ',
+          DtExpiraPrn: new Date('2027-01-18T00:00:00.000Z'),
+          VlrTotalDeposito: 80.14,
+          Saldo: 80.14,
+          VlrTotCustas: 0,
+          PK_SeqTitulo: 1,
+          QtdAtos: 0,
+        },
+      ],
+      minutas: [{ atoId: 9002, matricula: 100002, seqAto: 2, valorAtoTotal: 0 }],
+      links: [{ matricula: 100002 }],
+      mats: [{ matricula: 100002, ultimoSeqAto: 1 }],
+      comp: [],
+    });
+
+    const out = await consultarContraditorioAoVivoWebriReadOnly(
+      { numeroProtocolo: 653609, matriculas: [100002], ultimosAtosSiplania: { '100002': 1 } },
+      { queryable, now: FIXED_NOW },
+    );
+
+    expect(out.semaforo).toBe('VERDE');
+    expect(out.protocoloAtual?.faseOperacionalWebri).toBe('MINUTA_EM_DIGITACAO');
+    expect(out.protocoloAtual?.minutasEmDigitacao).toHaveLength(1);
+  });
+
+  it('mantém VERMELHO e novoAtoAposSiplania=true quando há ato efetivamente registrado (DataAto válida)', async () => {
+    const { queryable } = createMockQueryable({
+      proto: [
+        {
+          PK_FlagRecepcao: 1,
+          PK_Recepcao: 654310,
+          FlagRetirada: 'N',
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagExpiraPrn: ' ',
+          DtExpiraPrn: new Date('2027-01-21T00:00:00.000Z'),
+          PK_SeqTitulo: 1,
+          QtdAtos: 0,
+        },
+      ],
+      minutas: [],
+      links: [{ matricula: 266368 }],
+      mats: [
+        {
+          matricula: 266368,
+          ultimoSeqAto: 11,
+          ultimaDataAto: new Date('2026-12-14T15:00:00.000Z'),
+          ultimaDataDigitacao: new Date('2026-12-14T12:00:00.000Z'),
+        },
+      ],
+      comp: [],
+    });
+
+    const out = await consultarContraditorioAoVivoWebriReadOnly(
+      { numeroProtocolo: 654310, matriculas: [266368], ultimosAtosSiplania: { '266368': 10 } },
+      { queryable, now: FIXED_NOW },
+    );
+
+    expect(out.semaforo).toBe('VERMELHO');
+    expect(out.matriculas[0]?.novoAtoAposSiplania).toBe(true);
+    expect(out.alertas.some((a) => a.codigo === 'NOVO_ATO_APOS_SIPLANIA')).toBe(true);
+  });
+
+  it('consultarSituacaoLoteWebriReadOnly classifica corretamente todas as fases operacionais reais em 1 query', async () => {
+    const sqlLog: string[] = [];
+    const queryable: WebriContraditorioQueryable = {
+      async query(sqlText) {
+        sqlLog.push(sqlText);
+        return [
+          {
+            protocolo: 652756,
+            DtExpiraPrn: new Date('2027-01-11T00:00:00.000Z'),
+            FlagRetirada: 'N',
+            FlagCancelamento: ' ',
+            FlagCancelPedPArte: 'N',
+            FlagExpiraPrn: ' ',
+            NuncaExpira: false,
+            Duvida: false,
+            VlrTotalDeposito: 80.14,
+            Saldo: 80.14,
+            EnviarCustasArisp: true,
+            QtdTitulos: 1,
+            QtdTitulosReg: 0,
+            QtdAtosTotal: 0,
+            QtdMinutas: 1,
+            QtdAtosRegistrados: 0,
+            SomaValorMinutas: 2001.17,
+          },
+          {
+            protocolo: 654332,
+            DtExpiraPrn: new Date('2027-01-26T00:00:00.000Z'),
+            FlagRetirada: 'N',
+            FlagCancelamento: ' ',
+            FlagCancelPedPArte: 'N',
+            FlagExpiraPrn: ' ',
+            VlrTotalDeposito: 2049.7,
+            Saldo: 2049.7,
+            QtdTitulos: 1,
+            QtdTitulosReg: 0,
+            QtdAtosTotal: 0,
+            QtdMinutas: 2,
+            QtdAtosRegistrados: 0,
+            SomaValorMinutas: 2041.22,
+          },
+          {
+            protocolo: 654353,
+            DtExpiraPrn: new Date('2027-01-26T00:00:00.000Z'),
+            FlagRetirada: 'N',
+            FlagCancelamento: ' ',
+            FlagCancelPedPArte: 'N',
+            FlagExpiraPrn: ' ',
+            VlrTotalDeposito: 88.62,
+            Saldo: 88.62,
+            QtdTitulos: 1,
+            QtdTitulosReg: 0,
+            QtdAtosTotal: 0,
+            QtdMinutas: 1,
+            QtdAtosRegistrados: 0,
+            SomaValorMinutas: 0,
+          },
+          {
+            protocolo: 600237,
+            DtExpiraPrn: null,
+            FlagRetirada: 'N',
+            FlagCancelamento: ' ',
+            FlagCancelPedPArte: 'N',
+            FlagExpiraPrn: ' ',
+            QtdTitulos: 1,
+            QtdTitulosReg: 1,
+            QtdAtosTotal: 0, // WebRI às vezes deixa tblWRITitulos.QtdAtos = 0 mesmo registrado!
+            QtdMinutas: 0,
+            QtdAtosRegistrados: 1,
+            SomaValorMinutas: 0,
+            DataUltimoRegistro: new Date('2025-07-22T17:28:00.000Z'),
+          },
+          {
+            protocolo: 654001,
+            DtExpiraPrn: new Date('2027-01-10T00:00:00.000Z'),
+            FlagRetirada: 'S',
+            FlagCancelamento: ' ',
+            FlagCancelPedPArte: 'N',
+            FlagExpiraPrn: ' ',
+            QtdTitulos: 1,
+            QtdTitulosReg: 0,
+            QtdAtosTotal: 0,
+            QtdMinutas: 0,
+            QtdAtosRegistrados: 0,
+            SomaValorMinutas: 0,
+            DtDevolucao: new Date('2026-12-19T00:00:00.000Z'),
+          },
+          {
+            protocolo: 654999,
+            DtExpiraPrn: new Date('2027-01-26T00:00:00.000Z'),
+            FlagRetirada: 'N',
+            FlagCancelamento: ' ',
+            FlagCancelPedPArte: 'N',
+            FlagExpiraPrn: ' ',
+            QtdTitulos: 1,
+            QtdTitulosReg: 0,
+            QtdAtosTotal: 0,
+            QtdMinutas: 0,
+            QtdAtosRegistrados: 0,
+            SomaValorMinutas: 0,
+          },
+        ];
+      },
+    };
+
+    const map = await consultarSituacaoLoteWebriReadOnly(
+      [652756, 654332, 654353, 600237, 654001, 654999],
+      { queryable, now: FIXED_NOW },
+    );
+
+    expect(sqlLog).toHaveLength(1);
+    expect(sqlLog[0]).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
+    expect(sqlLog[0]).toContain('SET LOCK_TIMEOUT 2000;');
+    expect(sqlLog[0]).toContain('WITH (NOLOCK)');
+    expect(sqlLog[0]).not.toMatch(/\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|DROP|ALTER|CREATE|TRUNCATE)\b/i);
+
+    expect(map['652756']?.faseOperacionalWebri).toBe('AGUARDANDO_COMPLEMENTO_DEPOSITO');
+    expect(map['652756']?.valorComplementoPendente).toBe(1921.03);
+    expect(map['654332']?.faseOperacionalWebri).toBe('MINUTA_PRONTA_DEPOSITO_COBERTO');
+    expect(map['654353']?.faseOperacionalWebri).toBe('MINUTA_EM_DIGITACAO');
+    expect(map['600237']?.faseOperacionalWebri).toBe('REGISTRADO');
+    expect(map['654001']?.faseOperacionalWebri).toBe('RETIRADO_EM_EXIGENCIA');
+    expect(map['654999']?.faseOperacionalWebri).toBe('EM_ANALISE');
   });
 });
