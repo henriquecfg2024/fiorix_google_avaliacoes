@@ -87,6 +87,7 @@ import {
   classificarFiltroPreQualificacao,
   classificarOnusAtivoMatricula,
   corresponderTransmitenteComTitular,
+  ehExameSecaoFApenasGravameRealQuitacao,
   executarPreAnaliseTituloMatricula,
   formatarResumoParecerParaTrilha,
   isPreQualificacaoDesatualizada,
@@ -3331,7 +3332,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   });
 
   it('motor v4: elimina os 5 falsos bloqueios reais preservando todas as travas de segurança', () => {
-    expect(PRE_ANALISE_MOTOR_VERSAO).toBe(4);
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBeGreaterThanOrEqual(4);
     expect(normalizarCorExameIa('Vermelha')).toBe('VERMELHO');
     expect(normalizarCorExameIa('amarela')).toBe('AMARELO');
     expect(normalizarCorExameIa('Verde')).toBe('VERDE');
@@ -3980,5 +3981,395 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
         (d) => d.fator === 'CONTINUIDADE' && d.severidade === 'CRITICO',
       ),
     ).toBe(true);
+  });
+
+  it('motor v5: corrige falsos bloqueios (654312, 654316/654299) e preserva travas reais (654318 e ônus judiciais)', () => {
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBe(5);
+
+    const baseWebriVerde = (protocolo: number, mat: number) => ({
+      webriOk: true,
+      consultadoEm: '2026-12-22T18:45:00Z',
+      duracaoMs: 25,
+      semaforo: 'VERDE' as const,
+      protocoloConsultado: protocolo,
+      siplaniaRoboAtualizadoEm: '2026-12-22T18:00:00Z',
+      matriculasConsultadas: [mat],
+      protocoloAtual: null,
+      matriculas: [],
+      concorrentes: [],
+      alertas: [],
+      avisosDegradacao: [],
+    });
+
+    const baseProc = (id: number, protocolo: string, mat: string, natureza: string, resumo: unknown) => ({
+      id,
+      webriIdentificador: null,
+      protocoloLocal: Number(protocolo),
+      numeroProtocoloExterno: protocolo,
+      naturezaDescricao: natureza,
+      naturezaSiplanId: null,
+      roboStatus: 'concluido',
+      roboAtualizadoEm: '2026-12-22T18:00:00Z',
+      dataBaseProtocolo: '2026-12-22',
+      dataLimiteValidade: '2027-01-21',
+      dataLimiteTemPendencia: false,
+      encerradoEm: null,
+      temResumoEscritura: true,
+      matriculas: [mat],
+      resumoEscrituraJson: resumo,
+      verificacoesRoboJson: null,
+      resumoEscrituraExtraidoEm: null,
+    });
+
+    // 1) Positivo 654312 — mesma pessoa nos dois polos (herdeira Outorgante sem % e Outorgada 100%)
+    const resumo654312 = {
+      NegocioJuridicoPrincipal: 'Adjudicação por óbito',
+      Imoveis: [{ Matricula: '241797', Descricao: 'Parte ideal de 20% da casa' }],
+      Vendedores: [
+        { Nome: 'LAURA MUNIZ PALOMARES', PapelPessoa: 'Outorgante', Documentos: [{ Tipo: 'CPF', Numero: '53988194883' }] },
+        { Nome: 'ROGERIO GONÇALVES PALOMARES', PapelPessoa: 'Outorgante', PapelWebRI: 'transmitente', Documentos: [{ Tipo: 'CPF', Numero: '21672599806' }] },
+      ],
+      Compradores: [
+        { Nome: 'LAURA MUNIZ PALOMARES', PapelPessoa: 'Outorgado', PercentualTransacao: '100%', Documentos: [{ Tipo: 'CPF', Numero: '53988194883' }] },
+      ],
+    };
+    const atos654312 = [
+      {
+        id: 2700,
+        tipoAto: 'Registro',
+        livro: '2',
+        sequencia: '6',
+        origemRegistro: null,
+        sreiAtoCatalogoId: 4,
+        dataRegistro: null,
+        registradoEm: null,
+        matriculaRef: '241797',
+        custas: null,
+        notaRegistroTexto: null,
+        ultimaVersaoTexto: null,
+        ultimaVersaoOrigem: null,
+        ultimaVersaoEm: null,
+        participantes: [
+          { TipoParticipacao: 'Outorgante', Nome: 'LAURA MUNIZ PALOMARES', Documentos: [{ Tipo: 'CPF', Numero: '53988194883' }] },
+          { TipoParticipacao: 'Outorgante', PercentualTransacao: '10%', Nome: 'ROGERIO GONÇALVES PALOMARES', Documentos: [{ Tipo: 'CPF', Numero: '21672599806' }] },
+          { TipoParticipacao: 'Outorgado', PercentualTransacao: '100%', Nome: 'LAURA MUNIZ PALOMARES', Documentos: [{ Tipo: 'CPF', Numero: '53988194883' }] },
+        ],
+      },
+    ];
+
+    const parsed654312 = extrairExtratoContraditorio(resumo654312, atos654312);
+    const lauraTr = parsed654312.partes.find((p) => p.nome === 'LAURA MUNIZ PALOMARES' && p.polo === 'transmitente');
+    const lauraAdq = parsed654312.partes.find((p) => p.nome === 'LAURA MUNIZ PALOMARES' && p.polo === 'adquirente');
+    expect(lauraTr?.percentual).toBeNull();
+    expect(lauraAdq?.percentual).toBe('100%');
+
+    const res654312 = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: baseProc(3391, '654312', '241797', 'Escritura de Partilha', resumo654312),
+        documentos: [{ id: 23604, recepcaoProcessosId: 3391, nomeArquivo: 'traslado_partilha.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 6 }],
+        matriculas: [
+          {
+            numeroMatricula: '241797',
+            matriculaId: null,
+            ordem: 1,
+            origem: 'contraditorio',
+            totalAtos: 6,
+            ultimoAtoSequencia: 5,
+            ultimoAtoNumeroTipo: 'R.05',
+            ultimoAtoSequenciaWebri: 5,
+            dataConsultaWebri: null,
+            titulares: [
+              { nome: 'ROGERIO GONÇALVES PALOMARES', documento: '21672599806', tipoDocumento: 'CPF', percentual: '10%', dataAtualizacao: null },
+            ],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: atos654312,
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: baseWebriVerde(654312, 241797),
+    });
+    expect(res654312.veredito).toBe('EXIGENCIAS_DETECTADAS');
+    expect(res654312.divergencias.some((d) => d.titulo.includes('ultrapassa 100%'))).toBe(false);
+    expect(res654312.divergencias.some((d) => d.titulo.includes('ITCMD'))).toBe(true);
+
+    // Negativo de segurança: dois transmitentes distintos somando 110% (mesmo polo) -> BLOQUEIO
+    const resExcessoReal = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: baseProc(9991, '659991', '241797', 'Compra e Venda', {
+          Vendedores: [
+            { Nome: 'TRANSMITENTE A', PapelPessoa: 'Outorgante', PercentualTransacao: '60%', Documentos: [{ Tipo: 'CPF', Numero: '21672599806' }] },
+            { Nome: 'TRANSMITENTE B', PapelPessoa: 'Outorgante', PercentualTransacao: '50%', Documentos: [{ Tipo: 'CPF', Numero: '53988194883' }] },
+          ],
+          Compradores: [
+            { Nome: 'COMPRADOR C', PapelPessoa: 'Outorgado', PercentualTransacao: '100%', Documentos: [{ Tipo: 'CPF', Numero: '00427138973' }] },
+          ],
+        }),
+        documentos: [{ id: 1, recepcaoProcessosId: 9991, nomeArquivo: 'titulo.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 1 }],
+        matriculas: [
+          {
+            numeroMatricula: '241797',
+            matriculaId: null,
+            ordem: 1,
+            origem: 'contraditorio',
+            totalAtos: 5,
+            ultimoAtoSequencia: 5,
+            ultimoAtoNumeroTipo: 'R.05',
+            ultimoAtoSequenciaWebri: 5,
+            dataConsultaWebri: null,
+            titulares: [
+              { nome: 'TRANSMITENTE A', documento: '21672599806', tipoDocumento: 'CPF', percentual: '60%', dataAtualizacao: null },
+              { nome: 'TRANSMITENTE B', documento: '53988194883', tipoDocumento: 'CPF', percentual: '50%', dataAtualizacao: null },
+            ],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: [],
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: baseWebriVerde(659991, 241797),
+    });
+    expect(resExcessoReal.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+    expect(
+      resExcessoReal.divergencias.some(
+        (d) => d.severidade === 'CRITICO' && d.titulo.includes('ultrapassa 100%') && d.titulo.includes('110.00%'),
+      ),
+    ).toBe(true);
+
+    // 2) Positivo 654316 / 654299 — SEÇÃO F vermelha apenas por AF com Interveniente Quitante SPDA
+    const respostaSecaoFSpda =
+      'Não localizado ônus não impeditivo do tipo hipoteca convencional, penhora em execução comum, arresto, servidão, usufruto ou arrolamento fiscal incidente sobre o imóvel. | Consta da matrícula 80.594 a alienação fiduciária registrada sob R.06 em favor da SPDA HABITAÇÃO - FIDC. Não há penhora em execução fiscal, cláusula de inalienabilidade, hipoteca cedular rural, hipoteca do SFH, indisponibilidade averbada ou sequestro criminal. | Não localizado requerimento do interessado nem autorização do credor fiduciário com firma reconhecida para cancelamento prévio da alienação fiduciária R.06 (arts. 250 e 251 da LRP). O título prevê na cláusula 2.2 que o INTERVENIENTE QUITANTE autoriza o cancelamento do ônus. | Não localizada averbação de extensão de garantia, intimação, consolidação ou leilão.';
+
+    expect(
+      ehExameSecaoFApenasGravameRealQuitacao({
+        titulo: 'Compra e Venda - SEÇÃO F — ÔNUS E GRAVAMES',
+        respostaIa: respostaSecaoFSpda,
+        totalIndisponibilidadesImpeditivas: 0,
+      }),
+    ).toBe(true);
+
+    const buildCasoSecaoF = (params: {
+      respostaF: string;
+      indisponibilidadesAtivas?: Array<{
+        tipo: string;
+        categoria: string;
+        nomeTitular: string | null;
+        descricao: string;
+        atoReferencia: string;
+        textoAtoCompleto: string | null;
+        ativa: boolean;
+        dataAtualizacao: string | null;
+      }>;
+    }) =>
+      executarPreAnaliseTituloMatricula({
+        dossie: {
+          processo: baseProc(3364, '654316', '80594', 'Instrumento Particular com Força Escritura Pública', {
+            Vendedores: [
+              { Nome: 'WILCILENE RIBEIRO MELO', PapelPessoa: 'Outorgante', PapelWebRI: 'transmitente', Documentos: [{ Tipo: 'CPF', Numero: '26073763867' }] },
+            ],
+            Compradores: [
+              { Nome: 'GEOVANNI VIEIRA DOS SANTOS', PapelPessoa: 'Outorgado', PapelWebRI: 'adquirente', Documentos: [{ Tipo: 'CPF', Numero: '54004812801' }] },
+            ],
+          }),
+          documentos: [{ id: 23436, recepcaoProcessosId: 3364, nomeArquivo: '654316_titulo.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 19 }],
+          matriculas: [
+            {
+              numeroMatricula: '80594',
+              matriculaId: null,
+              ordem: 1,
+              origem: 'contraditorio',
+              totalAtos: 11,
+              ultimoAtoSequencia: 10,
+              ultimoAtoNumeroTipo: 'AV.10',
+              ultimoAtoSequenciaWebri: 10,
+              dataConsultaWebri: null,
+              titulares: [
+                { nome: 'WILCILENE RIBEIRO MELO', documento: '26073763867', tipoDocumento: 'CPF', percentual: '100%', dataAtualizacao: null },
+              ],
+              indisponibilidadesAtivas: params.indisponibilidadesAtivas ?? [
+                { tipo: 'IMOVEL', categoria: 'ONUS', nomeTitular: null, descricao: 'Alienação fiduciária em garantia à SPDA HABITAÇÃO.', atoReferencia: 'R.06', textoAtoCompleto: null, ativa: true, dataAtualizacao: null },
+              ],
+              indisponibilidadesBaixadas: [],
+              filiacoes: [],
+            },
+          ],
+          contraditorios: [],
+          exameMaisRecente: {
+            id: 1,
+            naturezaNome: 'Compra e Venda',
+            statusGeral: 'Reprovado',
+            resumoTexto: null,
+            geradoNotaDevolutiva: false,
+            geradoNotaRegistro: false,
+            totalPerguntas: 2,
+            perguntasCorretas: 0,
+            perguntasIncorretas: 2,
+            perguntasAtencao: 0,
+            resumoDesatualizado: false,
+            resumoGeradoEm: null,
+            perguntas: [
+              {
+                id: 1,
+                ordem: 1,
+                perguntaTitulo: 'Compra e Venda - SEÇÃO F — ÔNUS E GRAVAMES',
+                perguntaTexto: null,
+                perguntaObrigatoria: true,
+                cor: 'Vermelha',
+                respostaIa: params.respostaF,
+                documentoEncontrado: 'Análise_Matrícula_80594.txt',
+                paginaEncontrado: 1,
+                trechoDocumento: null,
+                gerarAverbacao: false,
+              },
+              {
+                id: 2,
+                ordem: 2,
+                perguntaTitulo: 'Compra e Venda - SEÇÃO H — TRIBUTOS, CERTIDÕES E DECLARAÇÕES',
+                perguntaTexto: null,
+                perguntaObrigatoria: true,
+                cor: 'Vermelha',
+                respostaIa: 'Não localizado comprovante quitado de ITBI.',
+                documentoEncontrado: '654316_titulo.pdf',
+                paginaEncontrado: 13,
+                trechoDocumento: null,
+                gerarAverbacao: false,
+              },
+            ],
+          },
+          pendencias: [],
+          atos: [],
+          vvrResultados: [],
+          avisosDegradacao: [],
+        },
+        contraditorioWebri: baseWebriVerde(654316, 80594),
+      });
+
+    const res654316 = buildCasoSecaoF({ respostaF: respostaSecaoFSpda });
+    expect(res654316.veredito).toBe('EXIGENCIAS_DETECTADAS');
+    expect(
+      res654316.divergencias.some(
+        (d) =>
+          d.origem === 'EXAME_IA' &&
+          d.fator === 'DISPONIBILIDADE' &&
+          d.severidade === 'ATENCAO' &&
+          d.incluirNaNota === true &&
+          d.titulo.includes('SEÇÃO F'),
+      ),
+    ).toBe(true);
+    expect(res654316.exigenciasSugeridas.some((e) => e.titulo.includes('SEÇÃO F'))).toBe(true);
+
+    // Negativos de segurança para SEÇÃO F — TODOS devem manter BLOQUEIO_PRIORIDADE_OU_ONUS
+    const resPenhoraFiscal = buildCasoSecaoF({
+      respostaF: 'Alienação fiduciária R.06. Consta penhora em execução fiscal da União (AV.08).',
+      indisponibilidadesAtivas: [],
+    });
+    expect(resPenhoraFiscal.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+
+    const resAdversativaCnib = buildCasoSecaoF({
+      respostaF: 'Alienação fiduciária R.06. Não há penhora, mas consta indisponibilidade CNIB averbada (AV.09).',
+      indisponibilidadesAtivas: [],
+    });
+    expect(resAdversativaCnib.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+
+    const resConsolidacaoLeilao = buildCasoSecaoF({
+      respostaF: 'Alienação fiduciária R.06 com consolidação da propriedade em favor do credor (AV.09) e leilão designado.',
+      indisponibilidadesAtivas: [],
+    });
+    expect(resConsolidacaoLeilao.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+
+    const resLv2Indisponibilidade = buildCasoSecaoF({
+      respostaF: respostaSecaoFSpda,
+      indisponibilidadesAtivas: [
+        { tipo: 'INDISPONIBILIDADE', categoria: 'INDISPONIBILIDADE', nomeTitular: 'WILCILENE', descricao: 'Ordem CNIB ativa.', atoReferencia: 'AV.11', textoAtoCompleto: null, ativa: true, dataAtualizacao: null },
+      ],
+    });
+    expect(resLv2Indisponibilidade.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+
+    // 3) Negativo de segurança 654318 — prioridade WebRI em matrícula divergente do título
+    const res654318 = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: baseProc(3367, '654318', '86960', 'Instrumento Particular com Força Escritura Pública', {
+          Imoveis: [{ Matricula: '86960', Descricao: 'Apto 34-C' }],
+          Vendedores: [
+            { Nome: 'KATIA AZEVEDO DA SILVA', PapelPessoa: 'Outorgante', PapelWebRI: 'transmitente', Documentos: [{ Tipo: 'CPF', Numero: '00427138973' }] },
+          ],
+          Compradores: [
+            { Nome: 'VITORIA BEATRIZ', PapelPessoa: 'Outorgado', PapelWebRI: 'adquirente', Documentos: [{ Tipo: 'CPF', Numero: '49727145817' }] },
+          ],
+        }),
+        documentos: [{ id: 23460, recepcaoProcessosId: 3367, nomeArquivo: '654318_titulo.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 19 }],
+        matriculas: [
+          {
+            numeroMatricula: '86960',
+            matriculaId: null,
+            ordem: 1,
+            origem: 'contraditorio',
+            totalAtos: 7,
+            ultimoAtoSequencia: 6,
+            ultimoAtoNumeroTipo: 'R.06',
+            ultimoAtoSequenciaWebri: 6,
+            dataConsultaWebri: null,
+            titulares: [
+              { nome: 'KATIA AZEVEDO DA SILVA', documento: '00427138973', tipoDocumento: 'CPF', percentual: '100%', dataAtualizacao: null },
+            ],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: [],
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: {
+        ...baseWebriVerde(654318, 86960),
+        semaforo: 'VERMELHO',
+        matriculasConsultadas: [86960, 88210],
+        concorrentes: [
+          {
+            matricula: 88210,
+            protocolo: 654317,
+            numPrenotacao: 654317,
+            protocoloEntidade: null,
+            situacao: 'ABERTO',
+            ativo: true,
+            relacaoComAtual: 'ANTERIOR_PRIORITARIO',
+            tipoPrenotacao: 1,
+            tipoPrenotacaoDesc: 'PRENOTADO',
+            tipoEspecialBloqueio: false,
+            dtRecep: '2026-12-22T11:21:00-03:00',
+            dtPrenotacao: '2026-12-22T11:21:00-03:00',
+            dtExpiraPrn: '2027-01-26',
+            dtRetirada: null,
+            dtDevolucao: null,
+            dataUltimoRegistro: null,
+            entrouAposRoboSiplania: false,
+          },
+        ],
+      },
+    });
+    expect(res654318.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+    const div654318 = res654318.divergencias.find(
+      (d) => d.origem === 'WEBRI_AO_VIVO' && d.severidade === 'CRITICO',
+    );
+    expect(div654318?.titulo).toContain('654317');
+    expect(div654318?.titulo).toContain('88210');
+    expect(div654318?.detalhe).toContain('não figura no dossiê/extrato do título');
+    expect(div654318?.detalhe).toContain('86960');
   });
 });

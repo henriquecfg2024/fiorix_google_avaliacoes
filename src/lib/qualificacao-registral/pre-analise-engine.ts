@@ -49,7 +49,7 @@ import {
  * Incrementar sempre que regras de correspondência/continuidade mudarem para
  * invalidar automaticamente caches salvos de versões anteriores.
  */
-export const PRE_ANALISE_MOTOR_VERSAO = 4;
+export const PRE_ANALISE_MOTOR_VERSAO = 5;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'
@@ -1031,6 +1031,70 @@ export function classificarOnusAtivoMatricula(ind: {
   };
 }
 
+const REGEX_SECAO_F_TITULO = /(SECAO F|ONUS E GRAVAMES|\bONUS\b|\bGRAVAMES\b)/;
+const REGEX_SECAO_F_GRAVAME_CONTRATUAL_QUITACAO =
+  /(ALIENACAO FIDUCIARIA|PROPRIEDADE FIDUCIARIA|CREDOR FIDUCIARIO|INTERVENIENTE QUITANTE|HIPOTECA CONVENCIONAL|HIPOTECA ESPECIAL|CANCELAMENTO.*R\.?\s*0?\d|TERMO DE QUITACAO|ARTS\.?\s*250)/;
+const REGEX_SECAO_F_IMPEDITIVO_JUDICIAL =
+  /(INDISPONIBILIDADE|\bCNIB\b|CONSTRIJUD|PENHORA|ARRESTO|SEQUESTRO|BLOQUEIO JUDICIAL|ORDEM JUDICIAL|INALIENABILIDADE|IMPENHORABILIDADE|HIPOTECA CEDULAR|HIPOTECA DO SFH|CONSOLIDACAO DA PROPRIEDADE|INTIMACAO.*CONSOLIDACAO|LEILAO|PROMESSA DE COMPRA E VENDA REGISTRADA)/;
+const REGEX_SECAO_F_NEGACAO_PREVIA =
+  /(NAO LOCALIZAD|NAO HA\b|NAO FORAM LOCALIZAD|NAO CONSTA|NAO SE ENQUADRA|INEXIST|LIVRE DE|SEM AVERBACAO DE|CANCELAD[AO]S?\b)/;
+
+/**
+ * Verifica de forma estritamente conservadora se uma pergunta vermelha da Seção F
+ * (Ônus e Gravames) trata apenas de gravame real contratual/quitação (ex.: AF com
+ * interveniente quitante ou hipoteca em cancelamento), sem nenhum ônus judicial
+ * impeditivo afirmado em qualquer oração da resposta.
+ */
+export function ehExameSecaoFApenasGravameRealQuitacao(params: {
+  titulo: string;
+  respostaIa: string | null | undefined;
+  totalIndisponibilidadesImpeditivas: number;
+}): boolean {
+  if (params.totalIndisponibilidadesImpeditivas > 0) {
+    return false;
+  }
+
+  const tituloNorm = normalizarNomeComparacao(params.titulo);
+  if (!REGEX_SECAO_F_TITULO.test(tituloNorm)) {
+    return false;
+  }
+
+  const respostaRaw = String(params.respostaIa || '').trim();
+  if (!respostaRaw) {
+    return false;
+  }
+
+  const respNorm = normalizarNomeComparacao(respostaRaw);
+  if (!REGEX_SECAO_F_GRAVAME_CONTRATUAL_QUITACAO.test(respNorm)) {
+    return false;
+  }
+
+  const frases = respostaRaw
+    .split(/[|\n;]+|(?<=[.!?])\s+(?=[A-ZÁÀÂÃÉÊÍÓÔÕÚÇ])/g)
+    .map((f) => f.trim())
+    .filter(Boolean);
+
+  for (const frase of frases) {
+    const fraseNorm = normalizarNomeComparacao(frase);
+    if (!fraseNorm) continue;
+    const clausulas = fraseNorm
+      .split(/,?\s+\b(?:MAS|POREM|CONTUDO|ENTRETANTO|TODAVIA|EXCETO|SALVO|RESSALVADO)\b\s*/g)
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    for (const clausula of clausulas) {
+      const impMatch = REGEX_SECAO_F_IMPEDITIVO_JUDICIAL.exec(clausula);
+      if (!impMatch) continue;
+      const negMatch = REGEX_SECAO_F_NEGACAO_PREVIA.exec(clausula);
+      if (!negMatch || negMatch.index >= impMatch.index) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
 export function executarPreAnaliseTituloMatricula(params: {
   dossie: QualificacaoDossieDTO;
   contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
@@ -1226,6 +1290,21 @@ export function executarPreAnaliseTituloMatricula(params: {
           codigoModelo7Ri: 'DISP-001',
         });
       } else {
+        const matsTituloMap = new Map<string, string>();
+        for (const m of dossie.matriculas || []) {
+          const k = normalizarMatriculaChave(m.numeroMatricula);
+          if (k && !matsTituloMap.has(k)) matsTituloMap.set(k, m.numeroMatricula);
+        }
+        for (const im of extrato.imoveis || []) {
+          const k = normalizarMatriculaChave(im.matricula);
+          if (k && im.matricula && !matsTituloMap.has(k)) matsTituloMap.set(k, im.matricula);
+        }
+        const matChaveWebri = normalizarMatriculaChave(String(matNum));
+        const avisoVinculoDivergente =
+          matsTituloMap.size > 0 && !matsTituloMap.has(matChaveWebri)
+            ? ` Atenção: a Mat. ${matNum} consta vinculada ao protocolo no WebRI, mas não figura no dossiê/extrato do título (${Array.from(matsTituloMap.values()).join(', ')}). Confira na recepção do WebRI se houve vínculo indevido de matrícula antes de liberar a prioridade.`
+            : '';
+
         pushDiv({
           fator: 'DISPONIBILIDADE',
           severidade: 'CRITICO',
@@ -1235,9 +1314,10 @@ export function executarPreAnaliseTituloMatricula(params: {
               ? `Protocolo anterior ${ordenados[0]} em aberto na Mat. ${matNum}`
               : `${ordenados.length} protocolos anteriores em aberto na Mat. ${matNum}`,
           detalhe:
-            ordenados.length === 1
+            (ordenados.length === 1
               ? 'Há título anterior ainda ativo sobre a mesma matrícula. Deve ser respeitada a ordem de prioridade da prenotação.'
-              : `Há ${ordenados.length} títulos anteriores ativos sobre a mesma matrícula (${amostra}${restante}). Deve ser respeitada a ordem de prioridade da prenotação.`,
+              : `Há ${ordenados.length} títulos anteriores ativos sobre a mesma matrícula (${amostra}${restante}). Deve ser respeitada a ordem de prioridade da prenotação.`) +
+            avisoVinculoDivergente,
           baseLegalSugerida: 'LRP arts. 186 e 191',
           referencia:
             ordenados.length === 1
@@ -2038,9 +2118,18 @@ export function executarPreAnaliseTituloMatricula(params: {
       const refParts: string[] = [];
       if (p.documentoEncontrado) refParts.push(p.documentoEncontrado);
       if (p.paginaEncontrado) refParts.push(`pág. ${p.paginaEncontrado}`);
+      const apenasGravameRealQuitacao =
+        corNorm === 'VERMELHO' &&
+        fator === 'DISPONIBILIDADE' &&
+        ehExameSecaoFApenasGravameRealQuitacao({
+          titulo: tituloBase,
+          respostaIa: p.respostaIa,
+          totalIndisponibilidadesImpeditivas,
+        });
       pushDiv({
         fator,
-        severidade: corNorm === 'VERMELHO' ? 'CRITICO' : 'ATENCAO',
+        severidade:
+          corNorm === 'VERMELHO' && !apenasGravameRealQuitacao ? 'CRITICO' : 'ATENCAO',
         origem: 'EXAME_IA',
         titulo: tituloBase.slice(0, 180),
         detalhe: (p.respostaIa || 'Ponto sinalizado no exame prévio para conferência.').slice(0, 600),

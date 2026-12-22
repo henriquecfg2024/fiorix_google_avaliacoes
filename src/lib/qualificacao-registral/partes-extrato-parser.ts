@@ -386,6 +386,11 @@ function splitFallbackNames(raw: unknown): string[] {
     .filter((part) => part.length >= 2);
 }
 
+function polosCompativeisParaMerge(a: PoloParticipacao, b: PoloParticipacao): boolean {
+  if (a === b) return true;
+  return a === 'ato' || b === 'ato';
+}
+
 function findMatchingParteIndex(
   list: ParteParticipanteDTO[],
   candidate: ParteParticipanteDTO,
@@ -396,6 +401,7 @@ function findMatchingParteIndex(
     candDigits.length === 11 || candDigits.length === 14;
 
   return list.findIndex((existing) => {
+    if (!polosCompativeisParaMerge(existing.polo, candidate.polo)) return false;
     if (candIsCpfCnpj) {
       const exDigits = onlyDigits(existing.documentoNumero);
       if (exDigits && exDigits === candDigits) return true;
