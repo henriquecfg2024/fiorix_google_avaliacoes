@@ -62,6 +62,10 @@ import {
   type RtfBlock,
 } from '@/lib/qualificacao-registral/ato-rtf-parser';
 import type { MinutaAtoDocxItem } from '@/lib/qualificacao-registral/generate-qualificacao-docx';
+import type {
+  AtoGerado7RiDTO,
+  ResultadoRedacaoMultiAto7RiDTO,
+} from '@/lib/qualificacao-registral/redator-atos-engine';
 import {
   CHECKLIST_REGISTRAL_PADRAO,
   FATORES_EXIGENCIA_META,
@@ -413,6 +417,32 @@ export function MesaQualificacaoClient({
   const [atoTextoModo, setAtoTextoModo] = useState<Record<number, 'minuta' | 'nota'>>({});
   const [atoTextoEditado, setAtoTextoEditado] = useState<Record<number, string>>({});
   const [atoEditandoId, setAtoEditandoId] = useState<number | null>(null);
+  const [redigindoAtos, setRedigindoAtos] = useState(false);
+  const [redigindoAtoId, setRedigindoAtoId] = useState<number | null>(null);
+  const [atosGeradosFiorix, setAtosGeradosFiorix] = useState<AtoGerado7RiDTO[]>([]);
+  const [resumoRedacaoIa, setResumoRedacaoIa] = useState<{
+    modeloPrincipal: string;
+    scoreMedioLinter: number;
+    promptsUtilizados: string[];
+    duracaoMs: number;
+  } | null>(null);
+  const [linterPorAtoId, setLinterPorAtoId] = useState<
+    Record<
+      number,
+      {
+        score: number;
+        valid: boolean;
+        errors: Array<{ code: string; message: string }>;
+        warnings: Array<{ code: string; message: string }>;
+        promptSlug: string | null;
+        codigoItn004: string | null;
+        modeloLlm: string;
+        pendencias: string[];
+        naoInformados: string[];
+      }
+    >
+  >({});
+  const [exportingRtfKey, setExportingRtfKey] = useState<string | null>(null);
 
   // Dossiê persistido FIORIX (histórico protegido, Checklist, Nota Devolutiva e Aprovação Nominal)
   const [dossieFiorix, setDossieFiorix] = useState<DossieFiorixCompletoDTO | null>(null);
@@ -1171,6 +1201,9 @@ export function MesaQualificacaoClient({
       setMostrarTodosConcorrentes(false);
       setAtoTextoEditado({});
       setAtoEditandoId(null);
+      setAtosGeradosFiorix([]);
+      setResumoRedacaoIa(null);
+      setLinterPorAtoId({});
       setDossieFiorix(null);
       setAnotacoes([]);
       setExportacoes([]);
@@ -1317,9 +1350,13 @@ export function MesaQualificacaoClient({
   }, [atoTextoEditado, dossie]);
 
   const obterMinutaPrincipalTexto = useCallback((): string => {
-    if (minutaConsolidada.textoConsolidado) return minutaConsolidada.textoConsolidado;
+    const novosTexto = atosGeradosFiorix
+      .filter((a) => a.atoSiplaniaId === null && a.textoMinuta.trim())
+      .map((a) => a.textoMinuta.trim());
+    const parts = [minutaConsolidada.textoConsolidado, ...novosTexto].filter(Boolean);
+    if (parts.length > 0) return parts.join('\n\n────────────────────────\n\n');
     return dossieFiorix?.minutaTexto || '';
-  }, [dossieFiorix?.minutaTexto, minutaConsolidada.textoConsolidado]);
+  }, [atosGeradosFiorix, dossieFiorix?.minutaTexto, minutaConsolidada.textoConsolidado]);
 
   const iniciarOuRetomarDossie = useCallback(async () => {
     if (!dossie || savingFiorix) return;
@@ -1787,10 +1824,171 @@ export function MesaQualificacaoClient({
     [dossie, dossieFiorix, exportingDocxKey, showFiorixFeedback],
   );
 
+  const redigirAtosComIa7Ri = useCallback(
+    async (opts?: {
+      atoIdsAlvo?: number[];
+      apenasIncompletosOuNovos?: boolean;
+      preferenciaModelo?: 'PRO' | 'RAPIDO';
+    }) => {
+      if (!dossie || redigindoAtos) return;
+      const singleId = opts?.atoIdsAlvo?.length === 1 ? opts.atoIdsAlvo[0] : null;
+      setRedigindoAtos(true);
+      setRedigindoAtoId(singleId);
+      setFeedbackFiorix(null);
+      try {
+        const res = await fetch('/api/qualificacao-registral/redigir-atos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: dossie.processo.id,
+            atoIdsAlvo: opts?.atoIdsAlvo,
+            apenasIncompletosOuNovos: Boolean(opts?.apenasIncompletosOuNovos),
+            preferenciaModelo: opts?.preferenciaModelo ?? 'PRO',
+            contraditorioWebri,
+            dossieSnapshot: dossie,
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as
+          | ({ ok: true } & ResultadoRedacaoMultiAto7RiDTO)
+          | { ok?: false; error?: string }
+          | null;
+        if (!res.ok || !json || !json.ok) {
+          showFiorixFeedback(
+            'err',
+            (json && 'error' in json && json.error) ||
+              'Falha ao redigir atos com IA 7º RI.',
+          );
+          return;
+        }
+
+        const novosPreWebri: AtoGerado7RiDTO[] = [];
+        const overridesUpdate: Record<number, string> = {};
+        const lintersUpdate: typeof linterPorAtoId = {};
+
+        for (const ato of json.atosGerados) {
+          if (ato.atoSiplaniaId !== null) {
+            overridesUpdate[ato.atoSiplaniaId] = ato.textoMinuta;
+            lintersUpdate[ato.atoSiplaniaId] = {
+              score: ato.linter.score,
+              valid: ato.linter.valid,
+              errors: ato.linter.errors,
+              warnings: ato.linter.warnings,
+              promptSlug: ato.promptSlugUtilizado,
+              codigoItn004: ato.codigoItn004,
+              modeloLlm: ato.modeloLlm,
+              pendencias: ato.pendenciasMarcadas,
+              naoInformados: ato.naoInformadosMarcados,
+            };
+          } else {
+            novosPreWebri.push(ato);
+          }
+        }
+
+        if (Object.keys(overridesUpdate).length > 0) {
+          setAtoTextoEditado((prev) => ({ ...prev, ...overridesUpdate }));
+        }
+        if (Object.keys(lintersUpdate).length > 0) {
+          setLinterPorAtoId((prev) => ({ ...prev, ...lintersUpdate }));
+        }
+        if (novosPreWebri.length > 0) {
+          setAtosGeradosFiorix((prev) => {
+            const byKey = new Map(prev.map((x) => [x.chaveLocal, x]));
+            for (const n of novosPreWebri) byKey.set(n.chaveLocal, n);
+            return Array.from(byKey.values()).sort((a, b) => a.ordem - b.ordem);
+          });
+        }
+        setResumoRedacaoIa({
+          modeloPrincipal: json.modeloPrincipal,
+          scoreMedioLinter: json.scoreMedioLinter,
+          promptsUtilizados: json.promptsUtilizados,
+          duracaoMs: json.duracaoMs,
+        });
+        showFiorixFeedback(
+          'ok',
+          `${json.atosGerados.length} ato(s) redigido(s) com IA 7º RI · Score Linter médio: ${json.scoreMedioLinter}/100 (${(json.duracaoMs / 1000).toFixed(1)}s). Revise antes de copiar ao Editor WebRI.`,
+        );
+      } catch {
+        showFiorixFeedback('err', 'Erro de comunicação ao redigir atos com IA 7º RI.');
+      } finally {
+        setRedigindoAtos(false);
+        setRedigindoAtoId(null);
+      }
+    },
+    [contraditorioWebri, dossie, redigindoAtos, showFiorixFeedback],
+  );
+
+  const exportarRtfWebri = useCallback(
+    async (params: {
+      key: string;
+      atos: Array<{
+        codigoAto?: string | null;
+        tipoAto?: string | null;
+        nomeNegocio?: string | null;
+        textoMinuta: string;
+      }>;
+    }) => {
+      if (!dossie || exportingRtfKey || params.atos.length === 0) return;
+      setExportingRtfKey(params.key);
+      try {
+        const res = await fetch('/api/qualificacao-registral/exportar-rtf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: dossie.processo.id,
+            numeroProtocolo:
+              dossie.processo.numeroProtocoloExterno ||
+              (dossie.processo.protocoloLocal
+                ? String(dossie.processo.protocoloLocal)
+                : String(dossie.processo.id)),
+            dataProtocolo: dossie.processo.dataBaseProtocolo
+              ? formatDateBr(dossie.processo.dataBaseProtocolo)
+              : null,
+            atos: params.atos,
+          }),
+        });
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+          showFiorixFeedback('err', errBody?.error || 'Falha ao gerar arquivo .rtf.');
+          return;
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get('content-disposition') || '';
+        const fnMatch = cd.match(/filename="([^"]+)"/i);
+        const proto =
+          dossie.processo.numeroProtocoloExterno || String(dossie.processo.id);
+        const fileName = fnMatch?.[1] || `Minuta_${proto}_WebRI.rtf`;
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = fileName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        showFiorixFeedback('ok', `Arquivo ${fileName} exportado no padrão Editor WebRI.`);
+      } catch {
+        showFiorixFeedback('err', 'Erro de comunicação ao exportar arquivo .rtf.');
+      } finally {
+        setExportingRtfKey(null);
+      }
+    },
+    [dossie, exportingRtfKey, showFiorixFeedback],
+  );
+
   const exportarTodosAtosDocx = useCallback(
     async (key: string) => {
       if (!dossie) return;
-      if (minutaConsolidada.itens.length === 0) {
+      const novosPreWebriDocx: MinutaAtoDocxItem[] = atosGeradosFiorix
+        .filter((a) => a.atoSiplaniaId === null && a.textoMinuta.trim())
+        .map((a) => ({
+          codigoAto: a.codigoPrevisto,
+          tipoAto: a.tipoAto === 'AVERBACAO' ? 'Averbação' : 'Registro',
+          nomeNegocio: a.nomeNegocio,
+          matricula: a.matricula,
+          textoOuRtf: a.textoMinuta,
+          templateIncompleto: false,
+        }));
+      if (minutaConsolidada.itens.length === 0 && novosPreWebriDocx.length === 0) {
         await exportarDocx({
           key,
           tipoDocumento: 'MINUTA_ATO',
@@ -1798,32 +1996,36 @@ export function MesaQualificacaoClient({
         });
         return;
       }
-      const atosDocx: MinutaAtoDocxItem[] = minutaConsolidada.itens.map((item) => {
-        const rawAto = dossie.atos.find((a) => a.id === item.id);
-        const partes = rawAto
-          ? parseParticipantesAto(rawAto.participantes, item.codigoAto).map((ap) => ({
-              nome: ap.nome,
-              tipoParticipacao: ap.tipoParticipacao,
-              documento: formatarDocumentoPessoa(ap.documentoTipo, ap.documentoNumero),
-            }))
-          : [];
-        return {
-          codigoAto: item.codigoAto,
-          tipoAto: item.tipoAto,
-          nomeNegocio: item.nomeNegocio,
-          matricula: item.matricula,
-          textoOuRtf: item.textoOuRtf,
-          templateIncompleto: item.templateIncompleto,
-          partesAto: partes,
-        };
-      });
+      const atosDocx: MinutaAtoDocxItem[] = [
+        ...novosPreWebriDocx.filter((a) => a.tipoAto === 'Averbação'),
+        ...minutaConsolidada.itens.map((item) => {
+          const rawAto = dossie.atos.find((a) => a.id === item.id);
+          const partes = rawAto
+            ? parseParticipantesAto(rawAto.participantes, item.codigoAto).map((ap) => ({
+                nome: ap.nome,
+                tipoParticipacao: ap.tipoParticipacao,
+                documento: formatarDocumentoPessoa(ap.documentoTipo, ap.documentoNumero),
+              }))
+            : [];
+          return {
+            codigoAto: item.codigoAto,
+            tipoAto: item.tipoAto,
+            nomeNegocio: item.nomeNegocio,
+            matricula: item.matricula,
+            textoOuRtf: item.textoOuRtf,
+            templateIncompleto: item.templateIncompleto,
+            partesAto: partes,
+          };
+        }),
+        ...novosPreWebriDocx.filter((a) => a.tipoAto !== 'Averbação'),
+      ];
       await exportarDocx({
         key,
         tipoDocumento: 'MINUTA_ATO',
         atos: atosDocx,
       });
     },
-    [dossie, dossieFiorix?.minutaTexto, exportarDocx, minutaConsolidada.itens],
+    [atosGeradosFiorix, dossie, dossieFiorix?.minutaTexto, exportarDocx, minutaConsolidada.itens],
   );
 
   const filaStats = useMemo(() => {
@@ -6227,27 +6429,252 @@ export function MesaQualificacaoClient({
                           </div>
                         </div>
 
-                        {dossie.atos.length > 1 && (
+                        {/* Barra do Motor Redator Multi-Ato FIORIX 7º RI (Pré-WebRI) */}
+                        <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2.5 text-[11px] dark:border-violet-500/30 dark:bg-violet-500/10">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="font-bold text-violet-950 dark:text-violet-100">
+                                Motor Redator Multi-Ato 7º RI (200 Prompts + Linter)
+                              </div>
+                              <div className="text-[10.5px] text-violet-800/80 dark:text-violet-200/80">
+                                Redige atos antes mesmo do WebRI usando as 10 regras anti-erro do 7º RI e gera .RTF pronto para o Editor WebRI.
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {minutaConsolidada.qtdIncompletos > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={redigindoAtos}
+                                  onClick={() =>
+                                    void redigirAtosComIa7Ri({
+                                      apenasIncompletosOuNovos: true,
+                                      preferenciaModelo: 'PRO',
+                                    })
+                                  }
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                                >
+                                  {redigindoAtos && !redigindoAtoId ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Sparkles className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>
+                                    Preencher {minutaConsolidada.qtdIncompletos} ato(s) vazio(s)
+                                  </span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={redigindoAtos}
+                                onClick={() =>
+                                  void redigirAtosComIa7Ri({ preferenciaModelo: 'PRO' })
+                                }
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
+                              >
+                                {redigindoAtos && !redigindoAtoId ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Sparkles className="h-3.5 w-3.5" />
+                                )}
+                                <span>
+                                  {redigindoAtos && !redigindoAtoId
+                                    ? 'Redigindo atos...'
+                                    : 'Redigir Atos com IA 7º RI'}
+                                </span>
+                              </button>
+                            </div>
+                          </div>
+                          {resumoRedacaoIa && (
+                            <div className="flex flex-wrap items-center gap-2 border-t border-violet-200/80 pt-1.5 text-[10.5px] text-violet-900 dark:border-violet-500/20 dark:text-violet-200">
+                              <span
+                                className={`rounded-full border px-2 py-0.5 font-semibold ${
+                                  resumoRedacaoIa.scoreMedioLinter >= 85
+                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                    : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                                }`}
+                              >
+                                Linter 7º RI: {resumoRedacaoIa.scoreMedioLinter}/100
+                              </span>
+                              <span className="font-mono text-[10px]">
+                                {resumoRedacaoIa.modeloPrincipal} · {(resumoRedacaoIa.duracaoMs / 1000).toFixed(1)}s
+                              </span>
+                              {resumoRedacaoIa.promptsUtilizados.length > 0 && (
+                                <span className="truncate text-[10px]">
+                                  Prompts: {resumoRedacaoIa.promptsUtilizados.join(', ')}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {(dossie.atos.length > 1 || atosGeradosFiorix.length > 0) && (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-2 text-[11px] dark:border-indigo-500/30 dark:bg-indigo-500/10">
                             <span className="font-semibold text-indigo-900 dark:text-indigo-200">
-                              {dossie.atos.length} atos vinculados a este protocolo
+                              {dossie.atos.length} ato(s) SiplanIA
+                              {atosGeradosFiorix.filter((a) => a.atoSiplaniaId === null).length > 0
+                                ? ` + ${atosGeradosFiorix.filter((a) => a.atoSiplaniaId === null).length} novo(s) Pré-WebRI`
+                                : ''}
                               {minutaConsolidada.qtdIncompletos > 0
                                 ? ` · ${minutaConsolidada.qtdIncompletos} com minuta pendente`
                                 : ''}
                             </span>
-                            <button
-                              type="button"
-                              disabled={exportingDocxKey === 'todos-atos'}
-                              onClick={() => void exportarTodosAtosDocx('todos-atos')}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                            >
-                              {exportingDocxKey === 'todos-atos' ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <FileDown className="h-3.5 w-3.5" />
-                              )}
-                              <span>Exportar todos os {dossie.atos.length} atos (.docx)</span>
-                            </button>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={exportingRtfKey === 'todos-atos-rtf'}
+                                onClick={() => {
+                                  const payloadAtos = [
+                                    ...atosGeradosFiorix
+                                      .filter((a) => a.atoSiplaniaId === null && a.tipoAto === 'AVERBACAO')
+                                      .map((a) => ({
+                                        codigoAto: a.codigoPrevisto,
+                                        tipoAto: 'Averbação',
+                                        nomeNegocio: a.nomeNegocio,
+                                        textoMinuta: a.textoMinuta,
+                                      })),
+                                    ...minutaConsolidada.itens.map((it) => ({
+                                      codigoAto: it.codigoAto,
+                                      tipoAto: it.tipoAto,
+                                      nomeNegocio: it.nomeNegocio,
+                                      textoMinuta: it.textoPlano || it.textoOuRtf,
+                                    })),
+                                    ...atosGeradosFiorix
+                                      .filter((a) => a.atoSiplaniaId === null && a.tipoAto !== 'AVERBACAO')
+                                      .map((a) => ({
+                                        codigoAto: a.codigoPrevisto,
+                                        tipoAto: 'Registro',
+                                        nomeNegocio: a.nomeNegocio,
+                                        textoMinuta: a.textoMinuta,
+                                      })),
+                                  ].filter((a) => a.textoMinuta.trim());
+                                  void exportarRtfWebri({
+                                    key: 'todos-atos-rtf',
+                                    atos: payloadAtos,
+                                  });
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-violet-800 hover:bg-violet-600 hover:text-white disabled:opacity-50 dark:border-violet-500/40 dark:bg-white/5 dark:text-violet-200"
+                              >
+                                {exportingRtfKey === 'todos-atos-rtf' ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <FileDown className="h-3.5 w-3.5" />
+                                )}
+                                <span>Exportar .RTF (Editor WebRI)</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={exportingDocxKey === 'todos-atos'}
+                                onClick={() => void exportarTodosAtosDocx('todos-atos')}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                              >
+                                {exportingDocxKey === 'todos-atos' ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <FileDown className="h-3.5 w-3.5" />
+                                )}
+                                <span>Exportar todos (.docx)</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {atosGeradosFiorix.filter((a) => a.atoSiplaniaId === null).length > 0 && (
+                          <div className="space-y-2.5">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-violet-800 dark:text-violet-300">
+                              Atos Novos Gerados pelo FIORIX (Pré-WebRI)
+                            </div>
+                            {atosGeradosFiorix
+                              .filter((a) => a.atoSiplaniaId === null)
+                              .map((novo) => (
+                                <div
+                                  key={novo.chaveLocal}
+                                  className="overflow-hidden rounded-2xl border border-violet-300 bg-white shadow-sm dark:border-violet-500/40 dark:bg-[#0B1020]"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-violet-200 bg-violet-50/70 p-3 dark:border-violet-500/30 dark:bg-violet-500/10">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="rounded-lg bg-violet-700 px-2.5 py-1 font-mono text-xs font-bold leading-none text-white">
+                                        {novo.codigoPrevisto}
+                                      </span>
+                                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                                        {novo.nomeNegocio}
+                                      </span>
+                                      <span className="rounded-full border border-violet-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-violet-800 dark:border-violet-500/40 dark:bg-violet-500/20 dark:text-violet-200">
+                                        Pré-WebRI
+                                      </span>
+                                      <span
+                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                          novo.linter.score >= 85
+                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                            : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                                        }`}
+                                      >
+                                        Linter {novo.linter.score}/100
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={exportingRtfKey === novo.chaveLocal}
+                                        onClick={() =>
+                                          void exportarRtfWebri({
+                                            key: novo.chaveLocal,
+                                            atos: [
+                                              {
+                                                codigoAto: novo.codigoPrevisto,
+                                                tipoAto: novo.tipoAto === 'AVERBACAO' ? 'Averbação' : 'Registro',
+                                                nomeNegocio: novo.nomeNegocio,
+                                                textoMinuta: novo.textoMinuta,
+                                              },
+                                            ],
+                                          })
+                                        }
+                                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-violet-300 bg-white px-2 py-1 text-[11px] font-semibold text-violet-800 hover:bg-violet-600 hover:text-white dark:border-violet-500/30 dark:bg-white/5 dark:text-violet-200"
+                                      >
+                                        <FileDown className="h-3.5 w-3.5" />
+                                        <span>.RTF WebRI</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => void copiarTextoSeguro(novo.textoMinuta)}
+                                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                      >
+                                        <Copy className="h-3.5 w-3.5" />
+                                        <span>Copiar</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="space-y-2 p-3">
+                                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                                      <strong>Motivo:</strong> {novo.motivo}
+                                      {novo.promptSlugUtilizado ? ` · Prompt: ${novo.promptSlugUtilizado}` : ''}
+                                      {novo.codigoItn004 ? ` · ITN 004: ${novo.codigoItn004}` : ''}
+                                    </p>
+                                    <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 font-serif text-[12.5px] leading-relaxed text-slate-900 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-100">
+                                      {novo.textoMinuta}
+                                    </pre>
+                                    {(novo.naoInformadosMarcados.length > 0 ||
+                                      novo.pendenciasMarcadas.length > 0 ||
+                                      novo.linter.errors.length > 0 ||
+                                      novo.linter.warnings.length > 0) && (
+                                      <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/70 p-2 text-[10.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                                        {[...novo.naoInformadosMarcados, ...novo.pendenciasMarcadas].map(
+                                          (m, idx) => (
+                                            <div key={`m-${idx}`}>• {m}</div>
+                                          ),
+                                        )}
+                                        {novo.linter.errors.map((e, idx) => (
+                                          <div key={`e-${idx}`} className="font-semibold text-rose-700 dark:text-rose-300">
+                                            [Erro Linter] {e.message}
+                                          </div>
+                                        ))}
+                                        {novo.linter.warnings.map((w, idx) => (
+                                          <div key={`w-${idx}`}>[Aviso Linter] {w.message}</div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
                           </div>
                         )}
 
@@ -6335,7 +6762,37 @@ export function MesaQualificacaoClient({
                                       )}
                                     </div>
 
-                                    <div className="flex shrink-0 items-center gap-1">
+                                    <div className="flex shrink-0 flex-wrap items-center gap-1">
+                                      {linterPorAtoId[ato.id] && (
+                                        <span
+                                          title={linterPorAtoId[ato.id].promptSlug ? `Prompt: ${linterPorAtoId[ato.id].promptSlug}` : undefined}
+                                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                            linterPorAtoId[ato.id].score >= 85
+                                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                              : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                                          }`}
+                                        >
+                                          Linter {linterPorAtoId[ato.id].score}/100
+                                        </span>
+                                      )}
+                                      <button
+                                        type="button"
+                                        disabled={redigindoAtos}
+                                        onClick={() =>
+                                          void redigirAtosComIa7Ri({
+                                            atoIdsAlvo: [ato.id],
+                                            preferenciaModelo: 'PRO',
+                                          })
+                                        }
+                                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-[11px] font-semibold text-violet-800 transition hover:bg-violet-600 hover:text-white disabled:opacity-50 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-200"
+                                      >
+                                        {redigindoAtoId === ato.id ? (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                          <Sparkles className="h-3.5 w-3.5" />
+                                        )}
+                                        <span>IA 7º RI</span>
+                                      </button>
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -6355,6 +6812,30 @@ export function MesaQualificacaoClient({
                                       >
                                         <span>{isEditandoAto ? 'Fechar edição' : templateQuebrado ? 'Colar/Editar minuta' : 'Editar'}</span>
                                       </button>
+                                      {(parsed.plainText || templateQuebrado) && (
+                                        <button
+                                          type="button"
+                                          disabled={exportingRtfKey === `ato-rtf-${ato.id}`}
+                                          onClick={() =>
+                                            void exportarRtfWebri({
+                                              key: `ato-rtf-${ato.id}`,
+                                              atos: [
+                                                {
+                                                  codigoAto: meta.codigoAto,
+                                                  tipoAto: meta.tipoRotulo,
+                                                  nomeNegocio: nomeNegocioSrei,
+                                                  textoMinuta: parsed.plainText || textoParaExportarAto,
+                                                },
+                                              ],
+                                            })
+                                          }
+                                          title="Exportar minuta limpa em .rtf para Editor WebRI"
+                                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-violet-200 bg-white px-2 py-1 text-[11px] font-semibold text-violet-700 transition hover:bg-violet-600 hover:text-white disabled:opacity-50 dark:border-violet-500/30 dark:bg-white/5 dark:text-violet-200"
+                                        >
+                                          <FileDown className="h-3.5 w-3.5" />
+                                          <span>.RTF</span>
+                                        </button>
+                                      )}
                                       {(parsed.plainText || templateQuebrado) && (
                                         <button
                                           type="button"

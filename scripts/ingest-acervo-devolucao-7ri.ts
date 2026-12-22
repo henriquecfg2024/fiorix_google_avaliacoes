@@ -476,6 +476,8 @@ async function main() {
   const limit = limitRaw ? Math.max(1, Number(limitRaw)) : Number.POSITIVE_INFINITY;
   const embedLimitRaw = args.find((a) => a.startsWith('--embed-limit='))?.slice('--embed-limit='.length);
   const embedLimit = embedLimitRaw !== undefined ? Math.max(0, Number(embedLimitRaw)) : 0;
+  const maxDbMbRaw = args.find((a) => a.startsWith('--max-db-mb='))?.slice('--max-db-mb='.length);
+  const maxDbMb = maxDbMbRaw ? Math.max(500, Number(maxDbMbRaw)) : 5500;
   const resetCheckpoint = args.includes('--reset-checkpoint');
   const refreshManifest = args.includes('--refresh-manifest');
 
@@ -483,7 +485,7 @@ async function main() {
     throw new Error(`Diretório inacessível: ${ROOT}`);
   }
 
-  console.log(`[ingest-devolucao] Escaneando ${ROOT} (wave=${wave}, concurrency=${concurrency})...`);
+  console.log(`[ingest-devolucao] Escaneando ${ROOT} (wave=${wave}, concurrency=${concurrency}, maxDbMb=${maxDbMb})...`);
   const tScan = Date.now();
   const { candidates, ignoredDuringScan } = walkCandidates(wave, refreshManifest);
   const { processed, stats } = loadCheckpoint(resetCheckpoint);
@@ -512,6 +514,9 @@ async function main() {
   let localErr = 0;
   let lastFolder = '';
   let nextIdx = 0;
+  let stopRequested = false;
+  let motivoPausa: string | null = null;
+  let lastDbCheckDone = 0;
 
   async function processOne(candidate: FileCandidate) {
     lastFolder = candidate.pastaOrigem;
@@ -604,13 +609,31 @@ async function main() {
       console.log(
         `[progresso] lote=${localDone}/${slice.length} | ok=${localOk} ign=${localIgn} err=${localErr} | pasta=${lastFolder}`,
       );
+      if (localDone - lastDbCheckDone >= 2500 || force) {
+        lastDbCheckDone = localDone;
+        try {
+          const szRows = await prisma.$queryRaw<Array<{ db_mb: number }>>`
+            SELECT (pg_database_size(current_database()) / 1048576)::int AS db_mb;
+          `;
+          const dbMb = szRows[0]?.db_mb ?? 0;
+          if (dbMb >= maxDbMb) {
+            stopRequested = true;
+            motivoPausa = 'LIMITE_DISCO_SEGURANCA';
+            console.warn(
+              `[trava-disco] Banco atingiu ${dbMb} MB >= limite ${maxDbMb} MB. Pausando graciosamente com checkpoint salvo.`,
+            );
+          }
+        } catch {
+          // Segue sem interromper por falha transitória na leitura de tamanho
+        }
+      }
     })();
     await flushInFlight;
     flushInFlight = null;
   }
 
   const workers = Array.from({ length: concurrency }, async () => {
-    while (true) {
+    while (!stopRequested) {
       const idx = nextIdx;
       nextIdx += 1;
       if (idx >= slice.length) break;
@@ -694,7 +717,7 @@ async function main() {
 
   const cpfLeaks = lgpdCheck[0]?.cpf_leaks ?? 0;
   const cnpjLeaks = lgpdCheck[0]?.cnpj_leaks ?? 0;
-  const statusFinal = slice.length < pending.length ? 'PAUSADO' : 'CONCLUIDO';
+  const statusFinal = stopRequested || slice.length < pending.length ? 'PAUSADO' : 'CONCLUIDO';
 
   await prisma.$executeRaw`
     UPDATE fiorix_ia.ia_acervo_ingestao_run
@@ -706,6 +729,8 @@ async function main() {
           localOk,
           localIgn,
           localErr,
+          motivoPausa,
+          maxDbMb,
           restantesNaFila: pending.length - slice.length,
           embeddingsGeradosNesteRun: embeddingsGerados,
           cpfLeaks,
