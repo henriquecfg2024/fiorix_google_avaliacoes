@@ -194,6 +194,7 @@ import {
   validateRadarUrl,
   type RadarNetworkDeps,
 } from '@/lib/aprenda-mais/normativeRadar';
+import { isAllowedOfficialHttpsUrl } from '@/lib/aprenda-mais/schemas';
 
 function publicDns() {
   return async () => [{ address: '200.181.104.240', family: 4 }];
@@ -237,6 +238,31 @@ describe('Aprenda Mais — Radar Normativo anti-SSRF, Parser e Versionamento', (
 
     await expect(
       validateRadarUrl('https://www.planalto.gov.br.attacker.com/lei.htm', { dnsLookup: publicDns() })
+    ).rejects.toThrow(/allowlist/i);
+  });
+
+  it('aceita URL real da ANOREG/SP e domínios cartorários/STF mantendo proteção contra spoof e HTTP', async () => {
+    const anoregUrl =
+      'https://www.anoregsp.org.br/__inc/Newsletter.Visualizar.php?6939-123a5ef239190a8b118f053f0bb82349-cmkuc3A3QDdyaXNwLmNvbS5icg==';
+    expect(isAllowedOfficialHttpsUrl(anoregUrl)).toBe(true);
+    expect(isAllowedOfficialHttpsUrl('https://www.arisp.com.br/comunicados')).toBe(true);
+    expect(isAllowedOfficialHttpsUrl('https://www.onr.org.br/itn')).toBe(true);
+    expect(isAllowedOfficialHttpsUrl('https://www.stf.jus.br/noticias')).toBe(true);
+
+    const validated = await validateRadarUrl(anoregUrl, { dnsLookup: publicDns() });
+    expect(validated.hostname).toBe('www.anoregsp.org.br');
+
+    expect(isAllowedOfficialHttpsUrl('http://www.anoregsp.org.br/newsletter')).toBe(false);
+    expect(isAllowedOfficialHttpsUrl('https://www.anoregsp.org.br.attacker.com/newsletter')).toBe(
+      false
+    );
+    await expect(
+      validateRadarUrl('http://www.anoregsp.org.br/__inc/Newsletter.Visualizar.php', {
+        dnsLookup: publicDns(),
+      })
+    ).rejects.toThrow(/HTTPS/i);
+    await expect(
+      validateRadarUrl('https://www.anoregsp.org.br.attacker.com/x', { dnsLookup: publicDns() })
     ).rejects.toThrow(/allowlist/i);
   });
 

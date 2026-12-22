@@ -331,4 +331,64 @@ describe('Aprenda Mais — AuthZ & Segurança das APIs', () => {
     );
     expect(subDenied.status).toBe(403);
   });
+
+  it('permite cadastro manual de Comunicado ANOREG/SP por MASTER e retorna detalhe claro para domínio fora da allowlist', async () => {
+    const masterUser = {
+      id: 'u-master',
+      role: 'MASTER',
+      tenantId: 't-1',
+    };
+    const anoregUrl =
+      'https://www.anoregsp.org.br/__inc/Newsletter.Visualizar.php?6939-123a5ef239190a8b118f053f0bb82349-cmkuc3A3QDdyaXNwLmNvbS5icg==';
+
+    mockPrisma.aprendaMaisNorma.upsert.mockResolvedValueOnce({
+      id: 'norma-anoreg-004',
+      tipo: 'COMUNICADO_ANOREG',
+      numero: '004',
+      ano: 2026,
+      orgao: 'ANOREG/SP',
+      titulo: 'Início da cobrança da Contribuição Social sobre Bens e Serviços (CBS)',
+      status: 'A_VALIDAR',
+      fonteUrl: anoregUrl,
+    });
+
+    mockRequireAuth.mockResolvedValueOnce(masterUser);
+    const okRes = await postNormas(
+      jsonReq('http://localhost/api/aprenda-mais/normas', 'POST', {
+        tipo: 'COMUNICADO_ANOREG',
+        numero: '004',
+        ano: 2026,
+        orgao: 'ANOREG/SP',
+        esfera: 'ESTADUAL',
+        titulo: 'Início da cobrança da Contribuição Social sobre Bens e Serviços (CBS)',
+        ementa:
+          'Adiamento para 1º de março de 2027 do início da cobrança da CBS e novas alíquotas do IBS.',
+        dataPublicacao: '2026-12-21',
+        fonteUrl: anoregUrl,
+        textoIntegral: 'Comunicado ANOREG/SP 004/2026 — Decisão STF ADIs 8.053 e 8.071.',
+      })
+    );
+    expect(okRes.status).toBe(201);
+    const okJson = await okRes.json();
+    expect(okJson.success).toBe(true);
+    expect(okJson.norma.fonteUrl).toBe(anoregUrl);
+
+    mockRequireAuth.mockResolvedValueOnce(masterUser);
+    const badRes = await postNormas(
+      jsonReq('http://localhost/api/aprenda-mais/normas', 'POST', {
+        tipo: 'OUTRO',
+        numero: '004',
+        ano: 2026,
+        orgao: 'ANOREG',
+        esfera: 'MUNICIPAL',
+        titulo: 'Comunicado teste inválido',
+        ementa: 'Ementa válida para testar retorno detalhado de domínio.',
+        fonteUrl: 'https://site-nao-autorizado.example.com/norma',
+      })
+    );
+    expect(badRes.status).toBe(400);
+    const badJson = await badRes.json();
+    expect(badJson.error).toContain('URL oficial');
+    expect(badJson.error).toContain('site-nao-autorizado.example.com');
+  });
 });

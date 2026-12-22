@@ -44,6 +44,30 @@ export const NORMA_STATUS_LABELS: Record<string, string> = {
   REVOGADO: 'Revogada',
 };
 
+export const NORMA_TIPO_LABELS: Record<string, string> = {
+  EC: 'Emenda Constitucional',
+  LC: 'Lei Complementar',
+  RESOLUCAO_SENADO: 'Resolução do Senado',
+  IN_RFB: 'Instrução Normativa RFB',
+  PORTARIA_RFB: 'Portaria RFB',
+  RESOLUCAO_CGIBS: 'Resolução CGIBS',
+  NT_NFSE: 'Nota Técnica NFS-e',
+  LEI_SP: 'Lei Estadual (SP)',
+  LEI_MUNICIPAL_SP: 'Lei Municipal (SP)',
+  PROVIMENTO_CGJSP: 'Provimento CGJ-SP',
+  PROVIMENTO_CNJ: 'Provimento CNJ',
+  COMUNICADO_ANOREG: 'Comunicado ANOREG/SP',
+  COMUNICADO_ARISP: 'Comunicado ARISP',
+  COMUNICADO_CGJSP: 'Comunicado CGJ-SP',
+  ITN_ONR: 'Instrução Técnica ONR (ITN)',
+  DECISAO_STF_STJ: 'Decisão STF / STJ',
+  OUTRO: 'Outro',
+};
+
+export function formatNormaTipo(tipo: string): string {
+  return NORMA_TIPO_LABELS[tipo] ?? tipo;
+}
+
 export function formatTemaCategoria(categoria: string): string {
   return TEMA_CATEGORIA_LABELS[categoria] ?? categoria;
 }

@@ -54,8 +54,30 @@ export async function POST(req: NextRequest) {
     const body: unknown = await req.json().catch(() => null);
     const parsed = createNormaSchema.safeParse(body);
     if (!parsed.success) {
-      return buildAprendaMaisErrorResponse(400, 'Dados da norma inválidos.', {
-        issues: parsed.error.flatten(),
+      const flattened = parsed.error.flatten();
+      const fieldLabels: Record<string, string> = {
+        tipo: 'Tipo',
+        numero: 'Número',
+        ano: 'Ano',
+        orgao: 'Órgão',
+        esfera: 'Esfera',
+        titulo: 'Título',
+        ementa: 'Ementa',
+        dataPublicacao: 'Data de publicação',
+        fonteUrl: 'URL oficial',
+        textoIntegral: 'Texto integral',
+      };
+      const details = Object.entries(flattened.fieldErrors)
+        .flatMap(([field, msgs]) =>
+          (msgs ?? []).map((msg) => `${fieldLabels[field] ?? field}: ${msg}`)
+        )
+        .slice(0, 4);
+      const errorMessage =
+        details.length > 0
+          ? `Dados da norma inválidos — ${details.join(' | ')}`
+          : 'Dados da norma inválidos.';
+      return buildAprendaMaisErrorResponse(400, errorMessage, {
+        issues: flattened,
       });
     }
 

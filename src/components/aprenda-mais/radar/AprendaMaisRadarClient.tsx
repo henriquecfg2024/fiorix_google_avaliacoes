@@ -11,8 +11,12 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react';
-import { NORMA_TIPOS } from '@/lib/aprenda-mais/schemas';
-import { formatNormaEsfera, formatNormaStatus } from '@/lib/aprenda-mais/labels';
+import { APRENDA_MAIS_ALLOWLIST_HOSTS, NORMA_TIPOS } from '@/lib/aprenda-mais/schemas';
+import {
+  formatNormaEsfera,
+  formatNormaStatus,
+  formatNormaTipo,
+} from '@/lib/aprenda-mais/labels';
 import {
   AprendaMaisLegalFooter,
   AprendaMaisShellBanner,
@@ -90,7 +94,9 @@ export function AprendaMaisRadarClient({
   const [esfera, setEsfera] = useState<'FEDERAL' | 'ESTADUAL' | 'MUNICIPAL' | 'CORREGEDORIA' | 'CNJ'>('FEDERAL');
   const [titulo, setTitulo] = useState('');
   const [ementa, setEmenta] = useState('');
+  const [dataPublicacao, setDataPublicacao] = useState('');
   const [fonteUrl, setFonteUrl] = useState('');
+  const [textoIntegral, setTextoIntegral] = useState('');
   const [saving, setSaving] = useState(false);
 
   const filtered = useMemo(() => {
@@ -122,19 +128,31 @@ export function AprendaMaisRadarClient({
           esfera,
           titulo: titulo.trim(),
           ementa: ementa.trim(),
+          dataPublicacao: dataPublicacao || null,
           fonteUrl: fonteUrl.trim(),
-          textoIntegral: '',
+          textoIntegral: textoIntegral.trim(),
         }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Erro ao cadastrar norma.');
+        const baseMsg = json.error || 'Erro ao cadastrar norma.';
+        const fieldErrors = json.issues?.fieldErrors as
+          | Record<string, string[] | undefined>
+          | undefined;
+        const extra = fieldErrors
+          ? Object.entries(fieldErrors)
+              .flatMap(([k, v]) => (v ?? []).map((m) => `${k}: ${m}`))
+              .filter((item) => !baseMsg.includes(item.split(': ')[1] ?? item))
+          : [];
+        throw new Error(extra.length > 0 ? `${baseMsg} (${extra.join(' | ')})` : baseMsg);
       }
       setFeedback(`Norma "${json.norma.titulo}" cadastrada com status A_VALIDAR.`);
       setNumero('');
       setTitulo('');
       setEmenta('');
+      setDataPublicacao('');
       setFonteUrl('');
+      setTextoIntegral('');
       router.refresh();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar norma.');
@@ -486,7 +504,7 @@ export function AprendaMaisRadarClient({
                 >
                   {NORMA_TIPOS.map((t) => (
                     <option key={t} value={t}>
-                      {t}
+                      {formatNormaTipo(t)}
                     </option>
                   ))}
                 </select>
@@ -538,7 +556,7 @@ export function AprendaMaisRadarClient({
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid sm:grid-cols-3 gap-3">
               <div>
                 <label htmlFor="nr-orgao" className="block text-xs font-semibold mb-1">
                   Órgão
@@ -563,6 +581,18 @@ export function AprendaMaisRadarClient({
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                 />
               </div>
+              <div>
+                <label htmlFor="nr-data" className="block text-xs font-semibold mb-1">
+                  Data de publicação (opcional)
+                </label>
+                <input
+                  id="nr-data"
+                  type="date"
+                  value={dataPublicacao}
+                  onChange={(e) => setDataPublicacao(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
             </div>
 
             <div>
@@ -575,9 +605,17 @@ export function AprendaMaisRadarClient({
                 required
                 value={fonteUrl}
                 onChange={(e) => setFonteUrl(e.target.value)}
-                placeholder="https://www.planalto.gov.br/..."
+                placeholder="https://www.anoregsp.org.br/... ou https://www.planalto.gov.br/..."
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
               />
+              <details className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <summary className="cursor-pointer hover:text-slate-700 dark:hover:text-slate-200">
+                  Ver domínios oficiais aceitos ({APRENDA_MAIS_ALLOWLIST_HOSTS.length})
+                </summary>
+                <p className="mt-1 font-mono leading-relaxed break-words">
+                  {APRENDA_MAIS_ALLOWLIST_HOSTS.join(', ')}
+                </p>
+              </details>
             </div>
 
             <div>
@@ -590,6 +628,20 @@ export function AprendaMaisRadarClient({
                 rows={2}
                 value={ementa}
                 onChange={(e) => setEmenta(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="nr-texto" className="block text-xs font-semibold mb-1">
+                Texto integral / pontos principais (opcional)
+              </label>
+              <textarea
+                id="nr-texto"
+                rows={3}
+                value={textoIntegral}
+                onChange={(e) => setTextoIntegral(e.target.value)}
+                placeholder="Cole o texto completo ou os pontos principais para indexação e busca na Base Jurídica IA..."
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               />
             </div>

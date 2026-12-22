@@ -12,38 +12,18 @@ import dns from 'node:dns';
 import net from 'node:net';
 import { prisma } from '@/lib/prisma';
 import { generateHash } from '@/lib/security/hash';
+import { APRENDA_MAIS_ALLOWLIST_HOSTS, NORMA_TIPOS } from './schemas';
 
 export const RADAR_USER_AGENT = 'FIORIX-AprendaMais/1.0';
 export const RADAR_TIMEOUT_MS = 15_000;
 export const RADAR_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 export const RADAR_HOST_MIN_INTERVAL_MS = 1_000; // 1 req/s por host
 
-export const RADAR_ALLOWED_HOSTS: ReadonlySet<string> = new Set([
-  'www.planalto.gov.br',
-  'legis.senado.leg.br',
-  'www25.senado.leg.br',
-  'normas.receita.fazenda.gov.br',
-  'www.gov.br',
-  'www.in.gov.br',
-  'www.al.sp.gov.br',
-  'www.tjsp.jus.br',
-  'atos.cnj.jus.br',
-]);
+export const RADAR_ALLOWED_HOSTS: ReadonlySet<string> = new Set(APRENDA_MAIS_ALLOWLIST_HOSTS);
 
 export interface OfficialNormaSourceSpec {
   key: string;
-  tipo:
-    | 'EC'
-    | 'LC'
-    | 'RESOLUCAO_SENADO'
-    | 'IN_RFB'
-    | 'PORTARIA_RFB'
-    | 'RESOLUCAO_CGIBS'
-    | 'NT_NFSE'
-    | 'LEI_SP'
-    | 'PROVIMENTO_CGJSP'
-    | 'PROVIMENTO_CNJ'
-    | 'OUTRO';
+  tipo: (typeof NORMA_TIPOS)[number];
   numero: string;
   ano: number;
   orgao: string;

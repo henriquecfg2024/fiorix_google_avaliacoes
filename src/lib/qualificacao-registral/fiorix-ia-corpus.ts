@@ -473,13 +473,14 @@ export function mapearTipoRadarParaIa(
 ): TipoNormaFiorixIa {
   const t = String(tipoRadar || '').toUpperCase();
   const e = String(esfera || '').toUpperCase();
+  if (t.includes('COMUN') && t.includes('CGJ')) return 'COMUNICADO_CGJ_SP';
+  if (t.includes('COMUN')) return 'COMUNICADO_ANOREG_ARISP';
   if (t.includes('PROV')) return 'PROVIMENTO_CNJ';
   if (t.includes('NSCGJ') || t.includes('NORMAS')) return 'NSCGJ_SP';
   if (t.includes('ITN')) return 'ITN_ONR';
   if (t.includes('VRP') || t.includes('CSM') || t.includes('DECIS')) return 'DECISAO_1VRP_CSM';
   if (t.includes('LEI_SP') || e === 'ESTADUAL') return 'LEI_ESTADUAL_SP';
   if (e === 'MUNICIPAL') return 'LEI_MUNICIPAL_SP';
-  if (t.includes('COMUN')) return 'COMUNICADO_ANOREG_ARISP';
   return 'LEI_FEDERAL';
 }
 

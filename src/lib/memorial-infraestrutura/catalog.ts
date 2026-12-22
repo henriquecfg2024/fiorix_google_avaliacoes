@@ -64,7 +64,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     protection:
       'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED + WITH (NOLOCK) + LOCK_TIMEOUT 2000 ms',
     notes:
-      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões/WEBRI. Além da Pesquisa Registral e REURB, o adaptador webri-contraditorio-readonly.ts (job qualificacao_contraditorio_webri) lê via Index Seek as 6 tabelas já autorizadas (tblWRIRecepcao, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal e tblWRIAtos), sem novos GRANTs. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
+      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões/WEBRI. Além da Pesquisa Registral e REURB, o adaptador webri-contraditorio-readonly.ts (job qualificacao_contraditorio_webri) lê via Index Seek as 6 tabelas já autorizadas (tblWRIRecepcao, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal e tblWRIAtos). Em 22/12/2026 foi liberado GRANT SELECT adicional estritamente somente leitura em dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos (SELECT=1, INSERT/UPDATE/DELETE=0) para conferência e aprendizado contínuo de atos da Qualificação Registral. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
   },
   {
     id: 'gov-siplania-ro',
@@ -123,6 +123,41 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-22-srvsql-grant-select-versoes-extratos-textos',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Liberação Read-Only (GRANT SELECT) em tblWRIVersoesExtratos, tblWRITextos e tblWRITextosBasicos no SRVSQL\\WEBRI',
+    implementedAt: '2026-12-22',
+    connectorVersion: 'v2.6.50',
+    summarySimple:
+      'Liberamos acesso estritamente somente leitura ao login [fiorix_connector] nas 3 tabelas de versões de extratos e modelos oficiais de texto do Editor WebRI. Assim, o FIORIX passa a poder consultar os textos finais revisados e registrados pelos escreventes do 7º RI para conferência e evolução contínua da Mesa de Qualificação Registral, sem nenhum risco de alteração ou exclusão no banco.',
+    problemBefore:
+      'O login [fiorix_connector] tinha canSelect = 0 em dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos, impedindo a leitura das versões finais redigidas no Editor WebRI para aprendizado contínuo e preenchimento quando o robô SiplanIA gerava template vazio.',
+    solutionApplied:
+      '1) Executado GRANT SELECT pontual no banco WEBRI do SRVSQL (10.0.0.25) para [fiorix_connector] exclusivamente nas tabelas dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos (nenhuma permissão de INSERT, UPDATE, DELETE ou EXECUTE concedida). 2) Verificação ao vivo via HAS_PERMS_BY_NAME confirmou SELECT=1 e INSERT=0, UPDATE=0, DELETE=0 nas 3 tabelas.',
+    metricBefore:
+      'canSelect = 0 em tblWRIVersoesExtratos, tblWRITextos e tblWRITextosBasicos · Sem leitura das versões finais redigidas no Editor WebRI',
+    metricAfter:
+      'canSelect = 1 (INSERT/UPDATE/DELETE = 0) · 1.050.051 versões de extratos + 69 textos oficiais + 42 textos básicos acessíveis em Read-Only',
+    impactBadge: '1,05M Atos Reais · 100% Read-Only',
+    technicalDetails:
+      'Auditoria imediata via sys.dm_db_partition_stats e INFORMATION_SCHEMA.COLUMNS em 22/12/2026 confirmou: dbo.tblWRIVersoesExtratos (~1.050.051 linhas; colunas PK_Id, FK_tblWRIAtos_Id, Versao, Data, FK_tblWRIUsuarios_Confere/Verifica/Registra, TextoPuro_NVARCHAR, TextoHTML), dbo.tblWRITextos (~69 linhas) e dbo.tblWRITextosBasicos (~42 linhas). Toda leitura futura pelo conector deve manter READ UNCOMMITTED, WITH (NOLOCK) e LOCK_TIMEOUT 2000.',
+    commandsSnippet: `USE [WEBRI];
+GO
+GRANT SELECT ON dbo.tblWRIVersoesExtratos TO [fiorix_connector];
+GRANT SELECT ON dbo.tblWRITextos          TO [fiorix_connector];
+GRANT SELECT ON dbo.tblWRITextosBasicos   TO [fiorix_connector];
+GO
+-- Validação HAS_PERMS_BY_NAME (22/12/2026): SELECT=1, INSERT=0, UPDATE=0, DELETE=0 nas 3 tabelas.`,
+    rollbackPlan:
+      'Executar REVOKE SELECT ON dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos FROM [fiorix_connector] no banco WEBRI do SRVSQL; operação instantânea e sem impacto no WebRI.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-22T12:41:00.000Z',
+  },
   {
     id: 'imp-2026-12-21-srvsiplania-cpf-titulares-matriculajson-v2650',
     source: 'OFICIAL_CODIGO',

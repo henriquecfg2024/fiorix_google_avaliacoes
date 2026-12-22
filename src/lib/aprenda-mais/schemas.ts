@@ -7,14 +7,51 @@ export const MAX_MONEY_CENTS = 10_000_000_000n; // R$ 100.000.000,00
 
 export const APRENDA_MAIS_ALLOWLIST_HOSTS = [
   'www.planalto.gov.br',
+  'planalto.gov.br',
   'legis.senado.leg.br',
   'www25.senado.leg.br',
+  'www.camara.leg.br',
+  'www2.camara.leg.br',
   'normas.receita.fazenda.gov.br',
   'www.gov.br',
+  'gov.br',
   'www.in.gov.br',
+  'in.gov.br',
   'www.al.sp.gov.br',
+  'al.sp.gov.br',
   'www.tjsp.jus.br',
+  'esaj.tjsp.jus.br',
+  'dje.tjsp.jus.br',
   'atos.cnj.jus.br',
+  'www.cnj.jus.br',
+  'cnj.jus.br',
+  'www.stf.jus.br',
+  'portal.stf.jus.br',
+  'www.stj.jus.br',
+  'processo.stj.jus.br',
+  'www.anoregsp.org.br',
+  'anoregsp.org.br',
+  'www.anoreg.org.br',
+  'anoreg.org.br',
+  'www.arisp.com.br',
+  'arisp.com.br',
+  'www.onr.org.br',
+  'onr.org.br',
+  'registradores.onr.org.br',
+  'www.irib.org.br',
+  'irib.org.br',
+  'www.cnbsp.org.br',
+  'cnbsp.org.br',
+  'www.arpensp.org.br',
+  'arpensp.org.br',
+  'legislacao.prefeitura.sp.gov.br',
+  'www.prefeitura.sp.gov.br',
+  'capital.sp.gov.br',
+  'legislacao.fazenda.sp.gov.br',
+  'portal.fazenda.sp.gov.br',
+  'www.nfse.gov.br',
+  'nfse.gov.br',
+  'www.producaorestrita.nfse.gov.br',
 ] as const;
 
 export const TEMA_CATEGORIAS = [
@@ -41,8 +78,14 @@ export const NORMA_TIPOS = [
   'RESOLUCAO_CGIBS',
   'NT_NFSE',
   'LEI_SP',
+  'LEI_MUNICIPAL_SP',
   'PROVIMENTO_CGJSP',
   'PROVIMENTO_CNJ',
+  'COMUNICADO_ANOREG',
+  'COMUNICADO_ARISP',
+  'COMUNICADO_CGJSP',
+  'ITN_ONR',
+  'DECISAO_STF_STJ',
   'OUTRO',
 ] as const;
 
@@ -127,9 +170,32 @@ export const officialHttpsUrlSchema = z
   .string()
   .trim()
   .url('URL inválida.')
-  .max(500)
-  .refine((v) => isAllowedOfficialHttpsUrl(v), {
-    message: 'URL deve usar HTTPS e pertencer à allowlist oficial.',
+  .max(1000, 'URL excede o limite de 1000 caracteres.')
+  .superRefine((v, ctx) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(v);
+    } catch {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'URL inválida.',
+      });
+      return;
+    }
+    if (parsed.protocol !== 'https:') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'URL deve usar protocolo HTTPS.',
+      });
+      return;
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    if (!(APRENDA_MAIS_ALLOWLIST_HOSTS as readonly string[]).includes(hostname)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Domínio "${hostname}" não está na allowlist oficial HTTPS.`,
+      });
+    }
   });
 
 export const moduloInputSchema = z.object({
@@ -213,12 +279,12 @@ export const cienciaActionSchema = z.object({
 
 export const createNormaSchema = z.object({
   tipo: z.enum(NORMA_TIPOS),
-  numero: z.string().trim().regex(/^[\w./-]{1,30}$/, 'Número de norma inválido.'),
+  numero: z.string().trim().regex(/^[\w./ -]{1,30}$/, 'Número de norma inválido.'),
   ano: z.number().int().min(1940).max(2100),
   orgao: z.string().trim().min(2).max(100),
   esfera: z.enum(['FEDERAL', 'ESTADUAL', 'MUNICIPAL', 'CORREGEDORIA', 'CNJ']),
   titulo: z.string().trim().min(5).max(250),
-  ementa: z.string().trim().min(10).max(1000),
+  ementa: z.string().trim().min(10).max(2000),
   dataPublicacao: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
