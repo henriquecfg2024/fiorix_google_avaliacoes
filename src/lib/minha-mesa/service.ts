@@ -151,6 +151,28 @@ export interface MinhaMesaRegistralSummary {
   canReurb: boolean;
 }
 
+export interface MinhaMesaQualificacaoSummary {
+  canMesa: boolean;
+  canModelos: boolean;
+  canBaseIa: boolean;
+  canPainelOficial: boolean;
+  totalPreAnalisados: number;
+  preAptoCount: number;
+  preExigenciaCount: number;
+  confVisualCount: number;
+  bloqueioCount: number;
+  dossiesAprovadosCount: number;
+  dossiesDevolvidosCount: number;
+  dossiesEmAnaliseCount: number;
+  webriAguardandoPagamentoCount: number;
+  modelosNotaAtivosCount: number;
+  acervoNotas7RiCount: number;
+  normasAtivasCount: number;
+  chunksJuridicosTotal: number;
+  chunksVetorizadosCount: number;
+  promptsAtos7RiCount: number;
+}
+
 export interface MinhaMesaRhSummary {
   comunicadosVigentes: number;
   cienciasPendentesEquipe: number;
@@ -185,6 +207,7 @@ export interface MinhaMesaSnapshot {
   agenda: MinhaMesaAgendaItem[];
   infra: MinhaMesaInfraSummary | null;
   operacao: MinhaMesaOperacaoSummary | null;
+  qualificacao: MinhaMesaQualificacaoSummary | null;
   registral: MinhaMesaRegistralSummary | null;
   rh: MinhaMesaRhSummary | null;
   google: MinhaMesaGoogleSummary | null;
@@ -200,22 +223,24 @@ export function resolveMinhaMesaPersona(role: string | null | undefined): MinhaM
 
 const PREFERRED_SHORTCUTS: Record<MinhaMesaPersona, string[]> = {
   ADMIN_MASTER: [
+    'qualificacao_registral_mesa',
     'briefing_matinal',
     'prazos',
     'rastreio',
     'mapa_registral_central',
     'reurb_central',
-    'memorial_infraestrutura',
+    'qualificacao_painel_oficial',
     'configuracoes',
   ],
   GESTOR: [
+    'qualificacao_registral_mesa',
+    'qualificacao_painel_oficial',
     'prazos',
     'retornos',
     'qualidade',
     'rastreio',
     'cv_visao_geral',
     'mapa_registral_central',
-    'reurb_central',
   ],
   RH_FINANCEIRO: [
     'gestao_comunicados',
@@ -226,6 +251,7 @@ const PREFERRED_SHORTCUTS: Record<MinhaMesaPersona, string[]> = {
     'minha_central',
   ],
   COLABORADOR: [
+    'qualificacao_registral_mesa',
     'minha_central',
     'comunicados',
     'minha_it',
@@ -318,6 +344,15 @@ export async function loadMinhaMesaData(
   const canMapa = allowedIds.has('mapa_registral_central');
   const canReurb = allowedIds.has('reurb_central');
   const canRegistral = canMapa || canReurb;
+  const canQualificacaoMesa = allowedIds.has('qualificacao_registral_mesa');
+  const canQualificacaoModelos = allowedIds.has('qualificacao_modelos_nota');
+  const canQualificacaoBaseIa = allowedIds.has('qualificacao_base_ia');
+  const canQualificacaoPainelOficial = allowedIds.has('qualificacao_painel_oficial');
+  const canQualificacao =
+    canQualificacaoMesa ||
+    canQualificacaoModelos ||
+    canQualificacaoBaseIa ||
+    canQualificacaoPainelOficial;
   const canRh =
     persona === 'RH_FINANCEIRO' ||
     persona === 'ADMIN_MASTER' ||
@@ -332,7 +367,7 @@ export async function loadMinhaMesaData(
   const startOfMonth = new Date(Date.UTC(brtYear, brtMonth - 1, 1, 3, 0, 0));
   const next45Days = new Date(`${addDaysToLocalDate(todayStr, 45)}T23:59:59.000Z`);
 
-  const [pendencias, agenda, infra, operacao, registral, rh, google] = await Promise.all([
+  const [pendencias, agenda, infra, operacao, qualificacao, registral, rh, google] = await Promise.all([
     loadUnifiedPendenciasForUser(authUser, now).catch(() => ({
       items: [],
       counts: {
@@ -565,6 +600,112 @@ export async function loadMinhaMesaData(
         })().catch(() => null)
       : Promise.resolve(null),
 
+    canQualificacao
+      ? (async (): Promise<MinhaMesaQualificacaoSummary> => {
+          const [vereditosRows, dossiesRows, aguardPgtoRows, modelosNotaAtivosCount, baseIaRows] =
+            await Promise.all([
+              prisma
+                .$queryRawUnsafe<Array<{ veredito: string; cnt: number }>>(
+                  `SELECT veredito, COUNT(*)::int AS cnt
+                   FROM fiorix_ia.ia_pre_qualificacao_fila
+                   WHERE tenant_id = $1
+                   GROUP BY veredito`,
+                  tenantId,
+                )
+                .catch(() => []),
+              prisma.fiorixQualificacaoDossie
+                .groupBy({
+                  by: ['statusCanonico'],
+                  where: { tenantId },
+                  _count: { _all: true },
+                })
+                .catch(() => []),
+              prisma
+                .$queryRawUnsafe<Array<{ cnt: number }>>(
+                  `SELECT COUNT(DISTINCT protocolo)::int AS cnt
+                   FROM public.fiorix_tarefas_dados
+                   WHERE tenant_id = $1
+                     AND tarefa IN ('AGUARDANDO PAGAMENTO', 'AGUARDADO PAGAMENTO')
+                     AND situacao_tarefa <> 'FINALIZADA'`,
+                  tenantId,
+                )
+                .catch(() => []),
+              prisma.fiorixQualificacaoModeloNota
+                .count({ where: { tenantId, ativo: true } })
+                .catch(() => 0),
+              prisma
+                .$queryRawUnsafe<
+                  Array<{
+                    normas: number;
+                    chunks_total: number;
+                    chunks_vec: number;
+                    acervo: number;
+                    prompts: number;
+                  }>
+                >(
+                  `SELECT
+                     (SELECT COUNT(*)::int FROM fiorix_ia.ia_norma) AS normas,
+                     (SELECT COUNT(*)::int FROM fiorix_ia.ia_norma_dispositivo_chunk) AS chunks_total,
+                     (SELECT COUNT(embedding)::int FROM fiorix_ia.ia_norma_dispositivo_chunk) AS chunks_vec,
+                     (SELECT COUNT(*)::int FROM fiorix_ia.ia_nota_devolutiva_acervo) AS acervo,
+                     (SELECT COUNT(*)::int FROM fiorix_ia.ia_prompt_ato_7ri) AS prompts`,
+                )
+                .catch(() => []),
+            ]);
+
+          let preAptoCount = 0;
+          let preExigenciaCount = 0;
+          let confVisualCount = 0;
+          let bloqueioCount = 0;
+          for (const row of vereditosRows) {
+            const cnt = Number(row.cnt || 0);
+            if (row.veredito === 'APTO_PARA_REVISAO') preAptoCount += cnt;
+            else if (row.veredito === 'EXIGENCIAS_DETECTADAS') preExigenciaCount += cnt;
+            else if (row.veredito === 'PENDENTE_CONFERENCIA_VISUAL') confVisualCount += cnt;
+            else if (row.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS') bloqueioCount += cnt;
+          }
+
+          let dossiesAprovadosCount = 0;
+          let dossiesDevolvidosCount = 0;
+          let dossiesEmAnaliseCount = 0;
+          for (const d of dossiesRows) {
+            const cnt = Number(d._count._all || 0);
+            const st = String(d.statusCanonico || '').toUpperCase();
+            if (st === 'HOMOLOGADO_PARA_WEBRI' || st === 'CONCLUIDO_WEBRI') {
+              dossiesAprovadosCount += cnt;
+            } else if (st === 'DEVOLVIDO_NOTA') {
+              dossiesDevolvidosCount += cnt;
+            } else {
+              dossiesEmAnaliseCount += cnt;
+            }
+          }
+
+          const base = baseIaRows[0];
+          return {
+            canMesa: canQualificacaoMesa,
+            canModelos: canQualificacaoModelos,
+            canBaseIa: canQualificacaoBaseIa,
+            canPainelOficial: canQualificacaoPainelOficial,
+            totalPreAnalisados:
+              preAptoCount + preExigenciaCount + confVisualCount + bloqueioCount,
+            preAptoCount,
+            preExigenciaCount,
+            confVisualCount,
+            bloqueioCount,
+            dossiesAprovadosCount,
+            dossiesDevolvidosCount,
+            dossiesEmAnaliseCount,
+            webriAguardandoPagamentoCount: Number(aguardPgtoRows[0]?.cnt || 0),
+            modelosNotaAtivosCount,
+            acervoNotas7RiCount: Number(base?.acervo || 0),
+            normasAtivasCount: Number(base?.normas || 0),
+            chunksJuridicosTotal: Number(base?.chunks_total || 0),
+            chunksVetorizadosCount: Number(base?.chunks_vec || 0),
+            promptsAtos7RiCount: Number(base?.prompts || 0),
+          };
+        })().catch(() => null)
+      : Promise.resolve(null),
+
     canRegistral
       ? (async (): Promise<MinhaMesaRegistralSummary> => {
           const [mapaRec, reurbPendentesCount] = await Promise.all([
@@ -727,6 +868,7 @@ export async function loadMinhaMesaData(
     agenda,
     infra,
     operacao,
+    qualificacao,
     registral,
     rh,
     google,

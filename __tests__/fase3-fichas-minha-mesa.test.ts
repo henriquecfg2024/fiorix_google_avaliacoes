@@ -211,6 +211,16 @@ describe('Fase 3 — Central de Pendências e Minha Mesa', () => {
     );
     const shortcuts = buildQuickShortcutsForPersona('ADMIN_MASTER', restricted, 6);
     expect(shortcuts.map((s) => s.id).sort()).toEqual(['ferias', 'holerites', 'minha_it']);
+
+    const withQual = ALL_NAV_CATALOG_ITEMS.filter((i) =>
+      ['qualificacao_registral_mesa', 'qualificacao_painel_oficial', 'prazos'].includes(i.id)
+    );
+    const qualShortcuts = buildQuickShortcutsForPersona('ADMIN_MASTER', withQual, 6);
+    expect(qualShortcuts.map((s) => s.id)).toEqual([
+      'qualificacao_registral_mesa',
+      'prazos',
+      'qualificacao_painel_oficial',
+    ]);
   });
 });
 
