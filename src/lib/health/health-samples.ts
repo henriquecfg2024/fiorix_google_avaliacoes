@@ -39,7 +39,7 @@ export interface HealthMeasurement {
 }
 
 export const HEALTH_WINDOW_HOURS = 24;
-const RETENTION_DAYS = 7;
+const RETENTION_DAYS = 2;
 const MAX_PENDING_SAMPLES = 500;
 
 // Amostras que não puderam ser gravadas (ex.: banco fora do ar) aguardam o próximo envio bem-sucedido

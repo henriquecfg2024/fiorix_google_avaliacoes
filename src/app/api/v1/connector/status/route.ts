@@ -40,6 +40,9 @@ const statusPayloadSchema = z.object({
   details: z.record(z.string(), z.unknown()).optional(),
 });
 
+const SOURCE_STATUS_REWRITE_TTL_MS = 15 * 60_000;
+const lastSourceStatusWritten = new Map<string, { sig: string; writtenAtMs: number }>();
+
 function jsonResponse(
   requestId: string,
   payload: Record<string, unknown>,
@@ -195,45 +198,59 @@ export async function POST(req: Request) {
       return jsonResponse(requestId, { error: 'Heartbeat not persisted' }, 409);
     }
 
-    // Persistir estado das fontes em lote único (evita até 7 roundtrips sequenciais por heartbeat)
+    // Persistir estado das fontes em lote único apenas quando houver mudança real ou expirar o TTL de 15 min
+    // (evita centenas de milhares de UPDATEs redundantes em ConnectorSourceStatus a cada heartbeat).
     if (sources && typeof sources === 'object' && prisma.connectorSourceStatus?.upsert) {
       const allowedSources = ['bi', 'produtividade', 'metas', 'tarefas', 'retornos', 'impressoes', 'safras'];
+      const nowMs = receivedAt.getTime();
+      const pendingCacheUpdates: Array<{ key: string; sig: string }> = [];
       const upsertOperations = Object.entries(sources)
         .filter(([sourceKey]) => allowedSources.includes(sourceKey))
-        .map(([sourceKey, sourceData]) => {
+        .flatMap(([sourceKey, sourceData]) => {
           const lastSuccessDate = sourceData.lastSuccessAt ? new Date(sourceData.lastSuccessAt) : null;
           const lastRunDate = sourceData.lastRunAt ? new Date(sourceData.lastRunAt) : null;
           const statusVal = sourceData.lastError ? 'error' : 'healthy';
           const lastErrorVal = sourceData.lastError ? sourceData.lastError.substring(0, 255) : null;
+          const recordsLastSyncVal = sourceData.lastSqlRecords ?? 0;
 
-          return prisma.connectorSourceStatus.upsert({
-            where: {
-              tenantId_connectorId_source: {
+          const cacheKey = `${tenantId}:${resolvedConnectorId}:${sourceKey}`;
+          const sig = `${sourceData.lastRunAt ?? ''}|${sourceData.lastSuccessAt ?? ''}|${recordsLastSyncVal}|${statusVal}|${lastErrorVal ?? ''}`;
+          const cached = lastSourceStatusWritten.get(cacheKey);
+          if (cached && cached.sig === sig && nowMs - cached.writtenAtMs < SOURCE_STATUS_REWRITE_TTL_MS) {
+            return [];
+          }
+          pendingCacheUpdates.push({ key: cacheKey, sig });
+
+          return [
+            prisma.connectorSourceStatus.upsert({
+              where: {
+                tenantId_connectorId_source: {
+                  tenantId,
+                  connectorId: resolvedConnectorId,
+                  source: sourceKey,
+                },
+              },
+              update: {
+                lastSyncAt: lastRunDate || receivedAt,
+                lastSuccessAt: lastSuccessDate || undefined,
+                lastErrorAt: sourceData.lastError ? receivedAt : null,
+                recordsLastSync: recordsLastSyncVal,
+                status: statusVal,
+                lastError: lastErrorVal,
+              },
+              create: {
                 tenantId,
                 connectorId: resolvedConnectorId,
                 source: sourceKey,
+                lastSyncAt: lastRunDate || receivedAt,
+                lastSuccessAt: lastSuccessDate,
+                lastErrorAt: sourceData.lastError ? receivedAt : null,
+                recordsLastSync: recordsLastSyncVal,
+                status: statusVal,
+                lastError: lastErrorVal,
               },
-            },
-            update: {
-              lastSyncAt: lastRunDate || receivedAt,
-              lastSuccessAt: lastSuccessDate || undefined,
-              lastErrorAt: sourceData.lastError ? receivedAt : null,
-              recordsLastSync: sourceData.lastSqlRecords ?? 0,
-              status: statusVal,
-              lastError: lastErrorVal,
-            },
-            create: {
-              tenantId,
-              connectorId: resolvedConnectorId,
-              source: sourceKey,
-              lastSyncAt: lastRunDate || receivedAt,
-              lastSuccessAt: lastSuccessDate,
-              lastErrorAt: sourceData.lastError ? receivedAt : null,
-              recordsLastSync: sourceData.lastSqlRecords ?? 0,
-              status: statusVal,
-              lastError: lastErrorVal,
-            },
-          });
+            }),
+          ];
         });
 
       if (upsertOperations.length > 0) {
@@ -242,6 +259,9 @@ export async function POST(req: Request) {
             await prisma.$transaction(upsertOperations);
           } else {
             await Promise.all(upsertOperations);
+          }
+          for (const item of pendingCacheUpdates) {
+            lastSourceStatusWritten.set(item.key, { sig: item.sig, writtenAtMs: nowMs });
           }
         } catch (upsertErr: unknown) {
           console.warn('[Connector Status] Falha no upsert em lote das fontes:', (upsertErr instanceof Error ? (upsertErr instanceof Error ? upsertErr.message : String(upsertErr)) : undefined));

@@ -16,6 +16,7 @@ vi.mock('@/lib/prisma', () => ({
 
 import { allPublicTablesExist } from '@/lib/db/ddl-guard';
 import {
+  TELEMETRY_RETENTION_HOURS,
   getLatestConnectorTelemetry,
   recordConnectorTelemetry,
   resetTelemetryPruneStateForTests,
@@ -134,7 +135,8 @@ describe('Otimizações de Observabilidade e Performance no Supabase (fiorix-db)
     expect(missingOne).toBe(false);
   });
 
-  it('2. recordConnectorTelemetry e getLatestConnectorTelemetry não disparam ALTER TABLE details e aplicam expurgo de 48h LIMIT 1000', async () => {
+  it('2. recordConnectorTelemetry e getLatestConnectorTelemetry não disparam ALTER TABLE details e aplicam expurgo de 12h LIMIT 1000', async () => {
+    expect(TELEMETRY_RETENTION_HOURS).toBe(12);
     mockQueryRawUnsafe.mockResolvedValueOnce([
       {
         uptimeSeconds: 1200,
@@ -172,7 +174,7 @@ describe('Otimizações de Observabilidade e Performance no Supabase (fiorix-db)
 
     const pruneSql = sqlStatements.find((sql) => sql.includes('DELETE FROM public.fiorix_connector_telemetry'));
     expect(pruneSql).toBeDefined();
-    expect(pruneSql).toContain("INTERVAL '48 hours'");
+    expect(pruneSql).toContain("INTERVAL '12 hours'");
     expect(pruneSql).toContain('ORDER BY created_at ASC');
     expect(pruneSql).toContain('LIMIT 1000');
   });

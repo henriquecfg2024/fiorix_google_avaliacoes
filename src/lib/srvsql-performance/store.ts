@@ -193,8 +193,8 @@ const DEFAULT_COLLECTOR_BUDGET: CollectorRuntimeBudget = {
   maxRowsPerDmvQuery: 150,
   maxConcurrentConnections: 2,
   maxLocalQueueItems: 120,
-  retentionDays: 14,
-  maxStoredSnapshots: 2880,
+  retentionDays: 3,
+  maxStoredSnapshots: 1440,
   lastCollectionDurationMs: 38,
   consecutiveFailures: 0,
   currentBackoffSeconds: 30,
@@ -242,8 +242,27 @@ let ddlInitialized = false;
 export const SRVSQL_PERF_DB_PRUNE_INTERVAL_MS = 15 * 60_000;
 const lastDbPruneMsByTenant = new Map<string, number>();
 
+export const SRVSQL_SNAPSHOT_CACHE_TTL_MS = 20_000;
+const snapshotCacheByKey = new Map<
+  string,
+  { cachedAtMs: number; snapshot: SrvsqlPerformanceDashboardSnapshot }
+>();
+
 export function resetSrvsqlPerfDbPruneStateForTests(): void {
   lastDbPruneMsByTenant.clear();
+}
+
+export function resetSrvsqlPerfSnapshotCacheForTests(): void {
+  snapshotCacheByKey.clear();
+}
+
+function invalidateSrvsqlSnapshotCacheForTenant(tenantId: string): void {
+  const prefix = `${tenantId}:`;
+  for (const key of snapshotCacheByKey.keys()) {
+    if (key.startsWith(prefix)) {
+      snapshotCacheByKey.delete(key);
+    }
+  }
 }
 
 async function ensureMonitoringTables(): Promise<void> {
@@ -415,6 +434,7 @@ export function ingestCollectorSample(
     nowIso: payload.observedAt,
   });
   state.samples = pruned.kept;
+  invalidateSrvsqlSnapshotCacheForTenant(tenantId);
 
   return {
     storedSamplesCount: state.samples.length,
@@ -450,8 +470,8 @@ export async function persistAndIngestCollectorSample(
   try {
     const sampleId = `${tenantId}:${observedIso}`;
     const state = getOrCreateTenantState(tenantId);
-    const retentionDays = Math.max(1, Math.round(state.collectorBudget.retentionDays || 14));
-    const maxStoredSnapshots = Math.max(100, Math.round(state.collectorBudget.maxStoredSnapshots || 2880));
+    const retentionDays = Math.max(1, Math.round(state.collectorBudget.retentionDays || 3));
+    const maxStoredSnapshots = Math.max(100, Math.round(state.collectorBudget.maxStoredSnapshots || 1440));
     await prisma.$executeRawUnsafe(
       `INSERT INTO srvsql_perf_samples (id, tenant_id, observed_at, payload)
        VALUES ($1, $2, $3::timestamptz, $4::jsonb)
@@ -731,11 +751,11 @@ function replayHistoricalAlertsUpToBeforeLatest(
 }
 
 const SAMPLE_LIMIT_BY_WINDOW: Record<TimeWindowPreset, number> = {
-  '15m': 120,
-  '30m': 160,
-  '1h': 240,
-  '6h': 800,
-  '24h': 2880,
+  '15m': 60,
+  '30m': 90,
+  '1h': 150,
+  '6h': 720,
+  '24h': 1440,
 };
 
 /**
@@ -747,10 +767,19 @@ export async function loadSrvsqlPerformanceSnapshot(
   requestedScenario: ScenarioPresetId = 'LIVE_OR_REAL',
   windowPreset: TimeWindowPreset = '30m',
 ): Promise<SrvsqlPerformanceDashboardSnapshot> {
+  const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === 'test');
+  const cacheKey = `${tenantId}:${requestedScenario}:${windowPreset}`;
+  if (!isTestEnv && requestedScenario === 'LIVE_OR_REAL') {
+    const cached = snapshotCacheByKey.get(cacheKey);
+    if (cached && Date.now() - cached.cachedAtMs < SRVSQL_SNAPSHOT_CACHE_TTL_MS) {
+      return cached.snapshot;
+    }
+  }
+
   if (requestedScenario === 'LIVE_OR_REAL') {
     await ensureMonitoringTables();
     const state = getOrCreateTenantState(tenantId);
-    const sampleLimit = SAMPLE_LIMIT_BY_WINDOW[windowPreset] || 160;
+    const sampleLimit = SAMPLE_LIMIT_BY_WINDOW[windowPreset] || 90;
     try {
       const [sampleRows, incidentRows, configRows, statsRows] = await Promise.all([
         prisma.$queryRawUnsafe<
@@ -891,7 +920,11 @@ export async function loadSrvsqlPerformanceSnapshot(
       // Opera com amostras já presentes na memória se banco indisponível
     }
   }
-  return buildSrvsqlPerformanceSnapshot(tenantId, requestedScenario, windowPreset);
+  const snapshot = buildSrvsqlPerformanceSnapshot(tenantId, requestedScenario, windowPreset);
+  if (!isTestEnv && requestedScenario === 'LIVE_OR_REAL') {
+    snapshotCacheByKey.set(cacheKey, { cachedAtMs: Date.now(), snapshot });
+  }
+  return snapshot;
 }
 
 /**

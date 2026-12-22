@@ -162,4 +162,59 @@ describe('POST /api/v1/connector/status (Heartbeat & Liveness)', () => {
     expect(body.ok).toBeUndefined();
     expect(body.error).toBe('Heartbeat not persisted');
   });
+
+  it('9. Deduplicates identical ConnectorSourceStatus upserts within 15 min TTL and writes immediately on change', async () => {
+    const upsertMock = vi.fn().mockResolvedValue({});
+    const txMock = vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops));
+    (prisma as unknown as { connectorSourceStatus?: { upsert: typeof upsertMock }; $transaction?: typeof txMock }).connectorSourceStatus = {
+      upsert: upsertMock,
+    };
+    (prisma as unknown as { $transaction?: typeof txMock }).$transaction = txMock;
+
+    const dedupConnId = 'connector-dedup-test';
+    (prisma.connector.findUnique as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: dedupConnId,
+      credentialIdentifier: '$2a$10$hashed',
+      enabled: true,
+      tenantId,
+      tenant: { id: tenantId, name: 'Prod Tenant' },
+    });
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-22T18:00:00.000Z'));
+
+    const sourcePayload = {
+      bi: { lastRunAt: '2026-12-22T17:59:00.000Z', lastSuccessAt: '2026-12-22T17:59:00.000Z', lastSqlRecords: 10 },
+    };
+
+    // 1º envio: deve gravar
+    await POST(request({ connectorId: dedupConnId, status: 'online', sources: sourcePayload }));
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+
+    // 2º envio idêntico 1 min depois: deve pular
+    vi.setSystemTime(new Date('2026-12-22T18:01:00.000Z'));
+    await POST(request({ connectorId: dedupConnId, status: 'online', sources: sourcePayload }));
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+
+    // 3º envio com alteração real (lastSqlRecords 10 -> 15): deve gravar imediatamente
+    vi.setSystemTime(new Date('2026-12-22T18:02:00.000Z'));
+    await POST(request({
+      connectorId: dedupConnId,
+      status: 'online',
+      sources: { bi: { ...sourcePayload.bi, lastSqlRecords: 15 } },
+    }));
+    expect(upsertMock).toHaveBeenCalledTimes(2);
+
+    // 4º envio idêntico após TTL de 15 min: deve regravar
+    vi.setSystemTime(new Date('2026-12-22T18:18:00.000Z'));
+    await POST(request({
+      connectorId: dedupConnId,
+      status: 'online',
+      sources: { bi: { ...sourcePayload.bi, lastSqlRecords: 15 } },
+    }));
+    expect(upsertMock).toHaveBeenCalledTimes(3);
+
+    delete (prisma as unknown as { connectorSourceStatus?: unknown; $transaction?: unknown }).connectorSourceStatus;
+    delete (prisma as unknown as { $transaction?: unknown }).$transaction;
+  });
 });

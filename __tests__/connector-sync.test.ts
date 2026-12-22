@@ -127,11 +127,8 @@ describe('connector sync chunking', () => {
     expect(prisma.connectorSyncStaging.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ syncMode: 'incremental' }),
     }));
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-    const statement = (prisma.$executeRaw as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const sqlText = Array.isArray(statement?.strings) ? statement.strings.join('?') : String(statement);
-    expect(sqlText).toContain('ON CONFLICT ("tenantId", "connectorId", "source", "recordKey")');
-    expect(sqlText).toContain('"updatedAt" = NOW()');
+    // ConnectorSyncRecord era write-only (sem leituras em código ou SQL) e foi desativado para reduzir custo/CPU no Supabase
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
   });
 
   it('rejects incremental records without a deterministic record_key', async () => {

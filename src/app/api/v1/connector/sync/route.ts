@@ -218,47 +218,9 @@ export async function POST(req: Request) {
       });
     }
 
-    // This upsert is idempotent and intentionally runs outside the interactive
-    // transaction. A retry can safely execute it again without holding a pool
-    // connection while the remaining bookkeeping is performed.
-    if (sync_mode !== 'full' && records.length > 0) {
-      try {
-        const recordsJson = JSON.stringify(records);
-        await prisma.$executeRaw(Prisma.sql`
-          WITH batch_items AS (
-            SELECT
-              ${tenantId}::text AS "tenantId",
-              ${connector_id}::text AS "connectorId",
-              ${source}::text AS "source",
-              (item->>'record_key')::text AS "recordKey",
-              item AS "record",
-              ${sync_mode}::text AS "syncMode",
-              ord
-            FROM jsonb_array_elements(${recordsJson}::jsonb) WITH ORDINALITY AS t(item, ord)
-            WHERE item->>'record_key' IS NOT NULL AND item->>'record_key' <> ''
-          ),
-          deduped AS (
-            SELECT DISTINCT ON ("recordKey")
-              "tenantId", "connectorId", "source", "recordKey", "record", "syncMode"
-            FROM batch_items
-            ORDER BY "recordKey", ord DESC
-          )
-          INSERT INTO "ConnectorSyncRecord" (
-            "tenantId", "connectorId", "source", "recordKey", "record", "syncMode", "createdAt", "updatedAt"
-          )
-          SELECT
-            "tenantId", "connectorId", "source", "recordKey", "record", "syncMode", NOW(), NOW()
-          FROM deduped
-          ON CONFLICT ("tenantId", "connectorId", "source", "recordKey")
-          DO UPDATE SET
-            "record" = EXCLUDED."record",
-            "syncMode" = EXCLUDED."syncMode",
-            "updatedAt" = NOW()
-        `);
-      } catch (recErr) {
-        console.warn('CONNECTOR_SYNC_RECORD_UPSERT_WARN:', recErr);
-      }
-    }
+    // Nota: unpackLiveRecords() já persiste diretamente nas tabelas operacionais normalizadas.
+    // A antiga gravação em ConnectorSyncRecord era 100% write-only (zero leituras em código ou SQL)
+    // e respondia por ~920 MB (40,7% do banco) e pela query #1 de CPU. Removida com segurança.
 
     // Descarrega registros em tempo real diretamente para as tabelas operacionais ANTES de confirmar o chunk.
     // Se falhar (CRIT-09), retorna HTTP 500 sem gravar staging, permitindo retry idempotente pelo conector.
@@ -419,13 +381,13 @@ export async function POST(req: Request) {
             WHERE id IN (
               SELECT s.id
               FROM public."ConnectorSyncStaging" s
-              INNER JOIN public."ConnectorSyncBatch" b
+              LEFT JOIN public."ConnectorSyncBatch" b
                 ON b."tenantId" = s."tenantId"
                AND b."connectorId" = s."connectorId"
                AND b.source = s.source
                AND b."batchId" = s."batchId"
-              WHERE b.status = 'completed'
-                AND s."createdAt" < NOW() - INTERVAL '7 days'
+              WHERE (b.status = 'completed' AND s."createdAt" < NOW() - INTERVAL '48 hours')
+                 OR s."createdAt" < NOW() - INTERVAL '7 days'
               LIMIT 2000
             );
           `,

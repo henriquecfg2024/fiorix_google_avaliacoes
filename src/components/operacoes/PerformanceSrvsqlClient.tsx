@@ -243,7 +243,7 @@ export function PerformanceSrvsqlClient({
     const pollTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       void refreshRealSnapshot(windowPresetRef.current, { silent: true });
-    }, 30_000);
+    }, 60_000);
 
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {

@@ -332,11 +332,6 @@ export async function ensureAlertTablesExist(force = false): Promise<void> {
     `);
 
     await prisma.$executeRawUnsafe(`
-      CREATE INDEX IF NOT EXISTS idx_conn_telemetry_conn_created
-        ON public.fiorix_connector_telemetry (connector_id, created_at DESC);
-    `);
-
-    await prisma.$executeRawUnsafe(`
       CREATE INDEX IF NOT EXISTS idx_conn_telemetry_created_at
         ON public.fiorix_connector_telemetry (created_at);
     `);
@@ -658,7 +653,7 @@ export async function getRecentAlertLogs(tenantId: string, limit = 15): Promise<
 
 let lastTelemetryPruneMs = 0;
 export const TELEMETRY_PRUNE_INTERVAL_MS = 10 * 60_000;
-export const TELEMETRY_RETENTION_HOURS = 48;
+export const TELEMETRY_RETENTION_HOURS = 12;
 export const TELEMETRY_PRUNE_BATCH_LIMIT = 1000;
 
 export function resetTelemetryPruneStateForTests(): void {
@@ -723,7 +718,7 @@ export async function recordConnectorTelemetry(data: ConnectorTelemetryData): Pr
           DELETE FROM public.fiorix_connector_telemetry
           WHERE id IN (
             SELECT id FROM public.fiorix_connector_telemetry
-            WHERE created_at < NOW() - INTERVAL '48 hours'
+            WHERE created_at < NOW() - INTERVAL '${TELEMETRY_RETENTION_HOURS} hours'
             ORDER BY created_at ASC
             LIMIT 1000
           );

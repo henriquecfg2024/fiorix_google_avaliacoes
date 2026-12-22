@@ -83,6 +83,7 @@ export async function GET(request: NextRequest) {
           i.seq_titulo
         FROM public.fiorix_impressoes_dados i
         WHERE i.tenant_id = $1
+          AND ($4 != '' OR i.data_impressao IS NULL OR i.data_impressao >= ($2::date - INTERVAL '180 days'))
       ),
       base_impressoes AS (
         SELECT 
@@ -132,6 +133,11 @@ export async function GET(request: NextRequest) {
           FROM public.fiorix_tarefas_dados t
           WHERE t.tenant_id = $1
             AND (
+              $4 != ''
+              OR COALESCE(t.data_finalizacao, t.data_cadastro_tarefa, t.data_entrada) IS NULL
+              OR COALESCE(t.data_finalizacao, t.data_cadastro_tarefa, t.data_entrada) >= ($2::date - INTERVAL '180 days')
+            )
+            AND (
               t.tarefa ILIKE '%IMPRESS%'
               OR (t.tarefa ILIKE '%REGISTR%' AND t.situacao_tarefa = 'FINALIZADA')
             )
@@ -149,6 +155,7 @@ export async function GET(request: NextRequest) {
             i.seq_titulo
           FROM public.fiorix_impressoes_dados i
           WHERE i.tenant_id = $1
+            AND ($4 != '' OR i.data_impressao IS NULL OR i.data_impressao >= ($2::date - INTERVAL '180 days'))
             AND i.observacao ~ '\\([0-9]{2}/[0-9]{2}/[0-9]{4}\\)'
 
           UNION ALL
