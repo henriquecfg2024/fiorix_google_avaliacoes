@@ -166,6 +166,41 @@ vi.mock('@/lib/prisma', () => {
       },
       aprendaMaisSyncLog: {
         findMany: vi.fn(async () => mocks.db.syncLogs),
+        findFirst: vi.fn(
+          async (args?: {
+            where?: { bloqueadas?: number };
+            orderBy?: { iniciadoEm?: 'asc' | 'desc' };
+          }) => {
+            const filtered = mocks.db.syncLogs.filter((l) =>
+              args?.where?.bloqueadas !== undefined ? l.bloqueadas === args.where.bloqueadas : true
+            );
+            const sorted = [...filtered].sort((a, b) =>
+              args?.orderBy?.iniciadoEm === 'asc'
+                ? a.iniciadoEm.getTime() - b.iniciadoEm.getTime()
+                : b.iniciadoEm.getTime() - a.iniciadoEm.getTime()
+            );
+            return sorted[0] ?? null;
+          }
+        ),
+        deleteMany: vi.fn(
+          async (args?: {
+            where?: { bloqueadas?: { gt?: number }; iniciadoEm?: { lt?: Date } };
+          }) => {
+            const before = mocks.db.syncLogs.length;
+            mocks.db.syncLogs = mocks.db.syncLogs.filter((l) => {
+              const gtMatch =
+                args?.where?.bloqueadas?.gt !== undefined
+                  ? l.bloqueadas > args.where.bloqueadas.gt
+                  : true;
+              const ltMatch =
+                args?.where?.iniciadoEm?.lt !== undefined
+                  ? l.iniciadoEm.getTime() < args.where.iniciadoEm.lt.getTime()
+                  : true;
+              return !(gtMatch && ltMatch);
+            });
+            return { count: before - mocks.db.syncLogs.length };
+          }
+        ),
         create: vi.fn(async (args: { data: Omit<(typeof mocks.db.syncLogs)[number], 'id'> }) => {
           const rec = {
             id: `sync-${mocks.db.syncLogs.length + 1}`,
@@ -181,7 +216,7 @@ vi.mock('@/lib/prisma', () => {
 });
 
 import { GET as getCronSync } from '@/app/api/cron/aprenda-mais-sync/route';
-import { POST as postSync } from '@/app/api/aprenda-mais/sync/route';
+import { DELETE as deleteSyncLogs, POST as postSync } from '@/app/api/aprenda-mais/sync/route';
 import {
   RADAR_MAX_BYTES,
   RADAR_OFFICIAL_SOURCES,
@@ -512,5 +547,113 @@ describe('Aprenda Mais — Radar Normativo anti-SSRF, Parser e Versionamento', (
     expect(calledUrlsBlocked).toEqual([ec132.fonteUrl]);
     expect(blockedReport.bloqueadas).toBe(1);
     expect(blockedReport.erros).toBe(0);
+  });
+
+  it('restringe DELETE /api/aprenda-mais/sync ao MASTER e remove apenas logs antigos de erro ja resolvidos', async () => {
+    mocks.db.syncLogs = [
+      {
+        id: 'old-err-1',
+        fonte: 'EC_132_2023,LC_214_2025',
+        iniciadoEm: new Date('2026-12-12T15:48:56.000Z'),
+        finalizadoEm: new Date('2026-12-12T15:49:10.000Z'),
+        novas: 2,
+        alteradas: 0,
+        bloqueadas: 2,
+        erro: 'Timeout antigo',
+      },
+      {
+        id: 'old-err-2',
+        fonte: 'EC_132_2023,LC_214_2025',
+        iniciadoEm: new Date('2026-12-22T13:03:36.000Z'),
+        finalizadoEm: new Date('2026-12-22T13:03:45.000Z'),
+        novas: 0,
+        alteradas: 0,
+        bloqueadas: 2,
+        erro: 'fetch failed',
+      },
+    ];
+
+    // 1) ADMIN recebe 403
+    mocks.requireAuth.mockResolvedValueOnce({
+      id: 'u-adm',
+      tenantId: 't-1',
+      role: 'ADMIN',
+      name: 'Admin',
+      email: 'adm@7ri.local',
+    });
+    const res403 = await deleteSyncLogs(
+      new NextRequest('http://localhost/api/aprenda-mais/sync', { method: 'DELETE' })
+    );
+    expect(res403.status).toBe(403);
+    expect(mocks.db.syncLogs).toHaveLength(2);
+
+    // 2) MASTER sem nenhuma execução saudável recebe 400 e preserva os registros
+    mocks.requireAuth.mockResolvedValueOnce({
+      id: 'u-master',
+      tenantId: 't-1',
+      role: 'MASTER',
+      name: 'Master',
+      email: 'master@7ri.local',
+    });
+    const res400 = await deleteSyncLogs(
+      new NextRequest('http://localhost/api/aprenda-mais/sync', { method: 'DELETE' })
+    );
+    expect(res400.status).toBe(400);
+    expect(mocks.db.syncLogs).toHaveLength(2);
+
+    // 3) Com execução saudável e um erro mais novo hipotético -> remove apenas erros anteriores à saudável
+    mocks.db.syncLogs.push(
+      {
+        id: 'healthy-1',
+        fonte: 'EC_132_2023,LC_214_2025,LEI_SP_11331_2002,PORTAL_NFSE_GOVBR',
+        iniciadoEm: new Date('2026-12-22T13:25:14.000Z'),
+        finalizadoEm: new Date('2026-12-22T13:25:20.000Z'),
+        novas: 2,
+        alteradas: 0,
+        bloqueadas: 0,
+        erro: null,
+      },
+      {
+        id: 'newer-err-1',
+        fonte: 'EC_132_2023',
+        iniciadoEm: new Date('2026-12-22T14:00:00.000Z'),
+        finalizadoEm: new Date('2026-12-22T14:00:05.000Z'),
+        novas: 0,
+        alteradas: 0,
+        bloqueadas: 1,
+        erro: 'Erro futuro ativo',
+      }
+    );
+
+    mocks.requireAuth.mockResolvedValueOnce({
+      id: 'u-master',
+      tenantId: 't-1',
+      role: 'MASTER',
+      name: 'Master',
+      email: 'master@7ri.local',
+    });
+    const res200 = await deleteSyncLogs(
+      new NextRequest('http://localhost/api/aprenda-mais/sync', { method: 'DELETE' })
+    );
+    expect(res200.status).toBe(200);
+    const json = (await res200.json()) as {
+      success: boolean;
+      removedCount: number;
+      latestHealthyAt: string;
+    };
+    expect(json.success).toBe(true);
+    expect(json.removedCount).toBe(2);
+    expect(json.latestHealthyAt).toBe('2026-12-22T13:25:14.000Z');
+    expect(mocks.db.syncLogs.map((l) => l.id)).toEqual(['healthy-1', 'newer-err-1']);
+    expect(mocks.recordAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modulo: 'APRENDA_MAIS',
+        acao: 'EXCLUSAO',
+        detalhes: {
+          removedCount: 2,
+          latestHealthyAt: '2026-12-22T13:25:14.000Z',
+        },
+      })
+    );
   });
 });

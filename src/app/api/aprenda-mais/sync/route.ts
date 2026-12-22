@@ -6,7 +6,7 @@ import {
   handleAprendaMaisUnexpectedError,
   requireAprendaMaisSession,
 } from '@/lib/aprenda-mais/http';
-import { listRecentSyncLogs } from '@/lib/aprenda-mais/normas';
+import { listRecentSyncLogs, pruneSupersededErrorSyncLogs } from '@/lib/aprenda-mais/normas';
 import { runNormativeRadarSync } from '@/lib/aprenda-mais/normativeRadar';
 import { getRequestIp } from '@/lib/security/requestIp';
 
@@ -60,5 +60,46 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, report });
   } catch (err) {
     return handleAprendaMaisUnexpectedError(err, 'POST /api/aprenda-mais/sync');
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const authRes = await requireAprendaMaisSession();
+    if (!authRes.ok) return authRes.response;
+    const { user } = authRes;
+
+    if (!canWriteRadar(user.role)) {
+      return buildAprendaMaisErrorResponse(
+        403,
+        'Somente o perfil MASTER pode limpar logs antigos de erro do Radar Normativo.'
+      );
+    }
+
+    const result = await pruneSupersededErrorSyncLogs();
+    if (!result.ok) {
+      return buildAprendaMaisErrorResponse(400, result.reason);
+    }
+
+    await recordAuditLog({
+      modulo: 'APRENDA_MAIS',
+      acao: 'EXCLUSAO',
+      registroId: null,
+      registroDescricao: 'Limpeza de logs históricos de erro já resolvidos do Radar Normativo',
+      detalhes: {
+        removedCount: result.removedCount,
+        latestHealthyAt: result.latestHealthyAt,
+      },
+      userOverride: user,
+      ipOrigem: getRequestIp(req),
+    });
+
+    return NextResponse.json({
+      success: true,
+      removedCount: result.removedCount,
+      latestHealthyAt: result.latestHealthyAt,
+    });
+  } catch (err) {
+    return handleAprendaMaisUnexpectedError(err, 'DELETE /api/aprenda-mais/sync');
   }
 }

@@ -11,6 +11,7 @@ import {
   Radio,
   RefreshCw,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -22,6 +23,7 @@ import {
   formatNormaEsfera,
   formatNormaStatus,
   formatNormaTipo,
+  formatRadarSourcesList,
 } from '@/lib/aprenda-mais/labels';
 import {
   AprendaMaisLegalFooter,
@@ -91,6 +93,7 @@ export function AprendaMaisRadarClient({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [clearingLogs, setClearingLogs] = useState(false);
 
   // Cadastro manual (MASTER)
   const [tipo, setTipo] = useState<(typeof NORMA_TIPOS)[number]>('IN_RFB');
@@ -338,6 +341,34 @@ export function AprendaMaisRadarClient({
     }
   }
 
+  async function handleClearSupersededLogs() {
+    setClearingLogs(true);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/aprenda-mais/sync', { method: 'DELETE' });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Falha ao limpar logs antigos de erro.');
+      }
+      setFeedback(
+        `${json.removedCount} registro(s) antigo(s) de erro removido(s) do histórico.`
+      );
+      router.refresh();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Erro ao limpar logs antigos de erro.'
+      );
+    } finally {
+      setClearingLogs(false);
+    }
+  }
+
+  const latestSyncHealthy = syncLogs.length > 0 && syncLogs[0]!.bloqueadas === 0;
+  const supersededErrorCount = latestSyncHealthy
+    ? syncLogs.slice(1).filter((l) => l.bloqueadas > 0).length
+    : 0;
+
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
       <AprendaMaisShellBanner
@@ -582,9 +613,36 @@ export function AprendaMaisRadarClient({
           aria-labelledby="ttl-sync-logs"
           className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3"
         >
-          <h2 id="ttl-sync-logs" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Últimas sincronizações do Radar ({syncLogs.length})
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="ttl-sync-logs" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Últimas sincronizações do Radar ({syncLogs.length})
+              </h2>
+              {latestSyncHealthy ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle className="w-3 h-3" aria-hidden="true" />
+                  Sincronização atual saudável (0 erros)
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300">
+                  Última sincronização com {syncLogs[0]!.bloqueadas} erro(s)
+                </span>
+              )}
+            </div>
+            {isMaster && supersededErrorCount > 0 && (
+              <button
+                type="button"
+                onClick={handleClearSupersededLogs}
+                disabled={clearingLogs}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 text-[11px] font-medium"
+              >
+                <Trash2 className="w-3 h-3" aria-hidden="true" />
+                {clearingLogs
+                  ? 'Limpando...'
+                  : `Limpar ${supersededErrorCount} erro(s) antigo(s)`}
+              </button>
+            )}
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="text-left text-slate-500 border-b border-slate-200 dark:border-slate-800">
@@ -597,39 +655,68 @@ export function AprendaMaisRadarClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {syncLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="py-1.5 pr-3 font-mono whitespace-nowrap">
-                      {new Date(log.iniciadoEm).toLocaleString('pt-BR', {
-                        timeZone: 'America/Sao_Paulo',
-                      })}
-                    </td>
-                    <td className="py-1.5 pr-3 font-mono">{log.fonte}</td>
-                    <td className="py-1.5 pr-3">{log.novas}</td>
-                    <td className="py-1.5 pr-3">{log.alteradas}</td>
-                    <td className="py-1.5 pr-3 align-top">
-                      <span
-                        className={
-                          log.bloqueadas === 0
-                            ? 'font-semibold text-emerald-700 dark:text-emerald-300'
-                            : 'font-semibold text-rose-700 dark:text-rose-300'
-                        }
-                      >
-                        {log.bloqueadas}
-                      </span>
-                      {log.bloqueadas > 0 && log.erro ? (
-                        <details className="mt-1 text-[11px] font-normal text-rose-700 dark:text-rose-300">
-                          <summary className="cursor-pointer hover:underline">
-                            Ver detalhe
-                          </summary>
-                          <p className="mt-1 max-w-md break-words font-mono text-[10px] leading-relaxed text-slate-700 dark:text-slate-300">
-                            {log.erro}
-                          </p>
-                        </details>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
+                {syncLogs.map((log, idx) => {
+                  const isSupersededError =
+                    idx > 0 && latestSyncHealthy && log.bloqueadas > 0;
+                  return (
+                    <tr key={log.id} className={isSupersededError ? 'text-slate-500 dark:text-slate-400' : undefined}>
+                      <td className="py-1.5 pr-3 font-mono whitespace-nowrap">
+                        {new Date(log.iniciadoEm).toLocaleString('pt-BR', {
+                          timeZone: 'America/Sao_Paulo',
+                        })}
+                      </td>
+                      <td className="py-1.5 pr-3" title={log.fonte}>
+                        {formatRadarSourcesList(log.fonte)}
+                      </td>
+                      <td className="py-1.5 pr-3">{log.novas}</td>
+                      <td className="py-1.5 pr-3">{log.alteradas}</td>
+                      <td className="py-1.5 pr-3 align-top">
+                        {log.bloqueadas === 0 ? (
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                            0
+                          </span>
+                        ) : isSupersededError ? (
+                          <div>
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="font-medium text-slate-500 dark:text-slate-400">
+                                {log.bloqueadas}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded text-[10px] border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                resolvido
+                              </span>
+                            </div>
+                            {log.erro ? (
+                              <details className="mt-1 text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                <summary className="cursor-pointer hover:underline">
+                                  Ver detalhe histórico
+                                </summary>
+                                <p className="mt-1 max-w-md break-words font-mono text-[10px] leading-relaxed text-slate-600 dark:text-slate-400">
+                                  {log.erro}
+                                </p>
+                              </details>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="font-semibold text-rose-700 dark:text-rose-300">
+                              {log.bloqueadas}
+                            </span>
+                            {log.erro ? (
+                              <details className="mt-1 text-[11px] font-normal text-rose-700 dark:text-rose-300">
+                                <summary className="cursor-pointer hover:underline">
+                                  Ver detalhe
+                                </summary>
+                                <p className="mt-1 max-w-md break-words font-mono text-[10px] leading-relaxed text-slate-700 dark:text-slate-300">
+                                  {log.erro}
+                                </p>
+                              </details>
+                            ) : null}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

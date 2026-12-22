@@ -258,6 +258,36 @@ export async function listRecentSyncLogs(limit = 10) {
   }));
 }
 
+export async function pruneSupersededErrorSyncLogs() {
+  const latestHealthy = await prisma.aprendaMaisSyncLog.findFirst({
+    where: { bloqueadas: 0 },
+    orderBy: { iniciadoEm: 'desc' },
+  });
+
+  if (!latestHealthy) {
+    return {
+      ok: false as const,
+      removedCount: 0,
+      latestHealthyAt: null,
+      reason:
+        'Nenhuma sincronização saudável (0 erros) encontrada. Execute uma sincronização sem erros antes de limpar o histórico.',
+    };
+  }
+
+  const res = await prisma.aprendaMaisSyncLog.deleteMany({
+    where: {
+      bloqueadas: { gt: 0 },
+      iniciadoEm: { lt: latestHealthy.iniciadoEm },
+    },
+  });
+
+  return {
+    ok: true as const,
+    removedCount: res.count,
+    latestHealthyAt: latestHealthy.iniciadoEm.toISOString(),
+  };
+}
+
 export async function updateNormaValidationStatus(params: {
   normaId: string;
   status: 'A_VALIDAR' | 'VALIDADO' | 'REVOGADO';

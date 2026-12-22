@@ -64,6 +64,22 @@ export const NORMA_TIPO_LABELS: Record<string, string> = {
   OUTRO: 'Outro',
 };
 
+export const RADAR_SOURCE_LABELS: Record<string, string> = {
+  EC_132_2023: 'EC 132/2023',
+  LC_214_2025: 'LC 214/2025',
+  LEI_SP_11331_2002: 'Lei SP 11.331/2002',
+  PORTAL_NFSE_GOVBR: 'Portal NFS-e',
+};
+
+export function formatRadarSourcesList(raw: string): string {
+  const parts = raw
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return raw;
+  return parts.map((key) => RADAR_SOURCE_LABELS[key] ?? key).join(' · ');
+}
+
 export function formatNormaTipo(tipo: string): string {
   return NORMA_TIPO_LABELS[tipo] ?? tipo;
 }
