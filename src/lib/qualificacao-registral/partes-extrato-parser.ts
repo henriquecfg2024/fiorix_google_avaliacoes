@@ -20,6 +20,8 @@ export interface ParteParticipanteDTO {
   estadoCivil: string | null;
   regimeBens: string | null;
   casadoCom: string | null;
+  cpfConjuge?: string | null;
+  percentualOrigem?: 'resumo_escritura' | 'ato_processo' | null;
   profissao: string | null;
   atoReferencia: string | null;
 }
@@ -326,6 +328,7 @@ function mapPersonObject(
   );
   const documentos = extractAllDocuments(obj.Documentos ?? obj.documentos);
   const doc = pickPrimaryDocument(documentos);
+  const percentual = formatPercentual(obj.PercentualTransacao ?? obj.percentualTransacao);
   const poloEfetivo =
     opts.origem === 'ato_processo' ? inferPoloFromLabel(tipoParticipacao) : opts.polo;
 
@@ -340,10 +343,12 @@ function mapPersonObject(
     documentoTipo: doc.tipo,
     documentoNumero: doc.numero,
     documentos,
-    percentual: formatPercentual(obj.PercentualTransacao ?? obj.percentualTransacao),
+    percentual,
+    percentualOrigem: percentual ? opts.origem : null,
     estadoCivil: cleanStr(obj.EstadoCivilWebRI ?? obj.EstadoCivil ?? obj.estadoCivil),
     regimeBens: cleanStr(obj.RegimeDeBensCasamento ?? obj.regimeDeBensCasamento),
     casadoCom: cleanStr(obj.CasadoCom ?? obj.casadoCom),
+    cpfConjuge: cleanStr(obj.CPFConjuge ?? obj.cpfConjuge),
     profissao: cleanStr(obj.Profissao ?? obj.profissao),
     atoReferencia: cleanStr(opts.atoReferencia),
   };
@@ -461,6 +466,10 @@ export function extrairExtratoContraditorio(
           }
           if (!existing.percentual && mapped.percentual) {
             existing.percentual = mapped.percentual;
+            existing.percentualOrigem = mapped.percentualOrigem ?? 'resumo_escritura';
+          }
+          if (!existing.cpfConjuge && mapped.cpfConjuge) {
+            existing.cpfConjuge = mapped.cpfConjuge;
           }
         }
       }
@@ -481,9 +490,11 @@ export function extrairExtratoContraditorio(
           documentoTipo: null,
           documentoNumero: null,
           percentual: null,
+          percentualOrigem: null,
           estadoCivil: null,
           regimeBens: null,
           casadoCom: null,
+          cpfConjuge: null,
           profissao: null,
           atoReferencia: null,
         });
@@ -501,9 +512,11 @@ export function extrairExtratoContraditorio(
           documentoTipo: null,
           documentoNumero: null,
           percentual: null,
+          percentualOrigem: null,
           estadoCivil: null,
           regimeBens: null,
           casadoCom: null,
+          cpfConjuge: null,
           profissao: null,
           atoReferencia: null,
         });
@@ -529,6 +542,10 @@ export function extrairExtratoContraditorio(
           }
           if (!existing.percentual && ap.percentual) {
             existing.percentual = ap.percentual;
+            existing.percentualOrigem = 'ato_processo';
+          }
+          if (!existing.cpfConjuge && ap.cpfConjuge) {
+            existing.cpfConjuge = ap.cpfConjuge;
           }
           if (
             (!existing.papelWebRI && existing.tipoParticipacao === 'Outro') ||

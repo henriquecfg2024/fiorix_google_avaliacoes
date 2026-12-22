@@ -40,6 +40,7 @@ import {
 } from '@/lib/qualificacao-registral/modelos-nota-engine';
 import {
   extrairExtratoContraditorio,
+  type ExtratoContraditorioParsed,
   type ParteParticipanteDTO,
 } from '@/lib/qualificacao-registral/partes-extrato-parser';
 
@@ -48,7 +49,7 @@ import {
  * Incrementar sempre que regras de correspondência/continuidade mudarem para
  * invalidar automaticamente caches salvos de versões anteriores.
  */
-export const PRE_ANALISE_MOTOR_VERSAO = 3;
+export const PRE_ANALISE_MOTOR_VERSAO = 4;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'
@@ -201,6 +202,238 @@ export function normalizarNomeSemPreposicoes(raw: string | null | undefined): st
   const semPrep = tokens.filter((t) => !PREPOSICOES_NOME_PT.has(t));
   const escolhidos = semPrep.length >= 2 ? semPrep : tokens;
   return escolhidos.join(' ').replace(/\bS A$/, 'SA');
+}
+
+/**
+ * Normaliza a cor retornada pelo Exame IA do SiplanIA (aceita masculino, feminino e inglês).
+ */
+export function normalizarCorExameIa(
+  raw: string | null | undefined,
+): 'VERMELHO' | 'AMARELO' | 'VERDE' | null {
+  const norm = String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim();
+  if (!norm) return null;
+  if (norm === 'VERMELHO' || norm === 'VERMELHA' || norm === 'RED') return 'VERMELHO';
+  if (norm === 'AMARELO' || norm === 'AMARELA' || norm === 'YELLOW') return 'AMARELO';
+  if (norm === 'VERDE' || norm === 'GREEN') return 'VERDE';
+  return null;
+}
+
+const REGEX_UNIDADE_AUTONOMA =
+  /(FUTURA UNIDADE AUTONOMA|UNIDADE AUTONOMA|APARTAMENTO\s*N\b|APTO\s*N\b|TORRE\s*[A-Z0-9]|SUBCONDOMINIO|BLOCO\s*[0-9A-Z])/;
+const REGEX_EMPREENDIMENTO_COLETIVO =
+  /(EMPREENDIMENTO|INCORPORACAO|CONDOMINIO|SUBCONDOMINIO|TORRE)/;
+const REGEX_ATO_GLOBAL_INCORPORACAO =
+  /(INCORPORACAO|INSTITUICAO DE CONDOMINIO|ESPECIFICACAO|CONVENCAO DE CONDOMINIO|RETIFICACAO DE AREA|LOTEAMENTO|DESMEMBRAMENTO)/;
+const REGEX_ONUS_MULT_UNIDADES =
+  /(UNIDADES AUTONOMAS|FRACOES IDEAIS DAS \d+|CANCELAMENTO PARCIAL.*APARTAMENTO|EMPREENDIMENTO)/;
+const REGEX_EXAME_INCORPORACAO_MAE =
+  /(INCORPORACAO IMOBILIARIA|ABERTURA DAS MATRICULAS DAS UNIDADES|EMPREENDIMENTO DENOMINADO)/;
+
+/**
+ * Detecta de forma conservadora se uma matrícula é matrícula-mãe de incorporação/empreendimento
+ * em um título de unidade autônoma específica (nunca ativa para atos globais).
+ */
+export function ehMatriculaMaeIncorporacao(params: {
+  numeroMatricula: string;
+  dossie: QualificacaoDossieDTO;
+  extrato: ExtratoContraditorioParsed;
+}): boolean {
+  const { numeroMatricula, dossie, extrato } = params;
+  const naturezaNorm = normalizarNomeComparacao(dossie.processo.naturezaDescricao);
+  if (REGEX_ATO_GLOBAL_INCORPORACAO.test(naturezaNorm)) {
+    return false;
+  }
+
+  const perguntasSecaoE = (dossie.exameMaisRecente?.perguntas || [])
+    .filter((p) => {
+      const t = normalizarNomeComparacao(p.perguntaTitulo || p.perguntaTexto);
+      return t.includes('SECAO E') || t.includes('IMOVEL');
+    })
+    .map((p) => p.respostaIa || '')
+    .join(' ');
+
+  const imovelCorpus = normalizarNomeComparacao(
+    [
+      ...extrato.imoveis.map((im) => `${im.descricao || ''} ${im.endereco || ''} ${im.tipoImovel || ''}`),
+      perguntasSecaoE,
+    ].join(' '),
+  );
+
+  if (
+    !REGEX_UNIDADE_AUTONOMA.test(imovelCorpus) ||
+    !REGEX_EMPREENDIMENTO_COLETIVO.test(imovelCorpus)
+  ) {
+    return false;
+  }
+
+  const matChave = normalizarMatriculaChave(numeroMatricula);
+  const mat = (dossie.matriculas || []).find(
+    (m) => normalizarMatriculaChave(m.numeroMatricula) === matChave,
+  );
+  if (!mat) return false;
+
+  // Sinal 1: lista extensa de titulares fracionários (ex.: matrícula-mãe com dezenas/centenas de unidades vendidas)
+  const titulares = mat.titulares || [];
+  if (titulares.length >= 20) {
+    const pcts = titulares
+      .map((t) => parsePercentualNumerico(t.percentual))
+      .filter((v): v is number => v !== null);
+    if (pcts.length > 0) {
+      const fracionarios = pcts.filter((v) => v <= 5).length;
+      if (fracionarios / pcts.length >= 0.7) {
+        return true;
+      }
+    }
+  }
+
+  // Sinal 2: ônus/hipoteca/averbação coletiva de empreendimento ou cancelamento parcial por unidade
+  const todosOnus = [
+    ...(mat.indisponibilidadesAtivas || []),
+    ...(mat.indisponibilidadesBaixadas || []),
+  ];
+  if (
+    todosOnus.some((ind) =>
+      REGEX_ONUS_MULT_UNIDADES.test(
+        normalizarNomeComparacao(`${ind.tipo || ''} ${ind.categoria || ''} ${ind.descricao || ''} ${ind.textoAtoCompleto || ''}`),
+      ),
+    )
+  ) {
+    return true;
+  }
+
+  // Sinal 3: último ato elevado ou confirmação expressa no Exame IA (Seções C/E/F)
+  if ((mat.ultimoAtoSequencia ?? 0) >= 50) {
+    return true;
+  }
+
+  const exameSecoesCef = (dossie.exameMaisRecente?.perguntas || []).filter((p) => {
+    const t = normalizarNomeComparacao(p.perguntaTitulo || p.perguntaTexto);
+    return (
+      t.includes('SECAO C') ||
+      t.includes('SECAO E') ||
+      t.includes('SECAO F') ||
+      t.includes('ALIENANTE') ||
+      t.includes('IMOVEL') ||
+      t.includes('ONUS')
+    );
+  });
+  const exameCefCorpus = exameSecoesCef
+    .map((p) => p.respostaIa || '')
+    .join(' ');
+  const exameCefNorm = normalizarNomeComparacao(exameCefCorpus);
+  const mencionaEstaMat =
+    dossie.matriculas.length === 1 ||
+    (matChave.length > 0 &&
+      exameCefCorpus.replace(/\D+/g, ' ').includes(matChave));
+  if (mencionaEstaMat && REGEX_EXAME_INCORPORACAO_MAE.test(exameCefNorm)) {
+    return true;
+  }
+
+  return false;
+}
+
+const REGEX_EXAME_SECAO_C_TITULO = /(SECAO C|ALIENANTE|CONTINUIDADE)/;
+const REGEX_EXAME_PROPRIEDADE_POS =
+  /(PROPRIETARI|TITULAR DO DOMINIO|ENCADEAMENTO.*PERFEITO|FIGURA COMO PROPRIET|CONSTA COMO PROPRIET|ESTA EM NOME D)/;
+const REGEX_EXAME_PROPRIEDADE_NEG =
+  /(NAO LOCALIZADO|NAO CONSTA COMO PROPRIET|QUEBRA DE CONTINUIDADE|REPROVAD)/;
+
+function contextoRotulaNaoAlienante(textoNorm: string, matchIdx: number): boolean {
+  if (matchIdx <= 0) return false;
+  const janela = textoNorm.slice(Math.max(0, matchIdx - 70), matchIdx);
+  const idxNaoAlienante = Math.max(
+    janela.lastIndexOf('CONSTRUTORA'),
+    janela.lastIndexOf('FIADORA'),
+    janela.lastIndexOf('PROCURADOR'),
+    janela.lastIndexOf('REPRESENTAD'),
+    janela.lastIndexOf('REPRESENTANTE'),
+    janela.lastIndexOf('INTERVENIENTE'),
+  );
+  if (idxNaoAlienante < 0) return false;
+  const apos = janela.slice(idxNaoAlienante);
+  return !/(ALIENANTE|PROPRIETARI|VENDEDOR|INCORPORADOR)/.test(apos);
+}
+
+function confirmarAlienanteNoExameSecaoCVerde(
+  tr: Pick<ParteParticipanteDTO, 'nome' | 'documentos' | 'documentoTipo' | 'documentoNumero'>,
+  dossie: QualificacaoDossieDTO,
+): boolean {
+  const perguntasC = (dossie.exameMaisRecente?.perguntas || []).filter((p) => {
+    if (normalizarCorExameIa(p.cor) !== 'VERDE') return false;
+    const t = normalizarNomeComparacao(p.perguntaTitulo || p.perguntaTexto);
+    return REGEX_EXAME_SECAO_C_TITULO.test(t);
+  });
+  if (perguntasC.length === 0) return false;
+
+  const docsTr = coletarDocumentosParte(tr)
+    .filter((d) => d.tipo === 'CPF' || d.tipo === 'CNPJ')
+    .map((d) => normalizarDocumentoDigitos(d.digitos))
+    .filter(Boolean);
+  const nomeTrSemPrep = normalizarNomeSemPreposicoes(tr.nome);
+  const temNomeMinimo = nomeTrSemPrep.split(' ').filter(Boolean).length >= 2;
+
+  for (const p of perguntasC) {
+    const segmentos = (p.respostaIa || '').split('|');
+    for (const segRaw of segmentos) {
+      const respRaw = segRaw.trim();
+      if (!respRaw) continue;
+      const respNorm = normalizarNomeComparacao(respRaw);
+      if (!REGEX_EXAME_PROPRIEDADE_POS.test(respNorm)) continue;
+      if (REGEX_EXAME_PROPRIEDADE_NEG.test(respNorm)) continue;
+
+      // 1) Verifica match exato de CPF/CNPJ na resposta da Seção C (ignorando se rotulado como construtora/fiadora/procurador)
+      if (docsTr.length > 0) {
+        const regexDoc = /\d[\d./-]{9,17}\d/g;
+        let matchDoc: RegExpExecArray | null;
+        while ((matchDoc = regexDoc.exec(respRaw)) !== null) {
+          const dig = matchDoc[0].replace(/\D+/g, '');
+          if ((dig.length === 11 || dig.length === 14) && docsTr.includes(dig)) {
+            const prefixoNorm = normalizarNomeComparacao(
+              respRaw.slice(Math.max(0, matchDoc.index - 80), matchDoc.index),
+            );
+            if (!contextoRotulaNaoAlienante(prefixoNorm, prefixoNorm.length)) {
+              return true;
+            }
+          }
+        }
+      }
+
+      // 2) Verifica match exato da razão social / nome completo (sem preposições), ignorando contexto de não alienante
+      if (temNomeMinimo) {
+        const respSemPrep = normalizarNomeSemPreposicoes(respRaw);
+        let searchFrom = 0;
+        while (searchFrom < respSemPrep.length) {
+          const idx = respSemPrep.indexOf(nomeTrSemPrep, searchFrom);
+          if (idx < 0) break;
+          if (!contextoRotulaNaoAlienante(respSemPrep, idx)) {
+            return true;
+          }
+          searchFrom = idx + nomeTrSemPrep.length;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+function temExameSecaoCVerdeGlobal(dossie: QualificacaoDossieDTO): boolean {
+  return (dossie.exameMaisRecente?.perguntas || []).some((p) => {
+    if (normalizarCorExameIa(p.cor) !== 'VERDE') return false;
+    const t = normalizarNomeComparacao(p.perguntaTitulo || p.perguntaTexto);
+    if (!REGEX_EXAME_SECAO_C_TITULO.test(t)) return false;
+    return (p.respostaIa || '').split('|').some((seg) => {
+      const respNorm = normalizarNomeComparacao(seg);
+      return (
+        REGEX_EXAME_PROPRIEDADE_POS.test(respNorm) &&
+        !REGEX_EXAME_PROPRIEDADE_NEG.test(respNorm)
+      );
+    });
+  });
 }
 
 export type TipoDocumentoPessoaClassificado = 'CPF' | 'CNPJ' | 'RG' | 'OUTRO';
@@ -852,7 +1085,7 @@ export function executarPreAnaliseTituloMatricula(params: {
     .toLowerCase();
 
   const perguntasVerdesTexto = (dossie.exameMaisRecente?.perguntas || [])
-    .filter((p) => String(p.cor || '').toLowerCase() === 'verde')
+    .filter((p) => normalizarCorExameIa(p.cor) === 'VERDE')
     .map((p) => `${p.perguntaTitulo || ''} ${p.respostaIa || ''} ${p.documentoEncontrado || ''}`)
     .join(' ')
     .normalize('NFD')
@@ -868,6 +1101,12 @@ export function executarPreAnaliseTituloMatricula(params: {
     naturezaNorm.includes('PARTICULAR') ||
     naturezaNorm.includes('CONTRATO') ||
     naturezaNorm.includes('REQUERIMENTO');
+
+  // Extrai antecipadamente o extrato estruturado para reutilizar na detecção de matrícula-mãe e continuidade
+  const extrato = extrairExtratoContraditorio(
+    dossie.processo.resumoEscrituraJson,
+    dossie.atos,
+  );
 
   // 1) DISPONIBILIDADE & PRIORIDADE (WebRI ao vivo + Indisponibilidades LV2)
   let totalIndisponibilidadesImpeditivas = 0;
@@ -942,40 +1181,72 @@ export function executarPreAnaliseTituloMatricula(params: {
     }
 
     // Consolida protocolos anteriores prioritários por matrícula (evita explosão de 50+ alertas repetidos)
-    const anterioresPorMat = new Map<number, number[]>();
+    const anterioresPorMat = new Map<
+      number,
+      Array<NonNullable<QualificacaoContraditorioWebriDTO['concorrentes']>[number]>
+    >();
     for (const conc of contraditorioWebri.concorrentes || []) {
       if (conc.relacaoComAtual === 'ANTERIOR_PRIORITARIO' && conc.ativo) {
         const list = anterioresPorMat.get(conc.matricula) ?? [];
-        if (!list.includes(conc.protocolo)) {
-          list.push(conc.protocolo);
+        if (!list.some((item) => item.protocolo === conc.protocolo)) {
+          list.push(conc);
         }
         anterioresPorMat.set(conc.matricula, list);
       }
     }
-    for (const [matNum, protos] of anterioresPorMat.entries()) {
-      const ordenados = [...protos].sort((a, b) => b - a);
+    for (const [matNum, concs] of anterioresPorMat.entries()) {
+      const ordenados = [...concs].map((c) => c.protocolo).sort((a, b) => b - a);
       const amostra = ordenados.slice(0, 3).map((p) => String(p)).join(', ');
       const restante = ordenados.length > 3 ? ` e mais ${ordenados.length - 3}` : '';
-      pushDiv({
-        fator: 'DISPONIBILIDADE',
-        severidade: 'CRITICO',
-        origem: 'WEBRI_AO_VIVO',
-        titulo:
-          ordenados.length === 1
-            ? `Protocolo anterior ${ordenados[0]} em aberto na Mat. ${matNum}`
-            : `${ordenados.length} protocolos anteriores em aberto na Mat. ${matNum}`,
-        detalhe:
-          ordenados.length === 1
-            ? 'Há título anterior ainda ativo sobre a mesma matrícula. Deve ser respeitada a ordem de prioridade da prenotação.'
-            : `Há ${ordenados.length} títulos anteriores ativos sobre a mesma matrícula (${amostra}${restante}). Deve ser respeitada a ordem de prioridade da prenotação.`,
-        baseLegalSugerida: 'LRP arts. 186 e 191',
-        referencia:
-          ordenados.length === 1
-            ? `Mat. ${matNum} · Prot. ${ordenados[0]}`
-            : `Mat. ${matNum} (${ordenados.length} prot.)`,
-        incluirNaNota: true,
-        codigoModelo7Ri: 'DISP-001',
-      });
+      const temBloqueioEspecial = concs.some((c) => c.tipoEspecialBloqueio);
+      const ehMaeIncorporacao =
+        !temBloqueioEspecial &&
+        ehMatriculaMaeIncorporacao({
+          numeroMatricula: String(matNum),
+          dossie,
+          extrato,
+        });
+
+      if (ehMaeIncorporacao) {
+        pushDiv({
+          fator: 'DISPONIBILIDADE',
+          severidade: 'ATENCAO',
+          origem: 'WEBRI_AO_VIVO',
+          titulo:
+            ordenados.length === 1
+              ? `1 protocolo anterior em aberto na matrícula-mãe ${matNum} (conferir se é de outra unidade)`
+              : `${ordenados.length} protocolos anteriores em aberto na matrícula-mãe ${matNum} (conferir se são de outras unidades)`,
+          detalhe: `A Mat. ${matNum} é matrícula-mãe de incorporação/empreendimento com múltiplas unidades autônomas. Confirme no WebRI que nenhum dos protocolos anteriores (${amostra}${restante}) recai sobre a mesma unidade autônoma nem constitui ato global impeditivo.`,
+          baseLegalSugerida: 'LRP arts. 186 e 191',
+          referencia:
+            ordenados.length === 1
+              ? `Mat. ${matNum} · Prot. ${ordenados[0]}`
+              : `Mat. ${matNum} (${ordenados.length} prot.)`,
+          incluirNaNota: false,
+          codigoModelo7Ri: 'DISP-001',
+        });
+      } else {
+        pushDiv({
+          fator: 'DISPONIBILIDADE',
+          severidade: 'CRITICO',
+          origem: 'WEBRI_AO_VIVO',
+          titulo:
+            ordenados.length === 1
+              ? `Protocolo anterior ${ordenados[0]} em aberto na Mat. ${matNum}`
+              : `${ordenados.length} protocolos anteriores em aberto na Mat. ${matNum}`,
+          detalhe:
+            ordenados.length === 1
+              ? 'Há título anterior ainda ativo sobre a mesma matrícula. Deve ser respeitada a ordem de prioridade da prenotação.'
+              : `Há ${ordenados.length} títulos anteriores ativos sobre a mesma matrícula (${amostra}${restante}). Deve ser respeitada a ordem de prioridade da prenotação.`,
+          baseLegalSugerida: 'LRP arts. 186 e 191',
+          referencia:
+            ordenados.length === 1
+              ? `Mat. ${matNum} · Prot. ${ordenados[0]}`
+              : `Mat. ${matNum} (${ordenados.length} prot.)`,
+          incluirNaNota: true,
+          codigoModelo7Ri: 'DISP-001',
+        });
+      }
     }
 
     for (const mWeb of contraditorioWebri.matriculas || []) {
@@ -1026,11 +1297,7 @@ export function executarPreAnaliseTituloMatricula(params: {
     }
   }
 
-  // 2) EXTRAÇÃO DE PARTES, CPF/CNPJ MATEMÁTICO, CONTINUIDADE E FRAÇÕES IDEAIS
-  const extrato = extrairExtratoContraditorio(
-    dossie.processo.resumoEscrituraJson,
-    dossie.atos,
-  );
+  // 2) PARTES, CPF/CNPJ MATEMÁTICO, CONTINUIDADE E FRAÇÕES IDEAIS
   const transmitentes = extrato.partes.filter((p) => p.polo === 'transmitente');
   const adquirentes = extrato.partes.filter((p) => p.polo === 'adquirente');
   const titulares = dossie.matriculas.flatMap((m) =>
@@ -1119,6 +1386,22 @@ export function executarPreAnaliseTituloMatricula(params: {
     }
 
     const semMatchCadeiaEspecial: string[] = [];
+    const semMatchRemanescentes: ParteParticipanteDTO[] = [];
+    const temProprietarioDireto100 = avaliacoes.some(({ match }) => {
+      if (!match) return false;
+      const pctTit = parsePercentualNumerico(match.titular.percentual);
+      const mesmaMatTits = titulares.filter((t) => t.matricula === match.titular.matricula);
+      return (pctTit !== null && pctTit >= 99.9) || mesmaMatTits.length === 1;
+    });
+    const existeMatriculaListaFracionaria = dossie.matriculas.some((m) => {
+      const tits = m.titulares || [];
+      if (tits.length < 20) return false;
+      const pcts = tits
+        .map((t) => parsePercentualNumerico(t.percentual))
+        .filter((v): v is number => v !== null);
+      return pcts.length > 0 && pcts.filter((v) => v <= 5).length / pcts.length >= 0.7;
+    });
+    let temIncorporadoraConfirmadaSecaoC = false;
 
     for (const { tr, match } of avaliacoes) {
       if (match) {
@@ -1160,19 +1443,113 @@ export function executarPreAnaliseTituloMatricula(params: {
         const pctTr = parsePercentualNumerico(tr.percentual);
         const pctTit = parsePercentualNumerico(titularAlvo.percentual);
         if (pctTr !== null && pctTit !== null && pctTr > pctTit + 0.05) {
-          divergenciasTitularidade += 1;
-          pushDiv({
-            fator: 'DISPONIBILIDADE',
-            severidade: 'CRITICO',
-            origem: 'TITULO_X_MATRICULA',
-            titulo: `Fração transmitida (${pctTr}%) excede a fração de ${tr.nome} na Mat. ${titularAlvo.matricula} (${pctTit}%)`,
-            detalhe: `O transmitente pretende dispor de ${pctTr}% do imóvel, mas consta como titular de apenas ${pctTit}% na matrícula LV2. Verifique aquisição intermediária ou erro de percentual.`,
-            baseLegalSugerida: 'LRP arts. 195 e 237 (disponibilidade quantitativa)',
-            referencia: `Mat. ${titularAlvo.matricula}`,
-            incluirNaNota: true,
-            codigoModelo7Ri: 'CONT-002',
+          // 1) Verifica se a fração excedente pertence ao cônjuge co-titular na mesma matrícula (meação / casal)
+          const trCpfConjDig = normalizarDocumentoDigitos(tr.cpfConjuge);
+          const trConjNomeSemPrep = normalizarNomeSemPreposicoes(tr.casadoCom);
+          const trNomeSemPrepLocal = normalizarNomeSemPreposicoes(tr.nome);
+          const trCpfDig = normalizarDocumentoDigitos(tr.documentoNumero);
+          const ecTrNorm = normalizarNomeComparacao(tr.estadoCivil);
+          const ehViuvoOuCasado = ecTrNorm.includes('VIUV') || ecTrNorm.includes('CASAD');
+
+          const titConj = titulares.find((t) => {
+            if (t.matricula !== titularAlvo.matricula || t === titularAlvo) return false;
+            const docsT = coletarDocumentosTitular(t);
+            const tNomeSemPrep = normalizarNomeSemPreposicoes(t.nome);
+
+            const matchDiretoCpfConj =
+              Boolean(trCpfConjDig) &&
+              docsT.some((d) => d.tipo === 'CPF' && normalizarDocumentoDigitos(d.digitos) === trCpfConjDig);
+            const matchDiretoNomeConj =
+              Boolean(trConjNomeSemPrep) &&
+              Boolean(tNomeSemPrep) &&
+              tNomeSemPrep === trConjNomeSemPrep;
+            const matchReversoParte = extrato.partes.some((p) => {
+              if (p.polo === 'ato') return false;
+              const pCpfConj = normalizarDocumentoDigitos(p.cpfConjuge);
+              const pConjNome = normalizarNomeSemPreposicoes(p.casadoCom);
+              const apontaParaTr =
+                (Boolean(trCpfDig) && pCpfConj === trCpfDig) ||
+                (Boolean(trNomeSemPrepLocal) && pConjNome === trNomeSemPrepLocal);
+              if (!apontaParaTr) return false;
+              const matchP = corresponderTransmitenteComTitular(p, [t]);
+              return Boolean(matchP);
+            });
+
+            if (!matchDiretoCpfConj && !matchDiretoNomeConj && !matchReversoParte) {
+              return false;
+            }
+
+            // Garante vínculo no título OU sucessão de viúvo(a)/casado(a)
+            const conjNoTitulo = extrato.partes.some((p) => {
+              if (p.polo === 'ato') return false;
+              return Boolean(corresponderTransmitenteComTitular(p, [t]));
+            });
+            return conjNoTitulo || (ehCadeiaSucessoriaOuAquisitivaEspecial && ehViuvoOuCasado);
           });
+
+          const pctConj = titConj ? parsePercentualNumerico(titConj.percentual) : null;
+          if (titConj && pctConj !== null && pctTr <= pctTit + pctConj + 0.05) {
+            const pctCasal = pctTit + pctConj;
+            pushOk({
+              fator: 'DISPONIBILIDADE',
+              origem: 'TITULO_X_MATRICULA',
+              titulo: `Fração transmitida (${pctTr}%) compatível com a soma do casal na Mat. ${titularAlvo.matricula}`,
+              detalhe: `${tr.nome} (${pctTit}%) + cônjuge ${titConj.nome} (${pctConj}%) totalizam ${Number(pctCasal.toFixed(2))}% na matrícula.`,
+              baseLegalSugerida: 'LRP arts. 195 e 237 (meação / disponibilidade do casal)',
+              referencia: `Mat. ${titularAlvo.matricula}`,
+            });
+          } else if (
+            tr.percentualOrigem === 'ato_processo' &&
+            pctTr >= 99.9 &&
+            pctTit > 0 &&
+            pctTit < 100
+          ) {
+            // 2) Percentual "100%" sintetizado apenas no rascunho de ato_processo (ex.: doação de 50% sem percentual explícito no resumo)
+            pushDiv({
+              fator: 'DISPONIBILIDADE',
+              severidade: 'ATENCAO',
+              origem: 'TITULO_X_MATRICULA',
+              titulo: `Conferir fração ideal transmitida por ${tr.nome} na Mat. ${titularAlvo.matricula} (titular detém ${pctTit}%)`,
+              detalhe: `O percentual de ${pctTr}% constou apenas no rascunho de ato gerado pelo robô — representando a totalidade da cota objeto do negócio — e não foi informado explicitamente no resumo estruturado. Confirme no título a fração transmitida frente aos ${pctTit}% registrados na matrícula.`,
+              baseLegalSugerida: 'LRP arts. 195 e 237 (disponibilidade quantitativa)',
+              referencia: `Mat. ${titularAlvo.matricula}`,
+              incluirNaNota: false,
+              codigoModelo7Ri: 'CONT-002',
+            });
+          } else {
+            divergenciasTitularidade += 1;
+            pushDiv({
+              fator: 'DISPONIBILIDADE',
+              severidade: 'CRITICO',
+              origem: 'TITULO_X_MATRICULA',
+              titulo: `Fração transmitida (${pctTr}%) excede a fração de ${tr.nome} na Mat. ${titularAlvo.matricula} (${pctTit}%)`,
+              detalhe: `O transmitente pretende dispor de ${pctTr}% do imóvel, mas consta como titular de apenas ${pctTit}% na matrícula LV2. Verifique aquisição intermediária ou erro de percentual.`,
+              baseLegalSugerida: 'LRP arts. 195 e 237 (disponibilidade quantitativa)',
+              referencia: `Mat. ${titularAlvo.matricula}`,
+              incluirNaNota: true,
+              codigoModelo7Ri: 'CONT-002',
+            });
+          }
         }
+        continue;
+      }
+
+      // Fix 3A: Incorporadora/proprietária em matrícula-mãe com dezenas de compradores fracionários confirmada no Exame Seção C Verde
+      if (
+        !temProprietarioDireto100 &&
+        existeMatriculaListaFracionaria &&
+        confirmarAlienanteNoExameSecaoCVerde(tr, dossie)
+      ) {
+        temIncorporadoraConfirmadaSecaoC = true;
+        pushOk({
+          fator: 'CONTINUIDADE',
+          origem: 'TITULO_X_MATRICULA',
+          titulo: `Incorporadora/proprietária "${tr.nome}" confirmada na matrícula-mãe`,
+          detalhe:
+            'A lista resumida de titulares LV2 exibe adquirentes fracionários, e a propriedade/incorporação da alienante está expressamente confirmada na análise da matrícula (Exame Seção C Verde).',
+          baseLegalSugerida: 'LRP arts. 195 e 237',
+          referencia: tr.documentoNumero || undefined,
+        });
         continue;
       }
 
@@ -1204,19 +1581,65 @@ export function executarPreAnaliseTituloMatricula(params: {
         continue;
       }
 
-      divergenciasTitularidade += 1;
-      pushDiv({
-        fator: 'CONTINUIDADE',
-        severidade: 'CRITICO',
-        origem: 'TITULO_X_MATRICULA',
-        titulo: `Transmitente "${tr.nome}" não localizado entre os titulares da matrícula`,
-        detalhe:
-          'Verifique se há transmissão intermediária não registrada, procuração, sucessão ou alteração de nome/razão social pendente de averbação prévia.',
-        baseLegalSugerida: 'LRP arts. 195 e 237',
-        referencia: tr.documentoNumero || undefined,
-        incluirNaNota: true,
-        codigoModelo7Ri: 'CONT-002',
-      });
+      semMatchRemanescentes.push(tr);
+    }
+
+    // Fix 3B: Construtora/fiadora/procurador classificado indevidamente pelo SiplanIA em Vendedores[] quando a proprietária 100%/incorporadora já está confirmada
+    const temProprietarioConfirmadoNoPolo =
+      temProprietarioDireto100 || temIncorporadoraConfirmadaSecaoC;
+    const exameSecaoCVerdeGlobal = temExameSecaoCVerdeGlobal(dossie);
+    const corpusContextoSfh = normalizarNomeComparacao(
+      [
+        dossie.processo.naturezaDescricao || '',
+        ...extrato.imoveis.map((im) => im.descricao || ''),
+        ...(dossie.exameMaisRecente?.perguntas || []).map((p) => p.respostaIa || ''),
+      ].join(' '),
+    );
+    const temCredorOuFiduciario = extrato.partes.some((p) => {
+      const lbl = normalizarNomeComparacao(`${p.tipoParticipacao} ${p.papelPessoa || ''} ${p.papelWebRI || ''}`);
+      return lbl.includes('CREDOR') || lbl.includes('FIDUCIARI');
+    });
+    const contextoIncorporacaoOuSfh =
+      dossie.matriculas.some((m) =>
+        ehMatriculaMaeIncorporacao({ numeroMatricula: m.numeroMatricula, dossie, extrato }),
+      ) ||
+      /(SFH|SFI|MINHA CASA|CAIXA ECONOMICA|FUTURA UNIDADE|INCORPORACAO|CONSTRUTORA|FIADORA)/.test(
+        corpusContextoSfh,
+      ) ||
+      temCredorOuFiduciario;
+
+    for (const tr of semMatchRemanescentes) {
+      if (
+        temProprietarioConfirmadoNoPolo &&
+        exameSecaoCVerdeGlobal &&
+        contextoIncorporacaoOuSfh
+      ) {
+        pushDiv({
+          fator: 'QUALIFICACAO_REPRESENTACAO',
+          severidade: 'ATENCAO',
+          origem: 'TITULO_X_MATRICULA',
+          titulo: `Conferir papel de "${tr.nome}" no polo transmitente (provável construtora, fiadora ou procurador)`,
+          detalhe:
+            'A proprietária/incorporadora já está presente no polo transmitente e confirmada na matrícula e no Exame Seção C. Ajuste o papel desta parte no Editor/Contraditório caso não figure como alienante.',
+          baseLegalSugerida: 'LRP arts. 195 e 237; qualificação de partes',
+          referencia: tr.documentoNumero || undefined,
+          incluirNaNota: false,
+        });
+      } else {
+        divergenciasTitularidade += 1;
+        pushDiv({
+          fator: 'CONTINUIDADE',
+          severidade: 'CRITICO',
+          origem: 'TITULO_X_MATRICULA',
+          titulo: `Transmitente "${tr.nome}" não localizado entre os titulares da matrícula`,
+          detalhe:
+            'Verifique se há transmissão intermediária não registrada, procuração, sucessão ou alteração de nome/razão social pendente de averbação prévia.',
+          baseLegalSugerida: 'LRP arts. 195 e 237',
+          referencia: tr.documentoNumero || undefined,
+          incluirNaNota: true,
+          codigoModelo7Ri: 'CONT-002',
+        });
+      }
     }
 
     if (semMatchCadeiaEspecial.length > 0) {
@@ -1520,53 +1943,86 @@ export function executarPreAnaliseTituloMatricula(params: {
     const ehAtoGratuito =
       /(PARTILHA|INVENTARIO|DOACAO|SOBREPARTILHA|FORMAL DE PARTILHA)/.test(naturezaNorm);
 
+    const exameTemPendenciaTributaria = (dossie.exameMaisRecente?.perguntas || []).some((p) => {
+      const corNorm = normalizarCorExameIa(p.cor);
+      if (corNorm !== 'VERMELHO' && corNorm !== 'AMARELO') return false;
+      const titNorm = normalizarNomeComparacao(`${p.perguntaTitulo || ''} ${p.perguntaTexto || ''}`);
+      return /(SECAO H|TRIBUTO|ITBI|ITCMD)/.test(titNorm);
+    });
+
     if (ehAtoOneroso) {
-      const temItbi = /\bitbi\b/.test(docsTextoCorpus) || /\bitbi\b/.test(perguntasVerdesTexto);
-      if (!temItbi) {
-        pushDiv({
-          fator: 'FISCAL_TRIBUTARIO',
-          severidade: 'ATENCAO',
-          origem: 'PENDENCIA_DOCUMENTAL',
-          titulo: 'Guia/comprovante de ITBI não identificado nos anexos do ingresso',
-          detalhe:
-            'Em atos onerosos de transmissão imobiliária, é obrigatória a conferência da guia quitada de ITBI-SP ou declaração formal de isenção/imunidade.',
-          baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
-          incluirNaNota: true,
-          codigoModelo7Ri: 'FISC-001',
+      if (!exameTemPendenciaTributaria) {
+        const perguntaSecaoHVerde = (dossie.exameMaisRecente?.perguntas || []).find((p) => {
+          if (normalizarCorExameIa(p.cor) !== 'VERDE') return false;
+          const titNorm = normalizarNomeComparacao(`${p.perguntaTitulo || ''} ${p.perguntaTexto || ''}`);
+          return /(SECAO H|TRIBUTO)/.test(titNorm);
         });
-      } else {
-        pushOk({
-          fator: 'FISCAL_TRIBUTARIO',
-          origem: 'PENDENCIA_DOCUMENTAL',
-          titulo: 'Guia/comprovante de ITBI identificado no ingresso',
-          detalhe: 'Foi localizado documento ou validação referente ao ITBI. Confira a quitação e o valor no arquivo original.',
-          baseLegalSugerida: 'LRP art. 289',
-        });
+        const respHNorm = normalizarNomeComparacao(perguntaSecaoHVerde?.respostaIa);
+        const secaoHVerdeComNegacaoItbi =
+          Boolean(perguntaSecaoHVerde) &&
+          /(^NAO LOCALIZADO\b|NAO FOI JUNTAD|SEM COMPROVANTE DE RECOLHIMENTO)/.test(respHNorm);
+        const temItbi = /\bitbi\b/.test(docsTextoCorpus) || /\bitbi\b/.test(perguntasVerdesTexto);
+
+        if (secaoHVerdeComNegacaoItbi) {
+          pushDiv({
+            fator: 'FISCAL_TRIBUTARIO',
+            severidade: 'ATENCAO',
+            origem: 'PENDENCIA_DOCUMENTAL',
+            titulo: 'Conferir guia ou reconhecimento de isenção de ITBI no arquivo original',
+            detalhe:
+              'A seção tributária do exame aponta ausência de guia quitada anexada em apartado (verifique eventual declaração de isenção ou comprovante dentro do contrato).',
+            baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
+            incluirNaNota: false,
+            codigoModelo7Ri: 'FISC-001',
+          });
+        } else if (!temItbi) {
+          pushDiv({
+            fator: 'FISCAL_TRIBUTARIO',
+            severidade: 'ATENCAO',
+            origem: 'PENDENCIA_DOCUMENTAL',
+            titulo: 'Guia/comprovante de ITBI não identificado nos anexos do ingresso',
+            detalhe:
+              'Em atos onerosos de transmissão imobiliária, é obrigatória a conferência da guia quitada de ITBI-SP ou declaração formal de isenção/imunidade.',
+            baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
+            incluirNaNota: true,
+            codigoModelo7Ri: 'FISC-001',
+          });
+        } else {
+          pushOk({
+            fator: 'FISCAL_TRIBUTARIO',
+            origem: 'PENDENCIA_DOCUMENTAL',
+            titulo: 'Guia/comprovante de ITBI identificado no ingresso',
+            detalhe: 'Foi localizado documento ou validação referente ao ITBI. Confira a quitação e o valor no arquivo original.',
+            baseLegalSugerida: 'LRP art. 289',
+          });
+        }
       }
     } else if (ehAtoGratuito) {
-      const temItcmd =
-        /(itcmd|\bdare\b|isenc)/.test(docsTextoCorpus) ||
-        /(itcmd|\bdare\b|isenc)/.test(perguntasVerdesTexto);
-      if (!temItcmd) {
-        pushDiv({
-          fator: 'FISCAL_TRIBUTARIO',
-          severidade: 'ATENCAO',
-          origem: 'PENDENCIA_DOCUMENTAL',
-          titulo: 'Comprovante ou declaração de ITCMD não identificado nos anexos',
-          detalhe:
-            'Em partilhas, inventários ou doações, apresente guia DARE/ITCMD quitada ou declaração formal de isenção/reconhecimento da SEFAZ-SP.',
-          baseLegalSugerida: 'LRP art. 289; legislação estadual ITCMD-SP',
-          incluirNaNota: true,
-          codigoModelo7Ri: 'FISC-001',
-        });
-      } else {
-        pushOk({
-          fator: 'FISCAL_TRIBUTARIO',
-          origem: 'PENDENCIA_DOCUMENTAL',
-          titulo: 'Comprovante/declaração de ITCMD identificado no ingresso',
-          detalhe: 'Foi localizado documento ou validação referente ao ITCMD/DARE. Confira a quitação no arquivo original.',
-          baseLegalSugerida: 'LRP art. 289',
-        });
+      if (!exameTemPendenciaTributaria) {
+        const temItcmd =
+          /(itcmd|\bdare\b|isenc)/.test(docsTextoCorpus) ||
+          /(itcmd|\bdare\b|isenc)/.test(perguntasVerdesTexto);
+        if (!temItcmd) {
+          pushDiv({
+            fator: 'FISCAL_TRIBUTARIO',
+            severidade: 'ATENCAO',
+            origem: 'PENDENCIA_DOCUMENTAL',
+            titulo: 'Comprovante ou declaração de ITCMD não identificado nos anexos',
+            detalhe:
+              'Em partilhas, inventários ou doações, apresente guia DARE/ITCMD quitada ou declaração formal de isenção/reconhecimento da SEFAZ-SP.',
+            baseLegalSugerida: 'LRP art. 289; legislação estadual ITCMD-SP',
+            incluirNaNota: true,
+            codigoModelo7Ri: 'FISC-001',
+          });
+        } else {
+          pushOk({
+            fator: 'FISCAL_TRIBUTARIO',
+            origem: 'PENDENCIA_DOCUMENTAL',
+            titulo: 'Comprovante/declaração de ITCMD identificado no ingresso',
+            detalhe: 'Foi localizado documento ou validação referente ao ITCMD/DARE. Confira a quitação no arquivo original.',
+            baseLegalSugerida: 'LRP art. 289',
+          });
+        }
       }
     }
   }
@@ -1575,8 +2031,8 @@ export function executarPreAnaliseTituloMatricula(params: {
   const exame = dossie.exameMaisRecente;
   if (exame?.perguntas) {
     for (const p of exame.perguntas) {
-      const cor = String(p.cor || '').toLowerCase();
-      if (cor !== 'vermelho' && cor !== 'amarelo') continue;
+      const corNorm = normalizarCorExameIa(p.cor);
+      if (corNorm !== 'VERMELHO' && corNorm !== 'AMARELO') continue;
       const tituloBase = (p.perguntaTitulo || p.perguntaTexto || 'Item do exame').trim();
       const fator = inferirFatorExigencia(`${tituloBase} ${p.respostaIa || ''}`);
       const refParts: string[] = [];
@@ -1584,7 +2040,7 @@ export function executarPreAnaliseTituloMatricula(params: {
       if (p.paginaEncontrado) refParts.push(`pág. ${p.paginaEncontrado}`);
       pushDiv({
         fator,
-        severidade: cor === 'vermelho' ? 'CRITICO' : 'ATENCAO',
+        severidade: corNorm === 'VERMELHO' ? 'CRITICO' : 'ATENCAO',
         origem: 'EXAME_IA',
         titulo: tituloBase.slice(0, 180),
         detalhe: (p.respostaIa || 'Ponto sinalizado no exame prévio para conferência.').slice(0, 600),

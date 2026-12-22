@@ -92,6 +92,7 @@ import {
   isPreQualificacaoDesatualizada,
   mesclarChecklistSugerido,
   mesclarExigenciasSemDuplicar,
+  normalizarCorExameIa,
   normalizarNomeSemPreposicoes,
   normalizarSqlDigitos,
   parsePercentualNumerico,
@@ -3327,5 +3328,657 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(xmlText).toContain('R.07');
     expect(xmlText).toContain('Alienação fiduciária');
     expect(xmlText).toContain('ALIENARAM FIDUCIARIAMENTE');
+  });
+
+  it('motor v4: elimina os 5 falsos bloqueios reais preservando todas as travas de segurança', () => {
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBe(4);
+    expect(normalizarCorExameIa('Vermelha')).toBe('VERMELHO');
+    expect(normalizarCorExameIa('amarela')).toBe('AMARELO');
+    expect(normalizarCorExameIa('Verde')).toBe('VERDE');
+    expect(normalizarCorExameIa('red')).toBe('VERMELHO');
+    expect(normalizarCorExameIa('green')).toBe('VERDE');
+
+    const baseWebriVerde = (protocolo: number, mat: number) => ({
+      webriOk: true,
+      consultadoEm: '2026-12-22T16:40:00Z',
+      duracaoMs: 30,
+      semaforo: 'VERDE' as const,
+      protocoloConsultado: protocolo,
+      siplaniaRoboAtualizadoEm: '2026-12-22T16:00:00Z',
+      matriculasConsultadas: [mat],
+      protocoloAtual: null,
+      matriculas: [],
+      concorrentes: [],
+      alertas: [],
+      avisosDegradacao: [],
+    });
+
+    // 1) Caso 654301 — Partilha com casal co-titular na mesma matrícula (25% + 25% = 50%)
+    const res654301 = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: {
+          id: 3377,
+          webriIdentificador: null,
+          protocoloLocal: 654301,
+          numeroProtocoloExterno: '654301',
+          naturezaDescricao: 'Escritura de Partilha',
+          roboStatus: 'concluido',
+          roboAtualizadoEm: '2026-12-22T16:24:00Z',
+          dataBaseProtocolo: '2026-12-22',
+          dataLimiteValidade: '2027-01-21',
+          dataLimiteTemPendencia: false,
+          encerradoEm: null,
+          temResumoEscritura: true,
+          matriculas: ['246384'],
+          resumoEscrituraJson: {
+            NegocioJuridicoPrincipal: 'Partilha por óbito',
+            Vendedores: [
+              {
+                Nome: 'IZILDA GIORGE PERDUCA',
+                PapelPessoa: 'Outorgante',
+                PapelWebRI: 'transmitente',
+                EstadoCivil: 'viúvo',
+                CasadoCom: 'Pedro Felice Perduca',
+                CPFConjuge: '24368954815',
+                PercentualTransacao: '50%',
+                Documentos: [{ Tipo: 'CPF', Numero: '28387779806' }],
+              },
+              {
+                Nome: 'PEDRO FELICE PERDUCA',
+                PapelPessoa: 'Outorgante',
+                PapelWebRI: 'transmitente',
+                EstadoCivil: 'casado',
+                CasadoCom: 'Izilda Giorge Perduca',
+                CPFConjuge: '28387779806',
+                PercentualTransacao: null,
+                Documentos: [{ Tipo: 'CPF', Numero: '24368954815' }],
+              },
+            ],
+          },
+          verificacoesRoboJson: null,
+          resumoEscrituraExtraidoEm: null,
+        },
+        documentos: [{ id: 23512, recepcaoProcessosId: 3377, nomeArquivo: 'partilha.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 10 }],
+        matriculas: [
+          {
+            numeroMatricula: '246384',
+            matriculaId: null,
+            ordem: 1,
+            origem: 'contraditorio',
+            totalAtos: 4,
+            ultimoAtoSequencia: 3,
+            ultimoAtoNumeroTipo: 'R.03',
+            ultimoAtoSequenciaWebri: 3,
+            dataConsultaWebri: null,
+            titulares: [
+              { nome: 'PEDRO FELICE PERDUCA', documento: '24368954815', tipoDocumento: 'CPF', percentual: '25%', dataAtualizacao: null },
+              { nome: 'IZILDA GIORGE PERDUCA', documento: '28387779806', tipoDocumento: 'CPF', percentual: '25%', dataAtualizacao: null },
+              { nome: 'PAULO DOMENICO PERDUCA', documento: '57587906800', tipoDocumento: 'CPF', percentual: '25%', dataAtualizacao: null },
+              { nome: 'MARY GOMES MATOS PERDUCA', documento: '70150397887', tipoDocumento: 'CPF', percentual: '25%', dataAtualizacao: null },
+            ],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: [],
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: baseWebriVerde(654301, 246384),
+    });
+    expect(res654301.veredito).not.toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+    expect(
+      res654301.checagensOk.some((ok) => ok.titulo.includes('compatível com a soma do casal')),
+    ).toBe(true);
+
+    // Contra-exemplo 654301: 75% > 50% do casal continua BLOQUEIO_PRIORIDADE_OU_ONUS
+    const res654301Excesso = executarPreAnaliseTituloMatricula({
+      dossie: {
+        processo: {
+          id: 3377,
+          webriIdentificador: null,
+          protocoloLocal: 654301,
+          numeroProtocoloExterno: '654301',
+          naturezaDescricao: 'Escritura de Partilha',
+          roboStatus: 'concluido',
+          roboAtualizadoEm: '2026-12-22T16:24:00Z',
+          dataBaseProtocolo: '2026-12-22',
+          dataLimiteValidade: '2027-01-21',
+          dataLimiteTemPendencia: false,
+          encerradoEm: null,
+          temResumoEscritura: true,
+          matriculas: ['246384'],
+          resumoEscrituraJson: {
+            Vendedores: [
+              {
+                Nome: 'IZILDA GIORGE PERDUCA',
+                PapelPessoa: 'Outorgante',
+                EstadoCivil: 'viúvo',
+                CasadoCom: 'Pedro Felice Perduca',
+                CPFConjuge: '24368954815',
+                PercentualTransacao: '75%',
+                Documentos: [{ Tipo: 'CPF', Numero: '28387779806' }],
+              },
+            ],
+          },
+          verificacoesRoboJson: null,
+          resumoEscrituraExtraidoEm: null,
+        },
+        documentos: [{ id: 23512, recepcaoProcessosId: 3377, nomeArquivo: 'partilha.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 10 }],
+        matriculas: [
+          {
+            numeroMatricula: '246384',
+            matriculaId: null,
+            ordem: 1,
+            origem: 'contraditorio',
+            totalAtos: 4,
+            ultimoAtoSequencia: 3,
+            ultimoAtoNumeroTipo: 'R.03',
+            ultimoAtoSequenciaWebri: 3,
+            dataConsultaWebri: null,
+            titulares: [
+              { nome: 'PEDRO FELICE PERDUCA', documento: '24368954815', tipoDocumento: 'CPF', percentual: '25%', dataAtualizacao: null },
+              { nome: 'IZILDA GIORGE PERDUCA', documento: '28387779806', tipoDocumento: 'CPF', percentual: '25%', dataAtualizacao: null },
+            ],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: [],
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: baseWebriVerde(654301, 246384),
+    });
+    expect(res654301Excesso.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+
+    // 2) Caso 654292 — Doação com "100%" apenas sintetizado no ato_processo (resumo=null)
+    const build654292 = (pctResumo: string | null) =>
+      executarPreAnaliseTituloMatricula({
+        dossie: {
+          processo: {
+            id: 3368,
+            webriIdentificador: null,
+            protocoloLocal: 654292,
+            numeroProtocoloExterno: '654292',
+            naturezaDescricao: 'Escritura',
+            roboStatus: 'concluido',
+            roboAtualizadoEm: '2026-12-22T15:08:00Z',
+            dataBaseProtocolo: '2026-12-22',
+            dataLimiteValidade: '2027-01-21',
+            dataLimiteTemPendencia: false,
+            encerradoEm: null,
+            temResumoEscritura: true,
+            matriculas: ['125449'],
+            resumoEscrituraJson: {
+              NegocioJuridicoPrincipal: 'Doação',
+              Vendedores: [
+                {
+                  Nome: 'RUBENS SIMONCELLO',
+                  PapelPessoa: 'Outorgante',
+                  PapelWebRI: 'doador(a)',
+                  EstadoCivil: 'viúvo',
+                  PercentualTransacao: pctResumo,
+                  Documentos: [{ Tipo: 'CPF', Numero: '00748684891' }],
+                },
+              ],
+            },
+            verificacoesRoboJson: null,
+            resumoEscrituraExtraidoEm: null,
+          },
+          documentos: [{ id: 23462, recepcaoProcessosId: 3368, nomeArquivo: 'doacao_itcmd.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 10 }],
+          matriculas: [
+            {
+              numeroMatricula: '125449',
+              matriculaId: null,
+              ordem: 1,
+              origem: 'contraditorio',
+              totalAtos: 6,
+              ultimoAtoSequencia: 5,
+              ultimoAtoNumeroTipo: 'R.05',
+              ultimoAtoSequenciaWebri: 5,
+              dataConsultaWebri: null,
+              titulares: [
+                { nome: 'RUBENS SIMONCELLO', documento: '00748684891', tipoDocumento: 'CPF', percentual: '1/2', dataAtualizacao: null },
+                { nome: 'MARGARETE SIMONCELLO NANNINI', documento: '03235784896', tipoDocumento: 'CPF', percentual: '1/2', dataAtualizacao: null },
+              ],
+              indisponibilidadesAtivas: [],
+              indisponibilidadesBaixadas: [],
+              filiacoes: [],
+            },
+          ],
+          contraditorios: [],
+          exameMaisRecente: null,
+          pendencias: [],
+          atos: [
+            {
+              id: 2676,
+              tipoAto: 'Registro',
+              livro: '2',
+              sequencia: '6',
+              origemRegistro: 'ia',
+              sreiAtoCatalogoId: 13,
+              dataRegistro: null,
+              registradoEm: null,
+              participantes: [
+                {
+                  Nome: 'RUBENS SIMONCELLO',
+                  TipoParticipacao: 'Outorgante',
+                  PercentualTransacao: '100%',
+                  Documentos: [{ Tipo: 'CPF', Numero: '00748684891' }],
+                },
+              ],
+              matriculaRef: '125449',
+              custas: null,
+              notaRegistroTexto: null,
+              ultimaVersaoTexto: null,
+              ultimaVersaoOrigem: null,
+              ultimaVersaoEm: null,
+            },
+          ],
+          vvrResultados: [],
+          avisosDegradacao: [],
+        },
+        contraditorioWebri: baseWebriVerde(654292, 125449),
+      });
+
+    const res654292Ato = build654292(null);
+    expect(res654292Ato.veredito).not.toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+    expect(
+      res654292Ato.divergencias.some(
+        (d) =>
+          d.severidade === 'ATENCAO' &&
+          d.titulo.includes('Conferir fração ideal transmitida por RUBENS SIMONCELLO'),
+      ),
+    ).toBe(true);
+
+    // Contra-exemplo 654292: "100%" explícito no resumoEscrituraJson continua BLOQUEIO_PRIORIDADE_OU_ONUS
+    const res654292Resumo = build654292('100%');
+    expect(res654292Resumo.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+
+    // 3) Casos 654289 e 654287 — Matrícula-mãe 65628 (20+ fracionários + Seção C Verde + construtora + protocolos + ITBI Vermelha)
+    const fracionarios65628 = Array.from({ length: 24 }, (_, idx) => ({
+      nome: `COMPRADOR FRACIONARIO ${idx + 1}`,
+      documento: null,
+      tipoDocumento: null,
+      percentual: '0,001410%',
+      dataAtualizacao: null,
+    }));
+
+    const build65628 = (opts: { corSecaoH: 'Vermelha' | 'Verde'; tipoEspecialBloqueio?: boolean; matriculaComum?: boolean }) =>
+      executarPreAnaliseTituloMatricula({
+        dossie: {
+          processo: {
+            id: opts.corSecaoH === 'Vermelha' ? 3359 : 3357,
+            webriIdentificador: null,
+            protocoloLocal: opts.corSecaoH === 'Vermelha' ? 654289 : 654287,
+            numeroProtocoloExterno: opts.corSecaoH === 'Vermelha' ? '654289' : '654287',
+            naturezaDescricao: 'Venda e Compra Simples - Instrumento',
+            roboStatus: 'concluido',
+            roboAtualizadoEm: '2026-12-22T14:36:00Z',
+            dataBaseProtocolo: '2026-12-22',
+            dataLimiteValidade: '2027-01-21',
+            dataLimiteTemPendencia: false,
+            encerradoEm: null,
+            temResumoEscritura: true,
+            matriculas: ['65628'],
+            resumoEscrituraJson: {
+              NegocioJuridicoPrincipal: 'Compra e Venda',
+              Imoveis: [
+                {
+                  Matricula: '65628',
+                  Descricao: opts.matriculaComum
+                    ? 'Prédio e terreno situados na Rua X, nº 100, Mooca, São Paulo/SP.'
+                    : 'Futura unidade autônoma apartamento nº 1408, localizado no 14º pavimento, da Torre B - Subcondomínio 2, integrante do empreendimento denominado CONDOMÍNIO PLANO & ESTAÇÃO MOOCA.',
+                },
+              ],
+              Vendedores: [
+                {
+                  Nome: 'PLANO DANÚBIO EMPREENDIMENTOS IMOBILIÁRIOS LTDA',
+                  PapelPessoa: 'Outorgante',
+                  Documentos: [{ Tipo: 'CNPJ', Numero: '24375478000164' }],
+                },
+                {
+                  Nome: 'PLANO & PLANO DESENVOLVIMENTO IMOBILIÁRIO S.A.',
+                  PapelPessoa: 'Outorgante',
+                  Documentos: [{ Tipo: 'CNPJ', Numero: '24230275000180' }],
+                },
+              ],
+              Intervenientes: [
+                {
+                  Nome: 'CAIXA ECONÔMICA FEDERAL',
+                  PapelPessoa: 'Credor',
+                  Documentos: [{ Tipo: 'CNPJ', Numero: '00360305000104' }],
+                },
+              ],
+            },
+            verificacoesRoboJson: null,
+            resumoEscrituraExtraidoEm: null,
+          },
+          documentos: [{ id: 23422, recepcaoProcessosId: 3359, nomeArquivo: 'contrato_caixa.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 20 }],
+          matriculas: [
+            {
+              numeroMatricula: '65628',
+              matriculaId: null,
+              ordem: 1,
+              origem: 'contraditorio',
+              totalAtos: opts.matriculaComum ? 3 : 100,
+              ultimoAtoSequencia: opts.matriculaComum ? 2 : 90,
+              ultimoAtoNumeroTipo: null,
+              ultimoAtoSequenciaWebri: null,
+              dataConsultaWebri: null,
+              titulares: opts.matriculaComum
+                ? [{ nome: 'PLANO DANÚBIO EMPREENDIMENTOS IMOBILIÁRIOS LTDA', documento: '24375478000164', tipoDocumento: 'CNPJ', percentual: '100%', dataAtualizacao: null }]
+                : fracionarios65628,
+              indisponibilidadesAtivas: opts.matriculaComum
+                ? []
+                : [{ tipo: 'IMOVEL', categoria: 'HIPOTECA', nomeTitular: null, descricao: 'Hipoteca n. 23 com cancelamento parcial autorizado pela CEF quanto ao apartamento n. 908 (torre B).', atoReferencia: 'Hipoteca n. 23', textoAtoCompleto: null, ativa: true, dataAtualizacao: null }],
+              indisponibilidadesBaixadas: [],
+              filiacoes: [],
+            },
+          ],
+          contraditorios: [],
+          exameMaisRecente: {
+            id: 1,
+            naturezaNome: 'Compra e Venda',
+            statusGeral: opts.corSecaoH === 'Vermelha' ? 'Reprovado' : 'Concluído',
+            resumoTexto: null,
+            geradoNotaDevolutiva: false,
+            geradoNotaRegistro: false,
+            totalPerguntas: 2,
+            perguntasCorretas: opts.corSecaoH === 'Vermelha' ? 1 : 2,
+            perguntasIncorretas: opts.corSecaoH === 'Vermelha' ? 1 : 0,
+            perguntasAtencao: 0,
+            resumoDesatualizado: false,
+            resumoGeradoEm: null,
+            perguntas: [
+              {
+                id: 1,
+                ordem: 1,
+                perguntaTitulo: 'Compra e Venda - SEÇÃO C — ALIENANTE (ESPECIALIDADE SUBJETIVA E CONTINUIDADE)',
+                perguntaTexto: null,
+                perguntaObrigatoria: true,
+                cor: 'Verde',
+                respostaIa: 'O alienante é PLANO DANÚBIO EMPREENDIMENTOS IMOBILIÁRIOS LTDA, CNPJ 24.375.478/0001-64, que figura como proprietário na matrícula 65.628 pelo R.07 e R.08 (incorporação imobiliária). Encadeamento registral perfeito. | Não localizado nos documentos qualquer notícia de recuperação judicial ou falência. | Há intervenientes e anuentes no título: PLANO & PLANO DESENVOLVIMENTO IMOBILIÁRIO S.A., CNPJ 24.230.275/0001-80, como CONSTRUTORA e FIADORA.',
+                documentoEncontrado: null,
+                paginaEncontrado: null,
+                trechoDocumento: null,
+                gerarAverbacao: false,
+              },
+              {
+                id: 2,
+                ordem: 2,
+                perguntaTitulo: 'Compra e Venda - SEÇÃO H — TRIBUTOS, CERTIDÕES E DECLARAÇÕES',
+                perguntaTexto: null,
+                perguntaObrigatoria: true,
+                cor: opts.corSecaoH,
+                respostaIa: 'Não localizado. O contrato menciona a apresentação do comprovante de recolhimento do ITBI, mas o documento em si não foi juntado aos autos.',
+                documentoEncontrado: null,
+                paginaEncontrado: null,
+                trechoDocumento: null,
+                gerarAverbacao: false,
+              },
+            ],
+          },
+          pendencias: [],
+          atos: [],
+          vvrResultados: [],
+          avisosDegradacao: [],
+        },
+        contraditorioWebri: {
+          ...baseWebriVerde(opts.corSecaoH === 'Vermelha' ? 654289 : 654287, 65628),
+          semaforo: 'VERMELHO',
+          concorrentes: [
+            {
+              matricula: 65628,
+              protocolo: 653901,
+              numPrenotacao: 653901,
+              protocoloEntidade: null,
+              situacao: 'ABERTO',
+              ativo: true,
+              relacaoComAtual: 'ANTERIOR_PRIORITARIO',
+              tipoPrenotacao: 1,
+              tipoPrenotacaoDesc: 'PRENOTADO',
+              tipoEspecialBloqueio: Boolean(opts.tipoEspecialBloqueio),
+              dtRecep: null,
+              dtPrenotacao: '2026-12-17T11:01:00-03:00',
+              dtExpiraPrn: null,
+              dtRetirada: null,
+              dtDevolucao: null,
+              dataUltimoRegistro: null,
+              entrouAposRoboSiplania: false,
+            },
+          ],
+        },
+      });
+
+    // 654289: sai de BLOQUEIO para EXIGENCIAS_DETECTADAS com exigência REAL de ITBI (e sem falso OK!)
+    const res654289 = build65628({ corSecaoH: 'Vermelha' });
+    expect(res654289.veredito).toBe('EXIGENCIAS_DETECTADAS');
+    expect(
+      res654289.divergencias.some(
+        (d) => d.origem === 'EXAME_IA' && d.severidade === 'CRITICO' && d.titulo.includes('SEÇÃO H'),
+      ),
+    ).toBe(true);
+    expect(
+      res654289.checagensOk.some((ok) => ok.titulo.includes('ITBI identificado')),
+    ).toBe(false);
+    expect(
+      res654289.checagensOk.some((ok) => ok.titulo.includes('PLANO DANÚBIO')),
+    ).toBe(true);
+    expect(
+      res654289.divergencias.some(
+        (d) => d.severidade === 'ATENCAO' && d.titulo.includes('PLANO & PLANO') && d.incluirNaNota === false,
+      ),
+    ).toBe(true);
+
+    // 654287: sai de BLOQUEIO para APTO_PARA_REVISAO (com avisos internos ATENCAO)
+    const res654287 = build65628({ corSecaoH: 'Verde' });
+    expect(res654287.veredito).toBe('APTO_PARA_REVISAO');
+    expect(
+      res654287.divergencias.some(
+        (d) => d.severidade === 'ATENCAO' && d.titulo.includes('matrícula-mãe 65628'),
+      ),
+    ).toBe(true);
+    expect(
+      res654287.checagensOk.some((ok) => ok.titulo.includes('ITBI identificado')),
+    ).toBe(false);
+
+    // Contra-exemplo 1: tipoEspecialBloqueio na matrícula-mãe continua BLOQUEIO_PRIORIDADE_OU_ONUS
+    expect(build65628({ corSecaoH: 'Verde', tipoEspecialBloqueio: true }).veredito).toBe(
+      'BLOQUEIO_PRIORIDADE_OU_ONUS',
+    );
+    // Contra-exemplo 2: protocolo anterior em matrícula comum continua BLOQUEIO_PRIORIDADE_OU_ONUS
+    expect(build65628({ corSecaoH: 'Verde', matriculaComum: true }).veredito).toBe(
+      'BLOQUEIO_PRIORIDADE_OU_ONUS',
+    );
+
+    // 4) Caso 654280 — Matrícula-mãe 266433 (CBR 222 100% presente + construtora/procurador + protocolos)
+    const build654280 = (incluirCbr222: boolean) =>
+      executarPreAnaliseTituloMatricula({
+        dossie: {
+          processo: {
+            id: 3352,
+            webriIdentificador: null,
+            protocoloLocal: 654280,
+            numeroProtocoloExterno: '654280',
+            naturezaDescricao: 'Inst.Particular sem Financimento',
+            roboStatus: 'concluido',
+            roboAtualizadoEm: '2026-12-22T14:11:00Z',
+            dataBaseProtocolo: '2026-12-22',
+            dataLimiteValidade: '2027-01-21',
+            dataLimiteTemPendencia: false,
+            encerradoEm: null,
+            temResumoEscritura: true,
+            matriculas: ['266433'],
+            resumoEscrituraJson: {
+              NegocioJuridicoPrincipal: 'Compra e Venda',
+              Imoveis: [
+                {
+                  Matricula: '266433',
+                  Descricao:
+                    'Futura unidade autônoma apartamento nº 307, Torre 1, bloco 03, subcondomínio 3, empreendimento VIVAZ ALTO DO PARI.',
+                },
+              ],
+              Vendedores: [
+                ...(incluirCbr222
+                  ? [
+                      {
+                        Nome: 'CBR 222 EMPREENDIMENTOS IMOBILIÁRIOS LTDA',
+                        PapelPessoa: 'Outorgante',
+                        Documentos: [{ Tipo: 'CNPJ', Numero: '58338945000106' }],
+                      },
+                    ]
+                  : []),
+                {
+                  Nome: 'IGOR FRANCISCO VIEIRA',
+                  PapelPessoa: 'Outorgante',
+                  Documentos: [{ Tipo: 'CPF', Numero: '01195482671' }],
+                },
+                {
+                  Nome: 'CYRELA CONSTRUTORA LTDA',
+                  PapelPessoa: 'Outorgante',
+                  Documentos: [{ Tipo: 'CNPJ', Numero: '66703554000163' }],
+                },
+              ],
+              Intervenientes: [
+                {
+                  Nome: 'CAIXA ECONÔMICA FEDERAL',
+                  PapelPessoa: 'Credor',
+                  Documentos: [{ Tipo: 'CNPJ', Numero: '00360305000104' }],
+                },
+              ],
+            },
+            verificacoesRoboJson: null,
+            resumoEscrituraExtraidoEm: null,
+          },
+          documentos: [{ id: 23397, recepcaoProcessosId: 3352, nomeArquivo: 'contrato_itbi.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 29 }],
+          matriculas: [
+            {
+              numeroMatricula: '266433',
+              matriculaId: null,
+              ordem: 1,
+              origem: 'contraditorio',
+              totalAtos: 8,
+              ultimoAtoSequencia: 7,
+              ultimoAtoNumeroTipo: 'AV.07',
+              ultimoAtoSequenciaWebri: 7,
+              dataConsultaWebri: null,
+              titulares: [
+                { nome: 'CBR 222 EMPREENDIMENTOS IMOBILIÁRIOS LTDA.', documento: '58338945000106', tipoDocumento: 'CNPJ', percentual: '100%', dataAtualizacao: null },
+              ],
+              indisponibilidadesAtivas: [
+                { tipo: 'IMOVEL', categoria: 'HIPOTECA', nomeTitular: null, descricao: 'Hipoteca da totalidade das frações ideais das 799 unidades autônomas em favor da Caixa Econômica Federal, destinado à construção do empreendimento.', atoReferencia: 'R.06', textoAtoCompleto: null, ativa: true, dataAtualizacao: null },
+              ],
+              indisponibilidadesBaixadas: [],
+              filiacoes: [],
+            },
+          ],
+          contraditorios: [],
+          exameMaisRecente: {
+            id: 2,
+            naturezaNome: 'Compra e Venda',
+            statusGeral: 'Concluído',
+            resumoTexto: null,
+            geradoNotaDevolutiva: false,
+            geradoNotaRegistro: false,
+            totalPerguntas: 1,
+            perguntasCorretas: 1,
+            perguntasIncorretas: 0,
+            perguntasAtencao: 0,
+            resumoDesatualizado: false,
+            resumoGeradoEm: null,
+            perguntas: [
+              {
+                id: 10,
+                ordem: 1,
+                perguntaTitulo: 'Compra e Venda - SEÇÃO C — ALIENANTE (ESPECIALIDADE SUBJETIVA E CONTINUIDADE)',
+                perguntaTexto: null,
+                perguntaObrigatoria: true,
+                cor: 'Verde',
+                respostaIa: 'A alienante é CBR 222 EMPREENDIMENTOS IMOBILIÁRIOS LTDA. (CNPJ 58.338.945/0001-06), que figura como proprietária na matrícula 266.433. Construtora e fiadora: CYRELA CONSTRUTORA LTDA (CNPJ 66.703.554/0001-63). Procurador: IGOR FRANCISCO VIEIRA (CPF 011.954.826-71).',
+                documentoEncontrado: null,
+                paginaEncontrado: null,
+                trechoDocumento: null,
+                gerarAverbacao: false,
+              },
+            ],
+          },
+          pendencias: [],
+          atos: [],
+          vvrResultados: [],
+          avisosDegradacao: [],
+        },
+        contraditorioWebri: {
+          ...baseWebriVerde(654280, 266433),
+          semaforo: 'VERMELHO',
+          concorrentes: [
+            {
+              matricula: 266433,
+              protocolo: 654178,
+              numPrenotacao: 654178,
+              protocoloEntidade: null,
+              situacao: 'ABERTO',
+              ativo: true,
+              relacaoComAtual: 'ANTERIOR_PRIORITARIO',
+              tipoPrenotacao: 1,
+              tipoPrenotacaoDesc: 'PRENOTADO',
+              tipoEspecialBloqueio: false,
+              dtRecep: null,
+              dtPrenotacao: '2026-12-21T11:02:00-03:00',
+              dtExpiraPrn: null,
+              dtRetirada: null,
+              dtDevolucao: null,
+              dataUltimoRegistro: null,
+              entrouAposRoboSiplania: false,
+            },
+          ],
+        },
+      });
+
+    const res654280 = build654280(true);
+    expect(res654280.veredito).toBe('APTO_PARA_REVISAO');
+    expect(
+      res654280.checagensOk.some(
+        (ok) => ok.titulo.includes('Incorporadora/proprietária') && ok.titulo.includes('CYRELA CONSTRUTORA'),
+      ),
+    ).toBe(false);
+    expect(
+      res654280.checagensOk.some(
+        (ok) => ok.titulo.includes('Incorporadora/proprietária') && ok.titulo.includes('IGOR FRANCISCO VIEIRA'),
+      ),
+    ).toBe(false);
+    expect(
+      res654280.divergencias.some(
+        (d) =>
+          d.severidade === 'ATENCAO' &&
+          d.incluirNaNota === false &&
+          d.titulo.includes('Conferir papel de "CYRELA CONSTRUTORA'),
+      ),
+    ).toBe(true);
+    expect(
+      res654280.divergencias.some(
+        (d) =>
+          d.severidade === 'ATENCAO' &&
+          d.incluirNaNota === false &&
+          d.titulo.includes('Conferir papel de "IGOR FRANCISCO VIEIRA'),
+      ),
+    ).toBe(true);
+
+    // Contra-exemplo 654280: sem CBR 222 no polo transmitente continua CRITICO de continuidade
+    const res654280SemProp = build654280(false);
+    expect(
+      res654280SemProp.divergencias.some(
+        (d) => d.fator === 'CONTINUIDADE' && d.severidade === 'CRITICO',
+      ),
+    ).toBe(true);
   });
 });
