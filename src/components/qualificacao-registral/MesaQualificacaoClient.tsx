@@ -102,6 +102,7 @@ import type {
   QualificacaoPaginaOcrDTO,
   QualificacaoProcessoFilaDTO,
   QualificacaoRoboFalhaDTO,
+  QualificacaoWebriWorkflowResumoFilaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
 import {
   converterModeloParaExigencia,
@@ -355,6 +356,9 @@ export function MesaQualificacaoClient({
   const [statusFilter, setStatusFilter] = useState<'todos' | RoboBucket>('todos');
   const [filtroPreQual, setFiltroPreQual] = useState<FiltroPreQualificacaoFila>('todos');
   const [preQualPorProcesso, setPreQualPorProcesso] = useState<Record<number, PreQualificacaoFilaResumoDTO>>({});
+  const [webriWorkflowPorProtocolo, setWebriWorkflowPorProtocolo] = useState<
+    Record<string, QualificacaoWebriWorkflowResumoFilaDTO>
+  >({});
   const [triagemLoteAtiva, setTriagemLoteAtiva] = useState(false);
   const [triagemProgresso, setTriagemProgresso] = useState<{
     atual: number;
@@ -922,6 +926,11 @@ export function MesaQualificacaoClient({
           body.preQualificacoesPorProcesso as Record<number, PreQualificacaoFilaResumoDTO>,
         );
       }
+      if (body.webriWorkflowPorProtocolo && typeof body.webriWorkflowPorProtocolo === 'object') {
+        setWebriWorkflowPorProtocolo(
+          body.webriWorkflowPorProtocolo as Record<string, QualificacaoWebriWorkflowResumoFilaDTO>,
+        );
+      }
       setRemoteSearchTerm(term);
       setCurrentPage(1);
       setHasMoreRemote(!term && items.length >= 40);
@@ -980,6 +989,12 @@ export function MesaQualificacaoClient({
         setPreQualPorProcesso((prev) => ({
           ...prev,
           ...(body.preQualificacoesPorProcesso as Record<number, PreQualificacaoFilaResumoDTO>),
+        }));
+      }
+      if (body.webriWorkflowPorProtocolo && typeof body.webriWorkflowPorProtocolo === 'object') {
+        setWebriWorkflowPorProtocolo((prev) => ({
+          ...prev,
+          ...(body.webriWorkflowPorProtocolo as Record<string, QualificacaoWebriWorkflowResumoFilaDTO>),
         }));
       }
       if (body.coletadoEm) setColetadoEm(body.coletadoEm);
@@ -2172,16 +2187,23 @@ export function MesaQualificacaoClient({
     const stats = {
       todos: fila.length,
       sem_qualificacao: 0,
+      aguardando_pagamento: 0,
       aptos: 0,
       exigencias: 0,
+      encerrados_webri: 0,
     };
     for (const item of fila) {
       const resumo = dossiesPorProcesso[item.id];
-      const bucket = classificarAbaOperacional(resumo?.statusCanonico);
+      const protoKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
+        /\D+/g,
+        '',
+      );
+      const wf = protoKey ? webriWorkflowPorProtocolo[protoKey] : undefined;
+      const bucket = classificarAbaOperacional(resumo?.statusCanonico, wf?.faseCodigo);
       stats[bucket] += 1;
     }
     return stats;
-  }, [dossiesPorProcesso, fila]);
+  }, [dossiesPorProcesso, fila, webriWorkflowPorProtocolo]);
 
   const checklistImpeditivos = useMemo(
     () => checklistDraft.filter((i) => i.status === 'IMPEDITIVO').length,
@@ -2212,11 +2234,12 @@ export function MesaQualificacaoClient({
         fila,
         dossiesPorProcesso,
         preQualPorProcesso,
+        webriWorkflowPorProtocolo,
         ocultarCertidoes,
         reprocessarTodos: false,
         maxItens: 25,
       }),
-    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso],
+    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso, webriWorkflowPorProtocolo],
   );
 
   const candidatosReanalise = useMemo(
@@ -2225,11 +2248,12 @@ export function MesaQualificacaoClient({
         fila,
         dossiesPorProcesso,
         preQualPorProcesso,
+        webriWorkflowPorProtocolo,
         ocultarCertidoes,
         reprocessarTodos: true,
         maxItens: 25,
       }),
-    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso],
+    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso, webriWorkflowPorProtocolo],
   );
 
   const executarTriagemLote = useCallback(
@@ -2335,7 +2359,12 @@ export function MesaQualificacaoClient({
     const list = fila.filter((item) => {
       if (abaOperacional !== 'todos') {
         const resumo = dossiesPorProcesso[item.id];
-        if (classificarAbaOperacional(resumo?.statusCanonico) !== abaOperacional) {
+        const protoKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
+          /\D+/g,
+          '',
+        );
+        const wf = protoKey ? webriWorkflowPorProtocolo[protoKey] : undefined;
+        if (classificarAbaOperacional(resumo?.statusCanonico, wf?.faseCodigo) !== abaOperacional) {
           return false;
         }
       }
@@ -2367,7 +2396,7 @@ export function MesaQualificacaoClient({
     });
 
     return sortFilaQualificacao(list, sortState);
-  }, [abaOperacional, dossiesPorProcesso, fila, filtroPreQual, ocultarCertidoes, preQualPorProcesso, remoteSearchTerm, searchProtocolo, sortState, statusFilter]);
+  }, [abaOperacional, dossiesPorProcesso, fila, filtroPreQual, ocultarCertidoes, preQualPorProcesso, remoteSearchTerm, searchProtocolo, sortState, statusFilter, webriWorkflowPorProtocolo]);
 
   const handleSortColumn = useCallback((key: FilaSortKey) => {
     setSortState((prev) =>
@@ -2701,8 +2730,18 @@ export function MesaQualificacaoClient({
               [
                 { id: 'todos' as const, label: 'Todos', count: abaOperacionalStats.todos },
                 { id: 'sem_qualificacao' as const, label: 'Sem Qualificação', count: abaOperacionalStats.sem_qualificacao },
-                { id: 'aptos' as const, label: 'Aprovados (Escrevente)', count: abaOperacionalStats.aptos },
+                { id: 'aguardando_pagamento' as const, label: 'Aguard. Pagamento', count: abaOperacionalStats.aguardando_pagamento },
+                { id: 'aptos' as const, label: 'Qualificados / Aprovados', count: abaOperacionalStats.aptos },
                 { id: 'exigencias' as const, label: 'Nota de Exigências', count: abaOperacionalStats.exigencias },
+                ...(abaOperacionalStats.encerrados_webri > 0
+                  ? [
+                      {
+                        id: 'encerrados_webri' as const,
+                        label: 'Encerrados (WebRI)',
+                        count: abaOperacionalStats.encerrados_webri,
+                      },
+                    ]
+                  : []),
               ]
             ).map((tab) => {
               const active = abaOperacional === tab.id;
@@ -3175,53 +3214,93 @@ export function MesaQualificacaoClient({
                                   </span>
                                 )}
                               </div>
-                              {(statusFiorix || preQualPorProcesso[item.id]) && (
-                                <div className="flex flex-wrap items-center gap-1">
-                                  {statusFiorix && (
-                                    <span
-                                      className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${statusFiorix.badgeClass}`}
-                                    >
-                                      {statusFiorix.shortLabel}
-                                    </span>
-                                  )}
-                                  {(() => {
-                                    const pq = preQualPorProcesso[item.id];
-                                    const finalizadoHumano =
-                                      dossieResumo &&
-                                      (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
-                                        dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
-                                        dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA');
-                                    if (!pq || finalizadoHumano) return null;
-                                    const pqMeta = preQualificacaoVereditoMeta(pq.veredito);
-                                    const desat = isPreQualificacaoDesatualizada(
-                                      pq,
-                                      item.roboAtualizadoEm,
-                                    );
-                                    return (
+                              {(() => {
+                                const protoKeyRow = String(protoLabel || '').replace(/\D+/g, '');
+                                const wfRow = protoKeyRow
+                                  ? webriWorkflowPorProtocolo[protoKeyRow]
+                                  : undefined;
+                                if (!statusFiorix && !preQualPorProcesso[item.id] && !wfRow) {
+                                  return null;
+                                }
+                                return (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {statusFiorix && (
                                       <span
-                                        title={`${pqMeta.tooltipBase} Cobertura: ${pq.coberturaPct}%.${desat ? ' (Robô atualizado após esta pré-análise.)' : ''}`}
-                                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${pqMeta.badgeClass}`}
+                                        className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${statusFiorix.badgeClass}`}
                                       >
-                                        <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
-                                        <span>
-                                          {pqMeta.shortLabel}
-                                          {pq.veredito === 'EXIGENCIAS_DETECTADAS' && pq.exigencias > 0
-                                            ? ` · ${pq.exigencias}`
-                                            : pq.veredito === 'APTO_PARA_REVISAO'
-                                              ? ` · ${pq.coberturaPct}%`
-                                              : ''}
-                                          {desat ? ' ↻' : ''}
-                                        </span>
+                                        {statusFiorix.shortLabel}
                                       </span>
-                                    );
-                                  })()}
-                                  {dossieResumo?.qualificadorAtualNome && (
-                                    <span className="max-w-[120px] truncate text-[10px] text-slate-500 dark:text-slate-400">
-                                      {dossieResumo.qualificadorAtualNome}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
+                                    )}
+                                    {(() => {
+                                      const pq = preQualPorProcesso[item.id];
+                                      const finalizadoHumano =
+                                        dossieResumo &&
+                                        (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+                                          dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
+                                          dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA');
+                                      if (!pq || finalizadoHumano || wfRow?.faseCodigo === 'REGISTRADO' || wfRow?.faseCodigo === 'ENCERRADO_WEBRI') {
+                                        return null;
+                                      }
+                                      const pqMeta = preQualificacaoVereditoMeta(pq.veredito);
+                                      const desat = isPreQualificacaoDesatualizada(
+                                        pq,
+                                        item.roboAtualizadoEm,
+                                      );
+                                      return (
+                                        <span
+                                          title={`${pqMeta.tooltipBase} Cobertura: ${pq.coberturaPct}%.${desat ? ' (Robô atualizado após esta pré-análise.)' : ''}`}
+                                          className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${pqMeta.badgeClass}`}
+                                        >
+                                          <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
+                                          <span>
+                                            {pqMeta.shortLabel}
+                                            {pq.veredito === 'EXIGENCIAS_DETECTADAS' && pq.exigencias > 0
+                                              ? ` · ${pq.exigencias}`
+                                              : pq.veredito === 'APTO_PARA_REVISAO'
+                                                ? ` · ${pq.coberturaPct}%`
+                                                : ''}
+                                            {desat ? ' ↻' : ''}
+                                          </span>
+                                        </span>
+                                      );
+                                    })()}
+                                    {wfRow && (() => {
+                                      const wfClass =
+                                        wfRow.faseCodigo === 'AGUARDANDO_PAGAMENTO'
+                                          ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
+                                          : wfRow.faseCodigo === 'DEPOSITO_COBERTO' ||
+                                              wfRow.faseCodigo === 'REGISTRADO' ||
+                                              wfRow.faseCodigo === 'QUALIFICADO'
+                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                            : wfRow.faseCodigo === 'DEVOLVIDO'
+                                              ? 'border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200'
+                                              : wfRow.faseCodigo === 'ENCERRADO_WEBRI'
+                                                ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200'
+                                                : 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200';
+                                      const complLabel =
+                                        wfRow.faseCodigo === 'AGUARDANDO_PAGAMENTO' &&
+                                        typeof wfRow.valorComplementoPendente === 'number' &&
+                                        wfRow.valorComplementoPendente > 0
+                                          ? ` · ${wfRow.valorComplementoPendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                                          : '';
+                                      return (
+                                        <span
+                                          title={`Status real no WebRI (${wfRow.origem === 'SRVSQL_AO_VIVO' ? 'SRVSQL ao vivo' : 'BI Tarefas'})${wfRow.responsavel ? ` · Responsável: ${wfRow.responsavel}` : ''}`}
+                                          className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${wfClass}`}
+                                        >
+                                          {wfRow.faseLabel}
+                                          {complLabel}
+                                        </span>
+                                      );
+                                    })()}
+                                    {dossieResumo?.qualificadorAtualNome && (
+                                      <span className="max-w-[120px] truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                        {dossieResumo.qualificadorAtualNome}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
@@ -3461,6 +3540,39 @@ export function MesaQualificacaoClient({
                               </span>
                             );
                           })()}
+                          {(() => {
+                            const protoKeyMob = String(protoLabel || '').replace(/\D+/g, '');
+                            const wfMob = protoKeyMob
+                              ? webriWorkflowPorProtocolo[protoKeyMob]
+                              : undefined;
+                            if (!wfMob) return null;
+                            const wfClass =
+                              wfMob.faseCodigo === 'AGUARDANDO_PAGAMENTO'
+                                ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
+                                : wfMob.faseCodigo === 'DEPOSITO_COBERTO' ||
+                                    wfMob.faseCodigo === 'REGISTRADO' ||
+                                    wfMob.faseCodigo === 'QUALIFICADO'
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                  : wfMob.faseCodigo === 'DEVOLVIDO'
+                                    ? 'border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200'
+                                    : wfMob.faseCodigo === 'ENCERRADO_WEBRI'
+                                      ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200'
+                                      : 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200';
+                            const complLabel =
+                              wfMob.faseCodigo === 'AGUARDANDO_PAGAMENTO' &&
+                              typeof wfMob.valorComplementoPendente === 'number' &&
+                              wfMob.valorComplementoPendente > 0
+                                ? ` · ${wfMob.valorComplementoPendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                                : '';
+                            return (
+                              <span
+                                className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${wfClass}`}
+                              >
+                                {wfMob.faseLabel}
+                                {complLabel}
+                              </span>
+                            );
+                          })()}
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {dossieResumo && permissaoDesistir?.permitido && (
@@ -3662,6 +3774,56 @@ export function MesaQualificacaoClient({
             </div>
           ) : (
             <>
+              {/* Banner operacional imediato do estado oficial no WebRI (para TODAS as prenotações) */}
+              {(() => {
+                const faseLive = contraditorioWebri?.protocoloAtual?.faseOperacionalWebri;
+                const faseResumo = dossie.processo.webriResumo?.faseOperacionalWebri;
+                const fase = faseLive ?? faseResumo;
+                if (!fase || fase === 'EM_ANALISE' || fase === 'MINUTA_EM_DIGITACAO' || fase === 'NAO_ENCONTRADO') {
+                  return null;
+                }
+                const protoNumStr = String(
+                  dossie.processo.numeroProtocoloExterno ||
+                    dossie.processo.protocoloLocal ||
+                    dossie.processo.id,
+                ).replace(/^#/, '');
+                const finLive = contraditorioWebri?.protocoloAtual?.financeiro;
+                const complPendente =
+                  finLive?.valorComplementoPendente ??
+                  dossie.processo.webriResumo?.valorComplementoPendente ??
+                  0;
+                const isRed = fase === 'CANCELADO' || fase === 'EXPIRADO' || fase === 'PARALISADO_OU_JUDICIAL';
+                const isAmber = fase === 'AGUARDANDO_COMPLEMENTO_DEPOSITO' || fase === 'RETIRADO_EM_EXIGENCIA';
+                const bannerClass = isRed
+                  ? 'border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-100'
+                  : isAmber
+                    ? 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-100'
+                    : 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-100';
+                const msg =
+                  fase === 'AGUARDANDO_COMPLEMENTO_DEPOSITO'
+                    ? `Prenotação ${protoNumStr} já qualificada no WebRI e aguardando complemento de depósito${complPendente > 0 ? ` (${complPendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})` : ''}.`
+                    : fase === 'MINUTA_PRONTA_DEPOSITO_COBERTO'
+                      ? `Prenotação ${protoNumStr} já qualificada no WebRI com depósito coberto — pronta para conferência e registro.`
+                      : fase === 'REGISTRADO'
+                        ? `Prenotação ${protoNumStr} já consta como REGISTRADA no WebRI.`
+                        : fase === 'RETIRADO_EM_EXIGENCIA'
+                          ? `Prenotação ${protoNumStr} consta como retirada / devolvida em exigência no WebRI.`
+                          : `Prenotação ${protoNumStr} consta como ${fase.replace(/_/g, ' ')} no WebRI.`;
+                return (
+                  <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${bannerClass}`}>
+                    <div className="flex items-center gap-2">
+                      {isRed ? (
+                        <AlertTriangle className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      )}
+                      <span>{msg}</span>
+                    </div>
+                    <span className="font-mono text-[10px] opacity-80">SRVSQL\WEBRI ao vivo</span>
+                  </div>
+                );
+              })()}
+
               {/* Banner de diagnóstico / contingência quando o robô SiplanIA falhou neste protocolo */}
               {classifyRoboStatus(dossie.processo.roboStatus) === 'erro' && (() => {
                 const falhaEstudio = formatarResumoFalhaRobo(dossie.processo.roboFalha);
@@ -5459,6 +5621,130 @@ export function MesaQualificacaoClient({
                                 </span>
                               </div>
 
+                              {contraditorioWebri.protocoloAtual?.faseOperacionalWebri ===
+                                'AGUARDANDO_COMPLEMENTO_DEPOSITO' && (
+                                <div className="space-y-1 rounded-lg border border-emerald-300 bg-white/90 px-2.5 py-2 text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/35 dark:text-emerald-100">
+                                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
+                                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                                      <span>
+                                        Qualificado no WebRI · Aguardando Complemento de Depósito (Pagamento)
+                                      </span>
+                                    </span>
+                                    {contraditorioWebri.protocoloAtual.financeiro
+                                      ?.enviarCustasArisp && (
+                                      <span className="rounded-full border border-sky-300 bg-sky-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200">
+                                        Custas enviadas ONR/ARISP
+                                      </span>
+                                    )}
+                                  </div>
+                                  {contraditorioWebri.protocoloAtual.financeiro &&
+                                    contraditorioWebri.protocoloAtual.financeiro.valorTotalMinutas >
+                                      0 && (
+                                      <div className="text-[10.5px] text-slate-700 dark:text-slate-200">
+                                        Custas dos atos:{' '}
+                                        <strong>
+                                          {contraditorioWebri.protocoloAtual.financeiro.valorTotalMinutas.toLocaleString(
+                                            'pt-BR',
+                                            { style: 'currency', currency: 'BRL' },
+                                          )}
+                                        </strong>{' '}
+                                        · Saldo em depósito:{' '}
+                                        <strong>
+                                          {contraditorioWebri.protocoloAtual.financeiro.saldoDisponivel.toLocaleString(
+                                            'pt-BR',
+                                            { style: 'currency', currency: 'BRL' },
+                                          )}
+                                        </strong>{' '}
+                                        · Complemento pendente:{' '}
+                                        <strong className="text-amber-800 dark:text-amber-300">
+                                          {contraditorioWebri.protocoloAtual.financeiro.valorComplementoPendente.toLocaleString(
+                                            'pt-BR',
+                                            { style: 'currency', currency: 'BRL' },
+                                          )}
+                                        </strong>
+                                      </div>
+                                    )}
+                                  {(contraditorioWebri.protocoloAtual.minutasEmDigitacao?.length ??
+                                    0) > 0 && (
+                                    <div className="flex flex-wrap gap-1 pt-0.5">
+                                      {contraditorioWebri.protocoloAtual.minutasEmDigitacao?.map(
+                                        (mn) => (
+                                          <span
+                                            key={mn.atoId}
+                                            className="rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                          >
+                                            Minuta Ato {String(mn.seqAto).padStart(2, '0')}
+                                            {mn.compleAto || ''} · Mat. {mn.matricula} (S/Registro
+                                            {mn.versao ? ` · v${mn.versao}` : ''}
+                                            {mn.dataVersao
+                                              ? ` · ${formatDateTimeCompactBr(mn.dataVersao)}`
+                                              : ''}
+                                            )
+                                          </span>
+                                        ),
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {contraditorioWebri.protocoloAtual?.faseOperacionalWebri ===
+                                'MINUTA_PRONTA_DEPOSITO_COBERTO' && (
+                                <div className="space-y-1 rounded-lg border border-emerald-300 bg-white/90 px-2.5 py-1.5 text-[10.5px] font-semibold text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/35 dark:text-emerald-100">
+                                  Minuta lavrada no WebRI · Depósito coberto (pronto para registro)
+                                </div>
+                              )}
+
+                              {contraditorioWebri.protocoloAtual?.faseOperacionalWebri ===
+                                'MINUTA_EM_DIGITACAO' && (
+                                <div className="space-y-1 rounded-lg border border-sky-300 bg-white/90 px-2.5 py-1.5 text-sky-950 dark:border-sky-500/40 dark:bg-sky-950/35 dark:text-sky-100">
+                                  <div className="text-[10.5px] font-semibold">
+                                    Minuta em digitação no Editor WebRI (S/Registro)
+                                  </div>
+                                  <div className="flex flex-wrap gap-1">
+                                    {contraditorioWebri.protocoloAtual.minutasEmDigitacao?.map(
+                                      (mn) => (
+                                        <span
+                                          key={mn.atoId}
+                                          className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-900 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200"
+                                        >
+                                          Ato {String(mn.seqAto).padStart(2, '0')}
+                                          {mn.compleAto || ''} · Mat. {mn.matricula}
+                                          {mn.versao ? ` · v${mn.versao}` : ''}
+                                        </span>
+                                      ),
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              {(contraditorioWebri.tarefasWebri?.length ?? 0) > 0 && (
+                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                  {contraditorioWebri.tarefasWebri?.map((tf) => {
+                                    const finalizada =
+                                      tf.situacao.toUpperCase() === 'FINALIZADA';
+                                    return (
+                                      <span
+                                        key={tf.idTarefa}
+                                        title={`${tf.tarefa} · ${tf.situacao}${tf.responsavel ? ` · ${tf.responsavel}` : ''}`}
+                                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold leading-none ${
+                                          finalizada
+                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                            : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200'
+                                        }`}
+                                      >
+                                        <span>{finalizada ? '✓' : '⏳'}</span>
+                                        <span>
+                                          {tf.tarefa}
+                                          {tf.responsavel ? ` (${tf.responsavel})` : ''}
+                                        </span>
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
                               {contraditorioWebri.alertas.length > 0 && (
                                 <div className="space-y-1">
                                   {contraditorioWebri.alertas.map((al, idx) => (
@@ -5467,7 +5753,9 @@ export function MesaQualificacaoClient({
                                       className={`rounded-lg border px-2 py-1.5 ${
                                         al.nivel === 'CRITICO'
                                           ? 'border-rose-300 bg-white/90 text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-100'
-                                          : 'border-amber-300 bg-white/90 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-100'
+                                          : al.nivel === 'INFO'
+                                            ? 'border-sky-300 bg-white/90 text-sky-950 dark:border-sky-500/40 dark:bg-sky-950/35 dark:text-sky-100'
+                                            : 'border-amber-300 bg-white/90 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-100'
                                       }`}
                                     >
                                       <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
@@ -5570,12 +5858,16 @@ export function MesaQualificacaoClient({
                                       className={`cursor-pointer rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
                                         mm.novoAtoAposSiplania || mm.bloqueioAtivo || mm.encerrada
                                           ? 'border-rose-300 bg-rose-100 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200'
-                                          : 'border-slate-200 bg-white text-slate-700 hover:bg-indigo-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                          : mm.possuiMinutaNaoRegistrada
+                                            ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200'
+                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-indigo-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
                                       }`}
                                     >
                                       Mat. {mm.matricula} · Ult. ato WebRI:{' '}
-                                      {mm.ultimoSeqAtoWebri ?? '—'}
-                                      {mm.ultimoSeqAtoSiplania !== null
+                                      {mm.possuiMinutaNaoRegistrada && !mm.novoAtoAposSiplania
+                                        ? `${mm.ultimoSeqAtoSiplania ?? mm.ultimoSeqAtoWebri ?? '—'} (Minuta S/Registro: ${mm.ultimoSeqAtoWebri ?? '—'})`
+                                        : mm.ultimoSeqAtoWebri ?? '—'}
+                                      {!mm.possuiMinutaNaoRegistrada && mm.ultimoSeqAtoSiplania !== null
                                         ? ` (IA: ${mm.ultimoSeqAtoSiplania})`
                                         : ''}
                                     </button>

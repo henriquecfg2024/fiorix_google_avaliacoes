@@ -39,8 +39,10 @@ export const STATUS_EDITAVEIS_SEM_GATE: readonly StatusCanonicoQualificacao[] = 
 export type AbaOperacionalFila =
   | 'todos'
   | 'sem_qualificacao'
+  | 'aguardando_pagamento'
   | 'aptos'
-  | 'exigencias';
+  | 'exigencias'
+  | 'encerrados_webri';
 
 export type ChecklistStatus = 'OK' | 'PENDENTE' | 'IMPEDITIVO' | 'N_A';
 
@@ -289,6 +291,7 @@ export interface ExportacaoQualificacaoDTO {
 
 export function classificarAbaOperacional(
   statusCanonico: string | null | undefined,
+  webriFaseCodigo?: string | null,
 ): Exclude<AbaOperacionalFila, 'todos'> {
   const s = String(statusCanonico || '').trim().toUpperCase();
   if (s === 'HOMOLOGADO_PARA_WEBRI' || s === 'CONCLUIDO_WEBRI') {
@@ -296,6 +299,19 @@ export function classificarAbaOperacional(
   }
   if (s === 'DEVOLVIDO_NOTA') {
     return 'exigencias';
+  }
+  const wf = String(webriFaseCodigo || '').trim().toUpperCase();
+  if (wf === 'AGUARDANDO_PAGAMENTO') {
+    return 'aguardando_pagamento';
+  }
+  if (wf === 'DEPOSITO_COBERTO' || wf === 'REGISTRADO' || wf === 'QUALIFICADO' || wf === 'CALCULO_CUSTAS') {
+    return 'aptos';
+  }
+  if (wf === 'DEVOLVIDO') {
+    return 'exigencias';
+  }
+  if (wf === 'ENCERRADO_WEBRI') {
+    return 'encerrados_webri';
   }
   return 'sem_qualificacao';
 }

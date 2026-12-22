@@ -655,7 +655,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       ),
     ).toBe(true);
     const srvFiles = SERVERS_TOPOLOGY_7RI.find((s) => s.key === 'SRVFILES');
-    expect(srvFiles?.engines).toContain('v2.6.50');
+    expect(srvFiles?.engines).toContain('v2.6.51');
   });
 
   it('Biblioteca de Modelos de Nota: trava de vigência, importação 1-clique com deduplicação e RLS da migração', () => {
@@ -4376,8 +4376,8 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(div654318?.detalhe).toContain('86960');
   });
 
-  it('motor v6: filtra minutas não registradas (652756/654307/654305), preserva novo ato real (266368/266369) e higieniza ERRO_VVR/SEÇÃO A/averbações fantasma', () => {
-    expect(PRE_ANALISE_MOTOR_VERSAO).toBe(6);
+  it('motor v6/v7: filtra minutas não registradas (652756/654307/654305), preserva novo ato real (266368/266369) e higieniza ERRO_VVR/SEÇÃO A/averbações fantasma', () => {
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBe(7);
 
     // 1) isTemplateIncompletoSiplania detecta [NÃO INFORMADO:] e [PENDÊNCIA DE ANÁLISE:]
     expect(

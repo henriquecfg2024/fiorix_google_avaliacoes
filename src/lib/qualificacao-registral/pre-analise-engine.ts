@@ -49,7 +49,7 @@ import {
  * Incrementar sempre que regras de correspondência/continuidade mudarem para
  * invalidar automaticamente caches salvos de versões anteriores.
  */
-export const PRE_ANALISE_MOTOR_VERSAO = 6;
+export const PRE_ANALISE_MOTOR_VERSAO = 7;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'
@@ -1291,6 +1291,23 @@ export function executarPreAnaliseTituloMatricula(params: {
     });
   } else {
     const proto = contraditorioWebri.protocoloAtual;
+    if (proto?.faseOperacionalWebri === 'AGUARDANDO_COMPLEMENTO_DEPOSITO') {
+      const fin = proto.financeiro;
+      const minutasDesc = (proto.minutasEmDigitacao ?? [])
+        .map((m) => `Ato ${m.seqAto}${m.compleAto || ''} (Mat. ${m.matricula})`)
+        .join(', ');
+      const detalheFin = fin
+        ? `Custas dos atos: ${fin.valorTotalMinutas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} · Saldo em depósito: ${fin.saldoDisponivel.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} · Complemento pendente: ${fin.valorComplementoPendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`
+        : 'Aba Tarefas do WebRI indica AGUARDANDO PAGAMENTO em aberto.';
+      pushOk({
+        fator: 'FORMALIDADE',
+        origem: 'WEBRI_AO_VIVO',
+        titulo: 'Qualificação concluída no WebRI — aguardando complemento de depósito',
+        detalhe: `${minutasDesc ? `Minuta(s): ${minutasDesc}. ` : ''}${detalheFin}`,
+        baseLegalSugerida: 'LRP art. 14; Tabela de Custas SP',
+        referencia: `Prot. ${proto.protocolo}`,
+      });
+    }
     if (
       proto &&
       (['CANCELADO', 'EXPIRADO', 'PARALISADO_OU_JUDICIAL'].includes(proto.situacao) ||
@@ -1417,17 +1434,31 @@ export function executarPreAnaliseTituloMatricula(params: {
       }
       if (mWeb.novoAtoAposSiplania) {
         if (ehMinutaNaoRegistradaWebri(mWeb)) {
+          const pertenceAoProtocoloAtual = (proto?.minutasEmDigitacao ?? []).some(
+            (min) => min.matricula === mWeb.matricula,
+          );
           const dataDig = formatarDataCurtaBr(mWeb.ultimaDataDigitacaoWebri);
-          pushDiv({
-            fator: 'FORMALIDADE',
-            severidade: 'ATENCAO',
-            origem: 'WEBRI_AO_VIVO',
-            titulo: `Matrícula ${mWeb.matricula} possui minuta/ato em digitação no Editor WebRI`,
-            detalhe: `A sequência ${mWeb.ultimoSeqAtoWebri ?? '—'} foi digitada${dataDig ? ` em ${dataDig}` : ''}, mas ainda não possui data de registro (DataAto) no WebRI — não constitui ato registrado nem bloqueia a pré-análise.`,
-            baseLegalSugerida: 'Conferência operacional interna',
-            referencia: `Mat. ${mWeb.matricula}`,
-            incluirNaNota: false,
-          });
+          if (pertenceAoProtocoloAtual) {
+            pushOk({
+              fator: 'FORMALIDADE',
+              origem: 'WEBRI_AO_VIVO',
+              titulo: `Minuta da Mat. ${mWeb.matricula} já lavrada para este protocolo (S/Registro)`,
+              detalhe: `A sequência ${mWeb.ultimoSeqAtoWebri ?? '—'} foi digitada${dataDig ? ` em ${dataDig}` : ''} no Editor WebRI para este próprio protocolo e aguarda registro definitivo.`,
+              baseLegalSugerida: 'Conferência operacional interna',
+              referencia: `Mat. ${mWeb.matricula}`,
+            });
+          } else {
+            pushDiv({
+              fator: 'FORMALIDADE',
+              severidade: 'ATENCAO',
+              origem: 'WEBRI_AO_VIVO',
+              titulo: `Matrícula ${mWeb.matricula} possui minuta/ato em digitação no Editor WebRI`,
+              detalhe: `A sequência ${mWeb.ultimoSeqAtoWebri ?? '—'} foi digitada${dataDig ? ` em ${dataDig}` : ''}, mas ainda não possui data de registro (DataAto) no WebRI — não constitui ato registrado nem bloqueia a pré-análise.`,
+              baseLegalSugerida: 'Conferência operacional interna',
+              referencia: `Mat. ${mWeb.matricula}`,
+              incluirNaNota: false,
+            });
+          }
         } else {
           exigeConferenciaVisual = true;
           const dataAtoBr = formatarDataCurtaBr(mWeb.ultimaDataAtoWebri);
@@ -3129,10 +3160,19 @@ export function avaliarContingenciaErroRoboSiplanIa(
   };
 }
 
+const FASES_WEBRI_EXCLUIDAS_TRIAGEM = new Set([
+  'AGUARDANDO_PAGAMENTO',
+  'DEPOSITO_COBERTO',
+  'REGISTRADO',
+  'DEVOLVIDO',
+  'ENCERRADO_WEBRI',
+]);
+
 export function selecionarCandidatosTriagemLote(params: {
   fila: readonly QualificacaoProcessoFilaDTO[];
   dossiesPorProcesso: Readonly<Record<number, { statusCanonico?: string | null } | undefined>>;
   preQualPorProcesso: Readonly<Record<number, PreQualificacaoFilaResumoDTO | undefined>>;
+  webriWorkflowPorProtocolo?: Readonly<Record<string, { faseCodigo?: string | null } | undefined>>;
   ocultarCertidoes?: boolean;
   reprocessarTodos?: boolean;
   maxItens?: number;
@@ -3156,6 +3196,17 @@ export function selecionarCandidatosTriagemLote(params: {
       params.dossiesPorProcesso[item.id]?.statusCanonico || '',
     ).toUpperCase();
     if (STATUS_FINAIS_EXCLUIDOS_TRIAGEM.has(dossieStatus)) continue;
+
+    if (params.webriWorkflowPorProtocolo) {
+      const protoKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
+        /\D+/g,
+        '',
+      );
+      const webriFase = protoKey
+        ? String(params.webriWorkflowPorProtocolo[protoKey]?.faseCodigo || '').toUpperCase()
+        : '';
+      if (webriFase && FASES_WEBRI_EXCLUIDAS_TRIAGEM.has(webriFase)) continue;
+    }
 
     if (!params.reprocessarTodos) {
       const existente = params.preQualPorProcesso[item.id];

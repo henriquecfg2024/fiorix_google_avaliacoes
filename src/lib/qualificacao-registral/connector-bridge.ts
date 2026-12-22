@@ -36,6 +36,7 @@ export interface QualificacaoProcessoFilaDTO {
   temResumoEscritura: boolean;
   matriculas: string[];
   roboFalha?: QualificacaoRoboFalhaDTO | null;
+  webriResumo?: QualificacaoWebriResumoFilaDTO | null;
 }
 
 export interface QualificacaoDocumentoDTO {
@@ -199,6 +200,89 @@ export type SituacaoProtocoloWebri =
   | 'CANCELADO'
   | 'NAO_ENCONTRADO';
 
+export type FaseOperacionalProtocoloWebri =
+  | 'AGUARDANDO_COMPLEMENTO_DEPOSITO'
+  | 'MINUTA_PRONTA_DEPOSITO_COBERTO'
+  | 'MINUTA_EM_DIGITACAO'
+  | 'EM_ANALISE'
+  | 'REGISTRADO'
+  | 'RETIRADO_EM_EXIGENCIA'
+  | 'PARALISADO_OU_JUDICIAL'
+  | 'EXPIRADO'
+  | 'CANCELADO'
+  | 'NAO_ENCONTRADO';
+
+export interface QualificacaoWebriMinutaProtocoloDTO {
+  atoId: number;
+  matricula: number;
+  seqAto: number;
+  compleAto: string | null;
+  dataDigitacao: string | null;
+  dataVersao: string | null;
+  versao: number | null;
+  impresso: boolean;
+  valorAtoTotal: number;
+  conferido: boolean;
+  verificado: boolean;
+  registradoUsuario: boolean;
+}
+
+export interface QualificacaoWebriFinanceiroProtocoloDTO {
+  valorTotalDeposito: number;
+  valorCredito: number;
+  saldoDisponivel: number;
+  valorTotalCustasLancadas: number;
+  valorTotalMinutas: number;
+  valorComplementoPendente: number;
+  enviarCustasArisp: boolean;
+  dtExpiraPgto: string | null;
+}
+
+export interface QualificacaoWebriTarefaWorkflowDTO {
+  idTarefa: number;
+  tarefa: string;
+  situacao: string;
+  responsavel: string | null;
+  dataAbertura: string | null;
+  dataFinalizacao: string | null;
+}
+
+export interface QualificacaoWebriResumoFilaDTO {
+  protocolo: number;
+  situacao: Exclude<SituacaoProtocoloWebri, 'NAO_ENCONTRADO'>;
+  faseOperacionalWebri: Exclude<FaseOperacionalProtocoloWebri, 'NAO_ENCONTRADO'>;
+  qtdMinutasSemRegistro: number;
+  qtdAtosRegistrados: number;
+  valorTotalDeposito: number;
+  saldoDisponivel: number;
+  valorTotalMinutas: number;
+  valorComplementoPendente: number;
+  enviarCustasArisp: boolean;
+  dtExpiraPrn: string | null;
+  dtDevolucao: string | null;
+  dataUltimoRegistro: string | null;
+}
+
+export interface QualificacaoWebriWorkflowResumoFilaDTO {
+  faseLabel: string;
+  faseCodigo:
+    | 'AGUARDANDO_PAGAMENTO'
+    | 'DEPOSITO_COBERTO'
+    | 'MINUTA_WEBRI'
+    | 'QUALIFICADO'
+    | 'CALCULO_CUSTAS'
+    | 'REGISTRADO'
+    | 'DEVOLVIDO'
+    | 'ENCERRADO_WEBRI'
+    | 'EM_TRAMITE';
+  responsavel: string | null;
+  atualizadoEm: string | null;
+  valorComplementoPendente?: number;
+  qtdMinutasSemRegistro?: number;
+  enviarCustasArisp?: boolean;
+  origem?: 'SRVSQL_AO_VIVO' | 'BI_TAREFAS';
+}
+
 export type SemaforoContraditorioWebri = 'VERDE' | 'AMARELO' | 'VERMELHO';
 
 export interface QualificacaoContraditorioWebriProtocoloDTO {
@@ -206,6 +290,9 @@ export interface QualificacaoContraditorioWebriProtocoloDTO {
   numPrenotacao: number | null;
   protocoloEntidade: string | null;
   situacao: SituacaoProtocoloWebri;
+  faseOperacionalWebri?: FaseOperacionalProtocoloWebri;
+  financeiro?: QualificacaoWebriFinanceiroProtocoloDTO;
+  minutasEmDigitacao?: QualificacaoWebriMinutaProtocoloDTO[];
   tipoPrenotacao: number | null;
   tipoPrenotacaoDesc: string | null;
   nuncaExpira: boolean;
@@ -258,6 +345,7 @@ export interface QualificacaoContraditorioWebriMatriculaDTO {
   ultimaDataDigitacaoWebri: string | null;
   ultimoSeqAtoSiplania: number | null;
   novoAtoAposSiplania: boolean;
+  possuiMinutaNaoRegistrada?: boolean;
 }
 
 export interface QualificacaoContraditorioWebriConcorrenteDTO {
@@ -302,6 +390,7 @@ export interface QualificacaoContraditorioWebriDTO {
   concorrentes: QualificacaoContraditorioWebriConcorrenteDTO[];
   alertas: QualificacaoContraditorioWebriAlertaDTO[];
   avisosDegradacao: string[];
+  tarefasWebri?: QualificacaoWebriTarefaWorkflowDTO[];
 }
 
 function sleep(ms: number): Promise<void> {

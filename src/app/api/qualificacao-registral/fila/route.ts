@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { buscarFilaQualificacaoViaConnector } from '@/lib/qualificacao-registral/connector-bridge';
+import {
+  buscarFilaQualificacaoViaConnector,
+  type QualificacaoWebriTarefaWorkflowDTO,
+  type QualificacaoWebriWorkflowResumoFilaDTO,
+} from '@/lib/qualificacao-registral/connector-bridge';
 import { serializeDossieResumoFila } from '@/lib/qualificacao-registral/dossie-server';
 import type { DossieFiorixResumoFilaDTO } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
@@ -10,6 +14,10 @@ import {
 import type { PreQualificacaoFilaResumoDTO } from '@/lib/qualificacao-registral/pre-analise-engine';
 import { listarPreQualificacoesFila } from '@/lib/qualificacao-registral/pre-analise-server';
 import { listarNormasRadarQualificacao } from '@/lib/qualificacao-registral/radar-bridge';
+import {
+  classificarWorkflowTarefasWebri,
+  mesclarResumoWebriNaFila,
+} from '@/lib/qualificacao-registral/webri-contraditorio-normalizer';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,11 +47,26 @@ export async function GET(req: Request) {
     const filaItems = filaRes.data?.items ?? [];
     const dossiesPorProcesso: Record<number, DossieFiorixResumoFilaDTO> = {};
     const resumoDossiesTenant: Record<string, number> = {};
+    const webriWorkflowPorProtocolo: Record<string, QualificacaoWebriWorkflowResumoFilaDTO> = {};
     let preQualificacoesPorProcesso: Record<number, PreQualificacaoFilaResumoDTO> = {};
 
     try {
       const ids = filaItems.map((i) => i.id).filter((n) => Number.isInteger(n) && n > 0);
-      const [rows, grouped, preQualMap] = await Promise.all([
+      const protoInts = Array.from(
+        new Set(
+          filaItems
+            .map((i) => {
+              const digits = String(i.numeroProtocoloExterno || i.protocoloLocal || '').replace(
+                /\D+/g,
+                '',
+              );
+              const n = digits ? Number.parseInt(digits, 10) : 0;
+              return Number.isInteger(n) && n > 0 ? n : 0;
+            })
+            .filter((n) => n > 0),
+        ),
+      );
+      const [rows, grouped, preQualMap, tarefaRows] = await Promise.all([
         ids.length > 0
           ? prisma.fiorixQualificacaoDossie.findMany({
               where: {
@@ -61,6 +84,28 @@ export async function GET(req: Request) {
           tenantId: ctx.tenantId,
           recepcaoProcessoIds: ids,
         }),
+        protoInts.length > 0
+          ? prisma
+              .$queryRawUnsafe<
+                Array<{
+                  protocolo: number;
+                  id_tarefa: number | bigint;
+                  tarefa: string | null;
+                  situacao_tarefa: string | null;
+                  responsavel: string | null;
+                  data_abertura: Date | string | null;
+                  data_finalizacao: Date | string | null;
+                }>
+              >(
+                `SELECT protocolo, id_tarefa, tarefa, situacao_tarefa, responsavel, data_abertura, data_finalizacao
+                 FROM public.fiorix_tarefas_dados
+                 WHERE tenant_id = $1 AND protocolo = ANY($2::int[])
+                 ORDER BY protocolo ASC, id_tarefa ASC`,
+                ctx.tenantId,
+                protoInts,
+              )
+              .catch(() => [])
+          : Promise.resolve([]),
       ]);
       for (const row of rows) {
         dossiesPorProcesso[row.recepcaoProcessoId] = serializeDossieResumoFila(row);
@@ -69,6 +114,59 @@ export async function GET(req: Request) {
         resumoDossiesTenant[g.statusCanonico] = g._count._all;
       }
       preQualificacoesPorProcesso = preQualMap;
+
+      const tarefasPorProto = new Map<string, QualificacaoWebriTarefaWorkflowDTO[]>();
+      for (const tr of tarefaRows) {
+        if (!tr.tarefa) continue;
+        const key = String(tr.protocolo);
+        const list = tarefasPorProto.get(key) ?? [];
+        list.push({
+          idTarefa: Number(tr.id_tarefa),
+          tarefa: String(tr.tarefa).trim(),
+          situacao: String(tr.situacao_tarefa || 'AGUARDANDO').trim(),
+          responsavel: tr.responsavel ? String(tr.responsavel).trim() : null,
+          dataAbertura:
+            tr.data_abertura instanceof Date
+              ? tr.data_abertura.toISOString()
+              : tr.data_abertura
+                ? String(tr.data_abertura)
+                : null,
+          dataFinalizacao:
+            tr.data_finalizacao instanceof Date
+              ? tr.data_finalizacao.toISOString()
+              : tr.data_finalizacao
+                ? String(tr.data_finalizacao)
+                : null,
+        });
+        tarefasPorProto.set(key, list);
+      }
+      const tarefasResumoPorProto = new Map<string, QualificacaoWebriWorkflowResumoFilaDTO>();
+      for (const [protoKey, list] of tarefasPorProto.entries()) {
+        const resumo = classificarWorkflowTarefasWebri(list);
+        if (resumo) {
+          tarefasResumoPorProto.set(protoKey, resumo);
+        }
+      }
+
+      for (const item of filaItems) {
+        const key = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
+          /\D+/g,
+          '',
+        );
+        if (!key) continue;
+        const merged = mesclarResumoWebriNaFila(
+          item.webriResumo ?? null,
+          tarefasResumoPorProto.get(key) ?? null,
+        );
+        if (merged) {
+          webriWorkflowPorProtocolo[key] = merged;
+        }
+      }
+      for (const [protoKey, resumo] of tarefasResumoPorProto.entries()) {
+        if (!webriWorkflowPorProtocolo[protoKey]) {
+          webriWorkflowPorProtocolo[protoKey] = { ...resumo, origem: 'BI_TAREFAS' };
+        }
+      }
     } catch {
       // Fallback resiliente caso a migration ainda não esteja aplicada no ambiente
     }
@@ -82,6 +180,7 @@ export async function GET(req: Request) {
         dossiesPorProcesso,
         resumoDossiesTenant,
         preQualificacoesPorProcesso,
+        webriWorkflowPorProtocolo,
         coletadoEm: filaRes.data?.coletadoEm ?? null,
         normas,
         acesso: {

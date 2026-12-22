@@ -292,14 +292,33 @@ function detectarIndicioAlienacaoFiduciariaNoDossie(
   dossie: QualificacaoDossieDTO,
   extratoNegociosTexto: string,
 ): boolean {
-  const combined = foldPt(
+  const cabecalho = foldPt(`${dossie.processo.naturezaDescricao || ''} ${extratoNegociosTexto}`);
+  const combinedRaw = foldPt(
     `${dossie.processo.naturezaDescricao || ''} ${extratoNegociosTexto} ${JSON.stringify(
       dossie.processo.resumoEscrituraJson ?? '',
-    ).slice(0, 5000)}`,
+    ).slice(0, 8000)}`,
   );
-  return /(alienacao fiduciaria|9\.514|9514\/97|financiamento.*garantia|credor fiduciario|devedor fiduciante|propriedade resoluvel|leilao publico)/.test(
-    combined,
-  );
+  // Remove expressões que geram falso positivo (ex.: "SEM FINANCIAMENTO, COM ... FUNDO DE GARANTIA ... - FGTS")
+  const sanitizado = combinedRaw
+    .replace(/fundo de garantia(?: do tempo de servico)?/g, 'fgts')
+    .replace(/sem\s+alienacao\s+fiduciaria/g, '')
+    .replace(/sem\s+garantia\s+fiduciaria/g, '')
+    .replace(/sem\s+financiamento/g, '');
+
+  const temMencaoExplicitaAf =
+    /(alienacao fiduciaria|9\.514|9514\/97|credor fiduciario|devedor fiduciante|propriedade resoluvel|leilao publico)/.test(
+      sanitizado,
+    );
+  const temFinanciamentoComGarantia =
+    /financiamento\s+(?:imobiliario|habitacional|bancario|sfh|sfi)?\s*(?:com|mediante|sob)\s+garantia\s+(?:fiduciaria|real|de alienacao fiduciaria)/.test(
+      sanitizado,
+    );
+
+  if (/\bsem financiamento\b/.test(cabecalho) && !temMencaoExplicitaAf) {
+    return false;
+  }
+
+  return temMencaoExplicitaAf || temFinanciamentoComGarantia;
 }
 
 /**

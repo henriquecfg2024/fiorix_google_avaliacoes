@@ -1,11 +1,16 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { isSameOriginRequest } from '@/lib/documental/origin';
-import { consultarContraditorioWebriViaConnector } from '@/lib/qualificacao-registral/connector-bridge';
+import { prisma } from '@/lib/prisma';
+import {
+  consultarContraditorioWebriViaConnector,
+  type QualificacaoWebriTarefaWorkflowDTO,
+} from '@/lib/qualificacao-registral/connector-bridge';
 import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
 } from '@/lib/qualificacao-registral/permissions';
+import { normalizarContraditorioWebri } from '@/lib/qualificacao-registral/webri-contraditorio-normalizer';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,11 +74,65 @@ export async function POST(req: Request) {
       );
     }
 
+    const protoDigits = String(parsed.data.numeroProtocolo ?? '').replace(/\D+/g, '');
+    const protoInt = protoDigits ? Number.parseInt(protoDigits, 10) : 0;
+
+    let tarefasWebri: QualificacaoWebriTarefaWorkflowDTO[] = [];
+    if (Number.isInteger(protoInt) && protoInt > 0) {
+      try {
+        const rows = await prisma.$queryRawUnsafe<
+          Array<{
+            id_tarefa: number | bigint;
+            tarefa: string | null;
+            situacao_tarefa: string | null;
+            responsavel: string | null;
+            data_abertura: Date | string | null;
+            data_finalizacao: Date | string | null;
+          }>
+        >(
+          `SELECT id_tarefa, tarefa, situacao_tarefa, responsavel, data_abertura, data_finalizacao
+           FROM public.fiorix_tarefas_dados
+           WHERE tenant_id = $1 AND protocolo = $2
+           ORDER BY id_tarefa ASC
+           LIMIT 20`,
+          ctx.tenantId,
+          protoInt,
+        );
+        tarefasWebri = rows
+          .filter((r) => Boolean(r.tarefa))
+          .map((r) => ({
+            idTarefa: Number(r.id_tarefa),
+            tarefa: String(r.tarefa).trim(),
+            situacao: String(r.situacao_tarefa || 'AGUARDANDO').trim(),
+            responsavel: r.responsavel ? String(r.responsavel).trim() : null,
+            dataAbertura:
+              r.data_abertura instanceof Date
+                ? r.data_abertura.toISOString()
+                : r.data_abertura
+                  ? String(r.data_abertura)
+                  : null,
+            dataFinalizacao:
+              r.data_finalizacao instanceof Date
+                ? r.data_finalizacao.toISOString()
+                : r.data_finalizacao
+                  ? String(r.data_finalizacao)
+                  : null,
+          }));
+      } catch {
+        // Fallback resiliente caso a tabela de tarefas ainda não esteja sincronizada
+      }
+    }
+
+    const contraditorioNormalizado = normalizarContraditorioWebri(
+      res.data.contraditorioWebri,
+      tarefasWebri,
+    );
+
     return NextResponse.json(
       {
         ok: true,
-        contraditorioWebri: res.data.contraditorioWebri,
-        coletadoEm: res.data.coletadoEm ?? res.data.contraditorioWebri.consultadoEm,
+        contraditorioWebri: contraditorioNormalizado,
+        coletadoEm: res.data.coletadoEm ?? contraditorioNormalizado.consultadoEm,
         connectorId: res.connectorId,
       },
       { status: 200 },

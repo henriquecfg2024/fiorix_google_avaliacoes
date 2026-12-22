@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.50 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.51 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -64,7 +64,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     protection:
       'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED + WITH (NOLOCK) + LOCK_TIMEOUT 2000 ms',
     notes:
-      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões/WEBRI. Além da Pesquisa Registral e REURB, o adaptador webri-contraditorio-readonly.ts (job qualificacao_contraditorio_webri) lê via Index Seek as 6 tabelas já autorizadas (tblWRIRecepcao, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal e tblWRIAtos). Em 22/12/2026 foi liberado GRANT SELECT adicional estritamente somente leitura em dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos (SELECT=1, INSERT/UPDATE/DELETE=0) para conferência e aprendizado contínuo de atos da Qualificação Registral. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
+      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões/WEBRI. Além da Pesquisa Registral e REURB, o adaptador webri-contraditorio-readonly.ts (job qualificacao_contraditorio_webri, OTA v2.6.51) lê via Index Seek exclusivamente tabelas já autorizadas (tblWRIRecepcao incluindo colunas financeiras de depósito/saldo/custas, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal, tblWRIAtos, tblWRIAtosTitulos e tblWRIVersoesExtratos — zero novos GRANTs). Em 22/12/2026 foi liberado GRANT SELECT adicional estritamente somente leitura em dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos (SELECT=1, INSERT/UPDATE/DELETE=0) para conferência e aprendizado contínuo de atos da Qualificação Registral. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
   },
   {
     id: 'gov-siplania-ro',
@@ -130,35 +130,45 @@ export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
     category: 'IA_OCR_PESQUISA',
     status: 'ATIVO',
     title:
-      'Filtro de Minutas Não Registradas em dbo.tblWRIAtos (DataAto IS NOT NULL) no Contraditório ao Vivo — Conector v2.6.51 / Motor v6',
+      'OTA v2.6.51: Filtro de Minutas Sem Registro + Detecção ao Vivo de "Qualificado / Aguardando Complemento de Depósito" no SRVSQL\\WEBRI',
     implementedAt: '2026-12-22',
     connectorVersion: 'v2.6.51',
     summarySimple:
-      'Corrigimos um falso alerta de "novo ato na matrícula" que ocorria quando havia apenas uma minuta ainda em digitação (ou rascunho antigo abandonado) no Editor WebRI, sem registro definitivo. Agora o FIORIX compara apenas atos realmente registrados (com DataAto válida), mantendo o bloqueio de conferência visual quando um ato real entra na matrícula antes da releitura do SiplanIA (ex.: Mats. 266368 e 266369).',
+      'Publicamos a atualização OTA v2.6.51 do FIORIX Connector e o Motor v7 da Mesa de Qualificação Registral. Agora o FIORIX (1) não aciona mais falso alerta vermelho quando há apenas uma minuta em digitação sem registro no Editor WebRI (ex.: Prot. 652756, R. 06 S/Registro), (2) identifica automaticamente e em tempo real quando o protocolo já foi qualificado e aguarda complemento de depósito/pagamento (mostrando custas, saldo em depósito e valor pendente), (3) exibe a trilha de tarefas do WebRI quando sincronizada no BI, e (4) corrige o falso indício de Alienação Fiduciária em contratos SEM FINANCIAMENTO com FGTS.',
     problemBefore:
-      'A Query 3 de webri-contraditorio-readonly.ts buscava o maior PK_SeqAto em dbo.tblWRIAtos sem filtrar DataAto IS NOT NULL. Com isso, rascunhos não registrados (Impresso = 0, DataAto = NULL) geravam falsos alertas NOVO_ATO_APOS_SIPLANIA e deslocavam o número do próximo ato previsto: Mat. 247572 (Prot. 652756, minuta de 17/12/2026 gerando R.07 em vez de R.06), Mat. 42234 (Prot. 654307, rascunho abandonado de 21/12/2022) e Mat. 32134 (Prot. 654305, minuta de 19/12/2026 mascarando prioridade real do Prot. 653443).',
+      'O conector em produção ainda rodava v2.6.50, fazendo a Query 3 de dbo.tblWRIAtos considerar minutas sem DataAto como "novo ato registrado" (alerta vermelho falso no Prot. 652756, Mat. 247572). Além disso, o card "WebRI ao Vivo" exibia apenas "Protocolo: ABERTO", ocultando que o 652756 já possuía minuta R. 06 lavrada com custas de R$ 2.001,17 e depósito de R$ 80,14 (complemento pendente de R$ 1.921,03). No Redator de Atos, o regex amplo "financiamento.*garantia" gerava falso R. 07 Alienação fiduciária em contrato SEM FINANCIAMENTO com FGTS.',
     solutionApplied:
-      '1) No fiorix-connector (src/db/webri-contraditorio-readonly.ts): adicionado filtro AND a.DataAto IS NOT NULL AND a.DataAto > \'1901-12-31\' no OUTER APPLY sobre dbo.tblWRIAtos (mantendo READ UNCOMMITTED, LOCK_TIMEOUT 2000 ms, WITH (NOLOCK) e zero novos GRANTs). 2) Defesa em profundidade no FIORIX (Motor v6 em pre-analise-engine.ts e redator-atos-engine.ts): ignora sequências com ultimaDataAtoWebri nula e ultimaDataDigitacaoWebri preenchida mesmo antes de atualizar a OTA do conector, mantendo CRITICO/PENDENTE_CONFERENCIA_VISUAL para atos efetivamente registrados (Mats. 266368 ato 11 em 14/12/2026 e 266369 ato 12 em 16/12/2026). 3) Teste de regressão adicionado em webri-contraditorio-readonly.test.ts e qualificacao-registral-vertical.test.ts.',
+      '1) Release OTA v2.6.51 do fiorix-connector (SHA-256: 1956491196bc90c8e7de03c784b48b0b1e1faa7417b8e8e1d5e80c7c6b0e672f · 6.382 KB / 1.270 KB gzip): filtro AND a.DataAto IS NOT NULL AND a.DataAto > \'1901-12-31\' na Query 3 + leitura read-only das colunas financeiras em tblWRIRecepcao (VlrTotalDeposito, VlrCredito, Saldo, VlrTotCustas, EnviarCustasArisp, DtExpiraPgto) + Query 5 somente leitura em tblWRIAtosTitulos/tblWRIAtos/tblWRIVersoesExtratos (também corrigindo REGISTRADO quando tblWRITitulos.QtdAtos=0 mas há ato registrado real em tblWRIAtos, casos 600237/626601) + consulta em lote consultarSituacaoLoteWebriReadOnly no job qualificacao_fila para TODAS as prenotações (44 ms para 100 protocolos, 81 ms para 500 protocolos, zero novos GRANTs). 2) Normalizador webri-contraditorio-normalizer.ts (mesclarResumoWebriNaFila + defesa contra v2.6.50 + higiene sem "#") + enriquecimento de public.fiorix_tarefas_dados nas rotas /contraditorio-webri e /fila. 3) Motor v7 (pre-analise-engine.ts + exclusão automática na triagem em lote de protocolos já qualificados/registrados/devolvidos/encerrados no WebRI) + correção do regex de AF no redator-atos-engine.ts. 4) Abas operacionais ampliadas (Sem Qualificação, Aguard. Pagamento, Qualificados / Aprovados, Nota de Exigências, Encerrados WebRI), badges semânticos em todas as linhas (desktop e mobile) e banner imediato no topo da Análise do Protocolo.',
     metricBefore:
-      '3 protocolos com falso "novo ato" por minutas sem DataAto (247572, 42234 rascunho 2022, 32134) · Numeração prevista deslocada (R.07 em vez de R.06)',
+      'Prot. 652756: Alerta Crítico VERMELHO falso ("novo ato seq. 6") + "Protocolo: ABERTO" sem status de pagamento · Redator planejava R. 07 AF fantasma · Nas 500 prenotações abertas no SiplanIA, 51 já tinham status avançado no WebRI invisível na fila (10 aguard. complemento, 13 depósito coberto, 17 minuta em digitação, 8 registradas, 3 devolvidas)',
     metricAfter:
-      '0 falsos alertas por minutas em digitação · Numeração exata (R.06 no 652756) · 100% de proteção preservada para atos reais (266368/266369)',
-    impactBadge: 'Zero Falsos "Novo Ato" · 100% Read-Only',
+      'Prot. 652756 (191 ms ao vivo): Semáforo VERDE · AGUARDANDO_COMPLEMENTO_DEPOSITO (R$ 2.001,17 - R$ 80,14 = R$ 1.921,03) · Minuta Ato 06 S/Registro · Fila enriquecida em lote (44 ms / 100 protocolos; 81 ms / 500 protocolos) com todas as 51 prenotações corretamente classificadas · Controle 266368 (55 ms): VERMELHO preservado (ato real 11 em 14/12/2026)',
+    impactBadge: 'OTA v2.6.51 · Zero Novos GRANTs · 100% Read-Only',
     technicalDetails:
-      'Nenhuma alteração de schema, índice, GRANT ou gravação foi feita no SRVSQL\\WEBRI. O filtro utiliza apenas colunas já acessíveis por [fiorix_connector] (PK_SeqAto, CompleAto, DataAto, DataDigitacao) dentro do mesmo Index Seek por FK_tblWRIReal_Id.',
-    commandsSnippet: `-- Query 3 somente leitura em SRVSQL\\WEBRI (webri-contraditorio-readonly.ts):
+      'Validação ao vivo contra SRVSQL\\WEBRI (22/12/2026): Prot. 652756 retornou webriOk=true, duracaoMs=191, semaforo=VERDE, novoAtoAposSiplania=false, enviarCustasArisp=true e 1 minuta (atoId=5429081, seqAto=6, v1). Controle negativo Mat. 266368 retornou duracaoMs=55, semaforo=VERMELHO, novoAtoAposSiplania=true (ato 11 em 2026-12-14). Pacote OTA publicado em fiorix/src/lib/connector/release-artifact/manifest.json.',
+    commandsSnippet: `-- Query 3 (somente atos registrados) + Query 5 (minutas S/Registro do próprio protocolo) — SRVSQL\\WEBRI:
+SET NOCOUNT ON; SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; SET LOCK_TIMEOUT 2000;
+-- Query 3: AND a.DataAto IS NOT NULL AND a.DataAto > '1901-12-31'
+-- Query 5:
+SELECT TOP (25) a.PK_Id, r.PK_Num_Livro, a.PK_SeqAto, a.CompleAto,
+  a.DataDigitacao, a.Impresso, ISNULL(a.ValorTotAtoTotal, 0) AS valorAtoTotal,
+  v.Versao, v.Data
+FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)
+INNER JOIN dbo.tblWRIAtos a WITH (NOLOCK) ON a.PK_Id = at.FK_tblWRIAtos_Id
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = a.FK_tblWRIReal_Id
 OUTER APPLY (
-  SELECT TOP (1) a.PK_SeqAto, a.CompleAto, a.DataAto, a.DataDigitacao
-  FROM dbo.tblWRIAtos a WITH (NOLOCK)
-  WHERE a.FK_tblWRIReal_Id = r.PK_Id
-    AND a.DataAto IS NOT NULL
-    AND a.DataAto > '1901-12-31'
-  ORDER BY a.PK_SeqAto DESC, a.CompleAto DESC, a.PK_Id DESC
-) ultAto`,
+  SELECT TOP (1) ve.Versao, ve.Data
+  FROM dbo.tblWRIVersoesExtratos ve WITH (NOLOCK)
+  WHERE ve.FK_tblWRIAtos_Id = a.PK_Id
+  ORDER BY ve.Versao DESC, ve.PK_Id DESC
+) v
+WHERE at.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND at.FK_tblWRIRecepcaoRecepcao = @Proto
+  AND (a.DataAto IS NULL OR a.DataAto <= '1901-12-31');`,
     rollbackPlan:
-      'Remover as duas cláusulas WHERE de DataAto no OUTER APPLY de webri-contraditorio-readonly.ts (e reverter o helper ehMinutaNaoRegistradaWebri no FIORIX); nenhuma alteração estrutural foi aplicada no banco.',
+      'Reverter o commit da release v2.6.51 em fiorix/src/lib/connector/release-artifact/ (restaurando v2.6.50) e no webri-contraditorio-readonly.ts; nenhuma alteração estrutural ou de permissão foi aplicada no SRVSQL.',
     authorName: 'Henrique C. F. Gama + Antigravity',
-    updatedAtIso: '2026-12-22T20:15:00.000Z',
+    updatedAtIso: '2026-12-22T20:35:00.000Z',
   },
   {
     id: 'imp-2026-12-22-srvsql-grant-select-versoes-extratos-textos',
