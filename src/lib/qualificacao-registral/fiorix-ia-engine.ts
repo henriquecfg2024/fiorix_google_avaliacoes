@@ -86,7 +86,7 @@ export async function gerarEmbedding768(
   if (geminiKey) {
     try {
       const genAI = new GoogleGenerativeAI(geminiKey);
-      for (const modelName of ['text-embedding-004', 'gemini-embedding-001']) {
+      for (const modelName of ['gemini-embedding-001', 'text-embedding-004']) {
         try {
           const model = genAI.getGenerativeModel({ model: modelName });
           const reqPromise = model.embedContent(clean);
