@@ -43,13 +43,23 @@ import {
 import { revalidarPrenotacoesReurbReadOnly } from '../db/reurb-readonly.js';
 import { auditarCompetenciaMapaRegistralReadOnly } from '../db/mapa-registral-readonly.js';
 import {
+  buscarProtocolosPorMatriculaSiplanIaReadOnly,
   consultarDossieQualificacaoSiplanIaReadOnly,
   consultarPaginasOcrDocumentoSiplanIaReadOnly,
   listarFilaProcessosSiplanIaReadOnly,
 } from '../db/siplania-qualificacao-readonly.js';
 import {
+  conciliarMatriculasProtocolo,
+  normalizarNumeroMatriculaLv2,
+} from '../db/matricula-discovery.js';
+import {
   consultarContraditorioAoVivoWebriReadOnly,
+  consultarMatriculasPorSqlWebriReadOnly,
+  consultarMatriculasProtocoloWebriReadOnly,
+  consultarProtocolosPorMatriculaWebriReadOnly,
   consultarSituacaoLoteWebriReadOnly,
+  validarMatriculasLv2ExistemWebriReadOnly,
+  type WebriResumoFilaProtocoloDTO,
 } from '../db/webri-contraditorio-readonly.js';
 
 interface ClaimedJob {
@@ -873,14 +883,33 @@ export function startDocumentWorker(): () => void {
             } catch {
               throw new Error('Parâmetros inválidos para consulta da fila de Qualificação Registral.');
             }
-            const items = await listarFilaProcessosSiplanIaReadOnly({
+            let items = await listarFilaProcessosSiplanIaReadOnly({
               limit: payload.limit,
               cursorId: payload.cursorId ?? null,
               apenasAbertos: Boolean(payload.apenasAbertos),
               roboStatus: payload.roboStatus ?? null,
               searchProtocolo: payload.searchProtocolo ?? null,
             });
-            let webriResumoPorProtocolo: Record<string, unknown> = {};
+            // Fallback de busca reversa por número de matrícula (ex.: digitar 42212 localiza o protocolo 652771)
+            const termoBusca = String(payload.searchProtocolo ?? '').trim();
+            if (items.length === 0 && termoBusca && /^[0-9.\s]{3,9}$/.test(termoBusca)) {
+              const matNum = normalizarNumeroMatriculaLv2(termoBusca);
+              if (matNum !== null) {
+                const [protosWebri, protosSiplania] = await Promise.all([
+                  consultarProtocolosPorMatriculaWebriReadOnly(matNum).catch(() => [] as number[]),
+                  buscarProtocolosPorMatriculaSiplanIaReadOnly(matNum).catch(() => [] as number[]),
+                ]);
+                const protosEncontrados = Array.from(new Set([...protosWebri, ...protosSiplania]));
+                if (protosEncontrados.length > 0) {
+                  items = await listarFilaProcessosSiplanIaReadOnly({
+                    limit: payload.limit,
+                    apenasAbertos: false,
+                    protocolosPorMatricula: protosEncontrados,
+                  });
+                }
+              }
+            }
+            let webriResumoPorProtocolo: Record<string, WebriResumoFilaProtocoloDTO> = {};
             try {
               const protoNums = items
                 .map((it) => it.numeroProtocoloExterno ?? it.protocoloLocal)
@@ -891,9 +920,25 @@ export function startDocumentWorker(): () => void {
             }
             const itemsEnriquecidos = items.map((it) => {
               const key = String(it.numeroProtocoloExterno ?? it.protocoloLocal ?? '').replace(/\D+/g, '');
+              const webriResumo = key ? (webriResumoPorProtocolo[key] ?? null) : null;
+              const webriMats = (webriResumo?.matriculasWebri ?? [])
+                .map((m) => normalizarNumeroMatriculaLv2(m))
+                .filter((n): n is number => n !== null);
+              const rpmEntries = (it.matriculas ?? [])
+                .map((m) => normalizarNumeroMatriculaLv2(m))
+                .filter((n): n is number => n !== null)
+                .map((matricula) => ({ matricula, origem: 'siplania_rpm' as const }));
+              const conciliadas =
+                webriMats.length > 0
+                  ? conciliarMatriculasProtocolo({
+                      webriVinculo: webriMats,
+                      siplaniaRpm: rpmEntries,
+                    }).matriculas.map((m) => m.numeroMatricula)
+                  : it.matriculas;
               return {
                 ...it,
-                webriResumo: key ? (webriResumoPorProtocolo[key] ?? null) : null,
+                matriculas: conciliadas,
+                webriResumo,
               };
             });
             result = {
@@ -914,10 +959,54 @@ export function startDocumentWorker(): () => void {
             if (!hasId && !hasProt) {
               throw new Error('Informe recepcaoProcessoId ou numeroProtocolo para consultar o dossiê.');
             }
-            const dossie = await consultarDossieQualificacaoSiplanIaReadOnly({
-              recepcaoProcessoId: hasId ? payload.recepcaoProcessoId : undefined,
-              numeroProtocolo: hasProt ? payload.numeroProtocolo : undefined,
-            });
+            const pdfTextFallbackResolver = async (doc: {
+              caminhoArquivo: string | null;
+              nomeArquivo: string | null;
+            }): Promise<string[]> => {
+              const rawPath = String(doc.caminhoArquivo || '').trim().replace(/\//g, '\\');
+              if (!rawPath || rawPath.includes('\0')) return [];
+              const regras: Array<{ regex: RegExp; rootId: string }> = [
+                { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\titulos-visualiza\\(.+)$/i, rootId: 'titulos_visualiza' },
+                { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\titulos_online\\(.+)$/i, rootId: 'titulos_online' },
+                { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\(.+)$/i, rootId: 'imagens' },
+              ];
+              for (const regra of regras) {
+                const match = regra.regex.exec(rawPath);
+                if (!match) continue;
+                const rel = match[1].replace(/^\\+|\\+$/g, '');
+                if (!rel || rel.includes('..') || rel.includes(':')) return [];
+                const absPath = await resolveAuthorizedFile(activeRoots, regra.rootId, rel);
+                const st = await fs.stat(absPath);
+                if (!st.isFile() || st.size > 15 * 1024 * 1024) return [];
+                const ocrPayload = await extractDocumentOcrPages(absPath, {
+                  pageStart: 1,
+                  pageEnd: 12,
+                  maxPages: 12,
+                });
+                return (ocrPayload.pages ?? [])
+                  .map((p) => (p.words ?? []).map((w) => String(w[0] || '')).join(' ').trim())
+                  .filter(Boolean);
+              }
+              return [];
+            };
+            const dossie = await consultarDossieQualificacaoSiplanIaReadOnly(
+              {
+                recepcaoProcessoId: hasId ? payload.recepcaoProcessoId : undefined,
+                numeroProtocolo: hasProt ? payload.numeroProtocolo : undefined,
+              },
+              null,
+              {
+                webriResolver: {
+                  consultarMatriculasProtocolo: (proto) =>
+                    consultarMatriculasProtocoloWebriReadOnly(proto),
+                  consultarMatriculasPorSql: (sqls) =>
+                    consultarMatriculasPorSqlWebriReadOnly(sqls),
+                  validarMatriculasLv2Existem: (cands) =>
+                    validarMatriculasLv2ExistemWebriReadOnly(cands),
+                },
+                pdfTextFallbackResolver,
+              },
+            );
             result = { ok: true, dossie, coletadoEm: new Date().toISOString() };
           } else if (job.type === 'qualificacao_documento_ocr') {
             let payload: { recepcaoDocumentoId?: number; paginaInicial?: number; limitePaginas?: number } = {};

@@ -521,6 +521,12 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
     const queryable: WebriContraditorioQueryable = {
       async query(sqlText) {
         sqlLog.push(sqlText);
+        if (sqlText.includes('FROM dbo.tblWRITitulosReal tr WITH (NOLOCK)')) {
+          return [
+            { protocolo: 652756, matricula: 247572 },
+            { protocolo: 654332, matricula: 109165 },
+          ];
+        }
         return [
           {
             protocolo: 652756,
@@ -626,15 +632,19 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
       { queryable, now: FIXED_NOW },
     );
 
-    expect(sqlLog).toHaveLength(1);
-    expect(sqlLog[0]).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
-    expect(sqlLog[0]).toContain('SET LOCK_TIMEOUT 2000;');
-    expect(sqlLog[0]).toContain('WITH (NOLOCK)');
-    expect(sqlLog[0]).not.toMatch(/\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|DROP|ALTER|CREATE|TRUNCATE)\b/i);
+    expect(sqlLog).toHaveLength(2);
+    for (const q of sqlLog) {
+      expect(q).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
+      expect(q).toContain('SET LOCK_TIMEOUT 2000;');
+      expect(q).toContain('WITH (NOLOCK)');
+      expect(q).not.toMatch(/\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|DROP|ALTER|CREATE|TRUNCATE)\b/i);
+    }
 
     expect(map['652756']?.faseOperacionalWebri).toBe('AGUARDANDO_COMPLEMENTO_DEPOSITO');
     expect(map['652756']?.valorComplementoPendente).toBe(1921.03);
+    expect(map['652756']?.matriculasWebri).toEqual(['247572']);
     expect(map['654332']?.faseOperacionalWebri).toBe('MINUTA_PRONTA_DEPOSITO_COBERTO');
+    expect(map['654332']?.matriculasWebri).toEqual(['109165']);
     expect(map['654353']?.faseOperacionalWebri).toBe('MINUTA_EM_DIGITACAO');
     expect(map['600237']?.faseOperacionalWebri).toBe('REGISTRADO');
     expect(map['654001']?.faseOperacionalWebri).toBe('RETIRADO_EM_EXIGENCIA');

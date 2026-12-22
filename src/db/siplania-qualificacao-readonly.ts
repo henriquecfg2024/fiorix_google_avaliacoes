@@ -1,9 +1,26 @@
 import { z } from 'zod';
 import {
+  conciliarMatriculasProtocolo,
+  extrairMatriculas7RiDeTexto,
+  extrairMatriculasDeJsonEstruturado,
+  extrairSqlsDeDossie,
+  normalizarNumeroMatriculaLv2,
+} from './matricula-discovery.js';
+import {
   getSiplaniaReadOnlyPool,
   parseSiplaniaOcrPosicoesJson,
   type SiplaniaOcrWordTuple,
 } from './siplania-readonly.js';
+
+export interface WebriMatriculaResolver {
+  consultarMatriculasProtocolo(protocolo: number): Promise<{ vinculo: number[]; atos: number[] }>;
+  consultarMatriculasPorSql(sqls: string[]): Promise<number[]>;
+  validarMatriculasLv2Existem(candidatos: number[]): Promise<Set<number>>;
+}
+
+export type PdfTextFallbackResolver = (
+  doc: Pick<SiplanIaDocumentoResumo, 'caminhoArquivo' | 'nomeArquivo'>
+) => Promise<string[]>;
 
 /**
  * Interface mínima para execução de SELECTs somente leitura no PostgreSQL
@@ -876,6 +893,7 @@ export async function listarFilaProcessosSiplanIaReadOnly(
     apenasAbertos?: boolean;
     roboStatus?: string | null;
     searchProtocolo?: string | null;
+    protocolosPorMatricula?: number[] | null;
   } = {},
   poolOverride?: SiplanIaQueryable | null
 ): Promise<SiplanIaProcessoFilaItem[]> {
@@ -897,7 +915,23 @@ export async function listarFilaProcessosSiplanIaReadOnly(
     values.push(params.roboStatus.trim());
     where.push(`p.robo_status = $${values.length}`);
   }
-  if (params.searchProtocolo && params.searchProtocolo.trim()) {
+  if (Array.isArray(params.protocolosPorMatricula) && params.protocolosPorMatricula.length > 0) {
+    const protosNums = Array.from(
+      new Set(
+        params.protocolosPorMatricula
+          .map((n) => Math.trunc(n))
+          .filter((n) => Number.isInteger(n) && n > 0 && n <= 2_147_483_647)
+      )
+    ).slice(0, 30);
+    if (protosNums.length > 0) {
+      const protosStrs = protosNums.map(String);
+      values.push(protosStrs);
+      const extArrIdx = values.length;
+      values.push(protosNums);
+      const locArrIdx = values.length;
+      where.push(`(p.numero_protocolo_externo = ANY($${extArrIdx}::text[]) OR p.protocolo_local = ANY($${locArrIdx}::int[]))`);
+    }
+  } else if (params.searchProtocolo && params.searchProtocolo.trim()) {
     const rawProt = params.searchProtocolo.trim();
     const digits = rawProt.replace(/\D/g, '');
     values.push(rawProt);
@@ -1081,14 +1115,53 @@ export async function consultarPaginasOcrDocumentoSiplanIaReadOnly(
 }
 
 /**
+ * Busca protocolos no SiplanIA vinculados a uma matrícula em `recepcao_processo_matriculas`
+ * (usado como fallback de pesquisa reversa por matrícula na fila).
+ */
+export async function buscarProtocolosPorMatriculaSiplanIaReadOnly(
+  rawMatricula: number | string,
+  poolOverride?: SiplanIaQueryable | null
+): Promise<number[]> {
+  const matNum = normalizarNumeroMatriculaLv2(rawMatricula);
+  if (matNum === null) return [];
+  const pool = await resolvePool(poolOverride);
+  if (!pool) return [];
+
+  try {
+    const res = await pool.query(
+      `
+      SELECT DISTINCT
+        COALESCE(NULLIF(regexp_replace(COALESCE(p.numero_protocolo_externo, ''), '[^0-9]', '', 'g'), '')::int, p.protocolo_local) AS proto
+      FROM public.recepcao_processo_matriculas rpm
+      INNER JOIN public.recepcao_processos p ON p.id = rpm.recepcao_processo_id
+      WHERE rpm.numero_matricula_normalizado = $1
+         OR rpm.numero_matricula = $1
+      ORDER BY proto DESC NULLS LAST
+      LIMIT 20
+      `,
+      [String(matNum)]
+    );
+    return res.rows
+      .map((r) => Number(r.proto))
+      .filter((n) => Number.isInteger(n) && n > 0 && n <= 2_147_483_647);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Carrega o dossiê pré-processado completo de um protocolo a partir do `SiplanIA`
- * (documentos sem base64, matrículas + titularidade/indisponibilidade/filiação,
+ * (documentos sem base64, matrículas conciliadas em 4 camadas + titularidade/indisponibilidade/filiação,
  * contraditório, exame IA + perguntas, pendências, atos e VVR), com degradação
  * graciosa por subconsulta em `avisosDegradacao`.
  */
 export async function consultarDossieQualificacaoSiplanIaReadOnly(
   params: { recepcaoProcessoId?: number; numeroProtocolo?: string },
-  poolOverride?: SiplanIaQueryable | null
+  poolOverride?: SiplanIaQueryable | null,
+  options?: {
+    webriResolver?: WebriMatriculaResolver | null;
+    pdfTextFallbackResolver?: PdfTextFallbackResolver | null;
+  }
 ): Promise<SiplanIaDossieCompleto | null> {
   const pool = await resolvePool(poolOverride);
   if (!pool) return null;
@@ -1469,18 +1542,294 @@ export async function consultarDossieQualificacaoSiplanIaReadOnly(
     avisosDegradacao.push(`ato_processo indisponível: ${sanitizeSqlError(atosSettled.reason)}`);
   }
 
-  // Consultas secundárias baseadas nas matrículas e documentos (limitadas a 10 matrículas / 20 VVRs)
-  const matInts = Array.from(
-    new Set(
-      matVincRows
-        .slice(0, 10)
-        .map((m) => normalizeMatriculaInt(m.numero_matricula_normalizado || m.numero_matricula))
-        .filter((n): n is number => n !== null)
-    )
-  );
+  // Consultas de VVR dependem apenas de docIds (necessárias antes da descoberta SQL de matrículas)
   const docIds = documentos.slice(0, 50).map((d) => d.id);
+  const vvrSettled = await Promise.allSettled([
+    docIds.length > 0
+      ? pool.query(
+          `
+          SELECT
+            id, recepcao_documentos_id, matricula, numer_contribuinte,
+            valor_venal_referencia, endereco, possui_erro, mensagem_erro,
+            data_consulta, tipo_vvr
+          FROM public.vvr_resultados
+          WHERE recepcao_documentos_id = ANY($1::bigint[])
+          ORDER BY id DESC
+          LIMIT 20
+          `,
+          [docIds]
+        )
+      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+  ]).then((arr) => arr[0]);
 
-  const [titSettled, indispSettled, filSettled, vvrSettled] = await Promise.allSettled([
+  const vvrResultados: SiplanIaVvrResultado[] = [];
+  if (vvrSettled.status === 'fulfilled') {
+    for (const row of vvrSettled.value.rows) {
+      const p = vvrRowSchema.safeParse(row);
+      if (!p.success) continue;
+      vvrResultados.push({
+        id: p.data.id,
+        recepcaoDocumentosId: p.data.recepcao_documentos_id,
+        matricula: p.data.matricula,
+        numeroContribuinte: p.data.numer_contribuinte,
+        valorVenalReferencia: p.data.valor_venal_referencia,
+        endereco: p.data.endereco,
+        possuiErro: p.data.possui_erro,
+        mensagemErro: p.data.mensagem_erro,
+        dataConsulta: p.data.data_consulta,
+        tipoVvr: p.data.tipo_vvr,
+      });
+    }
+  } else {
+    avisosDegradacao.push(`vvr_resultados indisponível: ${sanitizeSqlError(vvrSettled.reason)}`);
+  }
+
+  // Motor Universal em 4 camadas para descoberta, saneamento e conciliação de matrículas LV2
+  const webriResolver = options?.webriResolver ?? null;
+  const pdfTextFallbackResolver = options?.pdfTextFallbackResolver ?? null;
+  const protoNumForWebri = normalizeMatriculaInt(
+    String(parsedProc.data.numero_protocolo_externo || parsedProc.data.protocolo_local || '')
+  );
+
+  // Camada 1: WebRI oficial (tblWRITitulosReal + tblWRIAtosTitulos)
+  let webriVinculo: number[] = [];
+  let webriAtos: number[] = [];
+  if (webriResolver && protoNumForWebri !== null) {
+    try {
+      const wRes = await webriResolver.consultarMatriculasProtocolo(protoNumForWebri);
+      webriVinculo = wRes.vinculo;
+      webriAtos = wRes.atos;
+    } catch {
+      webriVinculo = [];
+      webriAtos = [];
+    }
+  }
+
+  // Camada 2: SiplanIA (recepcao_processo_matriculas + JSON estruturado)
+  const siplaniaRpmEntries: Array<{
+    matricula: number;
+    origem?: string | null;
+    temGemeo?: boolean;
+  }> = [];
+  const matVincByInt = new Map<number, (typeof matVincRows)[number]>();
+  for (const m of matVincRows) {
+    const n = normalizarNumeroMatriculaLv2(m.numero_matricula_normalizado || m.numero_matricula);
+    if (n === null) continue;
+    if (!matVincByInt.has(n)) matVincByInt.set(n, m);
+    const refMat = exameMatRefMap.get(n);
+    const temGemeoReal = Boolean(
+      refMat && ((refMat.total_atos ?? 0) > 0 || refMat.ultimo_ato_sequencia !== null)
+    );
+    siplaniaRpmEntries.push({
+      matricula: n,
+      origem: m.origem,
+      temGemeo: temGemeoReal,
+    });
+  }
+
+  const siplaniaEstruturado = extrairMatriculasDeJsonEstruturado({
+    resumoEscrituraJson: parsedProc.data.resumo_escritura_json,
+    exameMatRefs: Array.from(exameMatRefMap.keys()).map(String),
+    vvrResultados,
+    atos,
+  });
+
+  const webriSet = new Set([...webriVinculo, ...webriAtos]);
+  const siplaniaExtras = Array.from(
+    new Set([...siplaniaRpmEntries.map((r) => r.matricula), ...siplaniaEstruturado])
+  ).filter((n) => !webriSet.has(n));
+
+  let existentesWebriLv2: ReadonlySet<number> | undefined;
+  const existentesAcumulados = new Set<number>(webriSet);
+  let webriValidacaoExecutada = false;
+
+  const validarNoWebri = async (candidatos: number[]) => {
+    if (!webriResolver || candidatos.length === 0) return;
+    const faltam = candidatos.filter((n) => !existentesAcumulados.has(n));
+    if (faltam.length === 0) return;
+    try {
+      const okSet = await webriResolver.validarMatriculasLv2Existem(faltam);
+      webriValidacaoExecutada = true;
+      for (const n of okSet) existentesAcumulados.add(n);
+      existentesWebriLv2 = existentesAcumulados;
+    } catch {
+      // Degradação graciosa: mantém candidatos sem filtro de existência quando WebRI oscilar
+    }
+  };
+
+  if (webriResolver && siplaniaExtras.length > 0) {
+    await validarNoWebri(siplaniaExtras);
+  }
+
+  const siplaniaTemValida =
+    siplaniaRpmEntries.some((r) => !existentesWebriLv2 || existentesWebriLv2.has(r.matricula)) ||
+    siplaniaEstruturado.some((n) => !existentesWebriLv2 || existentesWebriLv2.has(n));
+
+  // Camada 3: SQL municipal SP -> dbo.tblWRIImovel -> dbo.tblWRIReal (somente se Camadas 1+2 vazias)
+  let webriPorSql: number[] = [];
+  const sqlsTentados = new Set<string>();
+  if (webriResolver && webriSet.size === 0 && !siplaniaTemValida) {
+    const sqls = extrairSqlsDeDossie({
+      resumoEscrituraJson: parsedProc.data.resumo_escritura_json,
+      vvrResultados,
+    });
+    for (const s of sqls) sqlsTentados.add(s);
+    if (sqls.length > 0) {
+      try {
+        webriPorSql = await webriResolver.consultarMatriculasPorSql(sqls);
+        for (const m of webriPorSql) existentesAcumulados.add(m);
+      } catch {
+        webriPorSql = [];
+      }
+    }
+  }
+
+  // Camada 4: Texto OCR / PDF do título validado contra existência real no Livro 2 do WebRI
+  const textoValidadoWebri: Array<{
+    matricula: number;
+    origem: 'ocr_titulo_webri' | 'pdf_titulo_webri';
+  }> = [];
+  if (webriSet.size === 0 && !siplaniaTemValida && webriPorSql.length === 0 && documentos.length > 0) {
+    const REGEX_DOC_TITULO = /TRASLADO|ESCRITURA|CONTRATO|INSTRUMENTO|FORMAL|CARTA|PARTILHA|INVENT[AÁ]RIO|T[IÍ]TULO|MINUTA|QUITAC[AÃ]O/i;
+    const docsOrdenados = [...documentos].sort((a, b) => {
+      const aNomeTit = REGEX_DOC_TITULO.test(a.nomeArquivo || '') ? 1 : 0;
+      const bNomeTit = REGEX_DOC_TITULO.test(b.nomeArquivo || '') ? 1 : 0;
+      if (aNomeTit !== bNomeTit) return bNomeTit - aNomeTit;
+      if (a.isTitulo !== b.isTitulo) return a.isTitulo ? -1 : 1;
+      return a.id - b.id;
+    });
+
+    const docIdsPrioritarios = docsOrdenados.slice(0, 12).map((d) => d.id);
+    const textosOcr: string[] = [];
+    if (docIdsPrioritarios.length > 0) {
+      try {
+        const ocrRes = await pool.query(
+          `
+          SELECT recepcao_documentos_id, numero_pagina, texto_pagina
+          FROM public.pagina_documento_ocr
+          WHERE recepcao_documentos_id = ANY($1::bigint[])
+            AND texto_pagina IS NOT NULL
+          ORDER BY recepcao_documentos_id ASC, numero_pagina ASC
+          LIMIT 40
+          `,
+          [docIdsPrioritarios]
+        );
+        const byDoc = new Map<number, string[]>();
+        for (const r of ocrRes.rows) {
+          const did = Number(r.recepcao_documentos_id);
+          const arr = byDoc.get(did) ?? [];
+          arr.push(String(r.texto_pagina || ''));
+          byDoc.set(did, arr);
+        }
+        for (const did of docIdsPrioritarios) {
+          const arr = byDoc.get(did);
+          if (arr && arr.length > 0) {
+            textosOcr.push(arr.join('\n'));
+          }
+        }
+      } catch {
+        // Degradação graciosa
+      }
+    }
+
+    const candidatosOcr: number[] = [];
+    for (const txt of textosOcr) {
+      for (const hit of extrairMatriculas7RiDeTexto(txt)) {
+        if (!candidatosOcr.includes(hit.matricula)) {
+          candidatosOcr.push(hit.matricula);
+        }
+      }
+    }
+
+    // Tenta também SQLs extraídos do texto OCR caso ainda não tenham sido testados
+    if (candidatosOcr.length === 0 && webriResolver && textosOcr.length > 0) {
+      const sqlsOcr = extrairSqlsDeDossie({ textosOcr }).filter((s) => !sqlsTentados.has(s));
+      if (sqlsOcr.length > 0) {
+        try {
+          webriPorSql = await webriResolver.consultarMatriculasPorSql(sqlsOcr);
+          for (const m of webriPorSql) existentesAcumulados.add(m);
+        } catch {
+          webriPorSql = [];
+        }
+      }
+    }
+
+    if (webriPorSql.length === 0 && candidatosOcr.length > 0) {
+      if (webriResolver) {
+        await validarNoWebri(candidatosOcr);
+      }
+      for (const n of candidatosOcr) {
+        if (!webriResolver || !webriValidacaoExecutada || existentesAcumulados.has(n)) {
+          textoValidadoWebri.push({ matricula: n, origem: 'ocr_titulo_webri' });
+        }
+      }
+    }
+
+    // Fallback final: leitura direta de PDF de título no SRVFILES quando OCR tiver <= 2 páginas
+    if (webriPorSql.length === 0 && textoValidadoWebri.length === 0 && pdfTextFallbackResolver) {
+      const pdfsTitulo = docsOrdenados
+        .filter(
+          (d) =>
+            /\.pdf$/i.test(d.nomeArquivo || d.caminhoArquivo || '') &&
+            REGEX_DOC_TITULO.test(d.nomeArquivo || '') &&
+            d.qtdPaginasOcr <= 2
+        )
+        .slice(0, 2);
+
+      const candidatosPdf: number[] = [];
+      for (const docPdf of pdfsTitulo) {
+        try {
+          const paginas = await pdfTextFallbackResolver({
+            caminhoArquivo: docPdf.caminhoArquivo,
+            nomeArquivo: docPdf.nomeArquivo,
+          });
+          const joined = paginas.join('\n');
+          for (const hit of extrairMatriculas7RiDeTexto(joined)) {
+            if (!candidatosPdf.includes(hit.matricula)) {
+              candidatosPdf.push(hit.matricula);
+            }
+          }
+          if (candidatosPdf.length > 0) break;
+        } catch {
+          // Degradação graciosa
+        }
+      }
+
+      if (candidatosPdf.length > 0) {
+        if (webriResolver) {
+          await validarNoWebri(candidatosPdf);
+        }
+        for (const n of candidatosPdf) {
+          if (!webriResolver || !webriValidacaoExecutada || existentesAcumulados.has(n)) {
+            textoValidadoWebri.push({ matricula: n, origem: 'pdf_titulo_webri' });
+          }
+        }
+      }
+    }
+  }
+
+  const conciliacao = conciliarMatriculasProtocolo({
+    webriVinculo,
+    webriAtos,
+    siplaniaRpm: siplaniaRpmEntries,
+    siplaniaEstruturado,
+    webriPorSql,
+    textoValidadoWebri,
+    matriculasExistentesWebriLv2: webriValidacaoExecutada ? existentesWebriLv2 : undefined,
+  });
+
+  if (conciliacao.descartadasOcr.length > 0) {
+    const descTxt = conciliacao.descartadasOcr
+      .slice(0, 4)
+      .map((d) => `${d.matricula} (${d.motivo})`)
+      .join(', ');
+    avisosDegradacao.push(`OCR do SiplanIA descartado em favor do WebRI: ${descTxt}.`);
+  }
+
+  // Consultas secundárias baseadas nas matrículas conciliadas (limitadas a 10 matrículas)
+  const matInts = conciliacao.matriculas.slice(0, 10).map((m) => m.matricula);
+
+  const [titSettled, indispSettled, filSettled] = await Promise.allSettled([
     matInts.length > 0
       ? pool.query(
           `
@@ -1517,21 +1866,6 @@ export async function consultarDossieQualificacaoSiplanIaReadOnly(
           LIMIT 200
           `,
           [matInts]
-        )
-      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
-    docIds.length > 0
-      ? pool.query(
-          `
-          SELECT
-            id, recepcao_documentos_id, matricula, numer_contribuinte,
-            valor_venal_referencia, endereco, possui_erro, mensagem_erro,
-            data_consulta, tipo_vvr
-          FROM public.vvr_resultados
-          WHERE recepcao_documentos_id = ANY($1::bigint[])
-          ORDER BY id DESC
-          LIMIT 20
-          `,
-          [docIds]
         )
       : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
   ]);
@@ -1619,46 +1953,23 @@ export async function consultarDossieQualificacaoSiplanIaReadOnly(
     avisosDegradacao.push(`filiacao_matricula_json indisponível: ${sanitizeSqlError(filSettled.reason)}`);
   }
 
-  const vvrResultados: SiplanIaVvrResultado[] = [];
-  if (vvrSettled.status === 'fulfilled') {
-    for (const row of vvrSettled.value.rows) {
-      const p = vvrRowSchema.safeParse(row);
-      if (!p.success) continue;
-      vvrResultados.push({
-        id: p.data.id,
-        recepcaoDocumentosId: p.data.recepcao_documentos_id,
-        matricula: p.data.matricula,
-        numeroContribuinte: p.data.numer_contribuinte,
-        valorVenalReferencia: p.data.valor_venal_referencia,
-        endereco: p.data.endereco,
-        possuiErro: p.data.possui_erro,
-        mensagemErro: p.data.mensagem_erro,
-        dataConsulta: p.data.data_consulta,
-        tipoVvr: p.data.tipo_vvr,
-      });
-    }
-  } else {
-    avisosDegradacao.push(`vvr_resultados indisponível: ${sanitizeSqlError(vvrSettled.reason)}`);
-  }
-
-  const matriculas: SiplanIaMatriculaGemeoUpstream[] = matVincRows.map((m) => {
-    const numStr = m.numero_matricula || m.numero_matricula_normalizado || '';
-    const numInt = normalizeMatriculaInt(m.numero_matricula_normalizado || m.numero_matricula);
-    const ref = numInt !== null ? exameMatRefMap.get(numInt) : undefined;
+  const matriculas: SiplanIaMatriculaGemeoUpstream[] = conciliacao.matriculas.map((mc) => {
+    const vinc = matVincByInt.get(mc.matricula);
+    const ref = exameMatRefMap.get(mc.matricula);
     return {
-      numeroMatricula: numStr,
-      matriculaId: m.matricula_id,
-      ordem: m.ordem,
-      origem: m.origem,
+      numeroMatricula: mc.numeroMatricula,
+      matriculaId: vinc?.matricula_id ?? null,
+      ordem: vinc?.ordem ?? null,
+      origem: mc.origem,
       ultimoAtoSequencia: ref?.ultimo_ato_sequencia ?? null,
       ultimoAtoNumeroTipo: ref?.ultimo_ato_numero_tipo ?? null,
       totalAtos: ref?.total_atos ?? null,
       ultimoAtoSequenciaWebri: ref?.ultimo_ato_sequencia_webri ?? null,
       dataConsultaWebri: ref?.data_consulta_webri ?? null,
-      titulares: numInt !== null ? (titByMat.get(numInt) ?? []) : [],
-      indisponibilidadesAtivas: numInt !== null ? (indAtivasByMat.get(numInt) ?? []) : [],
-      indisponibilidadesBaixadas: numInt !== null ? (indBaixadasByMat.get(numInt) ?? []) : [],
-      filiacoes: numInt !== null ? (filByMat.get(numInt) ?? []) : [],
+      titulares: titByMat.get(mc.matricula) ?? [],
+      indisponibilidadesAtivas: indAtivasByMat.get(mc.matricula) ?? [],
+      indisponibilidadesBaixadas: indBaixadasByMat.get(mc.matricula) ?? [],
+      filiacoes: filByMat.get(mc.matricula) ?? [],
     };
   });
 

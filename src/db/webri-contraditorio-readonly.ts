@@ -86,6 +86,7 @@ export interface WebriResumoFilaProtocoloDTO {
   dtExpiraPrn: string | null;
   dtDevolucao: string | null;
   dataUltimoRegistro: string | null;
+  matriculasWebri?: string[];
 }
 
 export type SemaforoContraditorioWebri = 'VERDE' | 'AMARELO' | 'VERMELHO';
@@ -1429,8 +1430,9 @@ export async function consultarSituacaoLoteWebriReadOnly(
   });
 
   try {
-    const rows = await queryable.query(
-      `${SQL_HEADER}
+    const [rows, matRows] = await Promise.all([
+      queryable.query(
+        `${SQL_HEADER}
 SELECT
   rec.PK_Recepcao AS protocolo,
   rec.DtExpiraPrn,
@@ -1482,8 +1484,44 @@ OUTER APPLY (
 ) mn
 WHERE rec.PK_FlagRecepcao = 1
   AND rec.PK_Recepcao IN (${placeholders.join(', ')});`,
-      params,
-    );
+        params,
+      ),
+      queryable
+        .query(
+          `${SQL_HEADER}
+SELECT DISTINCT tr.FK_tblWRIRecepcaoRecepcao AS protocolo, r.PK_Num_Livro AS matricula
+FROM dbo.tblWRITitulosReal tr WITH (NOLOCK)
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = tr.FK_tblWRIReal_Id
+WHERE tr.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND tr.FK_tblWRIRecepcaoRecepcao IN (${placeholders.join(', ')})
+  AND r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro > 0
+UNION
+SELECT DISTINCT at.FK_tblWRIRecepcaoRecepcao AS protocolo, r.PK_Num_Livro AS matricula
+FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)
+INNER JOIN dbo.tblWRIAtos a WITH (NOLOCK) ON a.PK_Id = at.FK_tblWRIAtos_Id
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = a.FK_tblWRIReal_Id
+WHERE at.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND at.FK_tblWRIRecepcaoRecepcao IN (${placeholders.join(', ')})
+  AND r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro > 0;`,
+          params,
+        )
+        .catch(() => [] as Record<string, unknown>[]),
+    ]);
+
+    const matsByProto = new Map<number, number[]>();
+    for (const mr of matRows) {
+      const p = parsePositiveInt(mr.protocolo);
+      const m = parsePositiveInt(mr.matricula, 9_999_999);
+      if (p === null || m === null) continue;
+      const list = matsByProto.get(p) ?? [];
+      if (!list.includes(m)) list.push(m);
+      matsByProto.set(p, list);
+    }
+    for (const list of matsByProto.values()) {
+      list.sort((a, b) => a - b);
+    }
 
     const out: Record<string, WebriResumoFilaProtocoloDTO> = {};
     for (const r of rows) {
@@ -1562,10 +1600,246 @@ WHERE rec.PK_FlagRecepcao = 1
         dtExpiraPrn,
         dtDevolucao,
         dataUltimoRegistro,
+        ...(matsByProto.has(protocolo)
+          ? { matriculasWebri: matsByProto.get(protocolo)!.map(String) }
+          : {}),
       };
     }
     return out;
   } catch {
     return {};
+  }
+}
+
+/**
+ * Consulta somente leitura as matrículas LV2 oficialmente vinculadas ao protocolo no `SRVSQL\WEBRI`
+ * via `tblWRITitulosReal` (vínculo da recepção) e `tblWRIAtosTitulos` (minutas/atos lavrados).
+ */
+export async function consultarMatriculasProtocoloWebriReadOnly(
+  rawProtocolo: number | string,
+  options?: { queryable?: WebriContraditorioQueryable },
+): Promise<{ vinculo: number[]; atos: number[] }> {
+  const protocolo = parsePositiveInt(rawProtocolo);
+  if (protocolo === null) return { vinculo: [], atos: [] };
+
+  let queryable = options?.queryable ?? null;
+  if (!queryable) {
+    const pool = await getWebriContraditorioPool();
+    if (!pool) return { vinculo: [], atos: [] };
+    queryable = createPoolQueryable(pool);
+  }
+
+  try {
+    const [vinculoRows, atoRows] = await Promise.all([
+      queryable.query(
+        `${SQL_HEADER}
+SELECT DISTINCT r.PK_Num_Livro AS matricula
+FROM dbo.tblWRITitulosReal tr WITH (NOLOCK)
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = tr.FK_tblWRIReal_Id
+WHERE tr.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND tr.FK_tblWRIRecepcaoRecepcao = @Proto
+  AND r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro > 0
+ORDER BY r.PK_Num_Livro ASC;`,
+        { Proto: { type: 'int', value: protocolo } },
+      ),
+      queryable
+        .query(
+          `${SQL_HEADER}
+SELECT DISTINCT r.PK_Num_Livro AS matricula
+FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)
+INNER JOIN dbo.tblWRIAtos a WITH (NOLOCK) ON a.PK_Id = at.FK_tblWRIAtos_Id
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = a.FK_tblWRIReal_Id
+WHERE at.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND at.FK_tblWRIRecepcaoRecepcao = @Proto
+  AND r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro > 0
+ORDER BY r.PK_Num_Livro ASC;`,
+          { Proto: { type: 'int', value: protocolo } },
+        )
+        .catch(() => [] as Record<string, unknown>[]),
+    ]);
+
+    const vinculo = vinculoRows
+      .map((r) => parsePositiveInt(r.matricula, 9_999_999))
+      .filter((n): n is number => n !== null);
+    const atos = atoRows
+      .map((r) => parsePositiveInt(r.matricula, 9_999_999))
+      .filter((n): n is number => n !== null);
+
+    return {
+      vinculo: Array.from(new Set(vinculo)),
+      atos: Array.from(new Set(atos)),
+    };
+  } catch {
+    return { vinculo: [], atos: [] };
+  }
+}
+
+/**
+ * Consulta somente leitura matrículas LV2 ativas a partir de SQL municipal de São Paulo (11 dígitos)
+ * em `dbo.tblWRIImovel` + `dbo.tblWRIReal`.
+ * Regra anti-área-maior: por SQL, aceita SOMENTE entre 1 e 3 matrículas distintas.
+ */
+export async function consultarMatriculasPorSqlWebriReadOnly(
+  rawSqls: ReadonlyArray<string>,
+  options?: { queryable?: WebriContraditorioQueryable },
+): Promise<number[]> {
+  const sqls11 = Array.from(
+    new Set(
+      rawSqls
+        .map((s) => String(s || '').replace(/\D+/g, ''))
+        .filter((d) => d.length === 11 && d !== '00000000000'),
+    ),
+  ).slice(0, 10);
+  if (sqls11.length === 0) return [];
+
+  let queryable = options?.queryable ?? null;
+  if (!queryable) {
+    const pool = await getWebriContraditorioPool();
+    if (!pool) return [];
+    queryable = createPoolQueryable(pool);
+  }
+
+  const params: Record<string, WebriContraditorioParam> = {};
+  const placeholders: string[] = [];
+  let idx = 0;
+  for (const s11 of sqls11) {
+    const formatted = `${s11.slice(0, 3)}.${s11.slice(3, 6)}.${s11.slice(6, 10)}-${s11.slice(10, 11)}`;
+    const k1 = `S${idx++}`;
+    params[k1] = { type: 'varchar', value: s11 };
+    placeholders.push(`@${k1}`);
+    const k2 = `S${idx++}`;
+    params[k2] = { type: 'varchar', value: formatted };
+    placeholders.push(`@${k2}`);
+  }
+
+  try {
+    const rows = await queryable.query(
+      `${SQL_HEADER}
+SELECT DISTINCT
+  REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(i.Contribuinte, ''))), '.', ''), '-', ''), ' ', '') AS sqlLimpo,
+  r.PK_Num_Livro AS matricula
+FROM dbo.tblWRIImovel i WITH (NOLOCK)
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK)
+  ON r.FK_tblWRIImovelBase_Id = i.FK_tblWRIImovelBase_Id
+WHERE i.Contribuinte IN (${placeholders.join(', ')})
+  AND r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro > 0
+  AND r.LivroEncerradoData IS NULL;`,
+      params,
+    );
+
+    const bySql = new Map<string, Set<number>>();
+    for (const r of rows) {
+      const sKey = String(r.sqlLimpo ?? '').replace(/\D+/g, '');
+      const mat = parsePositiveInt(r.matricula, 9_999_999);
+      if (!sKey || mat === null) continue;
+      const set = bySql.get(sKey) ?? new Set<number>();
+      set.add(mat);
+      bySql.set(sKey, set);
+    }
+
+    const out = new Set<number>();
+    for (const mats of bySql.values()) {
+      // Proteção anti-área-maior: descarta SQL que mapeia > 3 matrículas (ex.: condomínio/loteamento inteiro)
+      if (mats.size >= 1 && mats.size <= 3) {
+        for (const m of mats) out.add(m);
+      }
+    }
+    return Array.from(out).sort((a, b) => a - b);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Confirma em 1 única query somente leitura quais números candidatos existem efetivamente
+ * no Livro 2 (`FK_tblWRILivro_Id = 2`) do `SRVSQL\WEBRI`.
+ */
+export async function validarMatriculasLv2ExistemWebriReadOnly(
+  rawCandidatos: ReadonlyArray<number>,
+  options?: { queryable?: WebriContraditorioQueryable },
+): Promise<Set<number>> {
+  const uniq = Array.from(
+    new Set(
+      rawCandidatos
+        .map((n) => parsePositiveInt(n, 2_000_000))
+        .filter((n): n is number => n !== null),
+    ),
+  ).slice(0, 50);
+  if (uniq.length === 0) return new Set<number>();
+
+  let queryable = options?.queryable ?? null;
+  if (!queryable) {
+    const pool = await getWebriContraditorioPool();
+    if (!pool) return new Set<number>();
+    queryable = createPoolQueryable(pool);
+  }
+
+  const params: Record<string, WebriContraditorioParam> = {};
+  const placeholders: string[] = [];
+  uniq.forEach((m, idx) => {
+    const key = `V${idx}`;
+    params[key] = { type: 'int', value: m };
+    placeholders.push(`@${key}`);
+  });
+
+  try {
+    const rows = await queryable.query(
+      `${SQL_HEADER}
+SELECT DISTINCT r.PK_Num_Livro AS matricula
+FROM dbo.tblWRIReal r WITH (NOLOCK)
+WHERE r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro IN (${placeholders.join(', ')});`,
+      params,
+    );
+    const out = new Set<number>();
+    for (const r of rows) {
+      const mat = parsePositiveInt(r.matricula, 2_000_000);
+      if (mat !== null) out.add(mat);
+    }
+    return out;
+  } catch {
+    return new Set<number>();
+  }
+}
+
+/**
+ * Busca os 20 protocolos mais recentes vinculados a uma matrícula LV2 no `SRVSQL\WEBRI`
+ * para permitir pesquisa por número de matrícula na fila da Mesa de Qualificação.
+ */
+export async function consultarProtocolosPorMatriculaWebriReadOnly(
+  rawMatricula: number | string,
+  options?: { queryable?: WebriContraditorioQueryable },
+): Promise<number[]> {
+  const matricula = parsePositiveInt(rawMatricula, 2_000_000);
+  if (matricula === null) return [];
+
+  let queryable = options?.queryable ?? null;
+  if (!queryable) {
+    const pool = await getWebriContraditorioPool();
+    if (!pool) return [];
+    queryable = createPoolQueryable(pool);
+  }
+
+  try {
+    const rows = await queryable.query(
+      `${SQL_HEADER}
+SELECT TOP (20) tr.FK_tblWRIRecepcaoRecepcao AS protocolo
+FROM dbo.tblWRITitulosReal tr WITH (NOLOCK)
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = tr.FK_tblWRIReal_Id
+WHERE r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro = @Mat
+  AND tr.FK_tblWRIRecepcaoFlagRecepcao = 1
+ORDER BY tr.FK_tblWRIRecepcaoRecepcao DESC;`,
+      { Mat: { type: 'int', value: matricula } },
+    );
+    const out = rows
+      .map((r) => parsePositiveInt(r.protocolo))
+      .filter((n): n is number => n !== null);
+    return Array.from(new Set(out));
+  } catch {
+    return [];
   }
 }
