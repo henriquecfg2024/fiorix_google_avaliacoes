@@ -644,26 +644,26 @@ export function PermissoesMenuClient({
       {/* CABEÇALHO */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-white/10">
         <div>
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
             <Link
               href="/configuracoes"
-              className="hover:text-amber-300 transition-colors"
+              className="hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
             >
               Configurações
             </Link>
-            <span className="text-slate-600">/</span>
-            <span className="text-amber-400 font-semibold">Permissões de Menu</span>
+            <span className="text-slate-400 dark:text-slate-600">/</span>
+            <span className="text-amber-600 dark:text-amber-400 font-semibold">Permissões de Menu</span>
           </div>
           <div className="flex items-center gap-3 mt-1.5 flex-wrap">
             <h1 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2.5">
-              <Shield className="w-7 h-7 text-amber-400" />
+              <Shield className="w-7 h-7 text-amber-500 dark:text-amber-400" />
               Permissões de Menu
             </h1>
-            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-xs font-semibold text-amber-300">
+            <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 font-mono text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
               EXCLUSIVO MASTER
             </span>
           </div>
-          <p className="mt-1 text-sm text-slate-400 max-w-2xl">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
             Configure regras personalizadas de visualização e acesso a menus e rotas
             por perfil do sistema, departamento ou colaborador.
           </p>
@@ -672,16 +672,16 @@ export function PermissoesMenuClient({
         {/* Status da Feature Flag */}
         <div className="flex items-center">
           {featureEnabled ? (
-            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 text-xs font-semibold">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
               Navegação Ativa em Produção
             </div>
           ) : (
-            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs">
-              <Info className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 text-xs">
+              <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>
                 Regras salvas como rascunho administrativo.
-                <strong className="block text-[11px] text-amber-300/80">
+                <strong className="block text-[11px] text-amber-800 dark:text-amber-300/80">
                   Regras ainda não aplicadas à navegação (Flag desativada no servidor).
                 </strong>
               </span>
@@ -691,18 +691,18 @@ export function PermissoesMenuClient({
       </div>
 
       {/* SEÇÃO DE CONTROLES: ORGANIZAÇÃO, MODO E ALVO */}
-      <section className="rounded-2xl border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-5 shadow-lg space-y-5">
+      <section className="rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#0B1020]/90 backdrop-blur-xl p-5 shadow-lg space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
           {/* 1. SELETOR DE ORGANIZAÇÃO LOCAL */}
           <div className="lg:col-span-3 space-y-1.5">
-            <label className="text-xs font-semibold tracking-wider text-slate-300 flex items-center gap-1.5 uppercase">
-              <Building2 className="w-3.5 h-3.5 text-amber-400" />
+            <label className="text-xs font-semibold tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase">
+              <Building2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               Organização (Cartório)
             </label>
             <select
               value={selectedTenantId}
               onChange={(e) => handleTenantChange(e.target.value)}
-              className="w-full bg-[#131B31] border border-white/15 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 text-white rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors"
+              className="w-full bg-white dark:bg-[#131B31] border border-slate-300 dark:border-white/15 focus:border-amber-500 dark:focus:border-amber-400 focus:ring-1 focus:ring-amber-500 dark:focus:ring-amber-400 text-slate-900 dark:text-white rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors"
             >
               {initialTenants.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -714,18 +714,18 @@ export function PermissoesMenuClient({
 
           {/* 2. CONFIGURAR POR: PERFIL, DEPARTAMENTO OU COLABORADOR */}
           <div className="lg:col-span-5 space-y-1.5">
-            <label className="text-xs font-semibold tracking-wider text-slate-300 flex items-center gap-1.5 uppercase">
-              <Layers className="w-3.5 h-3.5 text-amber-400" />
+            <label className="text-xs font-semibold tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase">
+              <Layers className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               Configurar Por
             </label>
-            <div className="grid grid-cols-3 p-1 bg-[#131B31] rounded-xl border border-white/10 text-[11px] sm:text-xs font-bold gap-1">
+            <div className="grid grid-cols-3 p-1 bg-slate-100 dark:bg-[#131B31] rounded-xl border border-slate-200 dark:border-white/10 text-[11px] sm:text-xs font-bold gap-1">
               <button
                 type="button"
                 onClick={() => handleTargetTypeChange('PERFIL')}
                 className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg transition-all cursor-pointer ${
                   targetType === 'PERFIL'
-                    ? 'bg-amber-500 text-slate-950 font-bold shadow-md'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/5'
                 }`}
               >
                 <Shield className="w-3.5 h-3.5 shrink-0" />
@@ -736,8 +736,8 @@ export function PermissoesMenuClient({
                 onClick={() => handleTargetTypeChange('DEPARTAMENTO')}
                 className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg transition-all cursor-pointer ${
                   targetType === 'DEPARTAMENTO'
-                    ? 'bg-amber-500 text-slate-950 font-bold shadow-md'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/5'
                 }`}
               >
                 <Building2 className="w-3.5 h-3.5 shrink-0" />
@@ -748,8 +748,8 @@ export function PermissoesMenuClient({
                 onClick={() => handleTargetTypeChange('COLABORADOR')}
                 className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg transition-all cursor-pointer ${
                   targetType === 'COLABORADOR'
-                    ? 'bg-amber-500 text-slate-950 font-bold shadow-md'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/5'
                 }`}
               >
                 <Users className="w-3.5 h-3.5 shrink-0" />
@@ -762,14 +762,14 @@ export function PermissoesMenuClient({
           <div className="lg:col-span-4 space-y-1.5">
             {targetType === 'PERFIL' ? (
               <>
-                <label className="text-xs font-semibold tracking-wider text-slate-300 flex items-center gap-1.5 uppercase">
-                  <UserCheck className="w-3.5 h-3.5 text-amber-400" />
+                <label className="text-xs font-semibold tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase">
+                  <UserCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   Perfil do Sistema
                 </label>
                 <select
                   value={selectedRole}
                   onChange={(e) => handleRoleChange(e.target.value)}
-                  className="w-full bg-[#131B31] border border-white/15 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 text-white rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors"
+                  className="w-full bg-white dark:bg-[#131B31] border border-slate-300 dark:border-white/15 focus:border-amber-500 dark:focus:border-amber-400 focus:ring-1 focus:ring-amber-500 dark:focus:ring-amber-400 text-slate-900 dark:text-white rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors"
                 >
                   {EDITABLE_ROLES.map((r) => (
                     <option key={r.role} value={r.role}>
@@ -780,24 +780,24 @@ export function PermissoesMenuClient({
               </>
             ) : targetType === 'DEPARTAMENTO' ? (
               <>
-                <label className="text-xs font-semibold tracking-wider text-slate-300 flex items-center gap-1.5 uppercase">
-                  <Building2 className="w-3.5 h-3.5 text-amber-400" />
+                <label className="text-xs font-semibold tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase">
+                  <Building2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   Departamento ({departmentsList.length} cadastrados)
                 </label>
                 {loadingDepartments ? (
-                  <div className="flex items-center gap-2 h-[42px] px-3.5 bg-[#131B31] rounded-xl border border-white/10 text-xs text-slate-400">
-                    <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                  <div className="flex items-center gap-2 h-[42px] px-3.5 bg-slate-50 dark:bg-[#131B31] rounded-xl border border-slate-200 dark:border-white/10 text-xs text-slate-600 dark:text-slate-400">
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-500 dark:text-amber-400" />
                     Carregando departamentos...
                   </div>
                 ) : departmentsList.length === 0 ? (
-                  <div className="h-[42px] flex items-center px-3.5 bg-[#131B31] rounded-xl border border-red-500/20 text-xs text-red-300">
+                  <div className="h-[42px] flex items-center px-3.5 bg-red-50 dark:bg-[#131B31] rounded-xl border border-red-200 dark:border-red-500/20 text-xs text-red-700 dark:text-red-300">
                     Nenhum departamento encontrado neste cartório.
                   </div>
                 ) : (
                   <select
                     value={selectedDepartamento}
                     onChange={(e) => handleDepartamentoChange(e.target.value)}
-                    className="w-full bg-[#131B31] border border-white/15 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 text-white rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors"
+                    className="w-full bg-white dark:bg-[#131B31] border border-slate-300 dark:border-white/15 focus:border-amber-500 dark:focus:border-amber-400 focus:ring-1 focus:ring-amber-500 dark:focus:ring-amber-400 text-slate-900 dark:text-white rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors"
                   >
                     {departmentsList.map((d) => (
                       <option key={d.id} value={d.nome}>
@@ -811,24 +811,24 @@ export function PermissoesMenuClient({
               </>
             ) : (
               <>
-                <label className="text-xs font-semibold tracking-wider text-slate-300 flex items-center gap-1.5 uppercase">
-                  <UserCheck className="w-3.5 h-3.5 text-amber-400" />
+                <label className="text-xs font-semibold tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase">
+                  <UserCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   Conta do Colaborador ({usersList.length} elegíveis)
                 </label>
                 {loadingUsers ? (
-                  <div className="flex items-center gap-2 h-[42px] px-3.5 bg-[#131B31] rounded-xl border border-white/10 text-xs text-slate-400">
-                    <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                  <div className="flex items-center gap-2 h-[42px] px-3.5 bg-slate-50 dark:bg-[#131B31] rounded-xl border border-slate-200 dark:border-white/10 text-xs text-slate-600 dark:text-slate-400">
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-500 dark:text-amber-400" />
                     Carregando contas...
                   </div>
                 ) : usersList.length === 0 ? (
-                  <div className="h-[42px] flex items-center px-3.5 bg-[#131B31] rounded-xl border border-red-500/20 text-xs text-red-300">
+                  <div className="h-[42px] flex items-center px-3.5 bg-red-50 dark:bg-[#131B31] rounded-xl border border-red-200 dark:border-red-500/20 text-xs text-red-700 dark:text-red-300">
                     Nenhuma conta encontrada neste cartório.
                   </div>
                 ) : (
                   <select
                     value={selectedUserId}
                     onChange={(e) => handleUserChange(e.target.value)}
-                    className="w-full bg-[#131B31] border border-white/15 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 text-white rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors"
+                    className="w-full bg-white dark:bg-[#131B31] border border-slate-300 dark:border-white/15 focus:border-amber-500 dark:focus:border-amber-400 focus:ring-1 focus:ring-amber-500 dark:focus:ring-amber-400 text-slate-900 dark:text-white rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors"
                   >
                     {filteredUsers.map((u) => (
                       <option key={u.id} value={u.id}>
@@ -845,7 +845,7 @@ export function PermissoesMenuClient({
 
         {/* DETALHES DO DEPARTAMENTO SELECIONADO (MODO DEPARTAMENTO) */}
         {targetType === 'DEPARTAMENTO' && currentSelectedDept && (
-          <div className="p-3.5 rounded-xl border border-white/10 bg-[#10172A] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-3">
               <div
                 className="w-8 h-8 rounded-xl border border-white/20 flex items-center justify-center font-bold text-white shadow-xs"
@@ -854,20 +854,20 @@ export function PermissoesMenuClient({
                 {(currentSelectedDept.sigla || currentSelectedDept.nome.slice(0, 2)).toUpperCase()}
               </div>
               <div>
-                <div className="font-semibold text-white flex items-center gap-2 flex-wrap">
+                <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
                   <span>{currentSelectedDept.nome}</span>
                   {currentSelectedDept.sigla && (
-                    <span className="font-mono text-[10px] px-2 py-0.5 rounded-full border border-white/20 bg-white/5 text-slate-300">
+                    <span className="font-mono text-[10px] px-2 py-0.5 rounded-full border border-slate-300 bg-white text-slate-700 dark:border-white/20 dark:bg-white/5 dark:text-slate-300">
                       {currentSelectedDept.sigla}
                     </span>
                   )}
-                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-full border border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
                     {currentSelectedDept.totalColaboradores} colaborador(es)
                   </span>
                 </div>
-                <div className="text-slate-400 text-[11px] mt-0.5">
+                <div className="text-slate-600 dark:text-slate-400 text-[11px] mt-0.5">
                   Regras aplicadas a todos os colaboradores deste departamento • Precedência:{' '}
-                  <strong className="text-amber-300">
+                  <strong className="text-amber-700 dark:text-amber-300">
                     Colaborador Individual &gt; Departamento &gt; Perfil
                   </strong>
                 </div>
@@ -878,7 +878,7 @@ export function PermissoesMenuClient({
               <button
                 type="button"
                 onClick={handleRestoreAllInheritance}
-                className="px-2.5 py-1 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-[11px] font-semibold text-slate-300 hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 dark:text-slate-300 dark:hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                 title="Marcar todos os menus deste departamento para herdar do perfil"
               >
                 <RotateCcw className="w-3 h-3" />
@@ -886,15 +886,15 @@ export function PermissoesMenuClient({
               </button>
               <Link
                 href="/configuracoes/departamentos"
-                className="px-2.5 py-1 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-[11px] font-semibold text-slate-300 hover:text-white transition-colors"
+                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 dark:text-slate-300 dark:hover:text-white transition-colors"
               >
                 Ver Departamentos
               </Link>
               <span
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                   currentSelectedDept.ativo
-                    ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                    : 'border border-red-500/30 bg-red-500/10 text-red-400'
+                    ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400'
+                    : 'border border-red-300 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400'
                 }`}
               >
                 {currentSelectedDept.ativo ? 'Ativo' : 'Inativo'}
@@ -906,16 +906,16 @@ export function PermissoesMenuClient({
         {/* ALERTA DE EXCEÇÕES INDIVIDUAIS CONFLITANTES NO DEPARTAMENTO */}
         {targetType === 'DEPARTAMENTO' &&
           (treeData?.departmentUsersWithOverrides?.length ?? 0) > 0 && (
-            <div className="p-4 rounded-xl border border-amber-500/35 bg-amber-500/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+            <div className="p-4 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/35 dark:bg-amber-500/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
               <div className="space-y-1.5">
-                <div className="flex items-center gap-2 font-bold text-amber-200">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <div className="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>
                     {treeData!.departmentUsersWithOverrides!.length} colaborador(es) deste departamento possuem exceções individuais ativas na aba COLABORADOR
                   </span>
                 </div>
-                <p className="text-amber-100/80 text-[11px] leading-relaxed">
-                  Pela hierarquia (<strong className="text-amber-200">Colaborador Individual &gt; Departamento &gt; Perfil</strong>), regras individuais sobrepõem as regras deste departamento. Limpe as exceções abaixo para que herdem integralmente o departamento:
+                <p className="text-amber-800 dark:text-amber-100/80 text-[11px] leading-relaxed">
+                  Pela hierarquia (<strong className="text-amber-900 dark:text-amber-200">Colaborador Individual &gt; Departamento &gt; Perfil</strong>), regras individuais sobrepõem as regras deste departamento. Limpe as exceções abaixo para que herdem integralmente o departamento:
                 </p>
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {treeData!.departmentUsersWithOverrides!.map((u) => (
@@ -923,7 +923,7 @@ export function PermissoesMenuClient({
                       key={u.userId}
                       type="button"
                       onClick={() => handleJumpToCollaborator(u.userId)}
-                      className="px-2.5 py-1 rounded-lg border border-amber-400/30 bg-amber-500/15 hover:bg-amber-500/25 text-amber-100 font-medium text-[11px] transition-colors cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-100 font-medium text-[11px] transition-colors cursor-pointer"
                       title="Abrir regras individuais deste colaborador"
                     >
                       {u.name} ({u.allowCount} liberadas • {u.denyCount} bloqueadas)
@@ -955,21 +955,21 @@ export function PermissoesMenuClient({
 
         {/* DETALHES DO COLABORADOR SELECIONADO (MODO INDIVIDUAL) */}
         {targetType === 'COLABORADOR' && currentSelectedUser && (
-          <div className="p-3.5 rounded-xl border border-white/10 bg-[#10172A] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/30 flex items-center justify-center font-bold text-amber-300">
+              <div className="w-8 h-8 rounded-full bg-amber-100 border border-amber-300 text-amber-800 dark:bg-amber-500/20 dark:border-amber-500/30 dark:text-amber-300 flex items-center justify-center font-bold">
                 {currentSelectedUser.name.charAt(0).toUpperCase()}
               </div>
               <div>
-                <div className="font-semibold text-white flex items-center gap-2">
+                <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                   <span>{currentSelectedUser.name}</span>
-                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-full border border-white/20 bg-white/5 text-slate-300">
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-full border border-slate-300 bg-white text-slate-700 dark:border-white/20 dark:bg-white/5 dark:text-slate-300">
                     {currentSelectedUser.email}
                   </span>
                 </div>
-                <div className="text-slate-400 text-[11px] mt-0.5">
+                <div className="text-slate-600 dark:text-slate-400 text-[11px] mt-0.5">
                   Perfil:{' '}
-                  <strong className="text-amber-300">
+                  <strong className="text-amber-700 dark:text-amber-300">
                     {currentSelectedUser.role}
                   </strong>{' '}
                   {currentSelectedUser.departamento && (
@@ -986,7 +986,7 @@ export function PermissoesMenuClient({
               <button
                 type="button"
                 onClick={handleRestoreAllInheritance}
-                className="px-2.5 py-1 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-[11px] font-semibold text-slate-300 hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 dark:text-slate-300 dark:hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                 title="Remover todas as exceções individuais para herdar do Departamento / Perfil"
               >
                 <RotateCcw className="w-3 h-3" />
@@ -995,8 +995,8 @@ export function PermissoesMenuClient({
               <span
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                   currentSelectedUser.status === 'ativo'
-                    ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                    : 'border border-red-500/30 bg-red-500/10 text-red-400'
+                    ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400'
+                    : 'border border-red-300 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400'
                 }`}
               >
                 {currentSelectedUser.status === 'ativo' ? 'Ativo' : 'Inativo'}
@@ -1015,25 +1015,25 @@ export function PermissoesMenuClient({
           const isAtiva = autResolved.isEffectiveVisible;
 
           return (
-            <div className="p-3.5 rounded-xl border border-cyan-500/25 bg-[#10172A] flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="p-3.5 rounded-xl border border-cyan-200 bg-cyan-50/50 dark:border-cyan-500/25 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex items-start sm:items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-cyan-100 border border-cyan-200 text-cyan-700 dark:bg-cyan-500/15 dark:border-cyan-500/30 dark:text-cyan-400 flex items-center justify-center shrink-0">
                   <Shield className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="font-semibold text-white flex items-center gap-2 flex-wrap">
+                  <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
                     <span>Aba: Validação de Autenticidade (Gestão Documental)</span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                         isAtiva
-                          ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                          : 'border border-slate-700 bg-slate-800 text-slate-300'
+                          ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
+                          : 'border border-slate-300 bg-slate-200/80 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                       }`}
                     >
                       {isAtiva ? 'Ativada' : 'Desativada (Padrão)'}
                     </span>
                   </div>
-                  <p className="text-slate-400 text-[11px] mt-0.5">
+                  <p className="text-slate-600 dark:text-slate-400 text-[11px] mt-0.5">
                     Exibe a aba &ldquo;Validação de autenticidade&rdquo; no painel Revisão dos dados. Desativada por padrão para todos os usuários; ative apenas quando necessário.
                   </p>
                 </div>
@@ -1045,8 +1045,8 @@ export function PermissoesMenuClient({
                   onClick={() => setItemDraftAction('validacao_autenticidade_documental', 'ALLOW')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     isAtiva
-                      ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                      : 'border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300'
+                      ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-sm'
+                      : 'border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 dark:text-emerald-300'
                   }`}
                 >
                   <Check className="w-3.5 h-3.5" />
@@ -1057,8 +1057,8 @@ export function PermissoesMenuClient({
                   onClick={() => setItemDraftAction('validacao_autenticidade_documental', 'DENY')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     !isAtiva
-                      ? 'bg-red-500/25 border border-red-500/50 text-red-200'
-                      : 'border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-red-300'
+                      ? 'bg-red-100 border border-red-300 text-red-800 dark:bg-red-500/25 dark:border-red-500/50 dark:text-red-200'
+                      : 'border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 dark:border-red-500/25 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-300'
                   }`}
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1071,18 +1071,18 @@ export function PermissoesMenuClient({
 
         {/* BARRA DE BUSCA DE MENUS */}
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Buscar menu, submenu ou rota (ex: avaliacoes, mensagens, pessoas)..."
             value={menuSearchTerm}
             onChange={(e) => setMenuSearchTerm(e.target.value)}
-            className="w-full bg-[#131B31] border border-white/10 pl-10 pr-4 py-2.5 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+            className="w-full bg-white dark:bg-[#131B31] border border-slate-300 dark:border-white/10 pl-10 pr-16 py-2.5 rounded-xl text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-amber-400 focus:ring-1 focus:ring-amber-500 dark:focus:ring-amber-400"
           />
           {menuSearchTerm && (
             <button
               onClick={() => setMenuSearchTerm('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             >
               Limpar
             </button>
@@ -1092,14 +1092,14 @@ export function PermissoesMenuClient({
 
       {/* FEEDBACK DE SUCESSO OU ERRO */}
       {saveSuccessMsg && (
-        <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-sm flex items-center justify-between">
+        <div className="p-4 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 text-sm flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Check className="w-5 h-5 text-emerald-400" />
+            <Check className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
             <span>{saveSuccessMsg}</span>
           </div>
           <button
             onClick={() => setSaveSuccessMsg(null)}
-            className="text-xs text-emerald-400/80 hover:text-emerald-300"
+            className="text-xs text-emerald-700 hover:text-emerald-900 dark:text-emerald-400/80 dark:hover:text-emerald-300"
           >
             ✕
           </button>
@@ -1107,14 +1107,14 @@ export function PermissoesMenuClient({
       )}
 
       {saveErrorMsg && (
-        <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/10 text-red-300 text-sm flex items-center justify-between">
+        <div className="p-4 rounded-xl border border-red-300 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 text-sm flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
+            <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
             <span>{saveErrorMsg}</span>
           </div>
           <button
             onClick={() => setSaveErrorMsg(null)}
-            className="text-xs text-red-400/80 hover:text-red-300"
+            className="text-xs text-red-700 hover:text-red-900 dark:text-red-400/80 dark:hover:text-red-300"
           >
             ✕
           </button>
@@ -1123,15 +1123,15 @@ export function PermissoesMenuClient({
 
       {/* ÁREA CENTRAL: ÁRVORE EXPANSÍVEL DE MENUS */}
       {loadingTree ? (
-        <div className="p-16 rounded-2xl border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl flex flex-col items-center justify-center gap-3 text-slate-400">
-          <Loader2 className="w-8 h-8 text-amber-400 animate-spin" />
+        <div className="p-16 rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#0B1020]/90 backdrop-blur-xl flex flex-col items-center justify-center gap-3 text-slate-600 dark:text-slate-400">
+          <Loader2 className="w-8 h-8 text-amber-500 dark:text-amber-400 animate-spin" />
           <span className="text-sm font-medium">
             Carregando catálogo de navegação e regras...
           </span>
         </div>
       ) : loadError ? (
-        <div className="p-8 rounded-2xl border border-red-500/30 bg-red-950/20 text-red-300 space-y-3">
-          <div className="flex items-center gap-2 font-bold text-red-200">
+        <div className="p-8 rounded-2xl border border-red-300 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-950/20 dark:text-red-300 space-y-3">
+          <div className="flex items-center gap-2 font-bold text-red-900 dark:text-red-200">
             <AlertTriangle className="w-5 h-5" />
             Erro ao carregar permissões
           </div>
@@ -1144,7 +1144,7 @@ export function PermissoesMenuClient({
           </button>
         </div>
       ) : filteredGroups.length === 0 ? (
-        <div className="p-12 rounded-2xl border border-white/10 bg-[#0B1020]/90 text-center text-slate-400">
+        <div className="p-12 rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#0B1020]/90 text-center text-slate-600 dark:text-slate-400">
           Nenhum menu ou submenu corresponde aos termos da pesquisa.
         </div>
       ) : (
@@ -1162,10 +1162,10 @@ export function PermissoesMenuClient({
             return (
               <div
                 key={group.id}
-                className="rounded-2xl border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl overflow-hidden shadow-sm"
+                className="rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#0B1020]/90 backdrop-blur-xl overflow-hidden shadow-sm"
               >
                 {/* CABEÇALHO DO GRUPO */}
-                <div className="p-4 bg-[#10172A] border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="p-4 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
                   <div
                     className="flex items-center gap-3 cursor-pointer select-none"
                     onClick={() =>
@@ -1177,7 +1177,7 @@ export function PermissoesMenuClient({
                   >
                     <button
                       type="button"
-                      className="text-slate-400 hover:text-white transition-colors"
+                      className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
                     >
                       {isCollapsed ? (
                         <ChevronRight className="w-5 h-5" />
@@ -1187,16 +1187,16 @@ export function PermissoesMenuClient({
                     </button>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm tracking-wide text-white">
+                        <span className="font-bold text-sm tracking-wide text-slate-900 dark:text-white">
                           {group.label}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
                             activeCount === totalCount
-                              ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                              ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400'
                               : activeCount === 0
-                              ? 'border border-slate-700 bg-slate-800 text-slate-400'
-                              : 'border border-amber-500/30 bg-amber-500/10 text-amber-300'
+                              ? 'border border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                              : 'border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'
                           }`}
                         >
                           {activeCount}/{totalCount} ativos
@@ -1204,7 +1204,7 @@ export function PermissoesMenuClient({
                         </span>
                       </div>
                       {group.href && (
-                        <span className="text-[11px] font-mono text-slate-400">
+                        <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                           {group.href}
                         </span>
                       )}
@@ -1220,7 +1220,7 @@ export function PermissoesMenuClient({
                           onClick={() =>
                             handleBatchGroupAction(group.items, 'HERDAR')
                           }
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 dark:text-slate-300 transition-colors cursor-pointer"
                           title="Restaurar herança de todos os itens gerenciáveis deste grupo"
                         >
                           Restaurar Herança
@@ -1230,7 +1230,7 @@ export function PermissoesMenuClient({
                           onClick={() =>
                             handleBatchGroupAction(group.items, 'ALLOW')
                           }
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-emerald-500/20 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 dark:text-emerald-300 transition-colors cursor-pointer"
                         >
                           Ativar Todos
                         </button>
@@ -1239,7 +1239,7 @@ export function PermissoesMenuClient({
                           onClick={() =>
                             handleBatchGroupAction(group.items, 'DENY')
                           }
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-red-500/20 bg-red-500/10 hover:bg-red-500/20 text-red-300 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-800 dark:border-red-500/20 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-300 transition-colors cursor-pointer"
                         >
                           Desativar Todos
                         </button>
@@ -1251,7 +1251,7 @@ export function PermissoesMenuClient({
                           onClick={() =>
                             handleBatchGroupAction(group.items, 'ALLOW')
                           }
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-emerald-500/20 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 dark:text-emerald-300 transition-colors cursor-pointer"
                         >
                           Ativar Todos
                         </button>
@@ -1260,7 +1260,7 @@ export function PermissoesMenuClient({
                           onClick={() =>
                             handleBatchGroupAction(group.items, 'DENY')
                           }
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-red-500/20 bg-red-500/10 hover:bg-red-500/20 text-red-300 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-800 dark:border-red-500/20 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-300 transition-colors cursor-pointer"
                         >
                           Desativar Todos
                         </button>
@@ -1271,7 +1271,7 @@ export function PermissoesMenuClient({
 
                 {/* ITENS DO GRUPO */}
                 {!isCollapsed && (
-                  <div className="divide-y divide-white/5">
+                  <div className="divide-y divide-slate-200/80 dark:divide-white/5">
                     {itemsWithDraft.map((itemState) => {
                       const item = itemState.item;
                       const hasPending = draftChanges[item.id] !== undefined;
@@ -1285,21 +1285,21 @@ export function PermissoesMenuClient({
                           key={item.id}
                           className={`p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors ${
                             hasPending
-                              ? 'bg-amber-500/[0.04]'
-                              : 'hover:bg-white/[0.02]'
+                              ? 'bg-amber-50/70 dark:bg-amber-500/[0.04]'
+                              : 'hover:bg-slate-50/80 dark:hover:bg-white/[0.02]'
                           }`}
                         >
                           {/* INFORMAÇÕES DO ITEM */}
                           <div className="space-y-1 max-w-xl">
                             <div className="flex items-center gap-2.5 flex-wrap">
-                              <span className="font-semibold text-white text-sm">
+                              <span className="font-semibold text-slate-900 dark:text-white text-sm">
                                 {item.label}
                               </span>
-                              <span className="text-[11px] font-mono text-slate-400 bg-white/5 px-2 py-0.5 rounded">
+                              <span className="text-[11px] font-mono text-slate-600 bg-slate-100 dark:text-slate-400 dark:bg-white/5 px-2 py-0.5 rounded">
                                 {item.href}
                               </span>
                               {hasPending && (
-                                <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 dark:text-amber-300 dark:bg-amber-500/20 dark:border-amber-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
                                   <Sparkles className="w-3 h-3" />
                                   Pendente
                                 </span>
@@ -1307,28 +1307,28 @@ export function PermissoesMenuClient({
                             </div>
 
                             {item.description && (
-                              <p className="text-xs text-slate-400">
+                              <p className="text-xs text-slate-600 dark:text-slate-400">
                                 {item.description}
                               </p>
                             )}
 
                             {/* NOTA DE ROTA COMPARTILHADA */}
                             {item.sharedWithId && (
-                              <div className="flex items-center gap-1.5 text-[11px] text-indigo-300/90 pt-0.5">
-                                <Link2 className="w-3.5 h-3.5 text-indigo-400" />
+                              <div className="flex items-center gap-1.5 text-[11px] text-indigo-700 dark:text-indigo-300/90 pt-0.5">
+                                <Link2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                                 <span>{item.sharedNote}</span>
                               </div>
                             )}
 
                             {/* MOTIVO DE BLOQUEIO OU OBSERVAÇÃO ESTRUTURAL */}
                             {itemState.isBlockedBySystem ? (
-                              <div className="flex items-center gap-1.5 text-[11px] text-red-300/90 pt-0.5">
-                                <Lock className="w-3.5 h-3.5 text-red-400" />
+                              <div className="flex items-center gap-1.5 text-[11px] text-red-700 dark:text-red-300/90 pt-0.5">
+                                <Lock className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                                 <span>{itemState.blockedReason}</span>
                               </div>
                             ) : itemState.blockedReason ? (
-                              <div className="flex items-center gap-1.5 text-[11px] text-amber-300/80 pt-0.5">
-                                <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                              <div className="flex items-center gap-1.5 text-[11px] text-amber-800 dark:text-amber-300/80 pt-0.5">
+                                <Info className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                                 <span>{itemState.blockedReason}</span>
                               </div>
                             ) : null}
@@ -1340,13 +1340,13 @@ export function PermissoesMenuClient({
                             <div
                               className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 ${
                                 itemState.isBlockedBySystem
-                                  ? 'border border-red-500/30 bg-red-500/10 text-red-300'
+                                  ? 'border border-red-300 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'
                                   : targetType === 'DEPARTAMENTO' &&
                                       itemState.stateBadge === 'Herdado do perfil'
-                                    ? 'border border-indigo-500/25 bg-indigo-500/10 text-indigo-300'
+                                    ? 'border border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/25 dark:bg-indigo-500/10 dark:text-indigo-300'
                                     : itemState.isEffectiveVisible
-                                      ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                                      : 'border border-slate-700 bg-slate-800 text-slate-400'
+                                      ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400'
+                                      : 'border border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
                               }`}
                             >
                               {itemState.isBlockedBySystem ? (
@@ -1358,11 +1358,11 @@ export function PermissoesMenuClient({
                                 <>
                                   {targetType === 'DEPARTAMENTO' &&
                                   itemState.stateBadge === 'Herdado do perfil' ? (
-                                    <Layers className="w-3 h-3 text-indigo-400" />
+                                    <Layers className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
                                   ) : itemState.isEffectiveVisible ? (
-                                    <Check className="w-3 h-3 text-emerald-400" />
+                                    <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                                   ) : (
-                                    <X className="w-3 h-3 text-slate-400" />
+                                    <X className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                                   )}
                                   <span>{itemState.stateBadge}</span>
                                 </>
@@ -1376,7 +1376,7 @@ export function PermissoesMenuClient({
                                 <div className="flex items-center gap-1.5">
                                   {targetType === 'COLABORADOR' ||
                                   targetType === 'DEPARTAMENTO' ? (
-                                    <div className="flex items-center p-1 bg-[#131B31] rounded-xl border border-white/10 text-xs">
+                                    <div className="flex items-center p-1 bg-slate-100 dark:bg-[#131B31] rounded-xl border border-slate-200 dark:border-white/10 text-xs gap-0.5">
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -1385,10 +1385,10 @@ export function PermissoesMenuClient({
                                         className={`px-2.5 py-1.5 rounded-lg transition-colors font-medium cursor-pointer ${
                                           activeOverrideValue === null &&
                                           draftChanges[item.id] === undefined
-                                            ? 'bg-white/10 text-white font-bold'
+                                            ? 'bg-white text-slate-900 shadow-xs border border-slate-300/80 font-bold dark:bg-white/15 dark:text-white dark:border-transparent'
                                             : draftChanges[item.id] === 'HERDAR'
                                             ? 'bg-amber-500 text-slate-950 font-bold'
-                                            : 'text-slate-400 hover:text-white'
+                                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/5'
                                         }`}
                                       >
                                         Herdar
@@ -1401,10 +1401,10 @@ export function PermissoesMenuClient({
                                         className={`px-2.5 py-1.5 rounded-lg transition-colors font-medium cursor-pointer ${
                                           activeOverrideValue === 'ALLOW' &&
                                           draftChanges[item.id] === undefined
-                                            ? 'bg-emerald-600 text-white font-bold'
+                                            ? 'bg-emerald-600 text-white font-bold shadow-xs'
                                             : draftChanges[item.id] === 'ALLOW'
                                             ? 'bg-emerald-500 text-slate-950 font-bold'
-                                            : 'text-slate-400 hover:text-emerald-300'
+                                            : 'text-slate-600 hover:text-emerald-700 hover:bg-white/80 dark:text-slate-400 dark:hover:text-emerald-300 dark:hover:bg-white/5'
                                         }`}
                                       >
                                         Ativar
@@ -1417,17 +1417,17 @@ export function PermissoesMenuClient({
                                         className={`px-2.5 py-1.5 rounded-lg transition-colors font-medium cursor-pointer ${
                                           activeOverrideValue === 'DENY' &&
                                           draftChanges[item.id] === undefined
-                                            ? 'bg-red-600 text-white font-bold'
+                                            ? 'bg-red-600 text-white font-bold shadow-xs'
                                             : draftChanges[item.id] === 'DENY'
-                                            ? 'bg-red-500 text-slate-950 font-bold'
-                                            : 'text-slate-400 hover:text-red-300'
+                                            ? 'bg-red-500 text-white dark:text-slate-950 font-bold'
+                                            : 'text-slate-600 hover:text-red-700 hover:bg-white/80 dark:text-slate-400 dark:hover:text-red-300 dark:hover:bg-white/5'
                                         }`}
                                       >
                                         Desativar
                                       </button>
                                     </div>
                                   ) : (
-                                    <div className="flex items-center p-1 bg-[#131B31] rounded-xl border border-white/10 text-xs">
+                                    <div className="flex items-center p-1 bg-slate-100 dark:bg-[#131B31] rounded-xl border border-slate-200 dark:border-white/10 text-xs gap-0.5">
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -1436,10 +1436,10 @@ export function PermissoesMenuClient({
                                         className={`px-3 py-1.5 rounded-lg transition-colors font-medium cursor-pointer ${
                                           itemState.isEffectiveVisible &&
                                           draftChanges[item.id] === undefined
-                                            ? 'bg-emerald-600 text-white font-bold'
+                                            ? 'bg-emerald-600 text-white font-bold shadow-xs'
                                             : draftChanges[item.id] === 'ALLOW'
                                             ? 'bg-emerald-500 text-slate-950 font-bold'
-                                            : 'text-slate-400 hover:text-emerald-300'
+                                            : 'text-slate-600 hover:text-emerald-700 hover:bg-white/80 dark:text-slate-400 dark:hover:text-emerald-300 dark:hover:bg-white/5'
                                         }`}
                                       >
                                         Ativado
@@ -1452,10 +1452,10 @@ export function PermissoesMenuClient({
                                         className={`px-3 py-1.5 rounded-lg transition-colors font-medium cursor-pointer ${
                                           !itemState.isEffectiveVisible &&
                                           draftChanges[item.id] === undefined
-                                            ? 'bg-red-600 text-white font-bold'
+                                            ? 'bg-red-600 text-white font-bold shadow-xs'
                                             : draftChanges[item.id] === 'DENY'
-                                            ? 'bg-red-500 text-slate-950 font-bold'
-                                            : 'text-slate-400 hover:text-red-300'
+                                            ? 'bg-red-500 text-white dark:text-slate-950 font-bold'
+                                            : 'text-slate-600 hover:text-red-700 hover:bg-white/80 dark:text-slate-400 dark:hover:text-red-300 dark:hover:bg-white/5'
                                         }`}
                                       >
                                         Desativado
@@ -1479,14 +1479,14 @@ export function PermissoesMenuClient({
       {/* BARRA FIXA DE AÇÃO INFERIOR QUANDO HOUVER ALTERAÇÕES PENDENTES */}
       {hasUnsavedChanges && (
         <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-8 md:max-w-xl z-50">
-          <div className="p-4 rounded-2xl border border-amber-500/30 bg-[#0B1020]/95 backdrop-blur-xl shadow-2xl flex flex-wrap items-center justify-between gap-4">
+          <div className="p-4 rounded-2xl border border-amber-300 bg-white/95 dark:border-amber-500/30 dark:bg-[#0B1020]/95 backdrop-blur-xl shadow-2xl flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
-              <span className="w-3 h-3 rounded-full bg-amber-400 animate-pulse" />
+              <span className="w-3 h-3 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse" />
               <div className="text-xs">
-                <span className="font-bold text-white block">
+                <span className="font-bold text-slate-900 dark:text-white block">
                   {Object.keys(draftChanges).length} alterações pendentes
                 </span>
-                <span className="text-slate-400">
+                <span className="text-slate-600 dark:text-slate-400">
                   Salve para aplicar ou cancele para descartar o rascunho.
                 </span>
               </div>
@@ -1497,7 +1497,7 @@ export function PermissoesMenuClient({
                 type="button"
                 onClick={handleCancelDraft}
                 disabled={saving}
-                className="px-3.5 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-300 transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 dark:text-slate-300 transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1526,21 +1526,21 @@ export function PermissoesMenuClient({
 
       {/* DIÁLOGO MODAL DE CONFIRMAÇÃO AO TROCAR ALVO COM PENDÊNCIAS */}
       {pendingTargetSwitch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-amber-500/30 bg-[#0B1020] p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 dark:bg-slate-950/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-amber-300 bg-white dark:border-amber-500/30 dark:bg-[#0B1020] p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
+              <div className="p-2.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/20 dark:text-amber-400">
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-white">Alterações não salvas</h3>
-                <p className="text-xs text-slate-400">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Alterações não salvas</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Você possui {Object.keys(draftChanges).length} modificações pendentes no rascunho atual.
                 </p>
               </div>
             </div>
 
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-slate-700 dark:text-slate-300">
               Deseja salvar as permissões antes de alternar o alvo ou prefere descartar as alterações?
             </p>
 
@@ -1548,14 +1548,14 @@ export function PermissoesMenuClient({
               <button
                 type="button"
                 onClick={() => setPendingTargetSwitch(null)}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-300 transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 dark:text-slate-300 transition-colors cursor-pointer"
               >
                 Permanecer
               </button>
               <button
                 type="button"
                 onClick={() => applyPendingSwitch()}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-xs font-semibold text-red-300 transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-red-300 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-300 transition-colors cursor-pointer"
               >
                 Descartar
               </button>
