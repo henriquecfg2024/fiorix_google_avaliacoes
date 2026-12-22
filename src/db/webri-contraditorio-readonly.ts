@@ -737,6 +737,8 @@ OUTER APPLY (
   SELECT TOP (1) a.PK_SeqAto, a.CompleAto, a.DataAto, a.DataDigitacao
   FROM dbo.tblWRIAtos a WITH (NOLOCK)
   WHERE a.FK_tblWRIReal_Id = r.PK_Id
+    AND a.DataAto IS NOT NULL
+    AND a.DataAto > '1901-12-31'
   ORDER BY a.PK_SeqAto DESC, a.CompleAto DESC, a.PK_Id DESC
 ) ultAto
 WHERE r.FK_tblWRILivro_Id = 2

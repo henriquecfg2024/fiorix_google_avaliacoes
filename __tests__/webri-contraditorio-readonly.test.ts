@@ -138,6 +138,9 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
       expect(q).toContain('WITH (NOLOCK)');
       expect(q).not.toMatch(/\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|DROP|ALTER|CREATE|TRUNCATE)\b/i);
     }
+    const query3 = sqlLog.find((q) => q.includes('OUTER APPLY'));
+    expect(query3).toContain('a.DataAto IS NOT NULL');
+    expect(query3).toContain("a.DataAto > '1901-12-31'");
   });
 
   it('retorna VERMELHO quando concorrente entrou APÓS o robô horário do SiplanIA (conversão BRT -03:00)', async () => {
