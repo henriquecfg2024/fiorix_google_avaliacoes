@@ -318,7 +318,7 @@ export function importarAlertasParaExigencias(params: {
           : 'DISPONIBILIDADE';
       const refParts: string[] = [];
       if (al.matricula) refParts.push(`Mat. ${al.matricula}`);
-      if (al.protocolo) refParts.push(`Prot. #${al.protocolo}`);
+      if (al.protocolo) refParts.push(`Prot. ${al.protocolo}`);
 
       pushIfUnique(
         {

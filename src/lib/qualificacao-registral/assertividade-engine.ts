@@ -163,7 +163,7 @@ function buildRascunhoEntendimento(params: {
       ? params.fatoresDivergentesLabels.join(', ')
       : 'Qualificação registral';
 
-  const identificacao = `Entendimento 7º RI — Prot. #${proto}/${ano}`.slice(0, 140);
+  const identificacao = `Entendimento 7º RI — Prot. ${proto}/${ano}`.slice(0, 140);
   const titulo =
     params.classificacao === 'FALSO_NEGATIVO'
       ? `${nat}: exigência complementar (${fatoresTxt})`.slice(0, 240)
@@ -173,13 +173,13 @@ function buildRascunhoEntendimento(params: {
 
   const resumoExecutivo =
     params.classificacao === 'FALSO_NEGATIVO'
-      ? `Calibração interna a partir do protocolo #${proto}: o escrevente acrescentou exigência em ${fatoresTxt}.`
+      ? `Calibração interna a partir do protocolo ${proto}: o escrevente acrescentou exigência em ${fatoresTxt}.`
       : params.classificacao === 'FALSO_POSITIVO'
-        ? `Calibração interna a partir do protocolo #${proto}: o alerta automático foi afastado na conferência final do escrevente.`
-        : `Calibração interna a partir do protocolo #${proto}: complementação de fatores na Nota Devolutiva.`;
+        ? `Calibração interna a partir do protocolo ${proto}: o alerta automático foi afastado na conferência final do escrevente.`
+        : `Calibração interna a partir do protocolo ${proto}: complementação de fatores na Nota Devolutiva.`;
 
   const linhas = [
-    `Orientação interna do 7º Oficial de Registro de Imóveis de São Paulo (referência: protocolo #${proto}, natureza: ${nat}).`,
+    `Orientação interna do 7º Oficial de Registro de Imóveis de São Paulo (referência: protocolo ${proto}, natureza: ${nat}).`,
     `Contexto da calibração: sugestão automática "${params.item.vereditoIaLabel}" vs decisão final "${getDecisaoHumana(params.item.statusFinal) === 'APROVADO' ? 'Aprovado para WebRI' : 'Devolvido com Nota de Exigências'}".`,
   ];
   if (params.fatoresDivergentesLabels.length > 0) {

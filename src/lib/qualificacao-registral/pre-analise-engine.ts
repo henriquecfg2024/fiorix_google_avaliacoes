@@ -930,13 +930,13 @@ export function executarPreAnaliseTituloMatricula(params: {
         severidade: 'CRITICO',
         origem: 'WEBRI_AO_VIVO',
         titulo: proto.duvida
-          ? `Protocolo #${proto.protocolo} em suscitação de dúvida`
-          : `Protocolo #${proto.protocolo} em situação impeditiva (${proto.situacao})`,
+          ? `Protocolo ${proto.protocolo} em suscitação de dúvida`
+          : `Protocolo ${proto.protocolo} em situação impeditiva (${proto.situacao})`,
         detalhe:
           proto.obsParalisacao ||
           'Confira a situação oficial da prenotação no WebRI antes de dar prosseguimento.',
         baseLegalSugerida: 'LRP arts. 198 e 205',
-        referencia: `Prot. #${proto.protocolo}`,
+        referencia: `Prot. ${proto.protocolo}`,
         incluirNaNota: false,
       });
     }
@@ -954,7 +954,7 @@ export function executarPreAnaliseTituloMatricula(params: {
     }
     for (const [matNum, protos] of anterioresPorMat.entries()) {
       const ordenados = [...protos].sort((a, b) => b - a);
-      const amostra = ordenados.slice(0, 3).map((p) => `#${p}`).join(', ');
+      const amostra = ordenados.slice(0, 3).map((p) => String(p)).join(', ');
       const restante = ordenados.length > 3 ? ` e mais ${ordenados.length - 3}` : '';
       pushDiv({
         fator: 'DISPONIBILIDADE',
@@ -962,7 +962,7 @@ export function executarPreAnaliseTituloMatricula(params: {
         origem: 'WEBRI_AO_VIVO',
         titulo:
           ordenados.length === 1
-            ? `Protocolo anterior #${ordenados[0]} em aberto na Mat. ${matNum}`
+            ? `Protocolo anterior ${ordenados[0]} em aberto na Mat. ${matNum}`
             : `${ordenados.length} protocolos anteriores em aberto na Mat. ${matNum}`,
         detalhe:
           ordenados.length === 1
@@ -971,7 +971,7 @@ export function executarPreAnaliseTituloMatricula(params: {
         baseLegalSugerida: 'LRP arts. 186 e 191',
         referencia:
           ordenados.length === 1
-            ? `Mat. ${matNum} · Prot. #${ordenados[0]}`
+            ? `Mat. ${matNum} · Prot. ${ordenados[0]}`
             : `Mat. ${matNum} (${ordenados.length} prot.)`,
         incluirNaNota: true,
         codigoModelo7Ri: 'DISP-001',

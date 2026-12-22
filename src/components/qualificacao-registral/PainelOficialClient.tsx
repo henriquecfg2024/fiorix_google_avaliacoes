@@ -175,7 +175,7 @@ export function PainelOficialClient({
       setEntendimentosSalvos((prev) => ({ ...prev, [procId]: true }));
       setEntendimentoAlvo(null);
       setFeedbackAssertividade(
-        `Entendimento do protocolo #${proto} salvo na Base Jurídica IA do 7º RI.`,
+        `Entendimento do protocolo ${proto} salvo na Base Jurídica IA do 7º RI.`,
       );
     } catch {
       setErroEntendimento('Erro de comunicação ao salvar na Base Jurídica IA.');
@@ -1010,7 +1010,7 @@ export function PainelOficialClient({
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <p className="text-sm font-bold text-slate-900 dark:text-white">
-                              #{item.numeroProtocolo}
+                              {item.numeroProtocolo}
                             </p>
                             <p className="text-xs text-slate-500 dark:text-slate-400">
                               {item.naturezaTitulo || 'Natureza não informada'}
@@ -1237,7 +1237,7 @@ export function PainelOficialClient({
                                     >
                                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                                         <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                          #{div.numeroProtocolo} · {div.naturezaTitulo}
+                                          {div.numeroProtocolo} · {div.naturezaTitulo}
                                         </span>
                                         <span
                                           className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
@@ -1601,7 +1601,7 @@ export function PainelOficialClient({
                                 href={`/qualificacao-registral?recepcaoProcessoId=${item.recepcaoProcessoId}`}
                                 className="font-mono font-bold text-indigo-700 hover:underline dark:text-indigo-300"
                               >
-                                #{item.numeroProtocolo}
+                                {item.numeroProtocolo}
                               </Link>
                               <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                                 {item.matriculas.length > 0
@@ -2262,7 +2262,7 @@ function FilaDesktopRow({ item }: { item: PainelOficialDossieItemDTO }) {
     <tr className="transition hover:bg-slate-50 dark:hover:bg-white/5">
       <td className="px-4 py-3 align-top">
         <div className="font-mono text-xs font-extrabold text-slate-900 dark:text-white">
-          #{item.numeroProtocolo}
+          {item.numeroProtocolo}
         </div>
         <div className="mt-0.5 max-w-[190px] truncate text-[11px] text-slate-500 dark:text-slate-400">
           {item.naturezaTitulo || 'Natureza não informada'}

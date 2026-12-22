@@ -1572,7 +1572,7 @@ export function MesaQualificacaoClient({
       }
       showFiorixFeedback(
         'ok',
-        `Conferência do protocolo #${protoNum} devolvida para a fila.`,
+        `Conferência do protocolo ${protoNum} devolvida para a fila.`,
       );
     } catch {
       showFiorixFeedback('err', 'Erro de rede ao devolver protocolo para a fila.');
@@ -2597,7 +2597,7 @@ export function MesaQualificacaoClient({
                   id: 'estudio',
                   label: 'Estúdio · PDF & LV2',
                   badge: dossie
-                    ? `#${dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || dossie.processo.id}`
+                    ? `${dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || dossie.processo.id}`
                     : null,
                   icon: FileText,
                 },
@@ -2865,7 +2865,7 @@ export function MesaQualificacaoClient({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold">
                     Pré-qualificando protocolo{' '}
-                    <span className="font-mono">#{triagemProgresso.protocoloAtual ?? '—'}</span>{' '}
+                    <span className="font-mono">{triagemProgresso.protocoloAtual ?? '—'}</span>{' '}
                     ({triagemProgresso.atual} de {triagemProgresso.total})
                   </span>
                   <span className="font-mono text-[10.5px]">
@@ -2954,7 +2954,7 @@ export function MesaQualificacaoClient({
 
                 {remoteSearchTerm && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
-                    <span>Protocolo remoto: #{remoteSearchTerm}</span>
+                    <span>Protocolo remoto: {remoteSearchTerm}</span>
                     <button
                       type="button"
                       aria-label="Limpar busca remota"
@@ -3156,7 +3156,7 @@ export function MesaQualificacaoClient({
                                   onClick={() => void abrirDossie(item)}
                                   className="cursor-pointer font-mono text-[13px] font-bold text-slate-900 transition hover:text-indigo-600 dark:text-white dark:hover:text-indigo-300"
                                 >
-                                  #{protoLabel}
+                                  {protoLabel}
                                 </button>
                                 {item.temResumoEscritura && (
                                   <span
@@ -3425,7 +3425,7 @@ export function MesaQualificacaoClient({
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
-                            #{protoLabel}
+                            {protoLabel}
                           </span>
                           <span
                             title={falhaInfo?.tooltipText}
@@ -3800,7 +3800,7 @@ export function MesaQualificacaoClient({
                     <span>Fila</span>
                   </button>
                   <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
-                    #{dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || dossie.processo.id}
+                    {dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || dossie.processo.id}
                   </span>
                   {dossie.processo.naturezaDescricao && (
                     <span
@@ -5519,7 +5519,7 @@ export function MesaQualificacaoClient({
                                       >
                                         <div className="flex flex-wrap items-center gap-1">
                                           <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                            #{cc.protocolo}
+                                            {cc.protocolo}
                                           </span>
                                           <button
                                             type="button"
@@ -8677,8 +8677,8 @@ export function MesaQualificacaoClient({
                     className="text-sm font-bold text-slate-900 dark:text-white"
                   >
                     {desistenciaAlvo.ehLiberacaoGerencial
-                      ? `Liberar protocolo para a fila — #${desistenciaAlvo.numeroProtocolo}`
-                      : `Desistir da conferência — Protocolo #${desistenciaAlvo.numeroProtocolo}`}
+                      ? `Liberar protocolo para a fila — ${desistenciaAlvo.numeroProtocolo}`
+                      : `Desistir da conferência — Protocolo ${desistenciaAlvo.numeroProtocolo}`}
                   </h3>
                   {desistenciaAlvo.ehLiberacaoGerencial &&
                     desistenciaAlvo.qualificadorAtualNome && (
