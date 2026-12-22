@@ -5,6 +5,7 @@ import { runNormativeRadarSync } from '@/lib/aprenda-mais/normativeRadar';
 import { requireAuth } from '@/lib/auth-helpers';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 async function executeRadarSync(req: NextRequest) {
   if (!isAprendaMaisEnabledForRole('MASTER')) {

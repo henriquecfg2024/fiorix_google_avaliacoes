@@ -32,6 +32,7 @@ export interface OfficialNormaSourceSpec {
   ementa: string;
   dataPublicacao: string | null;
   fonteUrl: string;
+  fallbackUrls?: readonly string[];
   vincularAoTemaSlug?: string;
   modulosChave?: string[];
 }
@@ -52,7 +53,11 @@ export const RADAR_OFFICIAL_SOURCES: readonly OfficialNormaSourceSpec[] = [
     ementa:
       'Altera o Sistema Tributário Nacional e institui o IBS, a CBS e as regras constitucionais de transição (2026–2033).',
     dataPublicacao: '2023-12-21',
-    fonteUrl: 'https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc132.htm',
+    fonteUrl:
+      'https://www2.camara.leg.br/legin/fed/emecon/2023/emendaconstitucional-132-20-dezembro-2023-795084-publicacaooriginal-170513-pl.html',
+    fallbackUrls: [
+      'https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc132.htm',
+    ],
     vincularAoTemaSlug: 'reforma-tributaria-jan-2027',
     modulosChave: ['M1', 'M2', 'M3', 'M4'],
   },
@@ -67,7 +72,10 @@ export const RADAR_OFFICIAL_SOURCES: readonly OfficialNormaSourceSpec[] = [
     ementa:
       'Institui o IBS, a CBS e o Imposto Seletivo; trata de base de cálculo, não cumulatividade, créditos e split payment gradual.',
     dataPublicacao: '2025-01-16',
-    fonteUrl: 'https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm',
+    fonteUrl: 'https://legis.senado.leg.br/norma/40180341/publicacao/40181429',
+    fallbackUrls: [
+      'https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm',
+    ],
     vincularAoTemaSlug: 'reforma-tributaria-jan-2027',
     modulosChave: ['M1', 'M2', 'M3', 'M4'],
   },
@@ -567,12 +575,30 @@ export async function safeFetchOfficialDocument(
       });
     } catch (err) {
       clearTimeout(timer);
-      const msg =
+      const cause =
+        err instanceof Error && 'cause' in err
+          ? (err as { cause?: unknown }).cause
+          : undefined;
+      const causeDetail =
+        cause instanceof Error
+          ? cause.message
+          : cause && typeof cause === 'object'
+            ? String(
+                (cause as { code?: unknown; message?: unknown }).code ??
+                  (cause as { message?: unknown }).message ??
+                  ''
+              ).trim()
+            : '';
+      const baseMsg =
         err instanceof Error && err.name === 'AbortError'
           ? `Timeout de ${RADAR_TIMEOUT_MS / 1000}s ao consultar ${validated.hostname}.`
           : err instanceof Error
             ? err.message
             : 'Erro de rede na coleta oficial.';
+      const msg =
+        causeDetail && !baseMsg.includes(causeDetail)
+          ? `${baseMsg} (${causeDetail})`
+          : baseMsg;
       return { ok: false, blocked: false, reason: msg };
     }
 
@@ -1086,7 +1112,20 @@ export async function runNormativeRadarSync(options?: {
   const items: RadarSourceExecutionItem[] = [];
 
   for (const source of sources) {
-    const fetchResult = await safeFetchOfficialDocument(source.fonteUrl, options?.deps);
+    const candidateUrls = [source.fonteUrl, ...(source.fallbackUrls ?? [])];
+    let fetchResult: SafeFetchDocumentResult = {
+      ok: false,
+      blocked: false,
+      reason: 'Nenhuma URL configurada para esta fonte oficial.',
+    };
+
+    for (const candidateUrl of candidateUrls) {
+      fetchResult = await safeFetchOfficialDocument(candidateUrl, options?.deps);
+      if (fetchResult.ok) break;
+      // Bloqueio (robots.txt, CAPTCHA, HTTP 403/429, domínio fora da allowlist): interrompe imediatamente
+      if (fetchResult.blocked) break;
+    }
+
     if (!fetchResult.ok) {
       if (fetchResult.blocked) {
         bloqueadas += 1;
@@ -1112,13 +1151,18 @@ export async function runNormativeRadarSync(options?: {
       continue;
     }
 
+    const effectiveSource: OfficialNormaSourceSpec =
+      fetchResult.finalUrl && fetchResult.finalUrl !== source.fonteUrl
+        ? { ...source, fonteUrl: fetchResult.finalUrl }
+        : source;
+
     const plainText = htmlToCleanPlainText(fetchResult.rawHtml);
     if (plainText.length < 100) {
       bloqueadas += 1;
       items.push({
         key: source.key,
         titulo: source.titulo,
-        fonteUrl: source.fonteUrl,
+        fonteUrl: effectiveSource.fonteUrl,
         outcome: 'BLOQUEADA',
         dispositivosCount: 0,
         charset: fetchResult.charset,
@@ -1163,7 +1207,7 @@ export async function runNormativeRadarSync(options?: {
       items.push({
         key: source.key,
         titulo: source.titulo,
-        fonteUrl: source.fonteUrl,
+        fonteUrl: effectiveSource.fonteUrl,
         outcome,
         dispositivosCount: dispositivos.length,
         charset: fetchResult.charset,
@@ -1173,7 +1217,7 @@ export async function runNormativeRadarSync(options?: {
 
     try {
       const persisted = await upsertIngestedNorma({
-        source,
+        source: effectiveSource,
         plainText,
         dispositivos,
         now: started,
@@ -1185,7 +1229,7 @@ export async function runNormativeRadarSync(options?: {
       items.push({
         key: source.key,
         titulo: source.titulo,
-        fonteUrl: source.fonteUrl,
+        fonteUrl: effectiveSource.fonteUrl,
         outcome: persisted.action,
         dispositivosCount: persisted.dispositivosCount,
         versao: persisted.versao,
@@ -1196,7 +1240,7 @@ export async function runNormativeRadarSync(options?: {
       items.push({
         key: source.key,
         titulo: source.titulo,
-        fonteUrl: source.fonteUrl,
+        fonteUrl: effectiveSource.fonteUrl,
         outcome: 'ERRO',
         dispositivosCount: 0,
         detail: err instanceof Error ? err.message : 'Erro ao persistir norma no banco.',

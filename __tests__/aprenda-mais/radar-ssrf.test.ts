@@ -189,6 +189,7 @@ import {
   htmlToCleanPlainText,
   isPrivateOrReservedIp,
   parseDispositivosFromText,
+  runNormativeRadarSync,
   safeFetchOfficialDocument,
   upsertIngestedNorma,
   validateRadarUrl,
@@ -452,5 +453,64 @@ describe('Aprenda Mais — Radar Normativo anti-SSRF, Parser e Versionamento', (
       new NextRequest('http://localhost/api/cron/aprenda-mais-sync')
     );
     expect(cron401.status).toBe(401);
+  });
+
+  it('faz fallback seguro entre URLs oficiais da allowlist em erro de rede, mas interrompe em bloqueio/CAPTCHA', async () => {
+    const ec132 = RADAR_OFFICIAL_SOURCES.find((s) => s.key === 'EC_132_2023')!;
+    expect(ec132.fonteUrl).toContain('www2.camara.leg.br');
+    expect(ec132.fallbackUrls?.length).toBeGreaterThan(0);
+
+    // 1) Erro de rede na primária -> cai para fallback oficial e conclui com 0 erros
+    const calledUrlsFallback: string[] = [];
+    const fallbackReport = await runNormativeRadarSync({
+      sourceKeys: ['EC_132_2023'],
+      dryRun: true,
+      deps: {
+        dnsLookup: publicDns(),
+        nowMs: () => Date.now(),
+        sleep: async () => {},
+        robotsCache: new Map([
+          ['https://www2.camara.leg.br', []],
+          ['https://www.planalto.gov.br', []],
+        ]),
+        fetchImpl: async (url) => {
+          calledUrlsFallback.push(url);
+          if (url === ec132.fonteUrl) {
+            throw new TypeError('fetch failed');
+          }
+          return new Response(
+            '<html><body><p>Art. 1º Emenda Constitucional nº 132/2023 altera o Sistema Tributário Nacional com transição de alíquotas de IBS e CBS.</p></body></html>',
+            { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+          );
+        },
+      },
+    });
+    expect(calledUrlsFallback).toEqual([ec132.fonteUrl, ec132.fallbackUrls![0]]);
+    expect(fallbackReport.bloqueadas).toBe(0);
+    expect(fallbackReport.erros).toBe(0);
+    expect(fallbackReport.items[0]?.fonteUrl).toBe(ec132.fallbackUrls![0]);
+
+    // 2) Bloqueio/CAPTCHA (HTTP 403) na primária -> NÃO tenta fallback
+    const calledUrlsBlocked: string[] = [];
+    const blockedReport = await runNormativeRadarSync({
+      sourceKeys: ['EC_132_2023'],
+      dryRun: true,
+      deps: {
+        dnsLookup: publicDns(),
+        nowMs: () => Date.now(),
+        sleep: async () => {},
+        robotsCache: new Map([
+          ['https://www2.camara.leg.br', []],
+          ['https://www.planalto.gov.br', []],
+        ]),
+        fetchImpl: async (url) => {
+          calledUrlsBlocked.push(url);
+          return new Response('Forbidden', { status: 403 });
+        },
+      },
+    });
+    expect(calledUrlsBlocked).toEqual([ec132.fonteUrl]);
+    expect(blockedReport.bloqueadas).toBe(1);
+    expect(blockedReport.erros).toBe(0);
   });
 });

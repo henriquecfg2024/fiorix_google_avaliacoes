@@ -466,8 +466,26 @@ export function AprendaMaisRadarClient({
                     <td className="py-1.5 pr-3 font-mono">{log.fonte}</td>
                     <td className="py-1.5 pr-3">{log.novas}</td>
                     <td className="py-1.5 pr-3">{log.alteradas}</td>
-                    <td className="py-1.5 pr-3" title={log.erro ?? undefined}>
-                      {log.bloqueadas}
+                    <td className="py-1.5 pr-3 align-top">
+                      <span
+                        className={
+                          log.bloqueadas === 0
+                            ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                            : 'font-semibold text-rose-700 dark:text-rose-300'
+                        }
+                      >
+                        {log.bloqueadas}
+                      </span>
+                      {log.bloqueadas > 0 && log.erro ? (
+                        <details className="mt-1 text-[11px] font-normal text-rose-700 dark:text-rose-300">
+                          <summary className="cursor-pointer hover:underline">
+                            Ver detalhe
+                          </summary>
+                          <p className="mt-1 max-w-md break-words font-mono text-[10px] leading-relaxed text-slate-700 dark:text-slate-300">
+                            {log.erro}
+                          </p>
+                        </details>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
