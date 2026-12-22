@@ -74,6 +74,7 @@ export interface MinhaMesaInfraSummary {
   checksOkCount: number;
   checksTotalCount: number;
   connectorVersion: string | null;
+  canBriefingMatinal: boolean;
   canCentralOperacoes: boolean;
 }
 
@@ -184,6 +185,10 @@ export interface MinhaMesaRhSummary {
   }>;
   holeritesMesCount: number;
   temasAprendaMaisCount: number;
+  canGestaoComunicados: boolean;
+  canRhFerias: boolean;
+  canRhHolerites: boolean;
+  canAprendaMais: boolean;
 }
 
 export interface MinhaMesaGoogleSummary {
@@ -193,6 +198,9 @@ export interface MinhaMesaGoogleSummary {
   pendentes: number;
   respondidasMes: number;
   healthScore: number;
+  canAvaliacoes: boolean;
+  canEstatisticas: boolean;
+  canConfiguracoes: boolean;
 }
 
 export interface MinhaMesaSnapshot {
@@ -202,6 +210,7 @@ export interface MinhaMesaSnapshot {
   saudacao: string;
   canRastreio: boolean;
   canMatricula: boolean;
+  canAgenda: boolean;
   shortcuts: MinhaMesaShortcut[];
   pendencias: UnifiedPendenciasSummary;
   agenda: MinhaMesaAgendaItem[];
@@ -330,9 +339,10 @@ export async function loadMinhaMesaData(
     'cv_visao_geral',
   ].some((id) => allowedIds.has(id));
 
+  const canBriefingMatinal = allowedIds.has('briefing_matinal');
+  const canCentralOperacoes = allowedIds.has('central_operacoes');
   const canInfra =
-    persona === 'ADMIN_MASTER' &&
-    (allowedIds.has('briefing_matinal') || allowedIds.has('central_operacoes'));
+    persona === 'ADMIN_MASTER' && (canBriefingMatinal || canCentralOperacoes);
   const canPrazos = allowedIds.has('prazos');
   const canMetas = allowedIds.has('metas');
   const canRetornos = allowedIds.has('retornos') || allowedIds.has('qualidade');
@@ -353,13 +363,15 @@ export async function loadMinhaMesaData(
     canQualificacaoModelos ||
     canQualificacaoBaseIa ||
     canQualificacaoPainelOficial;
-  const canRh =
-    persona === 'RH_FINANCEIRO' ||
-    persona === 'ADMIN_MASTER' ||
-    allowedIds.has('gestao_comunicados') ||
-    allowedIds.has('rh_ferias') ||
-    allowedIds.has('rh_holerites');
-  const canGoogle = allowedIds.has('avaliacoes') || allowedIds.has('estatisticas');
+  const canGestaoComunicados = allowedIds.has('gestao_comunicados');
+  const canRhFerias = allowedIds.has('rh_ferias');
+  const canRhHolerites = allowedIds.has('rh_holerites');
+  const canAprendaMais = allowedIds.has('aprenda_mais_hub');
+  const canRh = canGestaoComunicados || canRhFerias || canRhHolerites;
+  const canAvaliacoes = allowedIds.has('avaliacoes');
+  const canEstatisticas = allowedIds.has('estatisticas');
+  const canConfiguracoes = allowedIds.has('configuracoes');
+  const canGoogle = canAvaliacoes || canEstatisticas;
   const canAgenda = allowedIds.has('agenda_inteligente') && isAgendaEnabled() && !isAgendaSandboxMode();
 
   const todayStr = getZonedParts(now, 'America/Sao_Paulo').dateStr;
@@ -551,7 +563,8 @@ export async function loadMinhaMesaData(
               checksTotalCount,
               connectorVersion:
                 snap.connectorInstalledVersion ?? b.srvfiles.connectorVersion ?? null,
-              canCentralOperacoes: allowedIds.has('central_operacoes'),
+              canBriefingMatinal,
+              canCentralOperacoes,
             };
           })
           .catch(() => null)
@@ -604,53 +617,63 @@ export async function loadMinhaMesaData(
       ? (async (): Promise<MinhaMesaQualificacaoSummary> => {
           const [vereditosRows, dossiesRows, aguardPgtoRows, modelosNotaAtivosCount, baseIaRows] =
             await Promise.all([
-              prisma
-                .$queryRawUnsafe<Array<{ veredito: string; cnt: number }>>(
-                  `SELECT veredito, COUNT(*)::int AS cnt
-                   FROM fiorix_ia.ia_pre_qualificacao_fila
-                   WHERE tenant_id = $1
-                   GROUP BY veredito`,
-                  tenantId,
-                )
-                .catch(() => []),
-              prisma.fiorixQualificacaoDossie
-                .groupBy({
-                  by: ['statusCanonico'],
-                  where: { tenantId },
-                  _count: { _all: true },
-                })
-                .catch(() => []),
-              prisma
-                .$queryRawUnsafe<Array<{ cnt: number }>>(
-                  `SELECT COUNT(DISTINCT protocolo)::int AS cnt
-                   FROM public.fiorix_tarefas_dados
-                   WHERE tenant_id = $1
-                     AND tarefa IN ('AGUARDANDO PAGAMENTO', 'AGUARDADO PAGAMENTO')
-                     AND situacao_tarefa <> 'FINALIZADA'`,
-                  tenantId,
-                )
-                .catch(() => []),
-              prisma.fiorixQualificacaoModeloNota
-                .count({ where: { tenantId, ativo: true } })
-                .catch(() => 0),
-              prisma
-                .$queryRawUnsafe<
-                  Array<{
-                    normas: number;
-                    chunks_total: number;
-                    chunks_vec: number;
-                    acervo: number;
-                    prompts: number;
-                  }>
-                >(
-                  `SELECT
-                     (SELECT COUNT(*)::int FROM fiorix_ia.ia_norma) AS normas,
-                     (SELECT COUNT(*)::int FROM fiorix_ia.ia_norma_dispositivo_chunk) AS chunks_total,
-                     (SELECT COUNT(embedding)::int FROM fiorix_ia.ia_norma_dispositivo_chunk) AS chunks_vec,
-                     (SELECT COUNT(*)::int FROM fiorix_ia.ia_nota_devolutiva_acervo) AS acervo,
-                     (SELECT COUNT(*)::int FROM fiorix_ia.ia_prompt_ato_7ri) AS prompts`,
-                )
-                .catch(() => []),
+              canQualificacaoMesa
+                ? prisma
+                    .$queryRawUnsafe<Array<{ veredito: string; cnt: number }>>(
+                      `SELECT veredito, COUNT(*)::int AS cnt
+                       FROM fiorix_ia.ia_pre_qualificacao_fila
+                       WHERE tenant_id = $1
+                       GROUP BY veredito`,
+                      tenantId,
+                    )
+                    .catch(() => [])
+                : Promise.resolve([]),
+              canQualificacaoPainelOficial
+                ? prisma.fiorixQualificacaoDossie
+                    .groupBy({
+                      by: ['statusCanonico'],
+                      where: { tenantId },
+                      _count: { _all: true },
+                    })
+                    .catch(() => [])
+                : Promise.resolve([]),
+              canQualificacaoPainelOficial
+                ? prisma
+                    .$queryRawUnsafe<Array<{ cnt: number }>>(
+                      `SELECT COUNT(DISTINCT protocolo)::int AS cnt
+                       FROM public.fiorix_tarefas_dados
+                       WHERE tenant_id = $1
+                         AND tarefa IN ('AGUARDANDO PAGAMENTO', 'AGUARDADO PAGAMENTO')
+                         AND situacao_tarefa <> 'FINALIZADA'`,
+                      tenantId,
+                    )
+                    .catch(() => [])
+                : Promise.resolve([]),
+              canQualificacaoModelos
+                ? prisma.fiorixQualificacaoModeloNota
+                    .count({ where: { tenantId, ativo: true } })
+                    .catch(() => 0)
+                : Promise.resolve(0),
+              canQualificacaoModelos || canQualificacaoBaseIa
+                ? prisma
+                    .$queryRawUnsafe<
+                      Array<{
+                        normas: number;
+                        chunks_total: number;
+                        chunks_vec: number;
+                        acervo: number;
+                        prompts: number;
+                      }>
+                    >(
+                      `SELECT
+                         (SELECT COUNT(*)::int FROM fiorix_ia.ia_norma) AS normas,
+                         (SELECT COUNT(*)::int FROM fiorix_ia.ia_norma_dispositivo_chunk) AS chunks_total,
+                         (SELECT COUNT(embedding)::int FROM fiorix_ia.ia_norma_dispositivo_chunk) AS chunks_vec,
+                         (SELECT COUNT(*)::int FROM fiorix_ia.ia_nota_devolutiva_acervo) AS acervo,
+                         (SELECT COUNT(*)::int FROM fiorix_ia.ia_prompt_ato_7ri) AS prompts`,
+                    )
+                    .catch(() => [])
+                : Promise.resolve([]),
             ]);
 
           let preAptoCount = 0;
@@ -762,40 +785,50 @@ export async function loadMinhaMesaData(
       ? (async (): Promise<MinhaMesaRhSummary> => {
           const [comunicados, usuariosAtivos, feriasRaw, holeritesMesCount, temasAprendaMaisCount] =
             await Promise.all([
-              prisma.fiorixComunicado
-                .findMany({
-                  where: { tenantId, status: 'PUBLICADO', exigeCiencia: true },
-                  select: {
-                    id: true,
-                    ciencias: { where: { dataCiencia: { not: null } }, select: { usuarioId: true } },
-                  },
-                })
-                .catch(() => []),
-              prisma.user
-                .count({ where: { tenantId } })
-                .catch(() => 0),
-              prisma.fiorixFeriasPrevista
-                .findMany({
-                  where: {
-                    tenantId,
-                    dataInicioPrevista: { gte: startOfMonth, lte: next45Days },
-                  },
-                  select: {
-                    id: true,
-                    dataInicioPrevista: true,
-                    dias: true,
-                    usuario: { select: { name: true } },
-                  },
-                  orderBy: { dataInicioPrevista: 'asc' },
-                  take: 5,
-                })
-                .catch(() => []),
-              prisma.fiorixHolerite
-                .count({ where: { tenantId, ano: brtYear, mes: brtMonth } })
-                .catch(() => 0),
-              prisma.aprendaMaisTema
-                .count({ where: { tenantId, status: 'PUBLICADO' } })
-                .catch(() => 0),
+              canGestaoComunicados
+                ? prisma.fiorixComunicado
+                    .findMany({
+                      where: { tenantId, status: 'PUBLICADO', exigeCiencia: true },
+                      select: {
+                        id: true,
+                        ciencias: { where: { dataCiencia: { not: null } }, select: { usuarioId: true } },
+                      },
+                    })
+                    .catch(() => [])
+                : Promise.resolve([]),
+              canGestaoComunicados
+                ? prisma.user
+                    .count({ where: { tenantId } })
+                    .catch(() => 0)
+                : Promise.resolve(0),
+              canRhFerias
+                ? prisma.fiorixFeriasPrevista
+                    .findMany({
+                      where: {
+                        tenantId,
+                        dataInicioPrevista: { gte: startOfMonth, lte: next45Days },
+                      },
+                      select: {
+                        id: true,
+                        dataInicioPrevista: true,
+                        dias: true,
+                        usuario: { select: { name: true } },
+                      },
+                      orderBy: { dataInicioPrevista: 'asc' },
+                      take: 5,
+                    })
+                    .catch(() => [])
+                : Promise.resolve([]),
+              canRhHolerites
+                ? prisma.fiorixHolerite
+                    .count({ where: { tenantId, ano: brtYear, mes: brtMonth } })
+                    .catch(() => 0)
+                : Promise.resolve(0),
+              canAprendaMais
+                ? prisma.aprendaMaisTema
+                    .count({ where: { tenantId, status: 'PUBLICADO' } })
+                    .catch(() => 0)
+                : Promise.resolve(0),
             ]);
 
           const cienciasPendentesEquipe = comunicados.reduce((acc, c) => {
@@ -814,6 +847,10 @@ export async function loadMinhaMesaData(
             })),
             holeritesMesCount,
             temasAprendaMaisCount,
+            canGestaoComunicados,
+            canRhFerias,
+            canRhHolerites,
+            canAprendaMais,
           };
         })().catch(() => null)
       : Promise.resolve(null),
@@ -851,6 +888,9 @@ export async function loadMinhaMesaData(
             pendentes,
             respondidasMes,
             healthScore,
+            canAvaliacoes,
+            canEstatisticas,
+            canConfiguracoes,
           };
         })().catch(() => null)
       : Promise.resolve(null),
@@ -863,6 +903,7 @@ export async function loadMinhaMesaData(
     saudacao: getBrtGreeting(now),
     canRastreio,
     canMatricula,
+    canAgenda,
     shortcuts,
     pendencias,
     agenda,

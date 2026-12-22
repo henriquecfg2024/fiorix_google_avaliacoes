@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/prisma', () => ({ prisma: {} }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    $queryRawUnsafe: vi.fn().mockResolvedValue([]),
+    fiorixQualificacaoDossie: { groupBy: vi.fn().mockResolvedValue([]) },
+    fiorixQualificacaoModeloNota: { count: vi.fn().mockResolvedValue(0) },
+  },
+}));
 vi.mock('@/lib/aprenda-mais/http', () => ({ canUserAccessAprendaMais: vi.fn().mockResolvedValue(false) }));
 vi.mock('@/lib/nav-permissions/service', () => ({
   isRouteAllowedForUser: vi.fn().mockResolvedValue(true),
@@ -28,8 +34,11 @@ import {
   sortAndSummarizePendencias,
   type UnifiedPendenciaItem,
 } from '@/lib/pendencias/service';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   buildQuickShortcutsForPersona,
+  loadMinhaMesaData,
   resolveMinhaMesaPersona,
 } from '@/lib/minha-mesa/service';
 import { ALL_NAV_CATALOG_ITEMS } from '@/lib/nav-permissions/catalog';
@@ -221,6 +230,59 @@ describe('Fase 3 — Central de Pendências e Minha Mesa', () => {
       'prazos',
       'qualificacao_painel_oficial',
     ]);
+  });
+
+  it('respeita estritamente as permissões RBAC em todos os cards da tela INÍCIO', async () => {
+    const allowedClayton = ALL_NAV_CATALOG_ITEMS.filter((i) =>
+      ['qualificacao_registral_mesa', 'qualificacao_modelos_nota', 'qualificacao_base_ia'].includes(
+        i.id,
+      ),
+    );
+    const snap = await loadMinhaMesaData(
+      {
+        id: 'u-clayton',
+        tenantId: 't1',
+        name: 'Clayton Nobre',
+        email: 'clayton@7risp.com.br',
+        role: 'COLABORADOR',
+      } as never,
+      allowedClayton,
+    );
+
+    expect(snap.qualificacao?.canMesa).toBe(true);
+    expect(snap.qualificacao?.canModelos).toBe(true);
+    expect(snap.qualificacao?.canBaseIa).toBe(true);
+    expect(snap.qualificacao?.canPainelOficial).toBe(false);
+    expect(snap.qualificacao?.webriAguardandoPagamentoCount).toBe(0);
+    expect(snap.canAgenda).toBe(false);
+    expect(snap.rh).toBeNull();
+    expect(snap.operacao).toBeNull();
+    expect(snap.registral).toBeNull();
+    expect(snap.infra).toBeNull();
+    expect(snap.google).toBeNull();
+
+    // Mesmo ADMIN sem permissões de RH/Agenda não recebe cards proibidos
+    const adminSemRh = await loadMinhaMesaData(
+      {
+        id: 'u-admin',
+        tenantId: 't1',
+        name: 'Admin',
+        email: 'admin@7risp.com.br',
+        role: 'ADMIN',
+      } as never,
+      [],
+    );
+    expect(adminSemRh.rh).toBeNull();
+    expect(adminSemRh.qualificacao).toBeNull();
+    expect(adminSemRh.canAgenda).toBe(false);
+
+    // Trava estática no componente cliente contra vazamento de cards/links
+    const clientSource = readFileSync(
+      join(process.cwd(), 'src/components/minha-mesa/MinhaMesaClient.tsx'),
+      'utf8',
+    );
+    expect(clientSource).not.toContain('canPainelOficial || snapshot.qualificacao.canMesa');
+    expect(clientSource).toContain('const AgendaWidget = snapshot.canAgenda ?');
   });
 });
 

@@ -230,7 +230,11 @@ export function MinhaMesaClient({
           return (
             <Link
               key={srv.id}
-              href="/sistema/briefing-matinal"
+              href={
+                snapshot.infra!.canBriefingMatinal
+                  ? '/sistema/briefing-matinal'
+                  : '/sistema/operacoes'
+              }
               className={`rounded-xl border p-3 transition block min-w-0 space-y-1 ${serverBorderCls}`}
             >
               <div className="flex items-center justify-between gap-1.5">
@@ -393,9 +397,11 @@ export function MinhaMesaClient({
           )}
         </div>
         <div className="flex items-center gap-3">
-          <Link href="/sistema/briefing-matinal" className={cyanLinkCls}>
-            Briefing Matinal →
-          </Link>
+          {snapshot.infra.canBriefingMatinal && (
+            <Link href="/sistema/briefing-matinal" className={cyanLinkCls}>
+              Briefing Matinal →
+            </Link>
+          )}
           {snapshot.infra.canCentralOperacoes && (
             <Link href="/sistema/operacoes" className={cyanLinkCls}>
               Operações →
@@ -410,6 +416,18 @@ export function MinhaMesaClient({
       </div>
     </div>
   ) : null;
+
+  const operacaoTilesCount = snapshot.operacao
+    ? Number(snapshot.operacao.canPrazos || snapshot.operacao.canMetas) +
+      Number(snapshot.operacao.canRetornos) +
+      Number(snapshot.operacao.canCv)
+    : 0;
+  const operacaoGridCls =
+    operacaoTilesCount <= 1
+      ? 'grid-cols-1'
+      : operacaoTilesCount === 2
+        ? 'grid-cols-1 sm:grid-cols-2'
+        : 'grid-cols-1 sm:grid-cols-3';
 
   const OperacaoWidget = snapshot.operacao ? (
     <div className={`rounded-2xl border p-5 space-y-4 ${cardCls}`}>
@@ -429,96 +447,103 @@ export function MinhaMesaClient({
             <p className={`text-[11px] ${mutedCls}`}>Resumo operacional em tempo real</p>
           </div>
         </div>
-        {snapshot.operacao.canPrazos && (
-          <Link href="/bi" className={`text-xs whitespace-nowrap ${cyanLinkCls}`}>
+        {(snapshot.operacao.canPrazos || snapshot.operacao.canMetas) && (
+          <Link
+            href={snapshot.operacao.canPrazos ? '/bi' : '/bi/metas'}
+            className={`text-xs whitespace-nowrap ${cyanLinkCls}`}
+          >
             Ver Prazos →
           </Link>
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <Link
-          href={snapshot.operacao.canMetas ? '/bi/metas' : '/bi'}
-          title="Protocolos atualmente em andamento (não registrados e fora do Setor 11) com prazo excedido"
-          className={`group rounded-xl border p-3.5 transition block min-w-0 ${tileCls} ${
-            isDark ? 'hover:border-rose-400/40 hover:bg-white/[0.05]' : 'hover:border-rose-400/60 hover:bg-white'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-1.5">
-            <span className={`text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
-              Títulos em Atraso
-            </span>
-            <ArrowRight
-              className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
-            />
-          </div>
-          <div
-            className={`text-2xl font-black font-mono mt-1 leading-none ${
-              snapshot.operacao.atrasadosCount > 0
-                ? isDark ? 'text-rose-300' : 'text-rose-600'
-                : isDark ? 'text-emerald-300' : 'text-emerald-600'
+      <div className={`grid ${operacaoGridCls} gap-2.5`}>
+        {(snapshot.operacao.canPrazos || snapshot.operacao.canMetas) && (
+          <Link
+            href={snapshot.operacao.canMetas ? '/bi/metas' : '/bi'}
+            title="Protocolos atualmente em andamento (não registrados e fora do Setor 11) com prazo excedido"
+            className={`group rounded-xl border p-3.5 transition block min-w-0 ${tileCls} ${
+              isDark ? 'hover:border-rose-400/40 hover:bg-white/[0.05]' : 'hover:border-rose-400/60 hover:bg-white'
             }`}
           >
-            {snapshot.operacao.canPrazos || snapshot.operacao.canMetas
-              ? snapshot.operacao.atrasadosCount
-              : '—'}
-          </div>
-          <div className={`text-[11px] mt-1.5 leading-tight ${mutedCls}`}>
-            Em andamento fora do prazo
-          </div>
-        </Link>
+            <div className="flex items-center justify-between gap-1.5">
+              <span className={`text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
+                Títulos em Atraso
+              </span>
+              <ArrowRight
+                className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
+              />
+            </div>
+            <div
+              className={`text-2xl font-black font-mono mt-1 leading-none ${
+                snapshot.operacao.atrasadosCount > 0
+                  ? isDark ? 'text-rose-300' : 'text-rose-600'
+                  : isDark ? 'text-emerald-300' : 'text-emerald-600'
+              }`}
+            >
+              {snapshot.operacao.atrasadosCount}
+            </div>
+            <div className={`text-[11px] mt-1.5 leading-tight ${mutedCls}`}>
+              Em andamento fora do prazo
+            </div>
+          </Link>
+        )}
 
-        <Link
-          href="/bi/retornos"
-          title="Retornos internos entre setores registrados no mês atual"
-          className={`group rounded-xl border p-3.5 transition block min-w-0 ${tileCls} ${
-            isDark ? 'hover:border-amber-400/40 hover:bg-white/[0.05]' : 'hover:border-amber-400/60 hover:bg-white'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-1.5">
-            <span className={`text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
-              Retornos no Mês
-            </span>
-            <ArrowRight
-              className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
-            />
-          </div>
-          <div
-            className={`text-2xl font-black font-mono mt-1 leading-none ${
-              snapshot.operacao.retornosMesCount > 0
-                ? isDark ? 'text-amber-200' : 'text-amber-700'
-                : isDark ? 'text-emerald-300' : 'text-emerald-600'
+        {snapshot.operacao.canRetornos && (
+          <Link
+            href="/bi/retornos"
+            title="Retornos internos entre setores registrados no mês atual"
+            className={`group rounded-xl border p-3.5 transition block min-w-0 ${tileCls} ${
+              isDark ? 'hover:border-amber-400/40 hover:bg-white/[0.05]' : 'hover:border-amber-400/60 hover:bg-white'
             }`}
           >
-            {snapshot.operacao.canRetornos ? snapshot.operacao.retornosMesCount : '—'}
-          </div>
-          <div className={`text-[11px] mt-1.5 leading-tight ${mutedCls}`}>
-            Devoluções internas no mês
-          </div>
-        </Link>
+            <div className="flex items-center justify-between gap-1.5">
+              <span className={`text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
+                Retornos no Mês
+              </span>
+              <ArrowRight
+                className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
+              />
+            </div>
+            <div
+              className={`text-2xl font-black font-mono mt-1 leading-none ${
+                snapshot.operacao.retornosMesCount > 0
+                  ? isDark ? 'text-amber-200' : 'text-amber-700'
+                  : isDark ? 'text-emerald-300' : 'text-emerald-600'
+              }`}
+            >
+              {snapshot.operacao.retornosMesCount}
+            </div>
+            <div className={`text-[11px] mt-1.5 leading-tight ${mutedCls}`}>
+              Devoluções internas no mês
+            </div>
+          </Link>
+        )}
 
-        <Link
-          href={snapshot.operacao.canCvImpressao ? '/cartorio-virtual/impressao' : '/cartorio-virtual'}
-          title="Pedidos de certidões do Cartório Virtual que ainda aguardam verificação do escrevente"
-          className={`group rounded-xl border p-3.5 transition block min-w-0 ${tileCls} ${
-            isDark ? 'hover:border-cyan-400/40 hover:bg-white/[0.05]' : 'hover:border-cyan-500/60 hover:bg-white'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-1.5">
-            <span className={`text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
-              Cartório Virtual
-            </span>
-            <ArrowRight
-              className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
-            />
-          </div>
-          <div className={`text-2xl font-black font-mono mt-1 leading-none ${isDark ? 'text-cyan-200' : 'text-cyan-700'}`}>
-            {snapshot.operacao.canCv ? snapshot.operacao.cvPendentesCount : '—'}
-          </div>
-          <div className={`text-[11px] mt-1.5 leading-tight ${mutedCls}`}>
-            Sem verificação do escrevente
-          </div>
-        </Link>
+        {snapshot.operacao.canCv && (
+          <Link
+            href={snapshot.operacao.canCvImpressao ? '/cartorio-virtual/impressao' : '/cartorio-virtual'}
+            title="Pedidos de certidões do Cartório Virtual que ainda aguardam verificação do escrevente"
+            className={`group rounded-xl border p-3.5 transition block min-w-0 ${tileCls} ${
+              isDark ? 'hover:border-cyan-400/40 hover:bg-white/[0.05]' : 'hover:border-cyan-500/60 hover:bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className={`text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
+                Cartório Virtual
+              </span>
+              <ArrowRight
+                className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
+              />
+            </div>
+            <div className={`text-2xl font-black font-mono mt-1 leading-none ${isDark ? 'text-cyan-200' : 'text-cyan-700'}`}>
+              {snapshot.operacao.cvPendentesCount}
+            </div>
+            <div className={`text-[11px] mt-1.5 leading-tight ${mutedCls}`}>
+              Sem verificação do escrevente
+            </div>
+          </Link>
+        )}
       </div>
 
       {snapshot.operacao.topAtrasados.length > 0 ? (
@@ -571,215 +596,225 @@ export function MinhaMesaClient({
     </div>
   ) : null;
 
-  const QualificacaoWidget = snapshot.qualificacao ? (
-    <div className={`rounded-2xl border p-5 space-y-4 ${cardCls}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <div
-            className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
-              isDark
-                ? 'border-indigo-500/30 bg-indigo-500/15 text-indigo-300'
-                : 'border-indigo-200 bg-indigo-50 text-indigo-700'
-            }`}
-          >
-            <Scale className="h-4 w-4" />
-          </div>
-          <div>
-            <h2 className={`text-sm font-bold ${titleCls}`}>Qualificação Registral</h2>
-            <p className={`text-[11px] ${mutedCls}`}>
-              Mesa do Escrevente · Motor IA 7º RI · Base Jurídica & Acervo
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          {snapshot.qualificacao.canMesa && (
-            <Link href="/qualificacao-registral" className={indigoLinkCls}>
-              Abrir Mesa →
-            </Link>
-          )}
-          {snapshot.qualificacao.canPainelOficial && (
-            <Link href="/qualificacao-registral/painel-oficial" className={violetLinkCls}>
-              Painel do Oficial →
-            </Link>
-          )}
-        </div>
-      </div>
+  const qualificacaoCardsCount = snapshot.qualificacao
+    ? Number(snapshot.qualificacao.canMesa) +
+      Number(snapshot.qualificacao.canPainelOficial) +
+      Number(snapshot.qualificacao.canModelos) +
+      Number(snapshot.qualificacao.canBaseIa)
+    : 0;
+  const qualificacaoGridCls =
+    qualificacaoCardsCount <= 1
+      ? 'grid-cols-1'
+      : qualificacaoCardsCount === 2
+        ? 'grid-cols-1 sm:grid-cols-2'
+        : qualificacaoCardsCount === 3
+          ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {snapshot.qualificacao.canMesa && (
-          <Link
-            href="/qualificacao-registral"
-            className={`group rounded-xl border p-3.5 transition flex flex-col gap-2 min-w-0 ${tileCls} ${
-              isDark ? 'hover:border-indigo-400/45 hover:bg-white/[0.05]' : 'hover:border-indigo-400/70 hover:bg-white'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1.5">
-              <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
-                <FileCheck2 className="h-3.5 w-3.5 text-indigo-500" />
-                Mesa de Qualificação
-              </span>
-              <ArrowRight
-                className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
-              />
+  const QualificacaoWidget =
+    snapshot.qualificacao && qualificacaoCardsCount > 0 ? (
+      <div className={`rounded-2xl border p-5 space-y-4 ${cardCls}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                isDark
+                  ? 'border-indigo-500/30 bg-indigo-500/15 text-indigo-300'
+                  : 'border-indigo-200 bg-indigo-50 text-indigo-700'
+              }`}
+            >
+              <Scale className="h-4 w-4" />
             </div>
             <div>
-              <div className={`text-2xl font-black font-mono leading-none ${titleCls}`}>
-                {snapshot.qualificacao.totalPreAnalisados}
-              </div>
-              <div className={`text-[11px] mt-1 ${mutedCls}`}>pré-análises IA registradas</div>
+              <h2 className={`text-sm font-bold ${titleCls}`}>Qualificação Registral</h2>
+              <p className={`text-[11px] ${mutedCls}`}>
+                Mesa do Escrevente · Motor IA 7º RI · Base Jurídica & Acervo
+              </p>
             </div>
-            <div className="flex flex-wrap gap-1 pt-0.5">
-              <span
-                className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                  isDark
-                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
-                    : 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                }`}
-              >
-                Pré-Apto: {snapshot.qualificacao.preAptoCount}
-              </span>
-              <span
-                className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                  isDark
-                    ? 'border-amber-500/35 bg-amber-500/15 text-amber-200'
-                    : 'border-amber-300 bg-amber-50 text-amber-900'
-                }`}
-              >
-                Exig.: {snapshot.qualificacao.preExigenciaCount}
-              </span>
-              <span
-                className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                  isDark
-                    ? 'border-orange-500/35 bg-orange-500/15 text-orange-200'
-                    : 'border-orange-300 bg-orange-50 text-orange-900'
-                }`}
-              >
-                Visual: {snapshot.qualificacao.confVisualCount}
-              </span>
-              <span
-                className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                  snapshot.qualificacao.bloqueioCount > 0
-                    ? isDark
-                      ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
-                      : 'border-rose-300 bg-rose-50 text-rose-800'
-                    : isDark
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            {snapshot.qualificacao.canMesa && (
+              <Link href="/qualificacao-registral" className={indigoLinkCls}>
+                Abrir Mesa →
+              </Link>
+            )}
+            {snapshot.qualificacao.canPainelOficial && (
+              <Link href="/qualificacao-registral/painel-oficial" className={violetLinkCls}>
+                Painel do Oficial →
+              </Link>
+            )}
+          </div>
+        </div>
+
+        <div className={`grid ${qualificacaoGridCls} gap-3`}>
+          {snapshot.qualificacao.canMesa && (
+            <Link
+              href="/qualificacao-registral"
+              className={`group rounded-xl border p-3.5 transition flex flex-col gap-2 min-w-0 ${tileCls} ${
+                isDark ? 'hover:border-indigo-400/45 hover:bg-white/[0.05]' : 'hover:border-indigo-400/70 hover:bg-white'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
+                  <FileCheck2 className="h-3.5 w-3.5 text-indigo-500" />
+                  Mesa de Qualificação
+                </span>
+                <ArrowRight
+                  className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
+                />
+              </div>
+              <div>
+                <div className={`text-2xl font-black font-mono leading-none ${titleCls}`}>
+                  {snapshot.qualificacao.totalPreAnalisados}
+                </div>
+                <div className={`text-[11px] mt-1 ${mutedCls}`}>pré-análises IA registradas</div>
+              </div>
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                <span
+                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    isDark
                       ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
                       : 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                }`}
-              >
-                Bloq.: {snapshot.qualificacao.bloqueioCount}
-              </span>
-            </div>
-          </Link>
-        )}
-
-        {(snapshot.qualificacao.canPainelOficial || snapshot.qualificacao.canMesa) && (
-          <Link
-            href={
-              snapshot.qualificacao.canPainelOficial
-                ? '/qualificacao-registral/painel-oficial'
-                : '/qualificacao-registral'
-            }
-            className={`group rounded-xl border p-3.5 transition flex flex-col gap-2 min-w-0 ${tileCls} ${
-              isDark ? 'hover:border-amber-400/45 hover:bg-white/[0.05]' : 'hover:border-amber-400/70 hover:bg-white'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1.5">
-              <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
-                <ShieldCheck className="h-3.5 w-3.5 text-amber-500" />
-                Painel do Oficial & Fluxo
-              </span>
-              <ArrowRight
-                className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
-              />
-            </div>
-            <div>
-              <div
-                className={`text-2xl font-black font-mono leading-none ${
-                  snapshot.qualificacao.webriAguardandoPagamentoCount > 0
-                    ? isDark ? 'text-amber-300' : 'text-amber-700'
-                    : isDark ? 'text-emerald-300' : 'text-emerald-600'
-                }`}
-              >
-                {snapshot.qualificacao.webriAguardandoPagamentoCount}
+                  }`}
+                >
+                  Pré-Apto: {snapshot.qualificacao.preAptoCount}
+                </span>
+                <span
+                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    isDark
+                      ? 'border-amber-500/35 bg-amber-500/15 text-amber-200'
+                      : 'border-amber-300 bg-amber-50 text-amber-900'
+                  }`}
+                >
+                  Exig.: {snapshot.qualificacao.preExigenciaCount}
+                </span>
+                <span
+                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    isDark
+                      ? 'border-orange-500/35 bg-orange-500/15 text-orange-200'
+                      : 'border-orange-300 bg-orange-50 text-orange-900'
+                  }`}
+                >
+                  Visual: {snapshot.qualificacao.confVisualCount}
+                </span>
+                <span
+                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    snapshot.qualificacao.bloqueioCount > 0
+                      ? isDark
+                        ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
+                        : 'border-rose-300 bg-rose-50 text-rose-800'
+                      : isDark
+                        ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+                        : 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                  }`}
+                >
+                  Bloq.: {snapshot.qualificacao.bloqueioCount}
+                </span>
               </div>
-              <div className={`text-[11px] mt-1 ${mutedCls}`}>aguard. pagamento WebRI (BI)</div>
-            </div>
-            <div className={`text-[11px] leading-snug ${mutedCls}`}>
-              {snapshot.qualificacao.dossiesAprovadosCount} aprov. ·{' '}
-              {snapshot.qualificacao.dossiesDevolvidosCount} devolv. ·{' '}
-              {snapshot.qualificacao.dossiesEmAnaliseCount} em conferência
-            </div>
-            <div className={`mt-auto text-[11px] ${amberLinkCls}`}>
-              {snapshot.qualificacao.canPainelOficial
-                ? 'Abrir Painel do Oficial →'
-                : 'Ver Fila na Mesa →'}
-            </div>
-          </Link>
-        )}
+            </Link>
+          )}
 
-        {snapshot.qualificacao.canModelos && (
-          <Link
-            href="/qualificacao-registral/modelos-nota"
-            className={`group rounded-xl border p-3.5 transition flex flex-col gap-2 min-w-0 ${tileCls} ${
-              isDark ? 'hover:border-cyan-400/45 hover:bg-white/[0.05]' : 'hover:border-cyan-500/70 hover:bg-white'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1.5">
-              <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
-                <BookOpen className="h-3.5 w-3.5 text-cyan-500" />
-                Modelos de Nota & Acervo
-              </span>
-              <ArrowRight
-                className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
-              />
-            </div>
-            <div>
-              <div className={`text-2xl font-black font-mono leading-none ${isDark ? 'text-cyan-200' : 'text-cyan-700'}`}>
-                {snapshot.qualificacao.modelosNotaAtivosCount}
+          {snapshot.qualificacao.canPainelOficial && (
+            <Link
+              href="/qualificacao-registral/painel-oficial"
+              className={`group rounded-xl border p-3.5 transition flex flex-col gap-2 min-w-0 ${tileCls} ${
+                isDark ? 'hover:border-amber-400/45 hover:bg-white/[0.05]' : 'hover:border-amber-400/70 hover:bg-white'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
+                  <ShieldCheck className="h-3.5 w-3.5 text-amber-500" />
+                  Painel do Oficial
+                </span>
+                <ArrowRight
+                  className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
+                />
               </div>
-              <div className={`text-[11px] mt-1 ${mutedCls}`}>modelos curados ativos 7º RI</div>
-            </div>
-            <div className={`text-[11px] leading-snug ${mutedCls}`}>
-              {snapshot.qualificacao.acervoNotas7RiCount.toLocaleString('pt-BR')} notas históricas do acervo indexadas
-            </div>
-            <div className={`mt-auto text-[11px] ${cyanLinkCls}`}>Abrir Biblioteca →</div>
-          </Link>
-        )}
+              <div>
+                <div
+                  className={`text-2xl font-black font-mono leading-none ${
+                    snapshot.qualificacao.webriAguardandoPagamentoCount > 0
+                      ? isDark ? 'text-amber-300' : 'text-amber-700'
+                      : isDark ? 'text-emerald-300' : 'text-emerald-600'
+                  }`}
+                >
+                  {snapshot.qualificacao.webriAguardandoPagamentoCount}
+                </div>
+                <div className={`text-[11px] mt-1 ${mutedCls}`}>aguard. pagamento WebRI (BI)</div>
+              </div>
+              <div className={`text-[11px] leading-snug ${mutedCls}`}>
+                {snapshot.qualificacao.dossiesAprovadosCount} aprov. ·{' '}
+                {snapshot.qualificacao.dossiesDevolvidosCount} devolv. ·{' '}
+                {snapshot.qualificacao.dossiesEmAnaliseCount} em conferência
+              </div>
+              <div className={`mt-auto text-[11px] ${amberLinkCls}`}>
+                Abrir Painel do Oficial →
+              </div>
+            </Link>
+          )}
 
-        {snapshot.qualificacao.canBaseIa && (
-          <Link
-            href="/qualificacao-registral/base-ia"
-            className={`group rounded-xl border p-3.5 transition flex flex-col gap-2 min-w-0 ${tileCls} ${
-              isDark ? 'hover:border-violet-400/45 hover:bg-white/[0.05]' : 'hover:border-violet-400/70 hover:bg-white'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1.5">
-              <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
-                <Sparkles className="h-3.5 w-3.5 text-violet-500" />
-                Base Jurídica IA & Prompts
-              </span>
-              <ArrowRight
-                className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
-              />
-            </div>
-            <div>
-              <div className={`text-2xl font-black font-mono leading-none ${isDark ? 'text-violet-300' : 'text-violet-700'}`}>
-                {snapshot.qualificacao.promptsAtos7RiCount}
+          {snapshot.qualificacao.canModelos && (
+            <Link
+              href="/qualificacao-registral/modelos-nota"
+              className={`group rounded-xl border p-3.5 transition flex flex-col gap-2 min-w-0 ${tileCls} ${
+                isDark ? 'hover:border-cyan-400/45 hover:bg-white/[0.05]' : 'hover:border-cyan-500/70 hover:bg-white'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
+                  <BookOpen className="h-3.5 w-3.5 text-cyan-500" />
+                  Modelos de Nota & Acervo
+                </span>
+                <ArrowRight
+                  className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
+                />
               </div>
-              <div className={`text-[11px] mt-1 ${mutedCls}`}>prompts mestres de atos 7º RI</div>
-            </div>
-            <div className={`text-[11px] leading-snug ${mutedCls}`}>
-              {snapshot.qualificacao.normasAtivasCount} normas ·{' '}
-              {snapshot.qualificacao.chunksJuridicosTotal} trechos (
-              {snapshot.qualificacao.chunksVetorizadosCount} vetores)
-            </div>
-            <div className={`mt-auto text-[11px] ${violetLinkCls}`}>Consultar Base IA →</div>
-          </Link>
-        )}
+              <div>
+                <div className={`text-2xl font-black font-mono leading-none ${isDark ? 'text-cyan-200' : 'text-cyan-700'}`}>
+                  {snapshot.qualificacao.modelosNotaAtivosCount}
+                </div>
+                <div className={`text-[11px] mt-1 ${mutedCls}`}>modelos curados ativos 7º RI</div>
+              </div>
+              <div className={`text-[11px] leading-snug ${mutedCls}`}>
+                {snapshot.qualificacao.acervoNotas7RiCount.toLocaleString('pt-BR')} notas históricas do acervo indexadas
+              </div>
+              <div className={`mt-auto text-[11px] ${cyanLinkCls}`}>Abrir Biblioteca →</div>
+            </Link>
+          )}
+
+          {snapshot.qualificacao.canBaseIa && (
+            <Link
+              href="/qualificacao-registral/base-ia"
+              className={`group rounded-xl border p-3.5 transition flex flex-col gap-2 min-w-0 ${tileCls} ${
+                isDark ? 'hover:border-violet-400/45 hover:bg-white/[0.05]' : 'hover:border-violet-400/70 hover:bg-white'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
+                  <Sparkles className="h-3.5 w-3.5 text-violet-500" />
+                  Base Jurídica IA & Prompts
+                </span>
+                <ArrowRight
+                  className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
+                />
+              </div>
+              <div>
+                <div className={`text-2xl font-black font-mono leading-none ${isDark ? 'text-violet-300' : 'text-violet-700'}`}>
+                  {snapshot.qualificacao.promptsAtos7RiCount}
+                </div>
+                <div className={`text-[11px] mt-1 ${mutedCls}`}>prompts mestres de atos 7º RI</div>
+              </div>
+              <div className={`text-[11px] leading-snug ${mutedCls}`}>
+                {snapshot.qualificacao.normasAtivasCount} normas ·{' '}
+                {snapshot.qualificacao.chunksJuridicosTotal} trechos (
+                {snapshot.qualificacao.chunksVetorizadosCount} vetores)
+              </div>
+              <div className={`mt-auto text-[11px] ${violetLinkCls}`}>Consultar Base IA →</div>
+            </Link>
+          )}
+        </div>
       </div>
-    </div>
-  ) : null;
+    ) : null;
 
   const RegistralWidget = snapshot.registral ? (
     <div className={`rounded-2xl border p-5 space-y-3.5 ${cardCls}`}>
@@ -799,7 +834,11 @@ export function MinhaMesaClient({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div
+        className={`grid grid-cols-1 ${
+          snapshot.registral.canMapa && snapshot.registral.canReurb ? 'sm:grid-cols-2' : ''
+        } gap-3`}
+      >
         {snapshot.registral.canMapa && (
           <Link
             href={
@@ -847,6 +886,20 @@ export function MinhaMesaClient({
     </div>
   ) : null;
 
+  const rhTilesCount = snapshot.rh
+    ? (snapshot.rh.canGestaoComunicados ? 2 : 0) +
+      Number(snapshot.rh.canRhHolerites) +
+      Number(snapshot.rh.canAprendaMais)
+    : 0;
+  const rhGridCls =
+    rhTilesCount <= 1
+      ? 'grid-cols-1'
+      : rhTilesCount === 2
+        ? 'grid-cols-2'
+        : rhTilesCount === 3
+          ? 'grid-cols-1 sm:grid-cols-3'
+          : 'grid-cols-2 sm:grid-cols-4';
+
   const RhWidget = snapshot.rh ? (
     <div className={`rounded-2xl border p-5 space-y-4 ${cardCls}`}>
       <div className="flex items-center justify-between gap-2">
@@ -865,59 +918,71 @@ export function MinhaMesaClient({
             <p className={`text-[11px] ${mutedCls}`}>Ciências da equipe, férias e competência atual</p>
           </div>
         </div>
-        <Link href="/sistema/pessoas/comunicados" className={`text-xs whitespace-nowrap ${indigoLinkCls}`}>
-          Comunicados →
-        </Link>
+        {snapshot.rh.canGestaoComunicados && (
+          <Link href="/sistema/pessoas/comunicados" className={`text-xs whitespace-nowrap ${indigoLinkCls}`}>
+            Comunicados →
+          </Link>
+        )}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <Link
-          href="/sistema/pessoas/comunicados"
-          className={`rounded-xl border p-3 transition block ${tileCls} ${
-            isDark ? 'hover:border-indigo-400/40 hover:bg-white/[0.05]' : 'hover:border-indigo-400/60 hover:bg-white'
-          }`}
-        >
-          <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Vigentes</div>
-          <div className={`text-lg font-black font-mono mt-0.5 ${titleCls}`}>
-            {snapshot.rh.comunicadosVigentes}
-          </div>
-        </Link>
-        <Link
-          href="/sistema/pessoas/comunicados"
-          className={`rounded-xl border p-3 transition block ${tileCls} ${
-            isDark ? 'hover:border-amber-400/40 hover:bg-white/[0.05]' : 'hover:border-amber-400/60 hover:bg-white'
-          }`}
-        >
-          <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Ciências Equipe</div>
-          <div className={`text-lg font-black font-mono mt-0.5 ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
-            {snapshot.rh.cienciasPendentesEquipe}
-          </div>
-        </Link>
-        <Link
-          href="/sistema/pessoas/holerites"
-          className={`rounded-xl border p-3 transition block ${tileCls} ${
-            isDark ? 'hover:border-cyan-400/40 hover:bg-white/[0.05]' : 'hover:border-cyan-500/60 hover:bg-white'
-          }`}
-        >
-          <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Holerites (Mês)</div>
-          <div className={`text-lg font-black font-mono mt-0.5 ${isDark ? 'text-cyan-200' : 'text-cyan-700'}`}>
-            {snapshot.rh.holeritesMesCount}
-          </div>
-        </Link>
-        <Link
-          href="/aprenda-mais"
-          className={`rounded-xl border p-3 transition block ${tileCls} ${
-            isDark ? 'hover:border-emerald-400/40 hover:bg-white/[0.05]' : 'hover:border-emerald-500/60 hover:bg-white'
-          }`}
-        >
-          <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Aprenda Mais</div>
-          <div className={`text-lg font-black font-mono mt-0.5 ${isDark ? 'text-emerald-300' : 'text-emerald-600'}`}>
-            {snapshot.rh.temasAprendaMaisCount}
-          </div>
-        </Link>
-      </div>
+      {rhTilesCount > 0 && (
+        <div className={`grid ${rhGridCls} gap-2.5`}>
+          {snapshot.rh.canGestaoComunicados && (
+            <Link
+              href="/sistema/pessoas/comunicados"
+              className={`rounded-xl border p-3 transition block ${tileCls} ${
+                isDark ? 'hover:border-indigo-400/40 hover:bg-white/[0.05]' : 'hover:border-indigo-400/60 hover:bg-white'
+              }`}
+            >
+              <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Vigentes</div>
+              <div className={`text-lg font-black font-mono mt-0.5 ${titleCls}`}>
+                {snapshot.rh.comunicadosVigentes}
+              </div>
+            </Link>
+          )}
+          {snapshot.rh.canGestaoComunicados && (
+            <Link
+              href="/sistema/pessoas/comunicados"
+              className={`rounded-xl border p-3 transition block ${tileCls} ${
+                isDark ? 'hover:border-amber-400/40 hover:bg-white/[0.05]' : 'hover:border-amber-400/60 hover:bg-white'
+              }`}
+            >
+              <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Ciências Equipe</div>
+              <div className={`text-lg font-black font-mono mt-0.5 ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                {snapshot.rh.cienciasPendentesEquipe}
+              </div>
+            </Link>
+          )}
+          {snapshot.rh.canRhHolerites && (
+            <Link
+              href="/sistema/pessoas/holerites"
+              className={`rounded-xl border p-3 transition block ${tileCls} ${
+                isDark ? 'hover:border-cyan-400/40 hover:bg-white/[0.05]' : 'hover:border-cyan-500/60 hover:bg-white'
+              }`}
+            >
+              <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Holerites (Mês)</div>
+              <div className={`text-lg font-black font-mono mt-0.5 ${isDark ? 'text-cyan-200' : 'text-cyan-700'}`}>
+                {snapshot.rh.holeritesMesCount}
+              </div>
+            </Link>
+          )}
+          {snapshot.rh.canAprendaMais && (
+            <Link
+              href="/aprenda-mais"
+              className={`rounded-xl border p-3 transition block ${tileCls} ${
+                isDark ? 'hover:border-emerald-400/40 hover:bg-white/[0.05]' : 'hover:border-emerald-500/60 hover:bg-white'
+              }`}
+            >
+              <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Aprenda Mais</div>
+              <div className={`text-lg font-black font-mono mt-0.5 ${isDark ? 'text-emerald-300' : 'text-emerald-600'}`}>
+                {snapshot.rh.temasAprendaMaisCount}
+              </div>
+            </Link>
+          )}
+        </div>
+      )}
 
-      {snapshot.rh.feriasProximas.length > 0 && (
+      {snapshot.rh.canRhFerias && snapshot.rh.feriasProximas.length > 0 && (
         <div className={`space-y-1.5 border-t pt-3 ${dividerCls}`}>
           <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>
             Próximas férias previstas (45 dias)
@@ -1000,7 +1065,7 @@ export function MinhaMesaClient({
     </div>
   );
 
-  const AgendaWidget = (
+  const AgendaWidget = snapshot.canAgenda ? (
     <div className={`rounded-2xl border p-5 space-y-3.5 ${cardCls}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
@@ -1067,7 +1132,7 @@ export function MinhaMesaClient({
         </div>
       )}
     </div>
-  );
+  ) : null;
 
   const GoogleWidget = snapshot.google ? (
     <div className={`rounded-2xl border p-5 space-y-3.5 ${cardCls}`}>
@@ -1087,9 +1152,14 @@ export function MinhaMesaClient({
             <p className={`text-[11px] ${mutedCls}`}>Widget resumido · dados reais</p>
           </div>
         </div>
-        <Link href="/estatisticas" className={`text-xs whitespace-nowrap ${amberLinkCls}`}>
-          Ver painel completo →
-        </Link>
+        {(snapshot.google.canEstatisticas || snapshot.google.canAvaliacoes) && (
+          <Link
+            href={snapshot.google.canEstatisticas ? '/estatisticas' : '/avaliacoes'}
+            className={`text-xs whitespace-nowrap ${amberLinkCls}`}
+          >
+            Ver painel completo →
+          </Link>
+        )}
       </div>
 
       {!snapshot.google.isConnected && snapshot.google.totalReviews === 0 ? (
@@ -1101,9 +1171,11 @@ export function MinhaMesaClient({
           }`}
         >
           <span>Google ainda não conectado ou sem avaliações sincronizadas.</span>
-          <Link href="/configuracoes" className="font-bold underline">
-            Conectar Google →
-          </Link>
+          {snapshot.google.canConfiguracoes && (
+            <Link href="/configuracoes" className="font-bold underline">
+              Conectar Google →
+            </Link>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -1121,16 +1193,28 @@ export function MinhaMesaClient({
           </div>
           <div className={`rounded-xl border p-3 ${tileCls}`}>
             <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Pendentes</div>
-            <Link
-              href="/avaliacoes?status=PENDING"
-              className={`text-lg font-black font-mono mt-0.5 block hover:underline ${
-                snapshot.google.pendentes > 0
-                  ? isDark ? 'text-rose-300' : 'text-rose-600'
-                  : isDark ? 'text-emerald-300' : 'text-emerald-600'
-              }`}
-            >
-              {snapshot.google.pendentes}
-            </Link>
+            {snapshot.google.canAvaliacoes ? (
+              <Link
+                href="/avaliacoes?status=PENDING"
+                className={`text-lg font-black font-mono mt-0.5 block hover:underline ${
+                  snapshot.google.pendentes > 0
+                    ? isDark ? 'text-rose-300' : 'text-rose-600'
+                    : isDark ? 'text-emerald-300' : 'text-emerald-600'
+                }`}
+              >
+                {snapshot.google.pendentes}
+              </Link>
+            ) : (
+              <div
+                className={`text-lg font-black font-mono mt-0.5 ${
+                  snapshot.google.pendentes > 0
+                    ? isDark ? 'text-rose-300' : 'text-rose-600'
+                    : isDark ? 'text-emerald-300' : 'text-emerald-600'
+                }`}
+              >
+                {snapshot.google.pendentes}
+              </div>
+            )}
           </div>
           <div className={`rounded-xl border p-3 ${tileCls}`}>
             <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Resp. (Mês)</div>
@@ -1143,7 +1227,7 @@ export function MinhaMesaClient({
     </div>
   ) : null;
 
-  const ShortcutsWidget = (
+  const ShortcutsWidget = snapshot.shortcuts.length > 0 ? (
     <div className={`rounded-2xl border p-5 space-y-3.5 ${cardCls}`}>
       <div className="flex items-center gap-2">
         <Sparkles className={`h-4 w-4 ${isDark ? 'text-cyan-400' : 'text-cyan-700'}`} />
@@ -1171,7 +1255,20 @@ export function MinhaMesaClient({
         ))}
       </div>
     </div>
-  );
+  ) : null;
+
+  const renderPairRow = (left: React.ReactNode, right: React.ReactNode) => {
+    if (!left && !right) return null;
+    if (left && right) {
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {left}
+          {right}
+        </div>
+      );
+    }
+    return <div className="grid grid-cols-1 gap-6">{left || right}</div>;
+  };
 
   return (
     <div className={`min-h-screen relative overflow-hidden pb-12 transition-colors ${pageBg}`}>
@@ -1350,10 +1447,7 @@ export function MinhaMesaClient({
         {snapshot.persona === 'COLABORADOR' && (
           <div className="space-y-6">
             {QualificacaoWidget}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {PendenciasWidget}
-              {AgendaWidget}
-            </div>
+            {renderPairRow(PendenciasWidget, AgendaWidget)}
             {ShortcutsWidget}
           </div>
         )}
@@ -1362,25 +1456,16 @@ export function MinhaMesaClient({
           <div className="space-y-6">
             {RhWidget}
             {QualificacaoWidget}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {PendenciasWidget}
-              {AgendaWidget}
-            </div>
+            {renderPairRow(PendenciasWidget, AgendaWidget)}
             {ShortcutsWidget}
           </div>
         )}
 
         {snapshot.persona === 'GESTOR' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {OperacaoWidget}
-              {PendenciasWidget}
-            </div>
+            {renderPairRow(OperacaoWidget, PendenciasWidget)}
             {QualificacaoWidget}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {RegistralWidget}
-              {AgendaWidget}
-            </div>
+            {renderPairRow(RegistralWidget, AgendaWidget)}
             {GoogleWidget}
             {ShortcutsWidget}
           </div>
@@ -1388,19 +1473,10 @@ export function MinhaMesaClient({
 
         {snapshot.persona === 'ADMIN_MASTER' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {InfraWidget}
-              {OperacaoWidget}
-            </div>
+            {renderPairRow(InfraWidget, OperacaoWidget)}
             {QualificacaoWidget}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {RegistralWidget}
-              {RhWidget}
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {PendenciasWidget}
-              {AgendaWidget}
-            </div>
+            {renderPairRow(RegistralWidget, RhWidget)}
+            {renderPairRow(PendenciasWidget, AgendaWidget)}
             {GoogleWidget}
             {ShortcutsWidget}
           </div>
