@@ -261,6 +261,7 @@ export interface QualificacaoWebriResumoFilaDTO {
   dtExpiraPrn: string | null;
   dtDevolucao: string | null;
   dataUltimoRegistro: string | null;
+  matriculasWebri?: string[];
 }
 
 export interface QualificacaoWebriWorkflowResumoFilaDTO {

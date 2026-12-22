@@ -683,16 +683,16 @@ export async function executarPreQualificacaoPorProtocolo(params: {
 
   const dossie = dossieRes.data.dossie;
   let contraditorioWebri: QualificacaoContraditorioWebriDTO | null = null;
+  const protoRaw =
+    dossie.processo.numeroProtocoloExterno ||
+    dossie.processo.protocoloLocal ||
+    null;
 
-  if (params.incluirWebri !== false && dossie.matriculas.length > 0) {
+  if (params.incluirWebri !== false && (dossie.matriculas.length > 0 || Boolean(protoRaw))) {
     const ultimosAtosSiplania: Record<string, number | null> = {};
     for (const m of dossie.matriculas) {
       ultimosAtosSiplania[m.numeroMatricula] = m.ultimoAtoSequencia ?? null;
     }
-    const protoRaw =
-      dossie.processo.numeroProtocoloExterno ||
-      dossie.processo.protocoloLocal ||
-      null;
     const webriRes = await consultarContraditorioWebriViaConnector({
       tenantId: params.tenantId,
       userId: params.userId,
@@ -704,6 +704,29 @@ export async function executarPreQualificacaoPorProtocolo(params: {
 
     if (webriRes?.ok && webriRes.data?.contraditorioWebri) {
       contraditorioWebri = webriRes.data.contraditorioWebri;
+      if (
+        dossie.matriculas.length === 0 &&
+        Array.isArray(contraditorioWebri.matriculasConsultadas) &&
+        contraditorioWebri.matriculasConsultadas.length > 0
+      ) {
+        const descobertas = contraditorioWebri.matriculasConsultadas.map((num) => String(num));
+        dossie.matriculas = descobertas.map((numeroMatricula, idx) => ({
+          numeroMatricula,
+          matriculaId: null,
+          ordem: idx,
+          origem: 'webri_ao_vivo',
+          ultimoAtoSequencia: null,
+          ultimoAtoNumeroTipo: null,
+          totalAtos: null,
+          ultimoAtoSequenciaWebri: null,
+          dataConsultaWebri: contraditorioWebri?.consultadoEm ?? null,
+          titulares: [],
+          indisponibilidadesAtivas: [],
+          indisponibilidadesBaixadas: [],
+          filiacoes: [],
+        }));
+        dossie.processo.matriculas = descobertas;
+      }
     }
   }
 

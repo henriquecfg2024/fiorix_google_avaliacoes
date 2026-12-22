@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.51 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.52 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -64,7 +64,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     protection:
       'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED + WITH (NOLOCK) + LOCK_TIMEOUT 2000 ms',
     notes:
-      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões/WEBRI. Além da Pesquisa Registral e REURB, o adaptador webri-contraditorio-readonly.ts (job qualificacao_contraditorio_webri, OTA v2.6.51) lê via Index Seek exclusivamente tabelas já autorizadas (tblWRIRecepcao incluindo colunas financeiras de depósito/saldo/custas, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal, tblWRIAtos, tblWRIAtosTitulos e tblWRIVersoesExtratos — zero novos GRANTs). Em 22/12/2026 foi liberado GRANT SELECT adicional estritamente somente leitura em dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos (SELECT=1, INSERT/UPDATE/DELETE=0) para conferência e aprendizado contínuo de atos da Qualificação Registral. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
+      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões/WEBRI. Além da Pesquisa Registral e REURB, o adaptador webri-contraditorio-readonly.ts (job qualificacao_contraditorio_webri / descoberta universal de matrículas em 4 camadas, OTA v2.6.52) lê via Index Seek exclusivamente tabelas já autorizadas (tblWRIRecepcao incluindo colunas financeiras de depósito/saldo/custas, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal, tblWRIImovel para fallback de SQL único 1..3 matrículas, tblWRIAtos, tblWRIAtosTitulos e tblWRIVersoesExtratos — zero novos GRANTs). Em 22/12/2026 foi liberado GRANT SELECT adicional estritamente somente leitura em dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos (SELECT=1, INSERT/UPDATE/DELETE=0) para conferência e aprendizado contínuo de atos da Qualificação Registral. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
   },
   {
     id: 'gov-siplania-ro',
@@ -123,6 +123,54 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-22-srvsql-descoberta-universal-matriculas-v2652',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'OTA v2.6.52: Motor Universal em 4 Camadas para Descoberta e Saneamento de Matrículas LV2 (Todas as Prenotações)',
+    implementedAt: '2026-12-22',
+    connectorVersion: 'v2.6.52',
+    summarySimple:
+      'Publicamos a atualização OTA v2.6.52 do FIORIX Connector para eliminar casos como a prenotação 652771 (Matrícula 42212), onde o robô do SiplanIA deixava a lista de matrículas vazia ou lia o número truncado/errado por OCR. Agora o FIORIX cruza 4 fontes somente leitura em ordem de autoridade (WebRI oficial → SiplanIA saneado → SQL municipal SP → texto OCR/PDF validado no WebRI) em todas as prenotações, e ainda permite pesquisar na fila pelo número da matrícula.',
+    problemBefore:
+      'Na prenotação 652771, o robô do SiplanIA marcou o PDF de VVR (37_VALOR_VENAL_REFERENCIA_2026_56389823.pdf) como is_titulo = true, classificou a natureza como "Certidão" e leu apenas 1 página do traslado real, deixando recepcao_processo_matriculas vazio apesar da Matrícula 42212 (CNM 124594.2.0042212-53) já estar vinculada no SRVSQL\\WEBRI. Auditoria em produção revelou o mesmo problema em 451 de 500 protocolos abertos sem vínculo no SiplanIA (90,2%) — sendo 329 já concluídos pelo robô — além de 11 de 200 protocolos (5,5%) com matrículas truncadas/erradas no OCR (ex.: 654222: "59" vs "59341"; 654165: "29245" vs "28245"; 654166: "339, 311" vs "157219").',
+    solutionApplied:
+      '1) Criado fiorix-connector/src/db/matricula-discovery.ts (motor puro em 4 camadas): normalização segura (rejeita CNJ de 32 dígitos do RCPN, SQL/CPF/CNPJ), extração estruturada, extração SQL SP (11 dígitos), parser textual de matrículas do 7º RI/SP (com proteção contra outro cartório/UF, CNM != 124594, registro anterior e sem descartar tabelião de outra cidade de SP como Santo André) e conciliação com saneamento de truncamento, distância de Hamming = 1 e números curtos sem Gêmeo real. 2) Adicionados 4 helpers 100% Read-Only em webri-contraditorio-readonly.ts (tblWRITitulosReal + tblWRIAtosTitulos + tblWRIImovel com trava anti-área-maior 1..3 mats + existência em tblWRIReal + busca reversa de protocolos por matrícula) e query paralela matriculasWebri em consultarSituacaoLoteWebriReadOnly (zero novos GRANTs). 3) Integrado em siplania-qualificacao-readonly.ts e document-worker.ts (incluindo fallback seguro de leitura direta de PDF de título <= 15 MB no SRVFILES quando OCR <= 2 págs e busca reversa por matrícula na fila). 4) App web fiorix atualizado: Painel 1 prioriza traslado/escritura quando is_titulo for documento fiscal auxiliar; Painel 2 mescla matrículas do WebRI ao vivo, abre o .KEN automaticamente e mostra a origem de cada matrícula; pre-analise-server.ts consulta WebRI mesmo com lista inicial vazia. 5) Publicada release OTA v2.6.52 (SHA-256: 3c57a39874a1226582347e3dd2578d90dd34c2a9975972632d67e7da827f8d74 · 6.417 KB / 1.278 KB gzip).',
+    metricBefore:
+      '451/500 protocolos abertos sem matrícula no SiplanIA (incluindo 652771 / Mat. 42212) · 11/200 protocolos com OCR truncado ou errado (ex.: 59, 54, 14504, 29245, 339, 311) · Painel 1 abria PDF de VVR na 652771',
+    metricAfter:
+      '7/7 casos reais validados ao vivo (100%): 652771 -> [42212] (142 ms), 654222 -> [59341] (37 ms, descartou 59), 654166 -> [157219] (40 ms, descartou 339/311), 654179 -> [238595, 238616] (50 ms), 654288 -> [65628 via SQL] (207 ms), 654228 Cuiabá/MT -> [] (29 ms), 653971 Aparecida/SP -> [] (20 ms) · Lote 100 protos em 28 ms',
+    impactBadge: 'OTA v2.6.52 · 451/500 Recuperados · 0 Novos GRANTs',
+    technicalDetails:
+      'Validação ao vivo contra SRVSQL\\WEBRI e SRVSIPLANIA\\SiplanIA em 22/12/2026 (100% somente leitura, READ UNCOMMITTED, WITH (NOLOCK), LOCK_TIMEOUT 2000). Regra anti-falso-positivo validada com CNM de outro cartório (063792.2.0035891-44 em Cuiabá/MT), erro de OCR sem "de" ("Registro Imóveis de Aparecida - SP") e exame_matricula_referencia vazio (total_atos=0, ultimo_ato_sequencia=null). Pacote OTA publicado em fiorix/src/lib/connector/release-artifact/manifest.json.',
+    commandsSnippet: `-- Camada 1 (WebRI oficial em lote para 100 protocolos, ~28 ms):
+SET NOCOUNT ON; SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; SET LOCK_TIMEOUT 2000;
+SELECT DISTINCT tr.FK_tblWRIRecepcaoRecepcao AS protocolo, r.PK_Num_Livro AS matricula
+FROM dbo.tblWRITitulosReal tr WITH (NOLOCK)
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = tr.FK_tblWRIReal_Id
+WHERE tr.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND tr.FK_tblWRIRecepcaoRecepcao IN (@P0, ...)
+  AND r.FK_tblWRILivro_Id = 2 AND r.PK_Num_Livro > 0
+UNION
+SELECT DISTINCT at.FK_tblWRIRecepcaoRecepcao AS protocolo, r.PK_Num_Livro AS matricula
+FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)
+INNER JOIN dbo.tblWRIAtos a WITH (NOLOCK) ON a.PK_Id = at.FK_tblWRIAtos_Id
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = a.FK_tblWRIReal_Id
+WHERE at.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND at.FK_tblWRIRecepcaoRecepcao IN (@P0, ...)
+  AND r.FK_tblWRILivro_Id = 2 AND r.PK_Num_Livro > 0;
+-- Camada 3 (SQL municipal SP -> tblWRIImovel, aceita somente 1..3 mats por SQL):
+-- SELECT DISTINCT ..., r.PK_Num_Livro FROM dbo.tblWRIImovel i WITH (NOLOCK)
+-- INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.FK_tblWRIImovelBase_Id = i.FK_tblWRIImovelBase_Id
+-- WHERE i.Contribuinte IN (@S0, ...) AND r.FK_tblWRILivro_Id = 2 AND r.LivroEncerradoData IS NULL;`,
+    rollbackPlan:
+      'Reverter o commit da release v2.6.52 em fiorix/src/lib/connector/release-artifact/ (voltando target_version para v2.6.51) e no repositório fiorix-connector; zero alterações estruturais ou de permissão foram aplicadas no SRVSQL, SRVFILES ou SRVSIPLANIA.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-22T21:40:00.000Z',
+  },
   {
     id: 'imp-2026-12-22-srvsql-filtro-minutas-nao-registradas-tblwriatos',
     source: 'OFICIAL_CODIGO',

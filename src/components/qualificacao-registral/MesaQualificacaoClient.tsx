@@ -332,6 +332,47 @@ function formatarResumoFalhaRobo(falha: QualificacaoRoboFalhaDTO | null | undefi
   };
 }
 
+const REGEX_DOC_AUXILIAR_FISCAL_CIVIL =
+  /VALOR_VENAL|VVR|BOLETO|GUIA|ITBI|ITCMD|DADOS_CADASTRAIS|OBITO|NASCIMENTO|CASAMENTO|PROCURAC/i;
+const REGEX_DOC_TITULO_PRINCIPAL =
+  /TRASLADO|ESCRITURA|CONTRATO|INSTRUMENTO|FORMAL|CARTA_DE_SENTENCA|MINUTA|PARTILHA|QUITAC/i;
+
+function escolherDocumentoPrincipal(docs: QualificacaoDocumentoDTO[]): QualificacaoDocumentoDTO {
+  const marcado = docs.find((d) => d.isTitulo);
+  if (marcado && !REGEX_DOC_AUXILIAR_FISCAL_CIVIL.test(marcado.nomeArquivo || '')) {
+    return marcado;
+  }
+  const pdfTituloReal = docs.find(
+    (d) =>
+      /\.pdf$/i.test(d.nomeArquivo || d.caminhoArquivo || '') &&
+      REGEX_DOC_TITULO_PRINCIPAL.test(d.nomeArquivo || '') &&
+      !REGEX_DOC_AUXILIAR_FISCAL_CIVIL.test(d.nomeArquivo || ''),
+  );
+  if (pdfTituloReal) return pdfTituloReal;
+  return marcado ?? docs[0];
+}
+
+function matriculaOrigemMeta(origem: string | null | undefined): {
+  tooltip: string;
+  badge: string | null;
+} {
+  switch (String(origem || '').toLowerCase()) {
+    case 'webri+siplania':
+      return { tooltip: 'Confirmada no WebRI e no SiplanIA', badge: null };
+    case 'webri_vinculo':
+    case 'webri_ato':
+    case 'webri_ao_vivo':
+      return { tooltip: 'Recuperada automaticamente pelo vínculo oficial no WebRI', badge: 'WebRI' };
+    case 'webri_sql':
+      return { tooltip: 'Localizada no WebRI via SQL/Contribuinte municipal SP', badge: 'SQL' };
+    case 'ocr_titulo_webri':
+    case 'pdf_titulo_webri':
+      return { tooltip: 'Extraída do texto do título e validada no Livro 2 do WebRI', badge: 'Texto' };
+    default:
+      return { tooltip: origem ? `Origem: ${origem}` : 'Matrícula vinculada', badge: null };
+  }
+}
+
 export function MesaQualificacaoClient({
   tenantNome,
   currentUserId = '',
@@ -609,6 +650,7 @@ export function MesaQualificacaoClient({
   const kenAbortRef = useRef<AbortController | null>(null);
   const kenReqIdRef = useRef(0);
   const webriReqSeqRef = useRef(0);
+  const carregarMatriculaKenRef = useRef<((numeroMatricula: string, forceFresh?: boolean) => Promise<void>) | null>(null);
 
   const carregarModelosNota = useCallback(async () => {
     if (modelosNotaCarregados || loadingModelosNota) return;
@@ -869,8 +911,50 @@ export function MesaQualificacaoClient({
           );
           return;
         }
-        setContraditorioWebri(body.contraditorioWebri as QualificacaoContraditorioWebriDTO);
+        const webriLoaded = body.contraditorioWebri as QualificacaoContraditorioWebriDTO;
+        setContraditorioWebri(webriLoaded);
         setMostrarTodosConcorrentes(false);
+        if (
+          Array.isArray(webriLoaded.matriculasConsultadas) &&
+          webriLoaded.matriculasConsultadas.length > 0 &&
+          activeProcessoIdRef.current === targetDossie.processo.id
+        ) {
+          const descobertas = webriLoaded.matriculasConsultadas.map((num) => String(num));
+          setDossie((prev) => {
+            if (!prev || prev.processo.id !== targetDossie.processo.id) return prev;
+            const existentes = new Set(
+              prev.matriculas.map((m) => String(m.numeroMatricula).replace(/\D+/g, '')),
+            );
+            const faltantes = descobertas.filter((num) => !existentes.has(num));
+            if (faltantes.length === 0) return prev;
+            const extras = faltantes.map((numeroMatricula, idx) => ({
+              numeroMatricula,
+              matriculaId: null,
+              ordem: prev.matriculas.length + idx,
+              origem: 'webri_ao_vivo',
+              ultimoAtoSequencia: null,
+              ultimoAtoNumeroTipo: null,
+              totalAtos: null,
+              ultimoAtoSequenciaWebri: null,
+              dataConsultaWebri: webriLoaded.consultadoEm ?? null,
+              titulares: [],
+              indisponibilidadesAtivas: [],
+              indisponibilidadesBaixadas: [],
+              filiacoes: [],
+            }));
+            return {
+              ...prev,
+              matriculas: [...prev.matriculas, ...extras],
+              processo: {
+                ...prev.processo,
+                matriculas: Array.from(new Set([...prev.processo.matriculas, ...faltantes])),
+              },
+            };
+          });
+          if (targetDossie.matriculas.length === 0) {
+            void carregarMatriculaKenRef.current?.(descobertas[0], false);
+          }
+        }
       } catch {
         if (reqId !== webriReqSeqRef.current) return;
         setErroContraditorioWebri(
@@ -1203,6 +1287,10 @@ export function MesaQualificacaoClient({
     }
   }, []);
 
+  useEffect(() => {
+    carregarMatriculaKenRef.current = carregarMatriculaKen;
+  }, [carregarMatriculaKen]);
+
   const deepLinkHandledRef = useRef(false);
 
   const abrirDossiePorId = useCallback(
@@ -1344,8 +1432,7 @@ export function MesaQualificacaoClient({
         setDossie(loaded);
         void revalidarContraditorioWebri(loaded);
         if (loaded.documentos.length > 0) {
-          const docPrincipal =
-            loaded.documentos.find((d) => d.isTitulo) ?? loaded.documentos[0];
+          const docPrincipal = escolherDocumentoPrincipal(loaded.documentos);
           selecionarDocumento(docPrincipal);
         }
         if (loaded.matriculas.length > 0) {
@@ -4608,18 +4695,25 @@ export function MesaQualificacaoClient({
                       <div className="flex flex-wrap items-center gap-1.5">
                         {dossie.matriculas.map((mat) => {
                           const active = selectedMatriculaNum === mat.numeroMatricula;
+                          const origMeta = matriculaOrigemMeta(mat.origem);
                           return (
                             <button
                               key={mat.numeroMatricula}
                               type="button"
+                              title={origMeta.tooltip}
                               onClick={() => void carregarMatriculaKen(mat.numeroMatricula, false)}
-                              className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                              className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
                                 active
                                   ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200'
                                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
                               }`}
                             >
-                              Mat. {mat.numeroMatricula}
+                              <span>Mat. {mat.numeroMatricula}</span>
+                              {origMeta.badge && (
+                                <span className="rounded bg-emerald-100 px-1 py-0.2 font-sans text-[9px] font-bold uppercase tracking-wide text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                                  {origMeta.badge}
+                                </span>
+                              )}
                             </button>
                           );
                         })}
