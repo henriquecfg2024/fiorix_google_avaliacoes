@@ -12,7 +12,10 @@ import {
   validarCitacoesClosedBook,
   type FiorixIaChunkCitacaoDTO,
 } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
-import { buscarBaseVetorialHibrida } from '@/lib/qualificacao-registral/fiorix-ia-engine';
+import {
+  buscarAcervoNotasDevolutivas7Ri,
+  buscarBaseVetorialHibrida,
+} from '@/lib/qualificacao-registral/fiorix-ia-engine';
 import { listarModelosNotaTenant } from '@/lib/qualificacao-registral/modelos-nota-server';
 import { extrairExtratoContraditorio } from '@/lib/qualificacao-registral/partes-extrato-parser';
 import {
@@ -113,19 +116,21 @@ export async function executarPreAnaliseAssistida(params: {
     modelosBiblioteca,
   });
 
-  // 2) Busca híbrida na Base Jurídica IA (inclui Entendimentos 7º RI / 1ª VRP-SP / CSM-SP)
+  // 2) Busca paralela na Base Jurídica IA e no acervo real anonimizado (W:\DEVOLUCAO)
   let modoBuscaBaseIa: 'HIBRIDO_PGVECTOR_RRF' | 'FTS_DETERMINISTICO' = 'FTS_DETERMINISTICO';
   let chunks: FiorixIaChunkCitacaoDTO[] = [];
-  try {
-    const search = await buscarBaseVetorialHibrida({
+  const [searchRes, acervoRes] = await Promise.all([
+    buscarBaseVetorialHibrida({
       consulta: base.consultaBaseIaSugerida,
       limite: 8,
-    });
-    modoBuscaBaseIa = search.modoBusca;
-    chunks = search.chunks;
-  } catch {
-    chunks = [];
-  }
+    }).catch(() => ({ modoBusca: 'FTS_DETERMINISTICO' as const, chunks: [] as FiorixIaChunkCitacaoDTO[] })),
+    buscarAcervoNotasDevolutivas7Ri({
+      consulta: base.consultaBaseIaSugerida,
+      limite: 4,
+    }).catch(() => ({ modoBusca: 'FTS_DETERMINISTICO' as const, hits: [] })),
+  ]);
+  modoBuscaBaseIa = searchRes.modoBusca;
+  chunks = searchRes.chunks;
 
   // 3) Síntese determinística padrão
   const fallback = buildFallbackSintese(base);
@@ -403,6 +408,7 @@ ${contextBlock}`;
     sinteseExecutiva,
     proximosPassos,
     fontesVerificadas,
+    precedentesAcervo7Ri: acervoRes.hits,
     avisoVigencia:
       'Conferir vigência normativa atual na fonte oficial antes de emitir Nota Devolutiva ou aprovar o registro.',
     duracaoMs,

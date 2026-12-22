@@ -115,6 +115,10 @@ export interface ManualQueueReference {
   referencia: string;
   orgao: string;
   motivo: string;
+  tipoSugerido?: string;
+  esferaSugerida?: 'FEDERAL' | 'ESTADUAL' | 'MUNICIPAL' | 'CORREGEDORIA' | 'CNJ';
+  tituloSugerido?: string;
+  ementaSugerida?: string;
 }
 
 /**
@@ -125,27 +129,47 @@ export const RADAR_MANUAL_QUEUE_REFERENCES: readonly ManualQueueReference[] = [
   {
     referencia: 'Resolução do Senado — Alíquota de Referência 2027 (origem PRS 76/2026)',
     orgao: 'Senado Federal',
-    motivo: 'Aguarda confirmação da URL oficial promulgada em legis.senado.leg.br / DOU.',
+    motivo: 'Aguarda publicação oficial e confirmação do link no portal do Senado Federal / DOU.',
+    tipoSugerido: 'RESOLUCAO_SENADO',
+    esferaSugerida: 'FEDERAL',
+    tituloSugerido: 'Resolução do Senado — Alíquota de Referência 2027 (origem PRS 76/2026)',
+    ementaSugerida: 'Define a alíquota de referência aplicável em 2027 no âmbito da Reforma Tributária (origem PRS 76/2026).',
   },
   {
     referencia: 'Atos normativos da RFB sobre CBS e cronograma do split payment',
     orgao: 'Receita Federal do Brasil',
-    motivo: 'Aguarda seleção e confirmação das INs/Portarias específicas em normas.receita.fazenda.gov.br.',
+    motivo: 'Aguarda publicação e seleção das Instruções Normativas e Portarias específicas da Receita Federal.',
+    tipoSugerido: 'IN_RFB',
+    esferaSugerida: 'FEDERAL',
+    tituloSugerido: 'Atos normativos da RFB sobre CBS e cronograma do split payment',
+    ementaSugerida: 'Regulamenta obrigações acessórias da CBS e cronograma de implantação do split payment.',
   },
   {
     referencia: 'Resoluções do Comitê Gestor do IBS (CGIBS)',
     orgao: 'CGIBS',
-    motivo: 'Domínio oficial dedicado ainda fora da allowlist fixa até confirmação institucional.',
+    motivo: 'Aguarda definição do portal oficial dedicado do Comitê Gestor do IBS para monitoramento automático.',
+    tipoSugerido: 'RESOLUCAO_CGIBS',
+    esferaSugerida: 'FEDERAL',
+    tituloSugerido: 'Resoluções do Comitê Gestor do IBS (CGIBS)',
+    ementaSugerida: 'Normas operacionais do Comitê Gestor do IBS com impacto nas rotinas fiscais e emolumentos.',
   },
   {
     referencia: 'Leis Complementares posteriores da Reforma Tributária',
-    orgao: 'Congresso Nacional / Planalto',
-    motivo: 'Inclusão após promulgação oficial e validação jurídica humana (A_VALIDAR).',
+    orgao: 'Congresso Nacional',
+    motivo: 'Inclusão após promulgação oficial e conferência jurídica pela equipe do 7º RI.',
+    tipoSugerido: 'LC',
+    esferaSugerida: 'FEDERAL',
+    tituloSugerido: 'Leis Complementares posteriores da Reforma Tributária',
+    ementaSugerida: 'Regulamentações complementares supervenientes à LC nº 214/2025.',
   },
   {
     referencia: 'NSCGJ-SP Tomo II, Cap. XX e Provimentos CNJ pertinentes',
     orgao: 'TJSP / CNJ',
-    motivo: 'Atos em formato consolidado/PDF ou alteração de layouts DICOGE/Selo Digital (02/01/2027) para curadoria manual.',
+    motivo: 'Normas consolidadas em PDF ou alterações de layout DICOGE/Selo Digital para inclusão manual.',
+    tipoSugerido: 'PROVIMENTO_CGJSP',
+    esferaSugerida: 'CORREGEDORIA',
+    tituloSugerido: 'NSCGJ-SP Tomo II, Cap. XX e Provimentos CNJ pertinentes',
+    ementaSugerida: 'Atualizações nas Normas de Serviço da Corregedoria Geral da Justiça de SP e Provimentos do CNJ.',
   },
 ];
 

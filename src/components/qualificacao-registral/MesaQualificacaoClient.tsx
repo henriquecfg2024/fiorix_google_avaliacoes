@@ -108,6 +108,11 @@ import {
   importarAlertasParaExigencias,
   type ModeloNotaDevolutivaDTO,
 } from '@/lib/qualificacao-registral/modelos-nota-engine';
+import {
+  converterPrecedenteAcervoParaExigencia,
+  type PrecedenteAcervoNota7RiDTO,
+  type ResultadoRedacaoNota7RiDTO,
+} from '@/lib/qualificacao-registral/redator-nota-devolutiva-engine';
 import type { FiorixIaRespostaAssistenteDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import {
   classificarFiltroPreQualificacao,
@@ -490,6 +495,18 @@ export function MesaQualificacaoClient({
   const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
   const [modeloBusca, setModeloBusca] = useState('');
   const [modeloFatorFiltro, setModeloFatorFiltro] = useState<'TODOS' | FatorExigenciaNota>('TODOS');
+
+  // Redator de Nota Devolutiva 7º RI + Acervo real W:\DEVOLUCAO (Fase 3)
+  const [redigindoNotaIa, setRedigindoNotaIa] = useState(false);
+  const [notaIaResultado, setNotaIaResultado] = useState<ResultadoRedacaoNota7RiDTO | null>(null);
+  const [erroNotaIa, setErroNotaIa] = useState<string | null>(null);
+  const [acervoNotaAberto, setAcervoNotaAberto] = useState(false);
+  const [acervoNotaBusca, setAcervoNotaBusca] = useState('');
+  const [acervoNotaFator, setAcervoNotaFator] = useState<'TODOS' | FatorExigenciaNota>('TODOS');
+  const [acervoNotaApenasAtuais, setAcervoNotaApenasAtuais] = useState(true);
+  const [loadingAcervoNota, setLoadingAcervoNota] = useState(false);
+  const [acervoNotaHits, setAcervoNotaHits] = useState<PrecedenteAcervoNota7RiDTO[]>([]);
+  const [acervoNotaBuscado, setAcervoNotaBuscado] = useState(false);
 
   // Consultor Jurídico IA contextual (fiorix_ia)
   const [iaPergunta, setIaPergunta] = useState('');
@@ -1214,6 +1231,10 @@ export function MesaQualificacaoClient({
       setNoteRetificaId(null);
       setPreAnalise(null);
       setErroPreAnalise(null);
+      setNotaIaResultado(null);
+      setErroNotaIa(null);
+      setAcervoNotaHits([]);
+      setAcervoNotaBuscado(false);
       setLoadingFiorixDossie(true);
       setLoadingDossie(true);
 
@@ -1910,11 +1931,112 @@ export function MesaQualificacaoClient({
       } catch {
         showFiorixFeedback('err', 'Erro de comunicação ao redigir atos com IA 7º RI.');
       } finally {
-        setRedigindoAtos(false);
-        setRedigindoAtoId(null);
+      setRedigindoAtos(false);
+      setRedigindoAtoId(null);
+    }
+  },
+  [contraditorioWebri, dossie, redigindoAtos, showFiorixFeedback],
+  );
+
+  const buscarAcervoDevolucao7Ri = useCallback(
+    async (termoOverride?: string) => {
+      const q = (termoOverride ?? acervoNotaBusca).trim();
+      if (q.length < 2) {
+        showFiorixFeedback('err', 'Digite ao menos 2 caracteres para buscar no acervo do 7º RI.');
+        return;
+      }
+      setLoadingAcervoNota(true);
+      setAcervoNotaBuscado(true);
+      try {
+        const params = new URLSearchParams({
+          q,
+          apenasAtuais: acervoNotaApenasAtuais ? 'true' : 'false',
+          limite: '8',
+        });
+        if (acervoNotaFator !== 'TODOS') {
+          params.set('fator', acervoNotaFator);
+        }
+        const res = await fetch(
+          `/api/qualificacao-registral/redigir-nota-devolutiva?${params.toString()}`,
+          { cache: 'no-store' },
+        );
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; hits: PrecedenteAcervoNota7RiDTO[] }
+          | { ok?: false; error?: string }
+          | null;
+        if (!res.ok || !json || !json.ok) {
+          showFiorixFeedback(
+            'err',
+            (json && 'error' in json && json.error) ||
+              'Falha ao consultar o acervo de Notas Devolutivas.',
+          );
+          setAcervoNotaHits([]);
+          return;
+        }
+        setAcervoNotaHits(json.hits);
+      } catch {
+        showFiorixFeedback('err', 'Erro de comunicação ao consultar o acervo do 7º RI.');
+        setAcervoNotaHits([]);
+      } finally {
+        setLoadingAcervoNota(false);
       }
     },
-    [contraditorioWebri, dossie, redigindoAtos, showFiorixFeedback],
+    [acervoNotaApenasAtuais, acervoNotaBusca, acervoNotaFator, showFiorixFeedback],
+  );
+
+  const redigirNotaDevolutivaComIa = useCallback(
+    async (opts?: {
+      modoReexame?: boolean;
+      preferenciaModelo?: 'PRO' | 'RAPIDO';
+      exigenciasOverride?: ExigenciaNotaDTO[];
+    }) => {
+      if (!dossie || redigindoNotaIa) return;
+      setRedigindoNotaIa(true);
+      setErroNotaIa(null);
+      try {
+        const exigenciasPayload = opts?.exigenciasOverride ?? exigenciasDraft;
+        const res = await fetch('/api/qualificacao-registral/redigir-nota-devolutiva', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: dossie.processo.id,
+            exigencias: exigenciasPayload,
+            modoReexame: Boolean(opts?.modoReexame),
+            preferenciaModelo: opts?.preferenciaModelo ?? 'PRO',
+            contraditorioWebri,
+            dossieSnapshot: dossie,
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as
+          | ({ ok: true } & ResultadoRedacaoNota7RiDTO)
+          | { ok?: false; error?: string }
+          | null;
+        if (!res.ok || !json || !json.ok) {
+          const msg =
+            (json && 'error' in json && json.error) ||
+            'Falha ao redigir Nota Devolutiva com IA 7º RI.';
+          setErroNotaIa(msg);
+          showFiorixFeedback('err', msg);
+          return;
+        }
+        setNotaIaResultado(json);
+        setNotaTextoDraft(json.textoNotaDevolutiva);
+        if (exigenciasPayload.length === 0 && json.exigenciasEstruturadas.length > 0) {
+          setExigenciasDraft(json.exigenciasEstruturadas);
+        }
+        showFiorixFeedback(
+          'ok',
+          `Nota Devolutiva redigida (${json.modoGeracao === 'IA_ACERVO_7RI' ? 'IA + Acervo 7º RI' : 'Determinístico + Acervo 7º RI'}) com ${json.precedentesUtilizados.length} precedente(s) real(is). Revise antes de salvar/exportar.`,
+        );
+      } catch {
+        const msg = 'Erro de comunicação ao redigir Nota Devolutiva com IA 7º RI.';
+        setErroNotaIa(msg);
+        showFiorixFeedback('err', msg);
+      } finally {
+        setRedigindoNotaIa(false);
+      }
+    },
+    [contraditorioWebri, dossie, exigenciasDraft, redigindoNotaIa, showFiorixFeedback],
   );
 
   const exportarRtfWebri = useCallback(
@@ -6128,16 +6250,41 @@ export function MesaQualificacaoClient({
                                   </button>
                                 )}
                                 {preAnalise.exigenciasSugeridas.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={aplicarExigenciasPreAnalise}
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-emerald-700"
-                                  >
-                                    <Plus className="h-3 w-3" />
-                                    <span>
-                                      Aplicar na Nota ({preAnalise.exigenciasSugeridas.length})
-                                    </span>
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={aplicarExigenciasPreAnalise}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-emerald-700"
+                                    >
+                                      <Plus className="h-3 w-3" />
+                                      <span>
+                                        Aplicar na Nota ({preAnalise.exigenciasSugeridas.length})
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={redigindoNotaIa}
+                                      onClick={() => {
+                                        const merged = mesclarExigenciasSemDuplicar(
+                                          exigenciasDraft,
+                                          preAnalise.exigenciasSugeridas,
+                                        ).merged;
+                                        setExigenciasDraft(merged);
+                                        setCopilotTab('nota');
+                                        void redigirNotaDevolutivaComIa({
+                                          exigenciasOverride: merged,
+                                        });
+                                      }}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-[10.5px] font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white disabled:opacity-60 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                    >
+                                      {redigindoNotaIa ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : (
+                                        <Sparkles className="h-3 w-3" />
+                                      )}
+                                      <span>Redigir Nota 7º RI</span>
+                                    </button>
+                                  </>
                                 )}
                                 <button
                                   type="button"
@@ -6153,6 +6300,70 @@ export function MesaQualificacaoClient({
                                   <span>Salvar Parecer no Dossiê</span>
                                 </button>
                               </div>
+
+                              {preAnalise.precedentesAcervo7Ri &&
+                                preAnalise.precedentesAcervo7Ri.length > 0 && (
+                                  <div className="mt-2 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 p-2 dark:border-white/10 dark:bg-white/[0.02]">
+                                    <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-800 dark:text-slate-200">
+                                      <span>
+                                        Precedentes reais no acervo do 7º RI (W:\DEVOLUCAO)
+                                      </span>
+                                      <span className="font-mono text-[9.5px] font-normal text-slate-500 dark:text-slate-400">
+                                        {preAnalise.precedentesAcervo7Ri.length} encontrado(s)
+                                      </span>
+                                    </div>
+                                    <div className="space-y-1">
+                                      {preAnalise.precedentesAcervo7Ri.slice(0, 4).map((p) => {
+                                        const vigBadge =
+                                          p.statusVigenciaAcervo === 'ATUAL_2025_2026'
+                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                            : p.statusVigenciaAcervo === 'RECENTE_2022_2024'
+                                              ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                              : 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300';
+                                        return (
+                                          <div
+                                            key={p.id}
+                                            className="flex items-start justify-between gap-2 rounded-md border border-slate-200 bg-white p-1.5 text-[10px] dark:border-white/10 dark:bg-[#0B1020]"
+                                          >
+                                            <div className="min-w-0 flex-1 space-y-0.5">
+                                              <div className="flex flex-wrap items-center gap-1">
+                                                <span
+                                                  className={`rounded-full border px-1.5 py-0.5 text-[8.5px] font-bold leading-none ${vigBadge}`}
+                                                >
+                                                  {p.ultimoAno} · {p.frequenciaTotal}x
+                                                </span>
+                                                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                                  {p.tituloCurto}
+                                                </span>
+                                              </div>
+                                              {p.normasCitadas.length > 0 && (
+                                                <div className="truncate text-[9.5px] text-slate-500 dark:text-slate-400">
+                                                  {p.normasCitadas.slice(0, 3).join(' · ')}
+                                                </div>
+                                              )}
+                                            </div>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const ex = converterPrecedenteAcervoParaExigencia(p);
+                                                setExigenciasDraft((prev) =>
+                                                  mesclarExigenciasSemDuplicar(prev, [ex]).merged,
+                                                );
+                                                showFiorixFeedback(
+                                                  'ok',
+                                                  `Precedente "${p.tituloCurto}" adicionado à Nota Devolutiva.`,
+                                                );
+                                              }}
+                                              className="shrink-0 cursor-pointer rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                            >
+                                              + Nota
+                                            </button>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
                             </div>
                           )}
                         </div>
@@ -7458,6 +7669,101 @@ export function MesaQualificacaoClient({
                           </button>
                         </div>
 
+                        {/* Fase 3: Redator de Nota Devolutiva 7º RI integrado ao acervo W:\DEVOLUCAO */}
+                        <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-2.5 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1 text-[10.5px] text-emerald-950 dark:text-emerald-100">
+                              <div className="inline-flex items-center gap-1 font-bold">
+                                <Sparkles className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />
+                                <span>Redator de Nota Devolutiva 7º RI (Acervo Real)</span>
+                              </div>
+                              <div className="text-emerald-900/80 dark:text-emerald-200/80">
+                                Cruza as exigências com o acervo anonimizado W:\DEVOLUCAO e normas vigentes (somente Bloco Externo).
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={redigindoNotaIa}
+                                onClick={() =>
+                                  void redigirNotaDevolutivaComIa({ preferenciaModelo: 'PRO' })
+                                }
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                              >
+                                {redigindoNotaIa ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Sparkles className="h-3 w-3" />
+                                )}
+                                <span>
+                                  {redigindoNotaIa ? 'Redigindo...' : 'Redigir Nota com IA 7º RI'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={redigindoNotaIa}
+                                onClick={() =>
+                                  void redigirNotaDevolutivaComIa({ preferenciaModelo: 'RAPIDO' })
+                                }
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-500/30 dark:bg-white/5 dark:text-emerald-200"
+                              >
+                                Rápido
+                              </button>
+                            </div>
+                          </div>
+
+                          {erroNotaIa && (
+                            <div className="rounded-md border border-rose-300 bg-rose-50 px-2 py-1 text-[10.5px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                              {erroNotaIa}
+                            </div>
+                          )}
+
+                          {notaIaResultado && (
+                            <div className="space-y-1.5 border-t border-emerald-200/80 pt-1.5 text-[10px] dark:border-emerald-500/20">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="rounded-full border border-emerald-400/60 bg-emerald-100 px-2 py-0.5 font-bold text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200">
+                                  {notaIaResultado.modoGeracao === 'IA_ACERVO_7RI'
+                                    ? `IA + Acervo 7º RI (${notaIaResultado.modeloLlm})`
+                                    : 'Determinístico + Acervo 7º RI'}
+                                </span>
+                                <span className="text-slate-600 dark:text-slate-300">
+                                  {notaIaResultado.precedentesUtilizados.length} precedente(s) ·{' '}
+                                  {notaIaResultado.normasVerificadas.length} norma(s) ·{' '}
+                                  {(notaIaResultado.duracaoMs / 1000).toFixed(1)}s
+                                </span>
+                              </div>
+
+                              {notaIaResultado.alertasVigencia.length > 0 && (
+                                <div className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                                  <strong>Conferir vigência:</strong>{' '}
+                                  {notaIaResultado.alertasVigencia.slice(0, 2).join(' | ')}
+                                </div>
+                              )}
+
+                              {notaIaResultado.precedentesUtilizados.length > 0 && (
+                                <details className="rounded-md border border-emerald-200/80 bg-white/70 p-1.5 dark:border-emerald-500/20 dark:bg-black/20">
+                                  <summary className="cursor-pointer font-semibold text-emerald-900 dark:text-emerald-200">
+                                    Precedentes reais consultados ({notaIaResultado.precedentesUtilizados.length})
+                                  </summary>
+                                  <ul className="mt-1 space-y-1 text-[10px] text-slate-700 dark:text-slate-300">
+                                    {notaIaResultado.precedentesUtilizados.map((p) => (
+                                      <li key={p.id}>
+                                        <strong>
+                                          [{p.ultimoAno} · {p.frequenciaTotal}x]
+                                        </strong>{' '}
+                                        {p.tituloCurto}
+                                        {p.normasCitadas.length > 0
+                                          ? ` — ${p.normasCitadas.slice(0, 2).join(', ')}`
+                                          : ''}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </details>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
                         {/* Biblioteca 7º RI recolhível */}
                         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -7587,6 +7893,173 @@ export function MesaQualificacaoClient({
                                   ))}
                                 </div>
                               )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Acervo Real de Notas Devolutivas 7º RI (W:\DEVOLUCAO) recolhível */}
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = !acervoNotaAberto;
+                              setAcervoNotaAberto(next);
+                              if (
+                                next &&
+                                !acervoNotaBuscado &&
+                                !acervoNotaBusca.trim() &&
+                                dossie?.processo.naturezaDescricao
+                              ) {
+                                const sugerido = dossie.processo.naturezaDescricao
+                                  .trim()
+                                  .slice(0, 60);
+                                setAcervoNotaBusca(sugerido);
+                                void buscarAcervoDevolucao7Ri(sugerido);
+                              }
+                            }}
+                            className="inline-flex w-full cursor-pointer items-center justify-between gap-1.5 text-[11px] font-bold text-slate-900 hover:text-indigo-700 dark:text-white dark:hover:text-indigo-300"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <Search className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                              <span>Acervo Real 7º RI (W:\DEVOLUCAO)</span>
+                            </span>
+                            <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                              {acervoNotaAberto ? '▲ Ocultar' : '▼ Buscar precedentes'}
+                            </span>
+                          </button>
+
+                          {acervoNotaAberto && (
+                            <div className="space-y-2 border-t border-slate-100 pt-2 dark:border-white/10">
+                              <div className="flex gap-1.5">
+                                <input
+                                  type="text"
+                                  value={acervoNotaBusca}
+                                  onChange={(e) => setAcervoNotaBusca(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      void buscarAcervoDevolucao7Ri();
+                                    }
+                                  }}
+                                  placeholder="Ex.: outorga conjugal, ITBI, procuração, CPF divergente..."
+                                  className="min-w-0 flex-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 placeholder:text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={loadingAcervoNota || acervoNotaBusca.trim().length < 2}
+                                  onClick={() => void buscarAcervoDevolucao7Ri()}
+                                  className="shrink-0 cursor-pointer rounded bg-emerald-600 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                  {loadingAcervoNota ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    'Buscar'
+                                  )}
+                                </button>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <select
+                                  value={acervoNotaFator}
+                                  onChange={(e) =>
+                                    setAcervoNotaFator(
+                                      e.target.value as 'TODOS' | FatorExigenciaNota,
+                                    )
+                                  }
+                                  className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                >
+                                  <option value="TODOS">Todos os fatores</option>
+                                  {(Object.keys(FATORES_EXIGENCIA_META) as FatorExigenciaNota[]).map(
+                                    (f) => (
+                                      <option key={f} value={f}>
+                                        {FATORES_EXIGENCIA_META[f].label}
+                                      </option>
+                                    ),
+                                  )}
+                                </select>
+                                <label className="flex cursor-pointer items-center gap-1.5 text-[10.5px] text-slate-600 dark:text-slate-300">
+                                  <input
+                                    type="checkbox"
+                                    checked={acervoNotaApenasAtuais}
+                                    onChange={(e) => setAcervoNotaApenasAtuais(e.target.checked)}
+                                    className="h-3 w-3 accent-emerald-600"
+                                  />
+                                  <span>Priorizar 2025–2026</span>
+                                </label>
+                              </div>
+
+                              {loadingAcervoNota ? (
+                                <div className="flex items-center justify-center gap-1.5 py-3 text-[11px] text-slate-500">
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <span>Buscando teses anonimizadas...</span>
+                                </div>
+                              ) : acervoNotaBuscado && acervoNotaHits.length === 0 ? (
+                                <div className="py-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                                  Nenhum precedente encontrado para esse filtro. Tente desmarcar &quot;Priorizar 2025–2026&quot; ou usar menos palavras.
+                                </div>
+                              ) : acervoNotaHits.length > 0 ? (
+                                <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+                                  {acervoNotaHits.map((hit) => {
+                                    const vigCls =
+                                      hit.statusVigenciaAcervo === 'ATUAL_2025_2026'
+                                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                        : hit.statusVigenciaAcervo === 'RECENTE_2022_2024'
+                                          ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                          : 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300';
+                                    const fatorMeta =
+                                      FATORES_EXIGENCIA_META[hit.fator as FatorExigenciaNota];
+                                    return (
+                                      <div
+                                        key={hit.id}
+                                        className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2 text-[10.5px] dark:border-white/10 dark:bg-white/[0.02]"
+                                      >
+                                        <div className="min-w-0 flex-1 space-y-0.5">
+                                          <div className="flex flex-wrap items-center gap-1">
+                                            <span
+                                              className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${vigCls}`}
+                                            >
+                                              {hit.ultimoAno} · {hit.frequenciaTotal}x
+                                            </span>
+                                            {fatorMeta && (
+                                              <span
+                                                className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${fatorMeta.badgeClass}`}
+                                              >
+                                                {fatorMeta.label}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                            {hit.tituloCurto}
+                                          </div>
+                                          <p className="line-clamp-2 text-[10px] text-slate-600 dark:text-slate-400">
+                                            {hit.textoExigenciaAnon}
+                                          </p>
+                                          {hit.normasCitadas.length > 0 && (
+                                            <div className="text-[9.5px] italic text-slate-500 dark:text-slate-400">
+                                              {hit.normasCitadas.slice(0, 3).join(' · ')}
+                                            </div>
+                                          )}
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const ex = converterPrecedenteAcervoParaExigencia(hit);
+                                            setExigenciasDraft((prev) =>
+                                              mesclarExigenciasSemDuplicar(prev, [ex]).merged,
+                                            );
+                                            showFiorixFeedback(
+                                              'ok',
+                                              `Precedente "${hit.tituloCurto}" inserido na Nota Devolutiva.`,
+                                            );
+                                          }}
+                                          className="shrink-0 cursor-pointer rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                        >
+                                          + Inserir
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : null}
                             </div>
                           )}
                         </div>

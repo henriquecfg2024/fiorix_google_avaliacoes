@@ -67,6 +67,10 @@ export interface RadarManualQueueItem {
   referencia: string;
   orgao: string;
   motivo: string;
+  tipoSugerido?: string;
+  esferaSugerida?: 'FEDERAL' | 'ESTADUAL' | 'MUNICIPAL' | 'CORREGEDORIA' | 'CNJ';
+  tituloSugerido?: string;
+  ementaSugerida?: string;
 }
 
 interface AprendaMaisRadarClientProps {
@@ -310,6 +314,34 @@ export function AprendaMaisRadarClient({
     }
     setFeedback(`Status da norma atualizado para ${json.norma.status}.`);
     router.refresh();
+  }
+
+  function handlePrefillFromQueue(item: RadarManualQueueItem) {
+    const tipoValid =
+      item.tipoSugerido && (NORMA_TIPOS as readonly string[]).includes(item.tipoSugerido)
+        ? (item.tipoSugerido as (typeof NORMA_TIPOS)[number])
+        : 'OUTRO';
+    setTipo(tipoValid);
+    setEsfera(item.esferaSugerida ?? 'FEDERAL');
+    setOrgao(item.orgao);
+    setTitulo(item.tituloSugerido ?? item.referencia);
+    setEmenta(item.ementaSugerida ?? item.motivo);
+    setAno(String(new Date().getFullYear()));
+    setNumero('');
+    setFonteUrl('');
+    setDataPublicacao('');
+    setTextoIntegral('');
+    setErrorMsg(null);
+    setFeedback(
+      `Formulário abaixo pré-preenchido com "${item.referencia}". Informe o número, o link oficial e salve.`
+    );
+    document.getElementById('ttl-nova-norma')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+    setTimeout(() => {
+      document.getElementById('nr-num')?.focus();
+    }, 150);
   }
 
   async function handleManualSync() {
@@ -584,28 +616,48 @@ export function AprendaMaisRadarClient({
         )}
       </section>
 
-      {manualQueue.length > 0 && (
-        <section
-          aria-labelledby="ttl-fila-manual"
-          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3"
-        >
-          <h2 id="ttl-fila-manual" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Fontes pendentes de inclusão/curadoria manual ({manualQueue.length})
-          </h2>
-          <ul className="space-y-2 text-xs">
+      {isMaster && manualQueue.length > 0 && (
+        <details className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4">
+          <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 select-none">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Normas aguardando publicação ou inclusão manual ({manualQueue.length})
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Exclusivo MASTER · Clique para expandir e cadastrar
+              </p>
+            </div>
+            <span className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 group-open:hidden">
+              Expandir ▾
+            </span>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 hidden group-open:inline">
+              Recolher ▴
+            </span>
+          </summary>
+          <ul className="mt-3 space-y-2 text-xs">
             {manualQueue.map((item) => (
               <li
                 key={item.referencia}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3"
+                className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3"
               >
-                <p className="font-semibold text-slate-900 dark:text-slate-100">
-                  {item.referencia} <span className="text-slate-500">({item.orgao})</span>
-                </p>
-                <p className="text-slate-600 dark:text-slate-400 mt-0.5">{item.motivo}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    {item.referencia} <span className="text-slate-500 font-normal">({item.orgao})</span>
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-400 mt-0.5">{item.motivo}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handlePrefillFromQueue(item)}
+                  className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-500/40 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-500/30 text-[11px] font-semibold transition cursor-pointer"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                  Cadastrar esta fonte
+                </button>
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
 
       {syncLogs.length > 0 && (

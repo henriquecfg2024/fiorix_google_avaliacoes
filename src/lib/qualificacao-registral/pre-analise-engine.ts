@@ -31,6 +31,7 @@ import {
   type FatorExigenciaNota,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import type { FiorixIaChunkCitacaoDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
+import type { PrecedenteAcervoNota7RiDTO } from '@/lib/qualificacao-registral/redator-nota-devolutiva-engine';
 import {
   MODELOS_NOTA_SEED_7RI,
   inferirFatorExigencia,
@@ -137,6 +138,7 @@ export interface PreAnaliseResultadoDTO extends PreAnaliseBaseDTO {
   sinteseExecutiva: string;
   proximosPassos: string[];
   fontesVerificadas: FiorixIaChunkCitacaoDTO[];
+  precedentesAcervo7Ri?: PrecedenteAcervoNota7RiDTO[];
   avisoVigencia: string;
   duracaoMs: number;
   geradoEm: string;

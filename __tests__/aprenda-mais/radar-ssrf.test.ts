@@ -218,6 +218,7 @@ vi.mock('@/lib/prisma', () => {
 import { GET as getCronSync } from '@/app/api/cron/aprenda-mais-sync/route';
 import { DELETE as deleteSyncLogs, POST as postSync } from '@/app/api/aprenda-mais/sync/route';
 import {
+  RADAR_MANUAL_QUEUE_REFERENCES,
   RADAR_MAX_BYTES,
   RADAR_OFFICIAL_SOURCES,
   detectAndDecodeBytes,
@@ -655,5 +656,18 @@ describe('Aprenda Mais — Radar Normativo anti-SSRF, Parser e Versionamento', (
         },
       })
     );
+  });
+
+  it('mantem RADAR_MANUAL_QUEUE_REFERENCES sem jargoes tecnicos e com pre-preenchimento valido', () => {
+    expect(RADAR_MANUAL_QUEUE_REFERENCES.length).toBeGreaterThanOrEqual(5);
+    for (const item of RADAR_MANUAL_QUEUE_REFERENCES) {
+      expect(item.referencia.length).toBeGreaterThan(5);
+      expect(item.orgao.length).toBeGreaterThan(2);
+      expect(item.motivo).not.toMatch(/allowlist|A_VALIDAR/i);
+      expect(item.tipoSugerido).toBeTruthy();
+      expect(['FEDERAL', 'ESTADUAL', 'MUNICIPAL', 'CORREGEDORIA', 'CNJ']).toContain(
+        item.esferaSugerida
+      );
+    }
   });
 });

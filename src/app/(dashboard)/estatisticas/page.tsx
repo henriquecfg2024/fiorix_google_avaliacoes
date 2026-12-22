@@ -244,7 +244,7 @@ export default async function EstatisticasPage() {
             {/* Header do Card */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-600 dark:bg-gradient-to-br dark:from-cyan-600/20 dark:to-blue-600/20 dark:border-cyan-500/30 dark:text-cyan-400 shadow-sm">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-600 dark:bg-[#0E172A] dark:bg-gradient-to-br dark:from-cyan-600/20 dark:to-blue-600/20 dark:border-cyan-500/30 dark:text-cyan-400 shadow-sm">
                   <Brain className="h-5 w-5" />
                 </div>
                 <div>

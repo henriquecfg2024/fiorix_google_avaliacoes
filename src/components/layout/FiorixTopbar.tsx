@@ -260,13 +260,13 @@ export function FiorixTopbar() {
                   setIsMobileMenuOpen(false);
                   window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"));
                 }}
-                className="flex w-full items-center justify-between gap-2 rounded-xl border border-cyan-500/40 bg-cyan-50 px-3.5 py-2.5 text-xs font-semibold text-slate-800 hover:border-cyan-500/70 hover:bg-cyan-100/70 dark:border-cyan-400/40 dark:bg-gradient-to-r dark:from-cyan-500/15 dark:via-blue-500/12 dark:to-indigo-500/15 dark:text-slate-100 dark:hover:border-cyan-300/70 dark:hover:from-cyan-500/22 dark:hover:to-indigo-500/22 dark:hover:text-white transition cursor-pointer shadow-sm"
+                className="flex w-full items-center justify-between gap-2 rounded-xl border border-cyan-500/40 bg-cyan-50 px-3.5 py-2.5 text-xs font-semibold text-slate-800 hover:border-cyan-500/70 hover:bg-cyan-100/70 dark:border-cyan-400/40 dark:bg-[#0E172A] dark:bg-gradient-to-r dark:from-cyan-500/15 dark:via-blue-500/10 dark:to-indigo-500/15 dark:text-slate-100 dark:hover:border-cyan-300/70 dark:hover:bg-[#13203A] dark:hover:from-cyan-500/22 dark:hover:to-indigo-500/22 dark:hover:text-white transition cursor-pointer shadow-sm"
               >
                 <span className="flex items-center gap-2">
                   <Search className="h-3.5 w-3.5 text-cyan-700 dark:text-cyan-300" />
                   <span>Busca rápida...</span>
                 </span>
-                <kbd className="rounded border border-cyan-500/40 bg-cyan-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-800 dark:border-cyan-400/40 dark:bg-cyan-500/20 dark:text-cyan-100">
+                <kbd className="rounded border border-cyan-500/40 bg-cyan-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-800 dark:border-cyan-400/40 dark:bg-cyan-950/90 dark:text-cyan-200">
                   Ctrl K
                 </kbd>
               </button>
