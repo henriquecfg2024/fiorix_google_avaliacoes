@@ -8,6 +8,7 @@ import {
   avaliarContingenciaErroRoboSiplanIa,
   selecionarCandidatosTriagemLote,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
+import { matchesStatusFiltroPainel } from '@/lib/qualificacao-registral/painel-oficial-engine';
 import {
   converterPrecedenteAcervoParaExigencia,
   extrairAlertasVigenciaPrecedentes,
@@ -359,5 +360,21 @@ describe('Contingência FIORIX Read-Only para timeouts do robô SiplanIA', () =>
       ocultarCertidoes: false,
     });
     expect(semOcultar.map((x) => x.id)).toEqual([3343, 3349]);
+  });
+
+  it('matchesStatusFiltroPainel filtra corretamente TODOS, grupos KPI e status especificos', () => {
+    expect(matchesStatusFiltroPainel('EM_QUALIFICACAO', 'TODOS')).toBe(true);
+    expect(matchesStatusFiltroPainel('EM_QUALIFICACAO', 'GRUPO_EM_ANDAMENTO')).toBe(true);
+    expect(matchesStatusFiltroPainel('PENDENTE_CONFERENCIA_VISUAL', 'GRUPO_EM_ANDAMENTO')).toBe(true);
+    expect(matchesStatusFiltroPainel('BLOQUEADO_AGUARDANDO_QUALIFICADOR', 'GRUPO_EM_ANDAMENTO')).toBe(true);
+    expect(matchesStatusFiltroPainel('HOMOLOGADO_PARA_WEBRI', 'GRUPO_EM_ANDAMENTO')).toBe(false);
+    expect(matchesStatusFiltroPainel('DEVOLVIDO_NOTA', 'GRUPO_EM_ANDAMENTO')).toBe(false);
+
+    expect(matchesStatusFiltroPainel('HOMOLOGADO_PARA_WEBRI', 'GRUPO_HOMOLOGADOS')).toBe(true);
+    expect(matchesStatusFiltroPainel('CONCLUIDO_WEBRI', 'GRUPO_HOMOLOGADOS')).toBe(true);
+    expect(matchesStatusFiltroPainel('DEVOLVIDO_NOTA', 'GRUPO_HOMOLOGADOS')).toBe(false);
+
+    expect(matchesStatusFiltroPainel('DEVOLVIDO_NOTA', 'DEVOLVIDO_NOTA')).toBe(true);
+    expect(matchesStatusFiltroPainel('EM_QUALIFICACAO', 'DEVOLVIDO_NOTA')).toBe(false);
   });
 });

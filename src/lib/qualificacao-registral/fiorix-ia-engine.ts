@@ -217,8 +217,76 @@ export async function garantirSeedBaseFiorixIa(): Promise<void> {
 }
 
 /**
+ * Gera embeddings de 768 dimensões em lote usando `gemini-embedding-001:batchEmbedContents`.
+ * Em caso de erro de cota/429, retorna `quotaExceeded: true` sem lançar exceção para que a
+ * sincronização das normas do Radar sempre conclua com sucesso.
+ */
+async function gerarEmbeddingsLoteGemini768(
+  textos: string[],
+): Promise<{
+  vectors: number[][];
+  provider: string | null;
+  quotaExceeded: boolean;
+}> {
+  const geminiKey = getGeminiKey();
+  if (!geminiKey || textos.length === 0) {
+    return { vectors: [], provider: null, quotaExceeded: false };
+  }
+
+  const modelName = 'gemini-embedding-001';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:batchEmbedContents?key=${encodeURIComponent(geminiKey)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requests: textos.map((text) => ({
+          model: `models/${modelName}`,
+          content: {
+            parts: [{ text: text.replace(/\s+/g, ' ').trim().slice(0, 1800) }],
+          },
+          outputDimensionality: EXPECTED_EMBEDDING_DIM,
+        })),
+      }),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
+
+    if (res.status === 429) {
+      return { vectors: [], provider: null, quotaExceeded: true };
+    }
+    if (!res.ok) {
+      return { vectors: [], provider: null, quotaExceeded: false };
+    }
+    const json = (await res.json()) as {
+      embeddings?: Array<{ values?: number[] }>;
+    };
+    const embs = json?.embeddings;
+    if (!Array.isArray(embs) || embs.length !== textos.length) {
+      return { vectors: [], provider: null, quotaExceeded: false };
+    }
+    const vectors: number[][] = [];
+    for (const item of embs) {
+      const vals = item?.values;
+      if (!Array.isArray(vals) || vals.length < EXPECTED_EMBEDDING_DIM) {
+        return { vectors: [], provider: null, quotaExceeded: false };
+      }
+      vectors.push(
+        vals.length === EXPECTED_EMBEDDING_DIM
+          ? vals
+          : normalizeL2(vals.slice(0, EXPECTED_EMBEDDING_DIM)),
+      );
+    }
+    return { vectors, provider: `gemini:${modelName}`, quotaExceeded: false };
+  } catch {
+    return { vectors: [], provider: null, quotaExceeded: false };
+  }
+}
+
+/**
  * Sincroniza uma norma individual do Radar Normativo (`/aprenda-mais/radar`) para `fiorix_ia`.
- * Quando status mudar para REVOGADA/SUSPENSA ou o conteúdo mudar, reflete imediatamente nos chunks.
+ * Evita colisão na PK `ia_norma_pkey` quando o tipo/identificação da norma é editado no Radar.
  */
 export async function syncNormaRadarParaFiorixIa(normaId: string): Promise<boolean> {
   const norma = await prisma.aprendaMaisNorma.findUnique({
@@ -238,47 +306,108 @@ export async function syncNormaRadarParaFiorixIa(normaId: string): Promise<boole
   const identificacao = `Radar: ${norma.tipo.replace(/_/g, ' ')} ${norma.numero}/${norma.ano}`;
   const iaId = makeStableId('radar', norma.id);
   const vigIso = norma.dataPublicacao ? norma.dataPublicacao.toISOString().slice(0, 10) : null;
+  const resumoExec = norma.ementa.slice(0, 800);
 
-  await prisma.$executeRaw`
-    INSERT INTO fiorix_ia.ia_norma (
-      id, tipo_norma, esfera, identificacao, titulo, orgao_emissor,
-      status, vigencia_inicio, url_oficial, hash_sha256, versao,
-      aprenda_mais_norma_id, resumo_executivo, atualizado_em
-    )
-    VALUES (
-      ${iaId},
-      ${tipoNorma},
-      ${esfera},
-      ${identificacao},
-      ${norma.titulo},
-      ${norma.orgao},
-      ${statusIa},
-      ${vigIso ? Prisma.sql`${vigIso}::date` : Prisma.sql`NULL`},
-      ${norma.fonteUrl},
-      ${norma.hashConteudo},
-      1,
-      ${norma.id},
-      ${norma.ementa.slice(0, 800)},
-      now()
-    )
-    ON CONFLICT (identificacao, versao) DO UPDATE SET
-      titulo = EXCLUDED.titulo,
-      status = EXCLUDED.status,
-      url_oficial = EXCLUDED.url_oficial,
-      hash_sha256 = EXCLUDED.hash_sha256,
-      aprenda_mais_norma_id = EXCLUDED.aprenda_mais_norma_id,
-      resumo_executivo = EXCLUDED.resumo_executivo,
-      atualizado_em = now();
-  `;
-
-  const row = await prisma.$queryRaw<Array<{ id: string }>>`
+  // Verifica primeiro por PK ou vínculo ao AprendaMaisNorma para evitar colisão em ia_norma_pkey
+  const existingByLink = await prisma.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM fiorix_ia.ia_norma
-    WHERE identificacao = ${identificacao} AND versao = 1
+    WHERE id = ${iaId} OR aprenda_mais_norma_id = ${norma.id}
     LIMIT 1;
   `;
-  const effectiveNormaId = row[0]?.id ?? iaId;
 
-  const dispositivos =
+  let effectiveNormaId = existingByLink[0]?.id ?? '';
+
+  if (effectiveNormaId) {
+    try {
+      await prisma.$executeRaw`
+        UPDATE fiorix_ia.ia_norma
+        SET tipo_norma = ${tipoNorma},
+            esfera = ${esfera},
+            identificacao = ${identificacao},
+            titulo = ${norma.titulo},
+            orgao_emissor = ${norma.orgao},
+            status = ${statusIa},
+            vigencia_inicio = ${vigIso ? Prisma.sql`${vigIso}::date` : Prisma.sql`NULL`},
+            url_oficial = ${norma.fonteUrl},
+            hash_sha256 = ${norma.hashConteudo},
+            aprenda_mais_norma_id = ${norma.id},
+            resumo_executivo = ${resumoExec},
+            atualizado_em = now()
+        WHERE id = ${effectiveNormaId};
+      `;
+    } catch {
+      // Se outra norma já usar a mesma identificação, mantém a identificação atual e atualiza os demais campos
+      await prisma.$executeRaw`
+        UPDATE fiorix_ia.ia_norma
+        SET tipo_norma = ${tipoNorma},
+            esfera = ${esfera},
+            titulo = ${norma.titulo},
+            orgao_emissor = ${norma.orgao},
+            status = ${statusIa},
+            vigencia_inicio = ${vigIso ? Prisma.sql`${vigIso}::date` : Prisma.sql`NULL`},
+            url_oficial = ${norma.fonteUrl},
+            hash_sha256 = ${norma.hashConteudo},
+            aprenda_mais_norma_id = ${norma.id},
+            resumo_executivo = ${resumoExec},
+            atualizado_em = now()
+        WHERE id = ${effectiveNormaId};
+      `;
+    }
+  } else {
+    await prisma.$executeRaw`
+      INSERT INTO fiorix_ia.ia_norma (
+        id, tipo_norma, esfera, identificacao, titulo, orgao_emissor,
+        status, vigencia_inicio, url_oficial, hash_sha256, versao,
+        aprenda_mais_norma_id, resumo_executivo, atualizado_em
+      )
+      VALUES (
+        ${iaId},
+        ${tipoNorma},
+        ${esfera},
+        ${identificacao},
+        ${norma.titulo},
+        ${norma.orgao},
+        ${statusIa},
+        ${vigIso ? Prisma.sql`${vigIso}::date` : Prisma.sql`NULL`},
+        ${norma.fonteUrl},
+        ${norma.hashConteudo},
+        1,
+        ${norma.id},
+        ${resumoExec},
+        now()
+      )
+      ON CONFLICT (identificacao, versao) DO UPDATE SET
+        tipo_norma = EXCLUDED.tipo_norma,
+        esfera = EXCLUDED.esfera,
+        titulo = EXCLUDED.titulo,
+        orgao_emissor = EXCLUDED.orgao_emissor,
+        status = EXCLUDED.status,
+        vigencia_inicio = EXCLUDED.vigencia_inicio,
+        url_oficial = EXCLUDED.url_oficial,
+        hash_sha256 = EXCLUDED.hash_sha256,
+        aprenda_mais_norma_id = EXCLUDED.aprenda_mais_norma_id,
+        resumo_executivo = EXCLUDED.resumo_executivo,
+        atualizado_em = now();
+    `;
+
+    const row = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM fiorix_ia.ia_norma
+      WHERE identificacao = ${identificacao} AND versao = 1
+      LIMIT 1;
+    `;
+    effectiveNormaId = row[0]?.id ?? iaId;
+  }
+
+  // Propaga imediatamente o novo status para todos os chunks já existentes da norma
+  await prisma.$executeRaw`
+    UPDATE fiorix_ia.ia_norma_dispositivo_chunk
+    SET status = ${statusIa},
+        atualizado_em = now()
+    WHERE norma_id = ${effectiveNormaId}
+      AND status <> ${statusIa};
+  `;
+
+  const rawDispositivos =
     norma.dispositivos.length > 0
       ? norma.dispositivos.map((d) => ({
           codigo: d.rotulo.slice(0, 80),
@@ -293,26 +422,40 @@ export async function syncNormaRadarParaFiorixIa(normaId: string): Promise<boole
           },
         ];
 
-  for (const disp of dispositivos) {
-    const chunkId = makeStableId('rchk', `${effectiveNormaId}:${disp.codigo}`);
-    const chunkHash = sha256Hex(`${disp.codigo}|${disp.texto}`);
-    await prisma.$executeRaw`
-      INSERT INTO fiorix_ia.ia_norma_dispositivo_chunk (
-        id, norma_id, codigo_dispositivo, caminho_hierarquico,
-        texto_integral, resumo_pratico, status, vigencia_inicio, chunk_hash_sha256, atualizado_em
-      )
-      VALUES (
+  // Deduplica dispositivos por código antes do upsert em lote
+  const dispMap = new Map<string, { codigo: string; texto: string; resumo: string | null }>();
+  for (const disp of rawDispositivos) {
+    dispMap.set(disp.codigo, disp);
+  }
+  const dispositivos = Array.from(dispMap.values());
+  const caminho = `Radar Normativo > ${norma.orgao}`;
+  const BATCH = 30;
+
+  for (let i = 0; i < dispositivos.length; i += BATCH) {
+    const chunk = dispositivos.slice(i, i + BATCH);
+    const values = chunk.map((disp) => {
+      const chunkId = makeStableId('rchk', `${effectiveNormaId}:${disp.codigo}`);
+      const chunkHash = sha256Hex(`${disp.codigo}|${disp.texto}`);
+      return Prisma.sql`(
         ${chunkId},
         ${effectiveNormaId},
         ${disp.codigo},
-        ${`Radar Normativo > ${norma.orgao}`},
+        ${caminho},
         ${disp.texto},
         ${disp.resumo},
         ${statusIa},
         ${vigIso ? Prisma.sql`${vigIso}::date` : Prisma.sql`NULL`},
         ${chunkHash},
         now()
+      )`;
+    });
+
+    await prisma.$executeRaw`
+      INSERT INTO fiorix_ia.ia_norma_dispositivo_chunk (
+        id, norma_id, codigo_dispositivo, caminho_hierarquico,
+        texto_integral, resumo_pratico, status, vigencia_inicio, chunk_hash_sha256, atualizado_em
       )
+      VALUES ${Prisma.join(values)}
       ON CONFLICT (norma_id, codigo_dispositivo) DO UPDATE SET
         texto_integral = EXCLUDED.texto_integral,
         status = EXCLUDED.status,
@@ -341,6 +484,7 @@ export async function sincronizarEIndexarFiorixIa(opts?: {
   embeddingsGerados: number;
   providerEmbedding: string | null;
   avisoSemChave: string | null;
+  avisoCota: string | null;
 }> {
   await garantirSeedBaseFiorixIa();
 
@@ -360,13 +504,14 @@ export async function sincronizarEIndexarFiorixIa(opts?: {
   let embeddingsGerados = 0;
   let providerEmbedding: string | null = null;
   let avisoSemChave: string | null = null;
+  let avisoCota: string | null = null;
 
   if (opts?.gerarEmbeddings !== false) {
     if (!providerConfig) {
       avisoSemChave =
         'Nenhuma chave GEMINI_API_KEY ou OPENAI_API_KEY configurada neste ambiente. A busca híbrida opera em modo FTS Determinístico (PostgreSQL tsvector) até a configuração da chave.';
     } else {
-      const limit = Math.max(1, Math.min(80, opts?.limiteEmbeddings ?? 40));
+      const limit = Math.max(1, Math.min(80, opts?.limiteEmbeddings ?? 25));
       const pendentes = await prisma.$queryRaw<
         Array<{
           id: string;
@@ -385,20 +530,44 @@ export async function sincronizarEIndexarFiorixIa(opts?: {
         LIMIT ${limit};
       `;
 
-      for (const p of pendentes) {
-        const textToEmbed = `${p.identificacao} ${p.codigo_dispositivo}\n${p.texto_integral}\n${p.resumo_pratico || ''}`;
-        const emb = await gerarEmbedding768(textToEmbed);
-        if (!emb) break;
-        const literal = formatarVectorSqlLiteral(emb.vector, EXPECTED_EMBEDDING_DIM);
-        if (!literal) continue;
-        providerEmbedding = emb.provider;
-        await prisma.$executeRaw`
-          UPDATE fiorix_ia.ia_norma_dispositivo_chunk
-          SET embedding = ${literal}::extensions.vector,
-              atualizado_em = now()
-          WHERE id = ${p.id};
-        `;
-        embeddingsGerados++;
+      if (pendentes.length > 0 && providerConfig === 'GEMINI') {
+        const textos = pendentes.map(
+          (p) => `${p.identificacao} ${p.codigo_dispositivo}\n${p.texto_integral}\n${p.resumo_pratico || ''}`,
+        );
+        const batchRes = await gerarEmbeddingsLoteGemini768(textos);
+        if (batchRes.quotaExceeded) {
+          avisoCota =
+            'Cota temporária do Gemini atingida; as normas do Radar foram sincronizadas e os vetores pendentes poderão ser gerados quando a cota renovar.';
+        } else if (batchRes.vectors.length === pendentes.length) {
+          providerEmbedding = batchRes.provider;
+          const values = pendentes.map((p, idx) =>
+            Prisma.sql`(${p.id}, ${formatarVectorSqlLiteral(batchRes.vectors[idx]!, EXPECTED_EMBEDDING_DIM)}::extensions.vector)`,
+          );
+          await prisma.$executeRaw`
+            UPDATE fiorix_ia.ia_norma_dispositivo_chunk AS t
+            SET embedding = v.vec,
+                atualizado_em = now()
+            FROM (VALUES ${Prisma.join(values)}) AS v(id, vec)
+            WHERE t.id = v.id;
+          `;
+          embeddingsGerados = pendentes.length;
+        }
+      } else if (pendentes.length > 0) {
+        for (const p of pendentes.slice(0, 20)) {
+          const textToEmbed = `${p.identificacao} ${p.codigo_dispositivo}\n${p.texto_integral}\n${p.resumo_pratico || ''}`;
+          const emb = await gerarEmbedding768(textToEmbed);
+          if (!emb) break;
+          const literal = formatarVectorSqlLiteral(emb.vector, EXPECTED_EMBEDDING_DIM);
+          if (!literal) continue;
+          providerEmbedding = emb.provider;
+          await prisma.$executeRaw`
+            UPDATE fiorix_ia.ia_norma_dispositivo_chunk
+            SET embedding = ${literal}::extensions.vector,
+                atualizado_em = now()
+            WHERE id = ${p.id};
+          `;
+          embeddingsGerados++;
+        }
       }
     }
   }
@@ -413,6 +582,7 @@ export async function sincronizarEIndexarFiorixIa(opts?: {
     embeddingsGerados,
     providerEmbedding,
     avisoSemChave,
+    avisoCota,
   };
 }
 

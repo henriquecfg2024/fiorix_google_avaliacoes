@@ -129,8 +129,11 @@ async function batchEmbedGemini768(
       }
 
       lastStatus = res.status;
-      lastMsg = (await res.text().catch(() => '')).slice(0, 600);
-      if (res.status === 429 && /PerDay|per_day|GenerateRequestsPerDay/i.test(lastMsg)) {
+      lastMsg = (await res.text().catch(() => '')).slice(0, 2500);
+      if (
+        res.status === 429 &&
+        /PerDay|per_day|GenerateRequestsPerDay|EmbedContentRequestsPerDay/i.test(lastMsg)
+      ) {
         throw new DailyQuotaExhaustedError(
           `Cota diária da API Gemini atingida: ${lastMsg.slice(0, 220)}`,
         );

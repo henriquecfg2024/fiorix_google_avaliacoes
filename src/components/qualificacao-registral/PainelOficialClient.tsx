@@ -45,6 +45,7 @@ import {
 } from '@/lib/qualificacao-registral/outorgas-engine';
 import {
   PAINEL_OFICIAL_PERIODOS,
+  matchesStatusFiltroPainel,
   type PainelOficialDossieItemDTO,
   type PainelOficialPayloadDTO,
   type PainelOficialPeriodo,
@@ -307,12 +308,18 @@ export function PainelOficialClient({
         normasSincronizadas?: number;
         embeddingsGerados?: number;
         avisoSemChave?: string | null;
+        avisoCota?: string | null;
       };
       await recarregarOutorgas();
       if (sync.avisoSemChave) {
         setFeedbackOutorga({
           kind: 'ok',
           text: `Sincronização concluída (${sync.normasSincronizadas ?? 0} norma(s)). ${sync.avisoSemChave}`,
+        });
+      } else if (sync.avisoCota) {
+        setFeedbackOutorga({
+          kind: 'ok',
+          text: `Base atualizada (${sync.normasSincronizadas ?? 0} norma(s) sincronizada(s)). ${sync.avisoCota}`,
         });
       } else {
         setFeedbackOutorga({
@@ -411,7 +418,7 @@ export function PainelOficialClient({
     const q = busca.trim().toLowerCase();
     const qual = qualificadorFiltro.trim().toLowerCase();
     return painel.filaPrioritaria.filter((item) => {
-      if (statusFiltro !== 'TODOS' && item.statusCanonico !== statusFiltro) {
+      if (!matchesStatusFiltroPainel(item.statusCanonico, statusFiltro)) {
         return false;
       }
       if (qual && qual !== 'todos') {
@@ -464,6 +471,16 @@ export function PainelOficialClient({
       ? painel.topModelosNota.slice(0, 5)
       : painel.topModelosNota;
   }, [painel.topModelosNota, totalUsosModelos]);
+
+  const ativarFiltroCard = useCallback((opts: { aba: AbaPainelOficial; status?: string }) => {
+    setAba(opts.aba);
+    setStatusFiltro(opts.status ?? 'TODOS');
+    setBusca('');
+    document.getElementById('painel-oficial-conteudo')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  }, []);
 
   const filtrosAtivos =
     statusFiltro !== 'TODOS' || qualificadorFiltro !== 'todos' || busca.trim().length > 0;
@@ -614,9 +631,18 @@ export function PainelOficialClient({
           )}
         </div>
 
-        {/* 6 Cards de KPIs Executivos */}
+        {/* 6 Cards de KPIs Executivos (clicáveis e dinâmicos) */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+          <button
+            type="button"
+            onClick={() => ativarFiltroCard({ aba: 'fila', status: 'TODOS' })}
+            aria-pressed={aba === 'fila' && statusFiltro === 'TODOS'}
+            className={`group rounded-2xl border p-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
+              aba === 'fila' && statusFiltro === 'TODOS'
+                ? 'border-indigo-400 bg-indigo-50/70 ring-1 ring-indigo-300 dark:border-indigo-500/60 dark:bg-indigo-500/15 dark:ring-indigo-500/40'
+                : 'border-slate-200 bg-white hover:border-indigo-300 dark:border-white/10 dark:bg-[#111827] dark:hover:border-indigo-500/40'
+            }`}
+          >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <span>Dossiês</span>
               <FileCheck2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
@@ -627,9 +653,21 @@ export function PainelOficialClient({
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               no período selecionado
             </p>
-          </div>
+            <p className="mt-1.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+              {aba === 'fila' && statusFiltro === 'TODOS' ? 'Filtro ativo' : 'Ver todos →'}
+            </p>
+          </button>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+          <button
+            type="button"
+            onClick={() => ativarFiltroCard({ aba: 'fila', status: 'GRUPO_EM_ANDAMENTO' })}
+            aria-pressed={aba === 'fila' && statusFiltro === 'GRUPO_EM_ANDAMENTO'}
+            className={`group rounded-2xl border p-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer ${
+              aba === 'fila' && statusFiltro === 'GRUPO_EM_ANDAMENTO'
+                ? 'border-amber-400 bg-amber-50/70 ring-1 ring-amber-300 dark:border-amber-500/60 dark:bg-amber-500/15 dark:ring-amber-500/40'
+                : 'border-slate-200 bg-white hover:border-amber-300 dark:border-white/10 dark:bg-[#111827] dark:hover:border-amber-500/40'
+            }`}
+          >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <span>Em Andamento</span>
               <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
@@ -648,9 +686,23 @@ export function PainelOficialClient({
                 ? `${painel.kpis.prazosCriticos} com prazo crítico (≤ 3d)`
                 : `${painel.kpis.aguardandoGate} aguardando aprovação`}
             </p>
-          </div>
+            <p className="mt-1.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+              {aba === 'fila' && statusFiltro === 'GRUPO_EM_ANDAMENTO'
+                ? 'Filtro ativo'
+                : 'Filtrar ativos →'}
+            </p>
+          </button>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+          <button
+            type="button"
+            onClick={() => ativarFiltroCard({ aba: 'fila', status: 'GRUPO_HOMOLOGADOS' })}
+            aria-pressed={aba === 'fila' && statusFiltro === 'GRUPO_HOMOLOGADOS'}
+            className={`group rounded-2xl border p-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer ${
+              aba === 'fila' && statusFiltro === 'GRUPO_HOMOLOGADOS'
+                ? 'border-emerald-400 bg-emerald-50/70 ring-1 ring-emerald-300 dark:border-emerald-500/60 dark:bg-emerald-500/15 dark:ring-emerald-500/40'
+                : 'border-slate-200 bg-white hover:border-emerald-300 dark:border-white/10 dark:bg-[#111827] dark:hover:border-emerald-500/40'
+            }`}
+          >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <span>Homologados</span>
               <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
@@ -661,9 +713,23 @@ export function PainelOficialClient({
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               Taxa {painel.kpis.taxaHomologacaoPct}% s/ decisões
             </p>
-          </div>
+            <p className="mt-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+              {aba === 'fila' && statusFiltro === 'GRUPO_HOMOLOGADOS'
+                ? 'Filtro ativo'
+                : 'Filtrar aprovados →'}
+            </p>
+          </button>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+          <button
+            type="button"
+            onClick={() => ativarFiltroCard({ aba: 'fila', status: 'DEVOLVIDO_NOTA' })}
+            aria-pressed={aba === 'fila' && statusFiltro === 'DEVOLVIDO_NOTA'}
+            className={`group rounded-2xl border p-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 cursor-pointer ${
+              aba === 'fila' && statusFiltro === 'DEVOLVIDO_NOTA'
+                ? 'border-rose-400 bg-rose-50/70 ring-1 ring-rose-300 dark:border-rose-500/60 dark:bg-rose-500/15 dark:ring-rose-500/40'
+                : 'border-slate-200 bg-white hover:border-rose-300 dark:border-white/10 dark:bg-[#111827] dark:hover:border-rose-500/40'
+            }`}
+          >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <span>Devolvidos</span>
               <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
@@ -674,9 +740,23 @@ export function PainelOficialClient({
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               com Nota Devolutiva
             </p>
-          </div>
+            <p className="mt-1.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+              {aba === 'fila' && statusFiltro === 'DEVOLVIDO_NOTA'
+                ? 'Filtro ativo'
+                : 'Filtrar devolvidos →'}
+            </p>
+          </button>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+          <button
+            type="button"
+            onClick={() => ativarFiltroCard({ aba: 'correicao', status: 'TODOS' })}
+            aria-pressed={aba === 'correicao'}
+            className={`group rounded-2xl border p-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer ${
+              aba === 'correicao'
+                ? 'border-sky-400 bg-sky-50/70 ring-1 ring-sky-300 dark:border-sky-500/60 dark:bg-sky-500/15 dark:ring-sky-500/40'
+                : 'border-slate-200 bg-white hover:border-sky-300 dark:border-white/10 dark:bg-[#111827] dark:hover:border-sky-500/40'
+            }`}
+          >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <span>Registros Auditados</span>
               <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400" />
@@ -687,9 +767,15 @@ export function PainelOficialClient({
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               {painel.kpis.totalExportacoesDocx} export. DOCX
             </p>
-          </div>
+            <p className="mt-1.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+              {aba === 'correicao' ? 'Aba ativa' : 'Ver andamentos →'}
+            </p>
+          </button>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#111827]">
+          <Link
+            href="/qualificacao-registral/base-ia"
+            className="group block rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:border-white/10 dark:bg-[#111827] dark:hover:border-purple-500/40"
+          >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <span>Consultas IA</span>
               <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400" />
@@ -700,7 +786,10 @@ export function PainelOficialClient({
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               na Base Jurídica IA
             </p>
-          </div>
+            <p className="mt-1.5 text-[10px] font-semibold text-purple-700 dark:text-purple-300">
+              Abrir Base IA ↗
+            </p>
+          </Link>
         </div>
 
         {/* Banner discreto quando ainda não há aprovadores configurados */}
@@ -732,9 +821,10 @@ export function PainelOficialClient({
 
         {/* Abas do Cockpit */}
         <div
+          id="painel-oficial-conteudo"
           role="tablist"
           aria-label="Seções do Painel do Oficial"
-          className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-white/10 dark:bg-[#111827] print:hidden"
+          className="scroll-mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-white/10 dark:bg-[#111827] print:hidden"
         >
           {(
             [
@@ -819,6 +909,8 @@ export function PainelOficialClient({
                   className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-200"
                 >
                   <option value="TODOS">Todos os status</option>
+                  <option value="GRUPO_EM_ANDAMENTO">Em andamento (ativos)</option>
+                  <option value="GRUPO_HOMOLOGADOS">Homologados / Concluídos</option>
                   {STATUS_CANONICOS_QUALIFICACAO.map((st) => (
                     <option key={st} value={st}>
                       {statusCanonicoMeta(st).label}

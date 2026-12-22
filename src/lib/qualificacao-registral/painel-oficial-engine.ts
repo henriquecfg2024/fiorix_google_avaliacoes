@@ -172,6 +172,28 @@ export function normalizarPeriodoPainel(
   return '30d';
 }
 
+export function matchesStatusFiltroPainel(
+  statusCanonico: StatusCanonicoQualificacao,
+  filtro: string | null | undefined,
+): boolean {
+  const f = String(filtro || '').trim().toUpperCase();
+  if (!f || f === 'TODOS') return true;
+  if (f === 'GRUPO_EM_ANDAMENTO') {
+    return (
+      statusCanonico === 'EM_QUALIFICACAO' ||
+      statusCanonico === 'PENDENTE_CONFERENCIA_VISUAL' ||
+      statusCanonico === 'BLOQUEADO_AGUARDANDO_QUALIFICADOR'
+    );
+  }
+  if (f === 'GRUPO_HOMOLOGADOS') {
+    return (
+      statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+      statusCanonico === 'CONCLUIDO_WEBRI'
+    );
+  }
+  return statusCanonico === f;
+}
+
 export function calcularInicioPeriodo(
   periodo: PainelOficialPeriodo,
   now: Date = new Date(),

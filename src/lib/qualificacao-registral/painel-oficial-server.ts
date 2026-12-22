@@ -17,6 +17,7 @@ import {
   calcularInicioPeriodo,
   classificarUrgenciaPrazo,
   criarMapaStatusVazio,
+  matchesStatusFiltroPainel,
   normalizarPeriodoPainel,
   ordenarFilaGatePrioritaria,
   type PainelOficialDossieItemDTO,
@@ -315,7 +316,7 @@ export async function carregarPainelOficial(params: {
   const busca = String(params.busca || '').trim().toLowerCase();
 
   const filtrados = todosDossies.filter((item) => {
-    if (statusFiltro && statusFiltro !== 'TODOS' && item.statusCanonico !== statusFiltro) {
+    if (!matchesStatusFiltroPainel(item.statusCanonico, statusFiltro)) {
       return false;
     }
     if (qualificadorFiltro && qualificadorFiltro !== 'todos') {

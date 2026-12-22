@@ -25,6 +25,7 @@ import {
 import { getRequestIp } from '@/lib/security/requestIp';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const tipoNormaEnum = z.enum([
   'LEI_FEDERAL',
@@ -128,7 +129,7 @@ export async function POST(req: NextRequest) {
 
       const sync = await sincronizarEIndexarFiorixIa({
         gerarEmbeddings: true,
-        limiteEmbeddings: 40,
+        limiteEmbeddings: 25,
       });
       const [stats, normas] = await Promise.all([
         obterEstatisticasFiorixIa(),

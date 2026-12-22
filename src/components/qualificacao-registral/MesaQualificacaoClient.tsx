@@ -2746,7 +2746,14 @@ export function MesaQualificacaoClient({
                   { id: 'em_andamento' as const, label: 'Em andamento', count: filaStats.em_andamento, dot: 'bg-sky-500' },
                   { id: 'aguardando' as const, label: 'Aguardando robô', count: filaStats.aguardando, dot: 'bg-slate-400' },
                   ...(filaStats.erro > 0
-                    ? [{ id: 'erro' as const, label: 'Com erro', count: filaStats.erro, dot: 'bg-rose-500' }]
+                    ? [
+                        {
+                          id: 'erro' as const,
+                          label: 'Contingência / Erro',
+                          count: filaStats.erro,
+                          dot: 'bg-amber-500',
+                        },
+                      ]
                     : []),
                 ]
               ).map((chip) => {
@@ -3219,39 +3226,65 @@ export function MesaQualificacaoClient({
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
                             <div className="flex flex-col items-start gap-1">
-                              <span
-                                title={falhaInfo?.tooltipText}
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none ${meta.pillClass} ${
-                                  falhaInfo ? 'cursor-help' : ''
-                                }`}
-                              >
-                                <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-                                <span>{meta.label}</span>
-                              </span>
-                              <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
-                                {item.roboAtualizadoEm
-                                  ? formatDateTimeCompactBr(item.roboAtualizadoEm)
-                                  : 'Aguardando ciclo'}
-                              </span>
-                              {falhaInfo && (
-                                <div
-                                  title={falhaInfo.tooltipText}
-                                  className="max-w-[260px] rounded-md border border-rose-200 bg-rose-50/80 px-2 py-1 text-[10.5px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
-                                >
-                                  <div className="font-bold">Etapa: {falhaInfo.etapaLabel}</div>
-                                  <div className="line-clamp-2 opacity-90">
-                                    {falhaInfo.mensagemCompleta}
-                                  </div>
-                                </div>
-                              )}
-                              {contingencia?.elegivel && (
-                                <span
-                                  title={contingencia.detalhe}
-                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold leading-snug text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
-                                >
-                                  <CheckCircle2 className="h-3 w-3 shrink-0" />
-                                  <span>Pronto no FIORIX (OCR + Resumo + LV2)</span>
-                                </span>
+                              {contingencia?.elegivel ? (
+                                <>
+                                  <span
+                                    title={contingencia.detalhe}
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold leading-none text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                  >
+                                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                    <span>Assumido pelo FIORIX</span>
+                                  </span>
+                                  <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
+                                    {item.roboAtualizadoEm
+                                      ? formatDateTimeCompactBr(item.roboAtualizadoEm)
+                                      : 'Aguardando ciclo'}
+                                  </span>
+                                  {falhaInfo && (
+                                    <details className="max-w-[260px] rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] leading-snug text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
+                                      <summary className="cursor-pointer font-medium text-amber-800 hover:underline dark:text-amber-300">
+                                        Robô SiplanIA expirou · ver detalhe
+                                      </summary>
+                                      <div className="mt-1 space-y-0.5 text-[10px]">
+                                        <div className="font-semibold text-slate-700 dark:text-slate-200">
+                                          Etapa: {falhaInfo.etapaLabel}
+                                        </div>
+                                        <div>{falhaInfo.mensagemCompleta}</div>
+                                        <div className="text-emerald-700 dark:text-emerald-300">
+                                          OCR, Resumo e LV2 já disponíveis no FIORIX.
+                                        </div>
+                                      </div>
+                                    </details>
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  <span
+                                    title={falhaInfo?.tooltipText}
+                                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none ${meta.pillClass} ${
+                                      falhaInfo ? 'cursor-help' : ''
+                                    }`}
+                                  >
+                                    <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
+                                    <span>{meta.label}</span>
+                                  </span>
+                                  <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
+                                    {item.roboAtualizadoEm
+                                      ? formatDateTimeCompactBr(item.roboAtualizadoEm)
+                                      : 'Aguardando ciclo'}
+                                  </span>
+                                  {falhaInfo && (
+                                    <div
+                                      title={falhaInfo.tooltipText}
+                                      className="max-w-[260px] rounded-md border border-rose-200 bg-rose-50/80 px-2 py-1 text-[10.5px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
+                                    >
+                                      <div className="font-bold">Etapa: {falhaInfo.etapaLabel}</div>
+                                      <div className="line-clamp-2 opacity-90">
+                                        {falhaInfo.mensagemCompleta}
+                                      </div>
+                                    </div>
+                                  )}
+                                </>
                               )}
                             </div>
                           </td>
@@ -3476,18 +3509,29 @@ export function MesaQualificacaoClient({
                           Responsável: <strong>{dossieResumo.qualificadorAtualNome}</strong>
                         </div>
                       )}
-                      {falhaInfo && (
+                      {contingencia?.elegivel ? (
+                        <div className="space-y-1.5">
+                          <div className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+                            <CheckCircle2 className="h-3 w-3 shrink-0" />
+                            <span>Assumido pelo FIORIX (OCR + Resumo + LV2)</span>
+                          </div>
+                          {falhaInfo && (
+                            <details className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] leading-snug text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
+                              <summary className="cursor-pointer font-medium text-amber-800 dark:text-amber-300">
+                                Robô SiplanIA expirou · ver detalhe
+                              </summary>
+                              <div className="mt-1">
+                                <strong>Etapa: {falhaInfo.etapaLabel}</strong> — {falhaInfo.mensagemCompleta}
+                              </div>
+                            </details>
+                          )}
+                        </div>
+                      ) : falhaInfo ? (
                         <div className="rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1.5 text-[11px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
                           <div className="font-bold">Etapa: {falhaInfo.etapaLabel}</div>
                           <div>{falhaInfo.mensagemCompleta}</div>
                         </div>
-                      )}
-                      {contingencia?.elegivel && (
-                        <div className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
-                          <CheckCircle2 className="h-3 w-3 shrink-0" />
-                          <span>Pronto no FIORIX (OCR + Resumo + LV2)</span>
-                        </div>
-                      )}
+                      ) : null}
                       <div className="text-xs">
                         {item.naturezaDescricao ? (
                           <span className="font-medium text-slate-800 dark:text-slate-200">
