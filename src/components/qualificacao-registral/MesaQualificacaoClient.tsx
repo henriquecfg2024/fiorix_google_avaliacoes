@@ -2595,7 +2595,7 @@ export function MesaQualificacaoClient({
                 },
                 {
                   id: 'estudio',
-                  label: 'Estúdio · PDF & LV2',
+                  label: 'Análise do Protocolo',
                   badge: dossie
                     ? `${dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || dossie.processo.id}`
                     : null,
@@ -3644,7 +3644,7 @@ export function MesaQualificacaoClient({
         </section>
       )}
 
-      {/* ==================== VIEW 2: ESTÚDIO PDF & LV2 ==================== */}
+      {/* ==================== VIEW 2: ANÁLISE DO PROTOCOLO ==================== */}
       {view === 'estudio' && (
         <section className="space-y-3">
           {loadingDossie ? (
