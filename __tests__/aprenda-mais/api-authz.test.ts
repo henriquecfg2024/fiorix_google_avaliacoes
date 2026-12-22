@@ -5,7 +5,13 @@ const mockRequireAuth = vi.hoisted(() => vi.fn());
 const mockRecordAuditLog = vi.hoisted(() => vi.fn());
 const mockPrisma = vi.hoisted(() => ({
   aprendaMaisTema: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
-  aprendaMaisNorma: { findMany: vi.fn(), upsert: vi.fn(), update: vi.fn() },
+  aprendaMaisNorma: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn() },
+  aprendaMaisDispositivo: { deleteMany: vi.fn(), createMany: vi.fn() },
+  $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+    cb({
+      aprendaMaisDispositivo: { deleteMany: vi.fn(), createMany: vi.fn() },
+    })
+  ),
   aprendaMaisTaxRate: { findMany: vi.fn() },
   aprendaMaisCiencia: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), count: vi.fn() },
   aprendaMaisSimulacao: { count: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn(), create: vi.fn() },
@@ -28,7 +34,7 @@ vi.mock('@/lib/prisma', () => ({
 }));
 
 import { GET as getTemas, POST as postTemas, PATCH as patchTemas } from '@/app/api/aprenda-mais/temas/route';
-import { POST as postNormas } from '@/app/api/aprenda-mais/normas/route';
+import { POST as postNormas, PUT as putNormas } from '@/app/api/aprenda-mais/normas/route';
 import { POST as postAssistente } from '@/app/api/aprenda-mais/assistente/route';
 import { GET as getRetencao } from '@/app/api/aprenda-mais/retencao/route';
 import { POST as postCiencia } from '@/app/api/aprenda-mais/ciencia/route';
@@ -390,5 +396,92 @@ describe('Aprenda Mais — AuthZ & Segurança das APIs', () => {
     const badJson = await badRes.json();
     expect(badJson.error).toContain('URL oficial');
     expect(badJson.error).toContain('site-nao-autorizado.example.com');
+  });
+
+  it('restringe PUT /api/aprenda-mais/normas ao MASTER e permite editar publicação existente', async () => {
+    mockRequireAuth.mockResolvedValueOnce({
+      id: 'u-admin',
+      role: 'ADMIN',
+      tenantId: 't-1',
+    });
+    const denied = await putNormas(jsonReq('http://localhost/api/aprenda-mais/normas', 'PUT', {}));
+    expect(denied.status).toBe(403);
+
+    const anoregUrl =
+      'https://www.anoregsp.org.br/__inc/Newsletter.Visualizar.php?6939-123a5ef239190a8b118f053f0bb82349-cmkuc3A3QDdyaXNwLmNvbS5icg==';
+
+    mockPrisma.aprendaMaisNorma.findUnique.mockResolvedValueOnce({
+      id: 'norma-anoreg-004',
+      tipo: 'OUTRO',
+      numero: '004',
+      ano: 2026,
+      orgao: 'ANOREG',
+      esfera: 'MUNICIPAL',
+      titulo: 'Início da cobrança CBS',
+      ementa: 'Ementa antiga curta de teste.',
+      textoIntegral: '',
+      status: 'REVOGADO',
+    });
+    mockPrisma.aprendaMaisNorma.update.mockResolvedValueOnce({
+      id: 'norma-anoreg-004',
+      tipo: 'COMUNICADO_ANOREG',
+      numero: '004',
+      ano: 2026,
+      orgao: 'ANOREG/SP',
+      esfera: 'ESTADUAL',
+      titulo: 'Comunicado ANOREG/SP nº 004/2026 — Adiamento CBS/IBS',
+      status: 'A_VALIDAR',
+      fonteUrl: anoregUrl,
+      hashConteudo: 'hash-novo',
+    });
+
+    mockRequireAuth.mockResolvedValueOnce({
+      id: 'u-master',
+      role: 'MASTER',
+      tenantId: 't-1',
+    });
+    const okRes = await putNormas(
+      jsonReq('http://localhost/api/aprenda-mais/normas', 'PUT', {
+        id: 'norma-anoreg-004',
+        tipo: 'COMUNICADO_ANOREG',
+        numero: '004',
+        ano: 2026,
+        orgao: 'ANOREG/SP',
+        esfera: 'ESTADUAL',
+        titulo: 'Comunicado ANOREG/SP nº 004/2026 — Adiamento CBS/IBS',
+        ementa: 'Adiamento para 1º de março de 2027 do início da cobrança da CBS e IBS.',
+        dataPublicacao: '2026-12-21',
+        fonteUrl: anoregUrl,
+        status: 'A_VALIDAR',
+        textoIntegral: 'Art. 1º Texto completo do comunicado para indexação.',
+      })
+    );
+    expect(okRes.status).toBe(200);
+    const okJson = await okRes.json();
+    expect(okJson.success).toBe(true);
+    expect(okJson.norma.esfera).toBe('ESTADUAL');
+    expect(okJson.norma.tipo).toBe('COMUNICADO_ANOREG');
+
+    mockRequireAuth.mockResolvedValueOnce({
+      id: 'u-master',
+      role: 'MASTER',
+      tenantId: 't-1',
+    });
+    const badRes = await putNormas(
+      jsonReq('http://localhost/api/aprenda-mais/normas', 'PUT', {
+        id: 'norma-anoreg-004',
+        tipo: 'COMUNICADO_ANOREG',
+        numero: '004',
+        ano: 2026,
+        orgao: 'ANOREG/SP',
+        esfera: 'ESTADUAL',
+        titulo: 'Título válido',
+        ementa: 'Ementa válida para testar erro de domínio.',
+        fonteUrl: 'https://dominio-invalido.example.org/x',
+      })
+    );
+    expect(badRes.status).toBe(400);
+    const badJson = await badRes.json();
+    expect(badJson.error).toContain('dominio-invalido.example.org');
   });
 });

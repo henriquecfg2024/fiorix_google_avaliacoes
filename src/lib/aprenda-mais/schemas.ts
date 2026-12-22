@@ -294,6 +294,12 @@ export const createNormaSchema = z.object({
   textoIntegral: z.string().max(500_000).default(''),
 });
 
+export const updateNormaSchema = createNormaSchema.extend({
+  id: z.string().trim().min(1, 'ID da norma obrigatório.'),
+  status: z.enum(NORMA_STATUSES).optional(),
+  textoIntegral: z.string().max(500_000).optional(),
+});
+
 export const validateNormaSchema = z.object({
   normaId: z.string().trim().min(1),
   status: z.enum(NORMA_STATUSES),

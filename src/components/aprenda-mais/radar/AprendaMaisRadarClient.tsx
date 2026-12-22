@@ -6,12 +6,18 @@ import {
   CheckCircle,
   ExternalLink,
   History,
+  Pencil,
   PlusCircle,
   Radio,
   RefreshCw,
   Search,
+  X,
 } from 'lucide-react';
-import { APRENDA_MAIS_ALLOWLIST_HOSTS, NORMA_TIPOS } from '@/lib/aprenda-mais/schemas';
+import {
+  APRENDA_MAIS_ALLOWLIST_HOSTS,
+  NORMA_STATUSES,
+  NORMA_TIPOS,
+} from '@/lib/aprenda-mais/schemas';
 import {
   formatNormaEsfera,
   formatNormaStatus,
@@ -98,6 +104,131 @@ export function AprendaMaisRadarClient({
   const [fonteUrl, setFonteUrl] = useState('');
   const [textoIntegral, setTextoIntegral] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Modal de edição (MASTER)
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTipo, setEditTipo] = useState<(typeof NORMA_TIPOS)[number]>('OUTRO');
+  const [editNumero, setEditNumero] = useState('');
+  const [editAno, setEditAno] = useState('2026');
+  const [editEsfera, setEditEsfera] = useState<
+    'FEDERAL' | 'ESTADUAL' | 'MUNICIPAL' | 'CORREGEDORIA' | 'CNJ'
+  >('FEDERAL');
+  const [editOrgao, setEditOrgao] = useState('');
+  const [editTitulo, setEditTitulo] = useState('');
+  const [editDataPublicacao, setEditDataPublicacao] = useState('');
+  const [editFonteUrl, setEditFonteUrl] = useState('');
+  const [editEmenta, setEditEmenta] = useState('');
+  const [editStatus, setEditStatus] = useState<(typeof NORMA_STATUSES)[number]>('A_VALIDAR');
+  const [editTextoIntegral, setEditTextoIntegral] = useState('');
+  const [editTextoLoaded, setEditTextoLoaded] = useState(false);
+  const [editTextoDirty, setEditTextoDirty] = useState(false);
+  const [editLoadingTexto, setEditLoadingTexto] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  function extractApiError(json: { error?: string; issues?: { fieldErrors?: Record<string, string[] | undefined> } }, fallback: string) {
+    const baseMsg = json.error || fallback;
+    const fieldErrors = json.issues?.fieldErrors;
+    const extra = fieldErrors
+      ? Object.entries(fieldErrors)
+          .flatMap(([k, v]) => (v ?? []).map((m) => `${k}: ${m}`))
+          .filter((item) => !baseMsg.includes(item.split(': ')[1] ?? item))
+      : [];
+    return extra.length > 0 ? `${baseMsg} (${extra.join(' | ')})` : baseMsg;
+  }
+
+  async function openEditModal(norma: RadarNormaItem) {
+    setEditingId(norma.id);
+    setEditTipo(
+      (NORMA_TIPOS as readonly string[]).includes(norma.tipo)
+        ? (norma.tipo as (typeof NORMA_TIPOS)[number])
+        : 'OUTRO'
+    );
+    setEditNumero(norma.numero);
+    setEditAno(String(norma.ano));
+    setEditEsfera(
+      (['FEDERAL', 'ESTADUAL', 'MUNICIPAL', 'CORREGEDORIA', 'CNJ'].includes(norma.esfera)
+        ? norma.esfera
+        : 'FEDERAL') as 'FEDERAL' | 'ESTADUAL' | 'MUNICIPAL' | 'CORREGEDORIA' | 'CNJ'
+    );
+    setEditOrgao(norma.orgao);
+    setEditTitulo(norma.titulo);
+    setEditDataPublicacao(norma.dataPublicacao ?? '');
+    setEditFonteUrl(norma.fonteUrl);
+    setEditEmenta(norma.ementa);
+    setEditStatus(
+      (NORMA_STATUSES as readonly string[]).includes(norma.status)
+        ? (norma.status as (typeof NORMA_STATUSES)[number])
+        : 'A_VALIDAR'
+    );
+    setEditTextoIntegral('');
+    setEditTextoLoaded(false);
+    setEditTextoDirty(false);
+    setEditError(null);
+    setEditLoadingTexto(true);
+
+    try {
+      const res = await fetch(`/api/aprenda-mais/normas?id=${encodeURIComponent(norma.id)}`);
+      const json = await res.json();
+      if (res.ok && json.success && json.norma) {
+        setEditTextoIntegral(String(json.norma.textoIntegral ?? ''));
+        setEditTextoLoaded(true);
+      }
+    } catch {
+      // Mantém textoIntegral preservado no servidor se o usuário não editar o campo
+    } finally {
+      setEditLoadingTexto(false);
+    }
+  }
+
+  function closeEditModal() {
+    if (editSaving) return;
+    setEditingId(null);
+    setEditError(null);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingId) return;
+    setEditSaving(true);
+    setEditError(null);
+    setFeedback(null);
+    try {
+      const payload: Record<string, unknown> = {
+        id: editingId,
+        tipo: editTipo,
+        numero: editNumero.trim(),
+        ano: Number(editAno),
+        esfera: editEsfera,
+        orgao: editOrgao.trim(),
+        titulo: editTitulo.trim(),
+        dataPublicacao: editDataPublicacao || null,
+        fonteUrl: editFonteUrl.trim(),
+        ementa: editEmenta.trim(),
+        status: editStatus,
+      };
+      if (editTextoDirty) {
+        payload.textoIntegral = editTextoIntegral;
+      }
+
+      const res = await fetch('/api/aprenda-mais/normas', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(extractApiError(json, 'Erro ao atualizar publicação.'));
+      }
+      setFeedback(`Norma "${json.norma.titulo}" atualizada com sucesso.`);
+      setEditingId(null);
+      router.refresh();
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Erro ao salvar alterações.');
+    } finally {
+      setEditSaving(false);
+    }
+  }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -325,7 +456,9 @@ export function AprendaMaisRadarClient({
                     className={`shrink-0 px-2 py-0.5 rounded font-mono text-[10px] border ${
                       n.status === 'VALIDADO'
                         ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        : n.status === 'REVOGADO'
+                          ? 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                          : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
                     }`}
                   >
                     {formatNormaStatus(n.status)}
@@ -383,7 +516,15 @@ export function AprendaMaisRadarClient({
                   </a>
 
                   {isMaster && (
-                    <div className="flex gap-1.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(n)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium"
+                      >
+                        <Pencil className="w-3 h-3" aria-hidden="true" />
+                        Editar
+                      </button>
                       {n.status !== 'VALIDADO' && (
                         <button
                           type="button"
@@ -675,6 +816,256 @@ export function AprendaMaisRadarClient({
             </div>
           </form>
         </section>
+      )}
+
+      {editingId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ttl-editar-norma"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div>
+                <h2
+                  id="ttl-editar-norma"
+                  className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2"
+                >
+                  <Pencil className="w-4 h-4 text-purple-600" aria-hidden="true" />
+                  Editar Publicação (exclusivo MASTER)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Corrija metadados, status ou inclua informações faltantes do primeiro cadastro.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditModal}
+                aria-label="Fechar modal de edição"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {editError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300"
+              >
+                {editError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveEdit} className="space-y-3">
+              <div className="grid sm:grid-cols-4 gap-3">
+                <div>
+                  <label htmlFor="ed-tipo" className="block text-xs font-semibold mb-1">
+                    Tipo
+                  </label>
+                  <select
+                    id="ed-tipo"
+                    value={editTipo}
+                    onChange={(e) => setEditTipo(e.target.value as (typeof NORMA_TIPOS)[number])}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  >
+                    {NORMA_TIPOS.map((t) => (
+                      <option key={t} value={t}>
+                        {formatNormaTipo(t)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="ed-num" className="block text-xs font-semibold mb-1">
+                    Número
+                  </label>
+                  <input
+                    id="ed-num"
+                    required
+                    value={editNumero}
+                    onChange={(e) => setEditNumero(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ed-ano" className="block text-xs font-semibold mb-1">
+                    Ano
+                  </label>
+                  <input
+                    id="ed-ano"
+                    required
+                    value={editAno}
+                    onChange={(e) => setEditAno(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ed-status" className="block text-xs font-semibold mb-1">
+                    Status
+                  </label>
+                  <select
+                    id="ed-status"
+                    value={editStatus}
+                    onChange={(e) =>
+                      setEditStatus(e.target.value as (typeof NORMA_STATUSES)[number])
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  >
+                    {NORMA_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {formatNormaStatus(st)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div>
+                  <label htmlFor="ed-esfera" className="block text-xs font-semibold mb-1">
+                    Esfera
+                  </label>
+                  <select
+                    id="ed-esfera"
+                    value={editEsfera}
+                    onChange={(e) =>
+                      setEditEsfera(
+                        e.target.value as
+                          | 'FEDERAL'
+                          | 'ESTADUAL'
+                          | 'MUNICIPAL'
+                          | 'CORREGEDORIA'
+                          | 'CNJ'
+                      )
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  >
+                    <option value="FEDERAL">Federal</option>
+                    <option value="ESTADUAL">Estadual (SP)</option>
+                    <option value="MUNICIPAL">Municipal</option>
+                    <option value="CORREGEDORIA">Corregedoria / CGJ-SP</option>
+                    <option value="CNJ">CNJ</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="ed-orgao" className="block text-xs font-semibold mb-1">
+                    Órgão
+                  </label>
+                  <input
+                    id="ed-orgao"
+                    required
+                    value={editOrgao}
+                    onChange={(e) => setEditOrgao(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ed-data" className="block text-xs font-semibold mb-1">
+                    Data de publicação
+                  </label>
+                  <input
+                    id="ed-data"
+                    type="date"
+                    value={editDataPublicacao}
+                    onChange={(e) => setEditDataPublicacao(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="ed-titulo" className="block text-xs font-semibold mb-1">
+                  Título
+                </label>
+                <input
+                  id="ed-titulo"
+                  required
+                  value={editTitulo}
+                  onChange={(e) => setEditTitulo(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ed-url" className="block text-xs font-semibold mb-1">
+                  URL oficial (HTTPS, allowlist oficial)
+                </label>
+                <input
+                  id="ed-url"
+                  type="url"
+                  required
+                  value={editFonteUrl}
+                  onChange={(e) => setEditFonteUrl(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ed-ementa" className="block text-xs font-semibold mb-1">
+                  Ementa
+                </label>
+                <textarea
+                  id="ed-ementa"
+                  required
+                  rows={3}
+                  value={editEmenta}
+                  onChange={(e) => setEditEmenta(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label htmlFor="ed-texto" className="block text-xs font-semibold">
+                    Texto integral / pontos principais
+                  </label>
+                  {editLoadingTexto && (
+                    <span className="text-[11px] text-slate-500">
+                      Carregando texto integral...
+                    </span>
+                  )}
+                  {!editLoadingTexto && editTextoLoaded && editTextoIntegral.length > 50_000 && (
+                    <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                      Texto longo ({Math.round(editTextoIntegral.length / 1000)} KB) — preservado se não alterado
+                    </span>
+                  )}
+                </div>
+                <textarea
+                  id="ed-texto"
+                  rows={5}
+                  disabled={editLoadingTexto}
+                  value={editTextoIntegral}
+                  onChange={(e) => {
+                    setEditTextoIntegral(e.target.value);
+                    setEditTextoDirty(true);
+                  }}
+                  placeholder="Cole o texto completo ou pontos principais para indexação e busca na Base Jurídica IA..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs disabled:opacity-60"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={editSaving}
+                  onClick={closeEditModal}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving || editLoadingTexto}
+                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {editSaving ? 'Salvando...' : 'Salvar alterações'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       <AprendaMaisLegalFooter />

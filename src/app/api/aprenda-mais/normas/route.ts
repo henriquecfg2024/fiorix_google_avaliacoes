@@ -8,10 +8,16 @@ import {
 } from '@/lib/aprenda-mais/http';
 import {
   createManualNorma,
+  getGlobalNormaById,
   listGlobalNormas,
+  updateManualNorma,
   updateNormaValidationStatus,
 } from '@/lib/aprenda-mais/normas';
-import { createNormaSchema, validateNormaSchema } from '@/lib/aprenda-mais/schemas';
+import {
+  createNormaSchema,
+  updateNormaSchema,
+  validateNormaSchema,
+} from '@/lib/aprenda-mais/schemas';
 import {
   buildAgendaContextFromUser,
   syncNormaValidatedToAgenda,
@@ -21,12 +27,49 @@ import { getRequestIp } from '@/lib/security/requestIp';
 
 export const dynamic = 'force-dynamic';
 
+const NORMA_FIELD_LABELS: Record<string, string> = {
+  id: 'ID',
+  tipo: 'Tipo',
+  numero: 'Número',
+  ano: 'Ano',
+  orgao: 'Órgão',
+  esfera: 'Esfera',
+  titulo: 'Título',
+  ementa: 'Ementa',
+  dataPublicacao: 'Data de publicação',
+  fonteUrl: 'URL oficial',
+  status: 'Status',
+  textoIntegral: 'Texto integral',
+};
+
+function formatNormaZodError(flattened: {
+  fieldErrors: Record<string, string[] | undefined>;
+}): string {
+  const details = Object.entries(flattened.fieldErrors)
+    .flatMap(([field, msgs]) =>
+      (msgs ?? []).map((msg) => `${NORMA_FIELD_LABELS[field] ?? field}: ${msg}`)
+    )
+    .slice(0, 4);
+  return details.length > 0
+    ? `Dados da norma inválidos — ${details.join(' | ')}`
+    : 'Dados da norma inválidos.';
+}
+
 export async function GET(req: NextRequest) {
   try {
     const authRes = await requireAprendaMaisSession();
     if (!authRes.ok) return authRes.response;
 
     const searchParams = req.nextUrl.searchParams;
+    const id = searchParams.get('id')?.trim();
+    if (id) {
+      const norma = await getGlobalNormaById(id);
+      if (!norma) {
+        return buildAprendaMaisErrorResponse(404, 'Norma não encontrada.');
+      }
+      return NextResponse.json({ success: true, norma });
+    }
+
     const status = searchParams.get('status')?.trim() || undefined;
     const orgao = searchParams.get('orgao')?.trim() || undefined;
     const temaId = searchParams.get('temaId')?.trim() || undefined;
@@ -55,28 +98,7 @@ export async function POST(req: NextRequest) {
     const parsed = createNormaSchema.safeParse(body);
     if (!parsed.success) {
       const flattened = parsed.error.flatten();
-      const fieldLabels: Record<string, string> = {
-        tipo: 'Tipo',
-        numero: 'Número',
-        ano: 'Ano',
-        orgao: 'Órgão',
-        esfera: 'Esfera',
-        titulo: 'Título',
-        ementa: 'Ementa',
-        dataPublicacao: 'Data de publicação',
-        fonteUrl: 'URL oficial',
-        textoIntegral: 'Texto integral',
-      };
-      const details = Object.entries(flattened.fieldErrors)
-        .flatMap(([field, msgs]) =>
-          (msgs ?? []).map((msg) => `${fieldLabels[field] ?? field}: ${msg}`)
-        )
-        .slice(0, 4);
-      const errorMessage =
-        details.length > 0
-          ? `Dados da norma inválidos — ${details.join(' | ')}`
-          : 'Dados da norma inválidos.';
-      return buildAprendaMaisErrorResponse(400, errorMessage, {
+      return buildAprendaMaisErrorResponse(400, formatNormaZodError(flattened), {
         issues: flattened,
       });
     }
@@ -176,5 +198,102 @@ export async function PATCH(req: NextRequest) {
     });
   } catch (err) {
     return handleAprendaMaisUnexpectedError(err, 'PATCH /api/aprenda-mais/normas');
+  }
+}
+
+export async function PUT(req: NextRequest) {
+  try {
+    const authRes = await requireAprendaMaisSession();
+    if (!authRes.ok) return authRes.response;
+    const { user } = authRes;
+
+    if (!canWriteRadar(user.role)) {
+      return buildAprendaMaisErrorResponse(
+        403,
+        'Somente o perfil MASTER pode editar normas no Radar Normativo.'
+      );
+    }
+
+    const body: unknown = await req.json().catch(() => null);
+    const parsed = updateNormaSchema.safeParse(body);
+    if (!parsed.success) {
+      const flattened = parsed.error.flatten();
+      return buildAprendaMaisErrorResponse(400, formatNormaZodError(flattened), {
+        issues: flattened,
+      });
+    }
+
+    let norma;
+    try {
+      norma = await updateManualNorma({
+        ...parsed.data,
+        validadoPorId: user.id,
+      });
+    } catch (updateErr) {
+      if (updateErr instanceof Error && updateErr.message === 'Norma não encontrada.') {
+        return buildAprendaMaisErrorResponse(404, 'Norma não encontrada.');
+      }
+      if (
+        updateErr &&
+        typeof updateErr === 'object' &&
+        'code' in updateErr &&
+        (updateErr as { code?: unknown }).code === 'P2002'
+      ) {
+        return buildAprendaMaisErrorResponse(
+          409,
+          'Já existe outra norma cadastrada com a mesma combinação de Tipo, Número, Ano e Órgão.'
+        );
+      }
+      throw updateErr;
+    }
+
+    await recordAuditLog({
+      modulo: 'APRENDA_MAIS',
+      acao: 'ALTERACAO',
+      registroId: norma.id,
+      registroDescricao: `Edição manual: ${norma.tipo} ${norma.numero}/${norma.ano} (${norma.orgao})`,
+      detalhes: {
+        fonteUrl: norma.fonteUrl,
+        status: norma.status,
+        esfera: norma.esfera,
+      },
+      userOverride: user,
+      ipOrigem: getRequestIp(req),
+    });
+
+    if (norma.status === 'VALIDADO') {
+      try {
+        await syncNormaValidatedToAgenda({
+          ctx: buildAgendaContextFromUser(user),
+          normaId: norma.id,
+          hashConteudo: norma.hashConteudo,
+        });
+      } catch (agendaErr) {
+        console.error('[PUT /api/aprenda-mais/normas] Falha não bloqueante na Agenda:', agendaErr);
+      }
+    }
+
+    try {
+      await syncNormaRadarParaFiorixIa(norma.id);
+    } catch (iaErr) {
+      console.error('[PUT /api/aprenda-mais/normas] Falha não bloqueante no sync fiorix_ia:', iaErr);
+    }
+
+    return NextResponse.json({
+      success: true,
+      norma: {
+        id: norma.id,
+        tipo: norma.tipo,
+        numero: norma.numero,
+        ano: norma.ano,
+        orgao: norma.orgao,
+        esfera: norma.esfera,
+        titulo: norma.titulo,
+        status: norma.status,
+        fonteUrl: norma.fonteUrl,
+      },
+    });
+  } catch (err) {
+    return handleAprendaMaisUnexpectedError(err, 'PUT /api/aprenda-mais/normas');
   }
 }
