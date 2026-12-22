@@ -124,6 +124,43 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
   {
+    id: 'imp-2026-12-22-srvsql-filtro-minutas-nao-registradas-tblwriatos',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Filtro de Minutas Não Registradas em dbo.tblWRIAtos (DataAto IS NOT NULL) no Contraditório ao Vivo — Conector v2.6.51 / Motor v6',
+    implementedAt: '2026-12-22',
+    connectorVersion: 'v2.6.51',
+    summarySimple:
+      'Corrigimos um falso alerta de "novo ato na matrícula" que ocorria quando havia apenas uma minuta ainda em digitação (ou rascunho antigo abandonado) no Editor WebRI, sem registro definitivo. Agora o FIORIX compara apenas atos realmente registrados (com DataAto válida), mantendo o bloqueio de conferência visual quando um ato real entra na matrícula antes da releitura do SiplanIA (ex.: Mats. 266368 e 266369).',
+    problemBefore:
+      'A Query 3 de webri-contraditorio-readonly.ts buscava o maior PK_SeqAto em dbo.tblWRIAtos sem filtrar DataAto IS NOT NULL. Com isso, rascunhos não registrados (Impresso = 0, DataAto = NULL) geravam falsos alertas NOVO_ATO_APOS_SIPLANIA e deslocavam o número do próximo ato previsto: Mat. 247572 (Prot. 652756, minuta de 17/12/2026 gerando R.07 em vez de R.06), Mat. 42234 (Prot. 654307, rascunho abandonado de 21/12/2022) e Mat. 32134 (Prot. 654305, minuta de 19/12/2026 mascarando prioridade real do Prot. 653443).',
+    solutionApplied:
+      '1) No fiorix-connector (src/db/webri-contraditorio-readonly.ts): adicionado filtro AND a.DataAto IS NOT NULL AND a.DataAto > \'1901-12-31\' no OUTER APPLY sobre dbo.tblWRIAtos (mantendo READ UNCOMMITTED, LOCK_TIMEOUT 2000 ms, WITH (NOLOCK) e zero novos GRANTs). 2) Defesa em profundidade no FIORIX (Motor v6 em pre-analise-engine.ts e redator-atos-engine.ts): ignora sequências com ultimaDataAtoWebri nula e ultimaDataDigitacaoWebri preenchida mesmo antes de atualizar a OTA do conector, mantendo CRITICO/PENDENTE_CONFERENCIA_VISUAL para atos efetivamente registrados (Mats. 266368 ato 11 em 14/12/2026 e 266369 ato 12 em 16/12/2026). 3) Teste de regressão adicionado em webri-contraditorio-readonly.test.ts e qualificacao-registral-vertical.test.ts.',
+    metricBefore:
+      '3 protocolos com falso "novo ato" por minutas sem DataAto (247572, 42234 rascunho 2022, 32134) · Numeração prevista deslocada (R.07 em vez de R.06)',
+    metricAfter:
+      '0 falsos alertas por minutas em digitação · Numeração exata (R.06 no 652756) · 100% de proteção preservada para atos reais (266368/266369)',
+    impactBadge: 'Zero Falsos "Novo Ato" · 100% Read-Only',
+    technicalDetails:
+      'Nenhuma alteração de schema, índice, GRANT ou gravação foi feita no SRVSQL\\WEBRI. O filtro utiliza apenas colunas já acessíveis por [fiorix_connector] (PK_SeqAto, CompleAto, DataAto, DataDigitacao) dentro do mesmo Index Seek por FK_tblWRIReal_Id.',
+    commandsSnippet: `-- Query 3 somente leitura em SRVSQL\\WEBRI (webri-contraditorio-readonly.ts):
+OUTER APPLY (
+  SELECT TOP (1) a.PK_SeqAto, a.CompleAto, a.DataAto, a.DataDigitacao
+  FROM dbo.tblWRIAtos a WITH (NOLOCK)
+  WHERE a.FK_tblWRIReal_Id = r.PK_Id
+    AND a.DataAto IS NOT NULL
+    AND a.DataAto > '1901-12-31'
+  ORDER BY a.PK_SeqAto DESC, a.CompleAto DESC, a.PK_Id DESC
+) ultAto`,
+    rollbackPlan:
+      'Remover as duas cláusulas WHERE de DataAto no OUTER APPLY de webri-contraditorio-readonly.ts (e reverter o helper ehMinutaNaoRegistradaWebri no FIORIX); nenhuma alteração estrutural foi aplicada no banco.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-22T20:15:00.000Z',
+  },
+  {
     id: 'imp-2026-12-22-srvsql-grant-select-versoes-extratos-textos',
     source: 'OFICIAL_CODIGO',
     server: 'SRVSQL',

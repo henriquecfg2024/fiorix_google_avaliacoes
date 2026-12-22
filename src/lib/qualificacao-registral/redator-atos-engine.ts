@@ -14,6 +14,7 @@
 import {
   formatAtoMetadata,
   isTemplateIncompletoSiplania,
+  parseAtoRichText,
   resolverNomeAtoSrei,
 } from './ato-rtf-parser';
 import type {
@@ -22,6 +23,7 @@ import type {
 } from './connector-bridge';
 import type { LinterResult7Ri, MinutaLintContext7Ri } from './linter-7ri';
 import { extrairExtratoContraditorio } from './partes-extrato-parser';
+import { perguntaExameIndicaAverbacaoConcreta } from './pre-analise-engine';
 import type { RtfAtoEntry7Ri } from './rtf-generator-7ri';
 
 export type OrigemAtoPlanejado7Ri =
@@ -219,7 +221,12 @@ function extrairMaiorSequencia(
   }
   if (contraditorioWebri) {
     for (const m of contraditorioWebri.matriculas) {
-      if (typeof m.ultimoSeqAtoWebri === 'number' && m.ultimoSeqAtoWebri > maxSeq) {
+      const ehMinutaSemRegistro = !m.ultimaDataAtoWebri && Boolean(m.ultimaDataDigitacaoWebri);
+      if (
+        !ehMinutaSemRegistro &&
+        typeof m.ultimoSeqAtoWebri === 'number' &&
+        m.ultimoSeqAtoWebri > maxSeq
+      ) {
         maxSeq = m.ultimoSeqAtoWebri;
       }
       if (typeof m.ultimoSeqAtoSiplania === 'number' && m.ultimoSeqAtoSiplania > maxSeq) {
@@ -316,6 +323,10 @@ export function planejarAtosDoProtocolo7Ri(params: {
   const jaTemSeqAto = dossie.atos.some((a) => String(a.sequencia || '').replace(/\D+/g, '').length > 0);
   let nextSeq = jaTemSeqAto ? baseSeqExistente + 1 : baseSeqExistente + 1;
 
+  const protocoloRealDigitos = String(
+    dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || '',
+  ).replace(/\D+/g, '');
+
   const existentesKeys = new Set<string>();
   const atosExistentes: AtoPlanejado7RiDTO[] = dossie.atos.map((ato, idx) => {
     const meta = formatAtoMetadata(ato);
@@ -327,7 +338,14 @@ export function planejarAtosDoProtocolo7Ri(params: {
         extrato.negocios[idx]?.nome ?? null,
       ) || (tipoAto === 'AVERBACAO' ? 'Averbação' : 'Registro');
     const rawText = ato.ultimaVersaoTexto || ato.notaRegistroTexto || '';
-    const templateIncompletoOriginal = isTemplateIncompletoSiplania(rawText);
+    let templateIncompletoOriginal = isTemplateIncompletoSiplania(rawText);
+    if (!templateIncompletoOriginal && protocoloRealDigitos && rawText) {
+      const plainText = parseAtoRichText(rawText).plainText || '';
+      const prenMatch = plainText.match(/PRENOTA[ÇC][ÃA]O\s*n[º°o]?\s*(\d{4,9})/i);
+      if (prenMatch && prenMatch[1] !== protocoloRealDigitos) {
+        templateIncompletoOriginal = true;
+      }
+    }
     const promptSlugPreferido = resolverSlugPrompt7Ri(nomeNegocio, tipoAto);
     existentesKeys.add(foldPt(nomeNegocio));
     if (promptSlugPreferido) existentesKeys.add(promptSlugPreferido);
@@ -352,7 +370,9 @@ export function planejarAtosDoProtocolo7Ri(params: {
   });
 
   const averbacoesPrevias: AtoPlanejado7RiDTO[] = [];
-  const perguntasAv = (dossie.exameMaisRecente?.perguntas ?? []).filter((p) => p.gerarAverbacao);
+  const perguntasAv = (dossie.exameMaisRecente?.perguntas ?? []).filter(
+    (p) => p.gerarAverbacao && perguntaExameIndicaAverbacaoConcreta(p.respostaIa),
+  );
   for (let i = 0; i < perguntasAv.length; i += 1) {
     const p = perguntasAv[i];
     const inf = inferirNomeAverbacaoDaPergunta(p.perguntaTitulo, p.respostaIa);

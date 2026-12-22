@@ -49,7 +49,7 @@ import {
  * Incrementar sempre que regras de correspondência/continuidade mudarem para
  * invalidar automaticamente caches salvos de versões anteriores.
  */
-export const PRE_ANALISE_MOTOR_VERSAO = 5;
+export const PRE_ANALISE_MOTOR_VERSAO = 6;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'
@@ -1095,6 +1095,74 @@ export function ehExameSecaoFApenasGravameRealQuitacao(params: {
   return true;
 }
 
+function ehMinutaNaoRegistradaWebri(
+  mw: Pick<
+    NonNullable<QualificacaoContraditorioWebriDTO['matriculas']>[number],
+    'ultimaDataAtoWebri' | 'ultimaDataDigitacaoWebri'
+  >,
+): boolean {
+  return !mw.ultimaDataAtoWebri && Boolean(mw.ultimaDataDigitacaoWebri);
+}
+
+function formatarDataCurtaBr(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const m = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+const REGEX_SECAO_A_TITULO = /(SECAO A|TRIAGEM E ANALISE PREVIA)/;
+const REGEX_SECAO_A_DILIGENCIA_INTERNA =
+  /(INDICADOR PESSOAL|CNIB\.CONSULTADA\s*=\s*FALSE|CNIB NAO FOI CONSULTADA|DILIGENCIA.*INTERNAMENTE|LIVRO N.*1.*PROTOCOLO|PRAZOPROTOCOLO|CONSULTADA\s*=\s*FALSE)/;
+const REGEX_SECAO_A_DEFEITO_REAL =
+  /(FORA DA CIRCUNSCRICAO|INCOMPETENCIA TERRITORIAL|ORIGEM REGISTRARIA NAO VERIFICAVEL|INDISPONIBILIDADE LOCALIZADA|CONSTA INDISPONIBILIDADE|MATRICULA ENCERRADA|MATRICULA BLOQUEADA)/;
+
+/**
+ * Detecta se uma pergunta AMARELA da Seção A trata exclusivamente de diligências
+ * internas da serventia (ex.: CNIB/Indicador Pessoal/Livro 1 ainda não anexados),
+ * sem qualquer defeito impeditivo real (ex.: competência ou indisponibilidade localizada).
+ */
+export function ehExameSecaoAApenasDiligenciaInterna(params: {
+  titulo: string;
+  respostaIa: string | null | undefined;
+}): boolean {
+  const tituloNorm = normalizarNomeComparacao(params.titulo);
+  if (!REGEX_SECAO_A_TITULO.test(tituloNorm)) {
+    return false;
+  }
+  const respNorm = normalizarNomeComparacao(params.respostaIa);
+  if (!respNorm) return false;
+  if (REGEX_SECAO_A_DEFEITO_REAL.test(respNorm)) {
+    return false;
+  }
+  return REGEX_SECAO_A_DILIGENCIA_INTERNA.test(respNorm);
+}
+
+const REGEX_AVERB_SEG_NEGADO =
+  /^(?:NAO SE APLICA|NAO APLICAVEL|NAO CONSTA|NAO HA\b|NAO LOCALIZAD|NAO EXISTE|SEM NECESSIDADE)\b/;
+const REGEX_AVERB_CONCRETA =
+  /(AVERBACAO PREVIA|PENDENTE DE AVERBACAO|NECESSARIA AVERBACAO|NECESSARIO AVERBAR|DEVE SER AVERBAD|REQUER AVERBACAO|AVERBAR\s+(?:O\s+|A\s+)?(?:CASAMENTO|DIVORCIO|OBITO|CONSTRUCAO|DEMOLICAO|ALTERACAO|CONTRIBUINTE|ENDERECO|LOGRA|RETIFICACAO|CANCELAMENTO))/;
+
+/**
+ * Filtra falsos positivos de `gerarAverbacao: true` em perguntas do Exame IA onde
+ * todos os segmentos respondem "NÃO APLICÁVEL"/"NÃO CONSTA" ou apenas descrevem atos existentes.
+ */
+export function perguntaExameIndicaAverbacaoConcreta(
+  respostaIa: string | null | undefined,
+): boolean {
+  const raw = String(respostaIa || '').trim();
+  if (!raw) return false;
+  const segmentos = raw
+    .split('|')
+    .map((s) => normalizarNomeComparacao(s))
+    .filter(Boolean);
+  for (const seg of segmentos) {
+    if (REGEX_AVERB_SEG_NEGADO.test(seg)) continue;
+    if (REGEX_AVERB_CONCRETA.test(seg)) return true;
+  }
+  return false;
+}
+
 export function executarPreAnaliseTituloMatricula(params: {
   dossie: QualificacaoDossieDTO;
   contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
@@ -1348,17 +1416,32 @@ export function executarPreAnaliseTituloMatricula(params: {
         });
       }
       if (mWeb.novoAtoAposSiplania) {
-        exigeConferenciaVisual = true;
-        pushDiv({
-          fator: 'FORMALIDADE',
-          severidade: 'CRITICO',
-          origem: 'WEBRI_AO_VIVO',
-          titulo: `Matrícula ${mWeb.matricula} recebeu novo ato após a última leitura do robô`,
-          detalhe: `Sequência no WebRI (${mWeb.ultimoSeqAtoWebri ?? '—'}) está à frente do SiplanIA (${mWeb.ultimoSeqAtoSiplania ?? '—'}). Conferência visual na imagem .KEN obrigatória.`,
-          baseLegalSugerida: 'Prevalência da matrícula original (.KEN)',
-          referencia: `Mat. ${mWeb.matricula}`,
-          incluirNaNota: false,
-        });
+        if (ehMinutaNaoRegistradaWebri(mWeb)) {
+          const dataDig = formatarDataCurtaBr(mWeb.ultimaDataDigitacaoWebri);
+          pushDiv({
+            fator: 'FORMALIDADE',
+            severidade: 'ATENCAO',
+            origem: 'WEBRI_AO_VIVO',
+            titulo: `Matrícula ${mWeb.matricula} possui minuta/ato em digitação no Editor WebRI`,
+            detalhe: `A sequência ${mWeb.ultimoSeqAtoWebri ?? '—'} foi digitada${dataDig ? ` em ${dataDig}` : ''}, mas ainda não possui data de registro (DataAto) no WebRI — não constitui ato registrado nem bloqueia a pré-análise.`,
+            baseLegalSugerida: 'Conferência operacional interna',
+            referencia: `Mat. ${mWeb.matricula}`,
+            incluirNaNota: false,
+          });
+        } else {
+          exigeConferenciaVisual = true;
+          const dataAtoBr = formatarDataCurtaBr(mWeb.ultimaDataAtoWebri);
+          pushDiv({
+            fator: 'FORMALIDADE',
+            severidade: 'CRITICO',
+            origem: 'WEBRI_AO_VIVO',
+            titulo: `Matrícula ${mWeb.matricula} recebeu novo ato após a última leitura do robô`,
+            detalhe: `Sequência registrada no WebRI (${mWeb.ultimoSeqAtoWebri ?? '—'}${dataAtoBr ? `, em ${dataAtoBr}` : ''}) está à frente do SiplanIA (${mWeb.ultimoSeqAtoSiplania ?? '—'}). Conferência visual na imagem .KEN obrigatória — atualize a Mat. ${mWeb.matricula} no SiplanIA para destravar com segurança.`,
+            baseLegalSugerida: 'Prevalência da matrícula original (.KEN)',
+            referencia: `Mat. ${mWeb.matricula}`,
+            incluirNaNota: false,
+          });
+        }
       }
     }
 
@@ -2126,6 +2209,12 @@ export function executarPreAnaliseTituloMatricula(params: {
           respostaIa: p.respostaIa,
           totalIndisponibilidadesImpeditivas,
         });
+      const secaoAApenasInterna =
+        corNorm === 'AMARELO' &&
+        ehExameSecaoAApenasDiligenciaInterna({
+          titulo: tituloBase,
+          respostaIa: p.respostaIa,
+        });
       pushDiv({
         fator,
         severidade:
@@ -2135,7 +2224,7 @@ export function executarPreAnaliseTituloMatricula(params: {
         detalhe: (p.respostaIa || 'Ponto sinalizado no exame prévio para conferência.').slice(0, 600),
         baseLegalSugerida: formatarBaseLegalPadrao(fator),
         referencia: refParts.length > 0 ? refParts.join(', ') : undefined,
-        incluirNaNota: true,
+        incluirNaNota: !secaoAApenasInterna,
       });
     }
   }
@@ -2151,6 +2240,24 @@ export function executarPreAnaliseTituloMatricula(params: {
       const desc = (pend.descricao || pend.tipo || '').trim();
       if (desc) lista.push(desc);
       avisosRoboAgrupados.set(tipoNorm, lista);
+      continue;
+    }
+    if (tipoNorm === 'ERRO_VVR') {
+      const jaTemErroVvr = (dossie.vvrResultados || []).some((v) => v.possuiErro);
+      if (!jaTemErroVvr) {
+        pushDiv({
+          fator: 'FISCAL_TRIBUTARIO',
+          severidade: 'ATENCAO',
+          origem: 'FISCAL_VVR',
+          titulo: 'Consulta automática do VVR falhou no robô (conferir VVR manualmente)',
+          detalhe:
+            'O robô SiplanIA não conseguiu concluir a consulta automática do Valor Venal de Referência (VVR). Confira manualmente a base de cálculo do ITBI e dos emolumentos (aviso interno — não incluído na Nota Devolutiva).',
+          baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
+          referencia: pend.arquivoOrigem || undefined,
+          incluirNaNota: false,
+          codigoModelo7Ri: 'FISC-002',
+        });
+      }
       continue;
     }
     const tituloBase = (pend.tipo || pend.descricao || 'Pendência documental').trim();
@@ -2251,7 +2358,11 @@ export function executarPreAnaliseTituloMatricula(params: {
     }
   }
   for (const mw of contraditorioWebri?.matriculas || []) {
-    if (typeof mw.ultimoSeqAtoWebri === 'number' && Number.isFinite(mw.ultimoSeqAtoWebri)) {
+    if (
+      typeof mw.ultimoSeqAtoWebri === 'number' &&
+      Number.isFinite(mw.ultimoSeqAtoWebri) &&
+      !ehMinutaNaoRegistradaWebri(mw)
+    ) {
       seqPorMatricula.set(String(mw.matricula), mw.ultimoSeqAtoWebri);
     }
   }
@@ -2289,7 +2400,8 @@ export function executarPreAnaliseTituloMatricula(params: {
 
   for (const p of exame?.perguntas || []) {
     if (!p.gerarAverbacao) continue;
-    const matKey = dossie.matriculas[0]?.numeroMatricula || null;
+    if (!perguntaExameIndicaAverbacaoConcreta(p.respostaIa)) continue;
+    const matKey = dossie.matriculas[0]?.numeroMatricula || dossie.processo.matriculas[0] || null;
     let codigoPrevisto = 'Av. (prévia)';
     if (matKey && seqPorMatricula.has(matKey)) {
       const nextSeq = (seqPorMatricula.get(matKey) ?? 0) + 1;

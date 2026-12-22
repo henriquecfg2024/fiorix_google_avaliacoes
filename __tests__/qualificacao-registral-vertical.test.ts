@@ -87,8 +87,10 @@ import {
   classificarFiltroPreQualificacao,
   classificarOnusAtivoMatricula,
   corresponderTransmitenteComTitular,
+  ehExameSecaoAApenasDiligenciaInterna,
   ehExameSecaoFApenasGravameRealQuitacao,
   executarPreAnaliseTituloMatricula,
+  perguntaExameIndicaAverbacaoConcreta,
   formatarResumoParecerParaTrilha,
   isPreQualificacaoDesatualizada,
   mesclarChecklistSugerido,
@@ -106,6 +108,7 @@ import {
   validarCpfMatematico,
   vincularModeloBiblioteca7Ri,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
+import { planejarAtosDoProtocolo7Ri } from '@/lib/qualificacao-registral/redator-atos-engine';
 import { avaliarProntidaoValidacaoFinal } from '@/lib/qualificacao-registral/validacao-rapida-engine';
 import {
   calcularPainelAssertividade,
@@ -3984,7 +3987,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   });
 
   it('motor v5: corrige falsos bloqueios (654312, 654316/654299) e preserva travas reais (654318 e ônus judiciais)', () => {
-    expect(PRE_ANALISE_MOTOR_VERSAO).toBe(5);
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBeGreaterThanOrEqual(5);
 
     const baseWebriVerde = (protocolo: number, mat: number) => ({
       webriOk: true,
@@ -4371,5 +4374,321 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(div654318?.titulo).toContain('88210');
     expect(div654318?.detalhe).toContain('não figura no dossiê/extrato do título');
     expect(div654318?.detalhe).toContain('86960');
+  });
+
+  it('motor v6: filtra minutas não registradas (652756/654307/654305), preserva novo ato real (266368/266369) e higieniza ERRO_VVR/SEÇÃO A/averbações fantasma', () => {
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBe(6);
+
+    // 1) isTemplateIncompletoSiplania detecta [NÃO INFORMADO:] e [PENDÊNCIA DE ANÁLISE:]
+    expect(
+      isTemplateIncompletoSiplania(
+        'R.06, em (Aguardando Registro) - (PRENOTAÇÃO n° 607007 de [NÃO INFORMADO: data da prenotação]).',
+      ),
+    ).toBe(true);
+    expect(
+      isTemplateIncompletoSiplania(
+        'R.06, em (08/12/2026) - [PENDÊNCIA DE ANÁLISE: conferir dado].',
+      ),
+    ).toBe(true);
+
+    // 2) Helpers puros SEÇÃO A e averbação concreta
+    expect(
+      ehExameSecaoAApenasDiligenciaInterna({
+        titulo: 'Compra e Venda - SEÇÃO A — TRIAGEM E ANÁLISE PRÉVIA DA MATRÍCULA',
+        respostaIa:
+          'Imóvel em São Paulo/SP. A CNIB não foi consultada (cnib.consultada=false). O indicador pessoal é diligência interna. Livro nº 1 - Protocolo não fornecido.',
+      }),
+    ).toBe(true);
+    expect(
+      ehExameSecaoAApenasDiligenciaInterna({
+        titulo: 'Compra e Venda - SEÇÃO A — TRIAGEM E ANÁLISE PRÉVIA DA MATRÍCULA',
+        respostaIa: 'Matrícula fora da circunscrição territorial do 7º RI. CNIB não foi consultada.',
+      }),
+    ).toBe(false);
+    expect(
+      ehExameSecaoAApenasDiligenciaInterna({
+        titulo: 'Compra e Venda - SEÇÃO A — TRIAGEM E ANÁLISE PRÉVIA DA MATRÍCULA',
+        respostaIa: 'Consta indisponibilidade localizada na CNIB.',
+      }),
+    ).toBe(false);
+    expect(
+      perguntaExameIndicaAverbacaoConcreta(
+        'NÃO APLICÁVEL. Não consta alteração. | NÃO CONSTA Certidão de Dados Cadastrais.',
+      ),
+    ).toBe(false);
+    expect(
+      perguntaExameIndicaAverbacaoConcreta('Necessária averbação prévia de casamento.'),
+    ).toBe(true);
+
+    // 3) Positivo 652756 — minuta não registrada no WebRI (seq 6 sem DataAto)
+    const dossie652756 = {
+      processo: {
+        id: 2040,
+        webriIdentificador: null,
+        protocoloLocal: 652756,
+        numeroProtocoloExterno: '652756',
+        naturezaDescricao: 'Venda e Compra Simples - Escritura',
+        naturezaSiplanId: 178,
+        roboStatus: 'concluido',
+        roboAtualizadoEm: '2026-12-08T21:38:15.199Z',
+        dataBaseProtocolo: '2026-12-08',
+        dataLimiteValidade: '2027-01-07',
+        dataLimiteTemPendencia: false,
+        encerradoEm: null,
+        temResumoEscritura: true,
+        matriculas: ['247572'],
+        resumoEscrituraJson: {
+          NegocioJuridicoPrincipal: 'Compra e Venda',
+          Imoveis: [{ Matricula: '247572', Descricao: 'Apartamento 1506' }],
+          Vendedores: [
+            { Nome: 'CAIXA ECONÔMICA FEDERAL', PapelPessoa: 'Outorgante', Documentos: [{ Tipo: 'CNPJ', Numero: '00360305000104' }] },
+          ],
+          Compradores: [
+            { Nome: 'VINICIUS QUEIROS MONTEIRO', PapelPessoa: 'Outorgado', Documentos: [{ Tipo: 'CPF', Numero: '41855595850' }] },
+          ],
+        },
+        verificacoesRoboJson: null,
+        resumoEscrituraExtraidoEm: null,
+      },
+      documentos: [{ id: 10912, recepcaoProcessosId: 2040, nomeArquivo: 'Minuta_FGTS.pdf', caminhoArquivo: null, origemArmazenamento: null, isTitulo: true, isReurb: false, entrada: 1, qtdPaginasOcr: 7 }],
+      matriculas: [
+        {
+          numeroMatricula: '247572',
+          matriculaId: null,
+          ordem: 1,
+          origem: 'contraditorio',
+          totalAtos: 6,
+          ultimoAtoSequencia: 5,
+          ultimoAtoNumeroTipo: 'AV.05',
+          ultimoAtoSequenciaWebri: 5,
+          dataConsultaWebri: null,
+          titulares: [
+            { nome: 'CAIXA ECONÔMICA FEDERAL - CEF', documento: '00360305000104', tipoDocumento: 'CNPJ', percentual: '100%', dataAtualizacao: null },
+          ],
+          indisponibilidadesAtivas: [],
+          indisponibilidadesBaixadas: [],
+          filiacoes: [],
+        },
+      ],
+      contraditorios: [],
+      exameMaisRecente: {
+        id: 10,
+        naturezaNome: 'Compra e Venda',
+        statusGeral: 'Concluído com alerta',
+        resumoTexto: null,
+        geradoNotaDevolutiva: false,
+        geradoNotaRegistro: false,
+        totalPerguntas: 4,
+        perguntasCorretas: 3,
+        perguntasIncorretas: 0,
+        perguntasAtencao: 1,
+        resumoDesatualizado: false,
+        resumoGeradoEm: null,
+        perguntas: [
+          {
+            id: 1,
+            ordem: 1,
+            perguntaTitulo: 'Compra e Venda - SEÇÃO A — TRIAGEM E ANÁLISE PRÉVIA DA MATRÍCULA',
+            perguntaTexto: null,
+            perguntaObrigatoria: true,
+            cor: 'Amarela',
+            respostaIa: 'A CNIB não foi consultada (cnib.consultada=false). O indicador pessoal é diligência interna.',
+            documentoEncontrado: null,
+            paginaEncontrado: null,
+            trechoDocumento: null,
+            gerarAverbacao: false,
+          },
+          {
+            id: 2,
+            ordem: 2,
+            perguntaTitulo: 'Compra e Venda - SEÇÃO C — ALIENANTE',
+            perguntaTexto: null,
+            perguntaObrigatoria: true,
+            cor: 'Verde',
+            respostaIa: 'Sim. Perfeito encadeamento entre título e matrícula.',
+            documentoEncontrado: null,
+            paginaEncontrado: null,
+            trechoDocumento: null,
+            gerarAverbacao: true,
+          },
+          {
+            id: 3,
+            ordem: 3,
+            perguntaTitulo: 'Compra e Venda - SEÇÃO H — TRIBUTOS, CERTIDÕES E DECLARAÇÕES',
+            perguntaTexto: null,
+            perguntaObrigatoria: true,
+            cor: 'Verde',
+            respostaIa: 'Não localizado. Não foi apresentada a guia do ITBI quitada.',
+            documentoEncontrado: null,
+            paginaEncontrado: null,
+            trechoDocumento: null,
+            gerarAverbacao: false,
+          },
+          {
+            id: 4,
+            ordem: 4,
+            perguntaTitulo: 'Compra e Venda - SEÇÃO L — ATOS AUXILIARES',
+            perguntaTexto: null,
+            perguntaObrigatoria: true,
+            cor: 'Verde',
+            respostaIa: 'NÃO CONSTA. | NÃO APLICÁVEL.',
+            documentoEncontrado: null,
+            paginaEncontrado: null,
+            trechoDocumento: null,
+            gerarAverbacao: true,
+          },
+        ],
+      },
+      pendencias: [
+        { id: 3066, recepcaoProcessoId: 2040, arquivoOrigem: null, tipo: 'ERRO_VVR', descricao: 'Erro inesperado ao consultar VVR. Acione o suporte.', status: 'Pendente', documentoPessoa: null, criadoEm: null, atualizadoEm: null },
+      ],
+      atos: [
+        {
+          id: 1308,
+          tipoAto: 'Registro',
+          livro: '2',
+          sequencia: '6',
+          origemRegistro: null,
+          sreiAtoCatalogoId: 10,
+          dataRegistro: null,
+          registradoEm: null,
+          matriculaRef: '247572',
+          custas: null,
+          notaRegistroTexto: null,
+          ultimaVersaoTexto: 'R 06, em (08/12/2026) - (PRENOTAÇÃO n° 607007 de 08/12/2026).',
+          ultimaVersaoOrigem: 'ia',
+          ultimaVersaoEm: null,
+          participantes: [],
+        },
+      ],
+      vvrResultados: [],
+      avisosDegradacao: [],
+    };
+
+    const webriMinuta652756 = {
+      webriOk: true,
+      consultadoEm: '2026-12-22T20:10:00Z',
+      duracaoMs: 30,
+      semaforo: 'VERMELHO' as const,
+      protocoloConsultado: 652756,
+      siplaniaRoboAtualizadoEm: '2026-12-08T21:38:15.199Z',
+      matriculasConsultadas: [247572],
+      protocoloAtual: null,
+      matriculas: [
+        {
+          matricula: 247572,
+          complemento: null,
+          cnm: null,
+          situacao: 0,
+          temContrLivro: false,
+          bloqueioAtivo: false,
+          dataBloqueio: null,
+          dataBloqueioImovel: null,
+          dataCancelIndisponibilidade: null,
+          encerrada: false,
+          livroEncerradoData: null,
+          ultimoSeqAtoWebri: 6,
+          ultimoCompleAtoWebri: null,
+          ultimaDataAtoWebri: null,
+          ultimaDataDigitacaoWebri: '2026-12-17T09:46:00-03:00',
+          ultimoSeqAtoSiplania: 5,
+          novoAtoAposSiplania: true,
+        },
+      ],
+      concorrentes: [],
+      alertas: [],
+      avisosDegradacao: [],
+    };
+
+    const res652756 = executarPreAnaliseTituloMatricula({
+      dossie: dossie652756,
+      contraditorioWebri: webriMinuta652756,
+    });
+    expect(res652756.veredito).toBe('APTO_PARA_REVISAO');
+    expect(res652756.atosSugeridos.filter((a) => a.origem === 'SIPLANIA')[0]?.codigoPrevisto).toBe('R.06');
+    expect(res652756.atosSugeridos.filter((a) => a.origem === 'EXAME_IA_AVERBACAO')).toHaveLength(0);
+    expect(res652756.exigenciasSugeridas).toHaveLength(0);
+    expect(res652756.divergencias.some((d) => d.titulo.includes('ERRO_VVR') || d.titulo.includes('Consulta automática do VVR'))).toBe(true);
+    expect(res652756.divergencias.some((d) => d.incluirNaNota && d.titulo.includes('SEÇÃO A'))).toBe(false);
+    expect(res652756.divergencias.some((d) => d.incluirNaNota && d.titulo.includes('VVR'))).toBe(false);
+    expect(res652756.divergencias.some((d) => d.titulo.includes('minuta/ato em digitação'))).toBe(true);
+
+    const plano652756 = planejarAtosDoProtocolo7Ri({
+      dossie: dossie652756,
+      contraditorioWebri: webriMinuta652756,
+    });
+    expect(plano652756).toHaveLength(1);
+    expect(plano652756[0]?.templateIncompletoOriginal).toBe(true);
+
+    // 4) Negativo de segurança (266368/266369) — ato registrado real com DataAto continua PENDENTE_CONFERENCIA_VISUAL
+    const resNovoAtoReal = executarPreAnaliseTituloMatricula({
+      dossie: dossie652756,
+      contraditorioWebri: {
+        ...webriMinuta652756,
+        matriculas: [
+          {
+            ...webriMinuta652756.matriculas[0],
+            matricula: 266369,
+            ultimoSeqAtoWebri: 12,
+            ultimaDataAtoWebri: '2026-12-16T14:40:00-03:00',
+            ultimaDataDigitacaoWebri: '2026-12-16T09:16:00-03:00',
+            ultimoSeqAtoSiplania: 9,
+            novoAtoAposSiplania: true,
+          },
+        ],
+      },
+    });
+    expect(resNovoAtoReal.veredito).toBe('PENDENTE_CONFERENCIA_VISUAL');
+    const divReal = resNovoAtoReal.divergencias.find(
+      (d) => d.origem === 'WEBRI_AO_VIVO' && d.severidade === 'CRITICO',
+    );
+    expect(divReal?.detalhe).toContain('16/12/2026');
+    expect(divReal?.detalhe).toContain('atualize a Mat. 266369 no SiplanIA');
+
+    // 5) Negativo de segurança — SEÇÃO A com defeito real mantém incluirNaNota: true
+    const dossieSecaoAReal = {
+      ...dossie652756,
+      exameMaisRecente: {
+        ...dossie652756.exameMaisRecente,
+        perguntas: [
+          {
+            ...dossie652756.exameMaisRecente.perguntas[0],
+            respostaIa: 'Matrícula fora da circunscrição do 7º RI. CNIB não foi consultada.',
+          },
+        ],
+      },
+    };
+    const resSecaoAReal = executarPreAnaliseTituloMatricula({
+      dossie: dossieSecaoAReal,
+      contraditorioWebri: webriMinuta652756,
+    });
+    expect(
+      resSecaoAReal.divergencias.some(
+        (d) => d.origem === 'EXAME_IA' && d.titulo.includes('SEÇÃO A') && d.incluirNaNota === true,
+      ),
+    ).toBe(true);
+
+    // 6) Positivo — averbação concreta real é preservada com matrícula preenchida
+    const dossieAverbReal = {
+      ...dossie652756,
+      exameMaisRecente: {
+        ...dossie652756.exameMaisRecente,
+        perguntas: [
+          {
+            ...dossie652756.exameMaisRecente.perguntas[1],
+            respostaIa: 'Necessária averbação prévia de casamento.',
+          },
+        ],
+      },
+    };
+    const resAverbReal = executarPreAnaliseTituloMatricula({
+      dossie: dossieAverbReal,
+      contraditorioWebri: webriMinuta652756,
+    });
+    expect(
+      resAverbReal.atosSugeridos.some(
+        (a) => a.origem === 'EXAME_IA_AVERBACAO' && a.matricula === '247572',
+      ),
+    ).toBe(true);
   });
 });

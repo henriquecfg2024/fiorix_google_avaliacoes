@@ -720,6 +720,10 @@ export function isTemplateIncompletoSiplania(textoOuRtf: string | null | undefin
     return true;
   }
 
+  if (plain.includes('[nao informado:') || plain.includes('[pendencia de analise:')) {
+    return true;
+  }
+
   return false;
 }
 
