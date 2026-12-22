@@ -105,6 +105,10 @@ import type {
   QualificacaoWebriWorkflowResumoFilaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
 import {
+  diagnosticarVvrDoProtocolo,
+  PMSP_VVR_CONSULTA_URL,
+} from '@/lib/qualificacao-registral/vvr-diagnostico';
+import {
   converterModeloParaExigencia,
   importarAlertasParaExigencias,
   type ModeloNotaDevolutivaDTO,
@@ -2516,6 +2520,11 @@ export function MesaQualificacaoClient({
     [dossie],
   );
 
+  const diagnosticoVvr = useMemo(
+    () => (dossie ? diagnosticarVvrDoProtocolo(dossie, extratoContraditorio) : null),
+    [dossie, extratoContraditorio],
+  );
+
   const totalIndispAtivas = useMemo(
     () =>
       dossie?.matriculas.reduce((acc, m) => acc + m.indisponibilidadesAtivas.length, 0) ?? 0,
@@ -2862,7 +2871,9 @@ export function MesaQualificacaoClient({
 
               {connectorOnline === false && (
                 <span className="rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
-                  Connector offline / aguardando OTA
+                  {avisoFila && /fiorix_reader|conex|siplania|postgresql/i.test(avisoFila)
+                    ? 'SiplanIA indisponível no momento'
+                    : 'Connector offline / aguardando OTA'}
                 </span>
               )}
 
@@ -8815,60 +8826,226 @@ export function MesaQualificacaoClient({
                       </div>
                     )}
 
-                    {copilotTab === 'avisos' && (
-                      <>
-                        {dossie.vvrResultados.map((v) => (
-                          <div
-                            key={v.id}
-                            className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]"
-                          >
-                            <div className="font-bold text-slate-900 dark:text-white">
-                              VVR / ITBI-SP · SQL {v.numeroContribuinte || '—'}
-                            </div>
-                            <div className="text-slate-700 dark:text-slate-300">
-                              Valor venal de referência: <strong>{v.valorVenalReferencia || '—'}</strong>
-                            </div>
-                          </div>
-                        ))}
-                        {dossie.pendencias.map((p) => (
-                          <div
-                            key={p.id}
-                            className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
-                          >
-                            <div className="font-bold">{p.tipo || 'Pendência'} ({p.status || '—'})</div>
-                            <div>{p.descricao || p.arquivoOrigem || '—'}</div>
-                          </div>
-                        ))}
-                        {exportacoes.length > 0 && (
-                          <div className="space-y-1.5 border-t border-slate-200 pt-2 dark:border-white/10">
-                            <div className="text-[11px] font-bold text-slate-900 dark:text-white">
-                              Exportações .docx registradas ({exportacoes.length})
-                            </div>
-                            {exportacoes.map((exp) => (
-                              <div
-                                key={exp.id}
-                                className="space-y-0.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] dark:border-white/10 dark:bg-white/[0.03]"
-                              >
-                                <div className="font-mono font-semibold text-slate-900 dark:text-white">
-                                  {exp.nomeArquivo}
-                                </div>
-                                <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                                  {exp.usuarioNome} · {formatDateTimeCompactBr(exp.createdAt)} · SHA{' '}
-                                  <span className="font-mono">{exp.hashSha256.slice(0, 12)}…</span>
-                                </div>
+                    {copilotTab === 'avisos' && (() => {
+                      const vvrValidos = dossie.vvrResultados.filter((v) => !v.possuiErro);
+                      const pendenciasNaoVvr = dossie.pendencias.filter(
+                        (p) => String(p.tipo || '').trim().toUpperCase() !== 'ERRO_VVR',
+                      );
+                      const mostrarCardDiagnosticoVvr =
+                        diagnosticoVvr &&
+                        (diagnosticoVvr.temErroVvrRobo ||
+                          diagnosticoVvr.sqls.length > 0 ||
+                          Boolean(diagnosticoVvr.docFiscalPrincipal));
+
+                      return (
+                        <>
+                          {vvrValidos.map((v) => (
+                            <div
+                              key={v.id}
+                              className="space-y-1 rounded-xl border border-emerald-300 bg-emerald-50/70 p-3 text-emerald-950 dark:border-emerald-500/35 dark:bg-emerald-500/10 dark:text-emerald-100"
+                            >
+                              <div className="font-bold">
+                                VVR / ITBI-SP · SQL {v.numeroContribuinte || '—'}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                        {dossie.vvrResultados.length === 0 &&
-                          dossie.pendencias.length === 0 &&
-                          exportacoes.length === 0 && (
-                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
-                            Nenhum resultado VVR ou pendência adicional registrado.
-                          </div>
-                        )}
-                      </>
-                    )}
+                              <div>
+                                Valor venal de referência:{' '}
+                                <strong>{v.valorVenalReferencia || '—'}</strong>
+                              </div>
+                            </div>
+                          ))}
+
+                          {mostrarCardDiagnosticoVvr && diagnosticoVvr && (
+                            <div
+                              className={`space-y-2.5 rounded-xl border p-3 text-xs ${
+                                diagnosticoVvr.statusVisual === 'INFO_AREA_MAIOR_OU_ISENCAO'
+                                  ? 'border-sky-300 bg-sky-50/80 text-sky-950 dark:border-sky-500/40 dark:bg-sky-950/35 dark:text-sky-100'
+                                  : diagnosticoVvr.statusVisual === 'ATENCAO_CONFERENCIA_MANUAL'
+                                    ? 'border-amber-300 bg-amber-50/85 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-100'
+                                    : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-100'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="font-bold">{diagnosticoVvr.tituloCurto}</span>
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
+                                    diagnosticoVvr.statusVisual === 'INFO_AREA_MAIOR_OU_ISENCAO'
+                                      ? 'border-sky-300 bg-white/80 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/20 dark:text-sky-200'
+                                      : diagnosticoVvr.statusVisual === 'ATENCAO_CONFERENCIA_MANUAL'
+                                        ? 'border-amber-300 bg-white/80 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
+                                        : 'border-slate-300 bg-white/80 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {diagnosticoVvr.temErroVvrRobo
+                                    ? 'Log externo SiplanIA'
+                                    : 'Conferência Fiscal'}
+                                </span>
+                              </div>
+
+                              <p className="text-[11px] leading-relaxed opacity-95">
+                                {diagnosticoVvr.explicacaoClara}
+                              </p>
+
+                              {diagnosticoVvr.sqls.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {diagnosticoVvr.sqls.map((sq) => (
+                                    <div
+                                      key={sq.digitos}
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white/90 px-2 py-1 font-mono text-[11px] font-bold text-slate-900 dark:border-white/15 dark:bg-black/30 dark:text-white"
+                                    >
+                                      <span>SQL {sq.formatado}</span>
+                                      {diagnosticoVvr.ehAreaMaior && (
+                                        <span className="rounded bg-amber-100 px-1 py-0.5 font-sans text-[9.5px] font-semibold text-amber-900 dark:bg-amber-500/25 dark:text-amber-200">
+                                          Área maior
+                                        </span>
+                                      )}
+                                      <button
+                                        type="button"
+                                        title={`Copiar SQL ${sq.formatado}`}
+                                        onClick={() => {
+                                          void navigator.clipboard
+                                            ?.writeText(sq.formatado)
+                                            .then(() =>
+                                              showFiorixFeedback(
+                                                'ok',
+                                                `SQL ${sq.formatado} copiado para a área de transferência.`,
+                                              ),
+                                            )
+                                            .catch(() =>
+                                              showFiorixFeedback(
+                                                'err',
+                                                'Não foi possível copiar o SQL automaticamente.',
+                                              ),
+                                            );
+                                        }}
+                                        className="inline-flex cursor-pointer items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-200"
+                                      >
+                                        <Copy className="h-2.5 w-2.5" />
+                                        <span>Copiar</span>
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <a
+                                  href={PMSP_VVR_CONSULTA_URL}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500 dark:hover:text-white"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                  <span>Abrir Portal VVR (PMSP)</span>
+                                </a>
+
+                                {diagnosticoVvr.docIsencaoItbi && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPainel1Mode('original');
+                                      selecionarDocumento(diagnosticoVvr.docIsencaoItbi!);
+                                    }}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 transition hover:bg-emerald-600 hover:text-white dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500 dark:hover:text-white"
+                                  >
+                                    <FileText className="h-3 w-3" />
+                                    <span>Abrir Declaração de Isenção ITBI-IV</span>
+                                  </button>
+                                )}
+
+                                {!diagnosticoVvr.docIsencaoItbi && diagnosticoVvr.docGuiaItbi && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPainel1Mode('original');
+                                      selecionarDocumento(diagnosticoVvr.docGuiaItbi!);
+                                    }}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 transition hover:bg-emerald-600 hover:text-white dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500 dark:hover:text-white"
+                                  >
+                                    <FileText className="h-3 w-3" />
+                                    <span>Abrir Guia ITBI anexada</span>
+                                  </button>
+                                )}
+
+                                {diagnosticoVvr.docIptuOuVvr && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPainel1Mode('original');
+                                      selecionarDocumento(diagnosticoVvr.docIptuOuVvr!);
+                                    }}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-800 transition hover:bg-slate-200 dark:border-white/15 dark:bg-white/10 dark:text-slate-100"
+                                  >
+                                    <FileText className="h-3 w-3" />
+                                    <span>Abrir IPTU / VVR</span>
+                                  </button>
+                                )}
+                              </div>
+
+                              {diagnosticoVvr.mensagensBrutasRobo.length > 0 && (
+                                <details className="pt-1 text-[10.5px] opacity-85">
+                                  <summary className="cursor-pointer font-semibold hover:underline">
+                                    Ver log técnico bruto do robô SiplanIA
+                                  </summary>
+                                  <div className="mt-1 space-y-1 rounded-md border border-slate-300/60 bg-white/70 p-2 font-mono text-[10px] text-slate-700 dark:border-white/10 dark:bg-black/30 dark:text-slate-300">
+                                    {diagnosticoVvr.mensagensBrutasRobo.map((msg, i) => (
+                                      <div key={i}>ERRO_VVR: {msg}</div>
+                                    ))}
+                                  </div>
+                                </details>
+                              )}
+                            </div>
+                          )}
+
+                          {pendenciasNaoVvr.map((p) => (
+                            <div
+                              key={p.id}
+                              className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                                <span>
+                                  {p.tipo || 'Pendência'} ({p.status || '—'})
+                                </span>
+                                <span className="text-[9.5px] font-medium opacity-75">
+                                  Log do robô SiplanIA
+                                </span>
+                              </div>
+                              <div>{p.descricao || p.arquivoOrigem || '—'}</div>
+                            </div>
+                          ))}
+
+                          {exportacoes.length > 0 && (
+                            <div className="space-y-1.5 border-t border-slate-200 pt-2 dark:border-white/10">
+                              <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                Exportações .docx registradas ({exportacoes.length})
+                              </div>
+                              {exportacoes.map((exp) => (
+                                <div
+                                  key={exp.id}
+                                  className="space-y-0.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] dark:border-white/10 dark:bg-white/[0.03]"
+                                >
+                                  <div className="font-mono font-semibold text-slate-900 dark:text-white">
+                                    {exp.nomeArquivo}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                    {exp.usuarioNome} · {formatDateTimeCompactBr(exp.createdAt)} · SHA{' '}
+                                    <span className="font-mono">{exp.hashSha256.slice(0, 12)}…</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {vvrValidos.length === 0 &&
+                            !mostrarCardDiagnosticoVvr &&
+                            pendenciasNaoVvr.length === 0 &&
+                            exportacoes.length === 0 && (
+                              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
+                                Nenhum resultado VVR ou pendência adicional registrado.
+                              </div>
+                            )}
+                        </>
+                      );
+                    })()}
                     </div>
                   </div>
                 )}

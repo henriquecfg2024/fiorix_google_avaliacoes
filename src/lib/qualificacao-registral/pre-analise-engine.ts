@@ -43,6 +43,7 @@ import {
   type ExtratoContraditorioParsed,
   type ParteParticipanteDTO,
 } from '@/lib/qualificacao-registral/partes-extrato-parser';
+import { diagnosticarVvrDoProtocolo } from '@/lib/qualificacao-registral/vvr-diagnostico';
 
 /**
  * Versão do motor determinístico de pré-análise Título × Matrícula.
@@ -2262,6 +2263,49 @@ export function executarPreAnaliseTituloMatricula(params: {
 
   // Separa avisos internos operacionais do robô SiplanIA das exigências reais de Nota Devolutiva
   const avisosRoboAgrupados = new Map<string, string[]>();
+  const diagVvr = diagnosticarVvrDoProtocolo(dossie, extrato);
+  let erroVvrTratado = false;
+
+  const registrarDiagnosticoErroVvr = (referencia?: string, mensagemFallback?: string) => {
+    if (erroVvrTratado) return;
+    erroVvrTratado = true;
+    const sqlInfo =
+      diagVvr.sqls.length > 0
+        ? `SQL ${diagVvr.sqls.map((s) => s.formatado).join(', ')}${diagVvr.ehAreaMaior ? ' (área maior)' : ''}`
+        : diagVvr.ehAreaMaior
+          ? 'SQL em área maior'
+          : null;
+
+    if (diagVvr.docIsencaoItbi || (diagVvr.ehAreaMaior && diagVvr.docGuiaItbi)) {
+      pushOk({
+        fator: 'FISCAL_TRIBUTARIO',
+        origem: 'FISCAL_VVR',
+        titulo: diagVvr.docIsencaoItbi
+          ? 'Consulta automática VVR indisponível no robô · Isenção ITBI-IV anexada'
+          : 'Consulta automática VVR indisponível no robô · Guia ITBI anexada (área maior)',
+        detalhe: diagVvr.explicacaoClara,
+        baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
+        referencia: referencia || sqlInfo || undefined,
+      });
+      return;
+    }
+
+    pushDiv({
+      fator: 'FISCAL_TRIBUTARIO',
+      severidade: 'ATENCAO',
+      origem: 'FISCAL_VVR',
+      titulo: `Consulta automática do VVR falhou no robô${sqlInfo ? ` (${sqlInfo})` : ''}`,
+      detalhe:
+        mensagemFallback && !diagVvr.sqls.length && !diagVvr.ehAreaMaior
+          ? `${mensagemFallback} (aviso interno do robô SiplanIA — não incluído na Nota Devolutiva).`
+          : `${diagVvr.explicacaoClara} (aviso interno — não incluído na Nota Devolutiva).`,
+      baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
+      referencia: referencia || sqlInfo || undefined,
+      incluirNaNota: false,
+      codigoModelo7Ri: 'FISC-002',
+    });
+  };
+
   for (const pend of dossie.pendencias || []) {
     const st = String(pend.status || '').toUpperCase();
     if (st === 'RESOLVIDA' || st === 'CONCLUIDA' || st === 'FECHADA') continue;
@@ -2274,21 +2318,7 @@ export function executarPreAnaliseTituloMatricula(params: {
       continue;
     }
     if (tipoNorm === 'ERRO_VVR') {
-      const jaTemErroVvr = (dossie.vvrResultados || []).some((v) => v.possuiErro);
-      if (!jaTemErroVvr) {
-        pushDiv({
-          fator: 'FISCAL_TRIBUTARIO',
-          severidade: 'ATENCAO',
-          origem: 'FISCAL_VVR',
-          titulo: 'Consulta automática do VVR falhou no robô (conferir VVR manualmente)',
-          detalhe:
-            'O robô SiplanIA não conseguiu concluir a consulta automática do Valor Venal de Referência (VVR). Confira manualmente a base de cálculo do ITBI e dos emolumentos (aviso interno — não incluído na Nota Devolutiva).',
-          baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
-          referencia: pend.arquivoOrigem || undefined,
-          incluirNaNota: false,
-          codigoModelo7Ri: 'FISC-002',
-        });
-      }
+      registrarDiagnosticoErroVvr(pend.arquivoOrigem || undefined);
       continue;
     }
     const tituloBase = (pend.tipo || pend.descricao || 'Pendência documental').trim();
@@ -2326,19 +2356,10 @@ export function executarPreAnaliseTituloMatricula(params: {
 
   for (const vvr of dossie.vvrResultados || []) {
     if (!vvr.possuiErro) continue;
-    pushDiv({
-      fator: 'FISCAL_TRIBUTARIO',
-      severidade: 'ATENCAO',
-      origem: 'FISCAL_VVR',
-      titulo: `Consulta VVR com falha${vvr.numeroContribuinte ? ` (SQL ${vvr.numeroContribuinte})` : ''}`,
-      detalhe:
-        vvr.mensagemErro ||
-        'Não foi possível obter automaticamente o Valor Venal de Referência. Confira manualmente a base de cálculo do ITBI.',
-      baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
-      referencia: vvr.matricula ? `Mat. ${vvr.matricula}` : undefined,
-      incluirNaNota: false,
-      codigoModelo7Ri: 'FISC-002',
-    });
+    registrarDiagnosticoErroVvr(
+      vvr.matricula ? `Mat. ${vvr.matricula}` : undefined,
+      vvr.mensagemErro || undefined,
+    );
   }
 
   if (dossie.processo.roboFalha) {
