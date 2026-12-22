@@ -3037,8 +3037,8 @@ export function MesaQualificacaoClient({
                       setSearchProtocolo(e.target.value);
                       setCurrentPage(1);
                     }}
-                    placeholder="Filtrar lista ou buscar protocolo no SiplanIA..."
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
+                    placeholder="Digite o nº do protocolo, matrícula ou natureza..."
+                    className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-8 text-xs font-medium text-slate-900 shadow-2xs placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:placeholder:text-slate-400 dark:focus:border-indigo-400 dark:focus:ring-indigo-400/20"
                   />
                   {searchProtocolo && (
                     <button
@@ -3057,9 +3057,11 @@ export function MesaQualificacaoClient({
                 </div>
                 <button
                   type="submit"
-                  className="shrink-0 cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500 dark:hover:text-white"
+                  title="Buscar protocolo na base completa"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 active:bg-indigo-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:bg-indigo-500 dark:hover:bg-indigo-400"
                 >
-                  Buscar no SiplanIA
+                  <Search className="h-3.5 w-3.5" />
+                  <span>Buscar</span>
                 </button>
               </form>
             </div>
@@ -3106,15 +3108,28 @@ export function MesaQualificacaoClient({
               ) : (
                 <>
                   <p>Nenhum protocolo entre os {fila.length} carregados corresponde aos filtros atuais.</p>
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={limparFiltrosFila}
-                      className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
-                    >
-                      Limpar filtros
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    {searchProtocolo.trim() &&
+                      searchProtocolo.trim().toLowerCase() !== remoteSearchTerm.trim().toLowerCase() && (
+                        <button
+                          type="button"
+                          onClick={() => void carregarFila(searchProtocolo)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                        >
+                          <Search className="h-3.5 w-3.5" />
+                          <span>Buscar &ldquo;{searchProtocolo.trim()}&rdquo;</span>
+                        </button>
+                      )}
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={limparFiltrosFila}
+                        className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                      >
+                        Limpar filtros
+                      </button>
+                    )}
+                  </div>
                 </>
               )}
             </div>
