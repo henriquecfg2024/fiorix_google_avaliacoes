@@ -15,12 +15,14 @@ import {
   particionarTextoEmDispositivos,
   validarCitacoesClosedBook,
   validarUrlOficialSegura,
+  type AcervoNotaDevolutivaHitDTO,
   type EsferaFiorixIa,
   type FiorixIaChunkCitacaoDTO,
   type FiorixIaEstatisticasDTO,
   type FiorixIaNormaResumoDTO,
   type FiorixIaRespostaAssistenteDTO,
   type FiorixIaSugestaoExigenciaDTO,
+  type PromptAto7RiResumoDTO,
   type StatusNormaFiorixIa,
   type TipoNormaFiorixIa,
 } from './fiorix-ia-corpus';
@@ -664,6 +666,27 @@ export async function consultarAssistenteRegistralFiorixIa(params: {
     };
   }
 
+  // Enriquecimento opcional com precedentes anonimizados do acervo real de Notas Devolutivas (7º RI)
+  let precedentesAcervoBlock = '';
+  try {
+    const { hits: acervoHits } = await buscarAcervoNotasDevolutivas7Ri({
+      consulta: consultaEnriquecida,
+      limite: 3,
+    });
+    if (acervoHits.length > 0) {
+      precedentesAcervoBlock =
+        '\n\nPRECEDENTES REAIS DO ACERVO DE NOTAS DEVOLUTIVAS DO 7º RI (ANONIMIZADOS — USAR COMO REFERÊNCIA DE REDAÇÃO/CONFERÊNCIA):\n' +
+        acervoHits
+          .map(
+            (h, idx) =>
+              `[ACERVO-${idx + 1}] Fator: ${h.fator} | Uso: ${h.frequenciaTotal}x (último ano: ${h.ultimoAno} · ${h.statusVigenciaAcervo})${h.alertaVigencia ? ` | ALERTA: ${h.alertaVigencia}` : ''}\n${h.textoExigenciaAnon.slice(0, 480)}`,
+          )
+          .join('\n\n');
+    }
+  } catch {
+    // Degradação graciosa se tabela de acervo ainda estiver vazia/inacessível
+  }
+
   let result = buildDeterministicResponse(chunks);
 
   const geminiKey = getGeminiKey();
@@ -679,7 +702,8 @@ export async function consultarAssistenteRegistralFiorixIa(params: {
 REGRAS INVIOLÁVEIS (CLOSED-BOOK):
 1. Responda EXCLUSIVAMENTE com base nos trechos fornecidos abaixo.
 2. NÃO invente artigos, provimentos, valores, prazos ou normas que não estejam nos trechos.
-3. Retorne SOMENTE um objeto JSON válido com as chaves:
+3. Precedentes do acervo com alerta de vigência devem ser citados apenas como referência sujeita à conferência atual.
+4. Retorne SOMENTE um objeto JSON válido com as chaves:
    - respostaObjetiva: string (concisa, técnica e direta em português)
    - pontosPraticos: string[] (máximo 4 itens objetivos)
    - citacoesIds: string[] (somente IDs exatos da lista [ID=...])
@@ -689,7 +713,7 @@ REGRAS INVIOLÁVEIS (CLOSED-BOOK):
 ${params.contextoProtocolo ? `Contexto do protocolo: ${params.contextoProtocolo}` : ''}
 
 TRECHOS OFICIAIS RECUPERADOS DE fiorix_ia:
-${contextBlock}`;
+${contextBlock}${precedentesAcervoBlock}`;
 
     try {
       const genAI = new GoogleGenerativeAI(geminiKey);
@@ -827,6 +851,50 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
     `,
   ]);
 
+  let totalPrompts7Ri = 0;
+  let promptsComEmbedding = 0;
+  let totalTesesAcervoDevolucao = 0;
+  let tesesAcervo20252026 = 0;
+  let tesesAcervoComEmbedding = 0;
+  let arquivosDevolucaoProcessados = 0;
+  let arquivosDevolucaoTotal = 0;
+  let ultimaIngestaoStatus: string | null = null;
+
+  try {
+    const [promptStats, acervoStats, runStats] = await Promise.all([
+      prisma.$queryRaw<Array<{ total: number; com_emb: number }>>`
+        SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_emb
+        FROM fiorix_ia.ia_prompt_ato_7ri;
+      `,
+      prisma.$queryRaw<Array<{ total: number; atuais: number; com_emb: number }>>`
+        SELECT
+          COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026')::int AS atuais,
+          COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_emb
+        FROM fiorix_ia.ia_nota_devolutiva_acervo;
+      `,
+      prisma.$queryRaw<
+        Array<{ status: string; arquivos_processados: number; arquivos_total: number }>
+      >`
+        SELECT status, arquivos_processados, arquivos_total
+        FROM fiorix_ia.ia_acervo_ingestao_run
+        WHERE fonte = 'DEVOLUCAO_7RI_ACERVO'
+        ORDER BY iniciado_em DESC
+        LIMIT 1;
+      `,
+    ]);
+    totalPrompts7Ri = promptStats[0]?.total ?? 0;
+    promptsComEmbedding = promptStats[0]?.com_emb ?? 0;
+    totalTesesAcervoDevolucao = acervoStats[0]?.total ?? 0;
+    tesesAcervo20252026 = acervoStats[0]?.atuais ?? 0;
+    tesesAcervoComEmbedding = acervoStats[0]?.com_emb ?? 0;
+    arquivosDevolucaoProcessados = runStats[0]?.arquivos_processados ?? 0;
+    arquivosDevolucaoTotal = runStats[0]?.arquivos_total ?? 0;
+    ultimaIngestaoStatus = runStats[0]?.status ?? null;
+  } catch {
+    // Tabelas de acervo ainda não migradas em algum ambiente isolado
+  }
+
   return {
     pgvectorInstalado: Boolean(extRows[0]?.ok),
     totalNormas: normaStats[0]?.total ?? 0,
@@ -839,7 +907,241 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
     totalConsultasAuditadas: auditStats[0]?.total ?? 0,
     embeddingProviderConfigurado: getEmbeddingProviderConfigurado(),
     llmConfigurado: Boolean(getGeminiKey()),
+    totalPrompts7Ri,
+    promptsComEmbedding,
+    totalTesesAcervoDevolucao,
+    tesesAcervo20252026,
+    tesesAcervoComEmbedding,
+    arquivosDevolucaoProcessados,
+    arquivosDevolucaoTotal,
+    ultimaIngestaoStatus,
   };
+}
+
+/**
+ * Busca híbrida (FTS + pgvector HNSW + RRF) no acervo real anonimizado de Notas Devolutivas
+ * do 7º RI (`fiorix_ia.ia_nota_devolutiva_acervo`), aplicando boost temporal para 2025–2026.
+ */
+export async function buscarAcervoNotasDevolutivas7Ri(params: {
+  consulta: string;
+  fator?: string | null;
+  apenasAtuais?: boolean;
+  limite?: number;
+}): Promise<{
+  modoBusca: 'HIBRIDO_PGVECTOR_RRF' | 'FTS_DETERMINISTICO';
+  hits: AcervoNotaDevolutivaHitDTO[];
+}> {
+  const q = params.consulta.trim().slice(0, 400);
+  const limite = Math.max(1, Math.min(20, params.limite ?? 6));
+  if (!q) return { modoBusca: 'FTS_DETERMINISTICO', hits: [] };
+
+  const fatorCond = params.fator ? Prisma.sql`fator = ${params.fator}` : Prisma.sql`TRUE`;
+  const vigCond = params.apenasAtuais
+    ? Prisma.sql`status_vigencia_acervo = 'ATUAL_2025_2026'`
+    : Prisma.sql`TRUE`;
+
+  const ftsRows = await prisma.$queryRaw<
+    Array<{
+      id: string;
+      fator: string;
+      tipo_titulo: string;
+      titulo_curto: string;
+      texto_exigencia_anon: string;
+      normas_citadas: string[];
+      precedentes_citados: string[];
+      pastas_origem: string[];
+      frequencia_total: number;
+      ocorrencias_2025_2026: number;
+      primeiro_ano: number;
+      ultimo_ano: number;
+      status_vigencia_acervo: string;
+      conferir_vigencia: boolean;
+      rank: number;
+    }>
+  >`
+    SELECT
+      id, fator, tipo_titulo, titulo_curto, texto_exigencia_anon,
+      normas_citadas, precedentes_citados, pastas_origem,
+      frequencia_total, ocorrencias_2025_2026, primeiro_ano, ultimo_ano,
+      status_vigencia_acervo, conferir_vigencia,
+      ts_rank_cd(tsv, websearch_to_tsquery('portuguese', ${q}))::float AS rank
+    FROM fiorix_ia.ia_nota_devolutiva_acervo
+    WHERE ${fatorCond}
+      AND ${vigCond}
+      AND tsv @@ websearch_to_tsquery('portuguese', ${q})
+    ORDER BY rank DESC, ocorrencias_2025_2026 DESC, frequencia_total DESC
+    LIMIT 24;
+  `;
+
+  let modoBusca: 'HIBRIDO_PGVECTOR_RRF' | 'FTS_DETERMINISTICO' = 'FTS_DETERMINISTICO';
+  type AcervoRow = (typeof ftsRows)[number];
+  const byId = new Map<string, AcervoRow>();
+  for (const r of ftsRows) byId.set(r.id, r);
+  const vectorIds: string[] = [];
+
+  const emb = await gerarEmbedding768(q);
+  if (emb) {
+    const literal = formatarVectorSqlLiteral(emb.vector, EXPECTED_EMBEDDING_DIM);
+    if (literal) {
+      try {
+        const vecRows = await prisma.$queryRaw<AcervoRow[]>`
+          SELECT
+            id, fator, tipo_titulo, titulo_curto, texto_exigencia_anon,
+            normas_citadas, precedentes_citados, pastas_origem,
+            frequencia_total, ocorrencias_2025_2026, primeiro_ano, ultimo_ano,
+            status_vigencia_acervo, conferir_vigencia,
+            (1 - (embedding <=> ${literal}::extensions.vector))::float AS rank
+          FROM fiorix_ia.ia_nota_devolutiva_acervo
+          WHERE ${fatorCond}
+            AND ${vigCond}
+            AND embedding IS NOT NULL
+          ORDER BY embedding <=> ${literal}::extensions.vector ASC
+          LIMIT 24;
+        `;
+        if (vecRows.length > 0) {
+          modoBusca = 'HIBRIDO_PGVECTOR_RRF';
+          for (const vr of vecRows) {
+            vectorIds.push(vr.id);
+            if (!byId.has(vr.id)) byId.set(vr.id, vr);
+          }
+        }
+      } catch {
+        // Fallback para FTS
+      }
+    }
+  }
+
+  const rrfScores = combinarRankingRrf({
+    ftsIds: ftsRows.map((r) => r.id),
+    vectorIds,
+  });
+
+  const hits: AcervoNotaDevolutivaHitDTO[] = Array.from(byId.values())
+    .map((r) => {
+      const vigStatus = r.status_vigencia_acervo as AcervoNotaDevolutivaHitDTO['statusVigenciaAcervo'];
+      const vigBoost =
+        vigStatus === 'ATUAL_2025_2026'
+          ? 1.45
+          : vigStatus === 'RECENTE_2022_2024'
+            ? 1.15
+            : 0.85;
+      const freqBoost = 1 + Math.min(0.4, Math.log10(Math.max(1, r.frequencia_total)) * 0.15);
+      const baseScore = rrfScores.get(r.id) ?? 0.01;
+      const finalScore = Number((baseScore * vigBoost * freqBoost).toFixed(6));
+
+      return {
+        id: r.id,
+        fator: r.fator,
+        tipoTitulo: r.tipo_titulo,
+        tituloCurto: r.titulo_curto,
+        textoExigenciaAnon: r.texto_exigencia_anon,
+        normasCitadas: r.normas_citadas ?? [],
+        precedentesCitados: r.precedentes_citados ?? [],
+        pastasOrigem: r.pastas_origem ?? [],
+        frequenciaTotal: r.frequencia_total,
+        ocorrencias20252026: r.ocorrencias_2025_2026,
+        primeiroAno: r.primeiro_ano,
+        ultimoAno: r.ultimo_ano,
+        statusVigenciaAcervo: vigStatus,
+        conferirVigencia: r.conferir_vigencia,
+        alertaVigencia:
+          vigStatus === 'ATUAL_2025_2026'
+            ? null
+            : `Precedente de ${r.ultimo_ano} (${vigStatus === 'RECENTE_2022_2024' ? '2022–2024' : 'histórico ≤ 2021'}): conferir vigência legal atual antes de aplicar.`,
+        score: finalScore,
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limite);
+
+  return { modoBusca, hits };
+}
+
+/**
+ * Consulta os 200 Prompts Mestres + 5 Blocos Base + Exemplos Anonimizados do 7º RI.
+ */
+export async function buscarPromptAto7Ri(params: {
+  slug?: string | null;
+  webriPkId?: number | null;
+  termo?: string | null;
+  limite?: number;
+}): Promise<PromptAto7RiResumoDTO[]> {
+  const limite = Math.max(1, Math.min(20, params.limite ?? 5));
+  const conds: Prisma.Sql[] = [Prisma.sql`TRUE`];
+
+  if (params.slug?.trim()) {
+    conds.push(Prisma.sql`slug = ${params.slug.trim()}`);
+  }
+  if (typeof params.webriPkId === 'number' && Number.isFinite(params.webriPkId)) {
+    conds.push(Prisma.sql`${Math.trunc(params.webriPkId)} = ANY(webri_pk_ids)`);
+  }
+  if (params.termo?.trim()) {
+    const q = params.termo.trim().slice(0, 200);
+    conds.push(Prisma.sql`tsv @@ websearch_to_tsquery('portuguese', ${q})`);
+  }
+
+  const whereClause = Prisma.join(conds, ' AND ');
+  const rows = await prisma.$queryRaw<
+    Array<{
+      id: string;
+      slug: string;
+      codigo_ordem: string | null;
+      siplan_id: number | null;
+      natureza_id_siplan: number | null;
+      codigo_itn004: string | null;
+      tipo_ato: string;
+      nome_modelo: string;
+      negocio_juridico: string;
+      categoria: string | null;
+      versao: string | null;
+      status: string;
+      webri_pk_ids: number[];
+      blocos_utilizados: string[];
+      tags: string[];
+      prompt_mestre_md: string;
+      exemplos_json: unknown;
+      regras_anti_erro_json: unknown;
+      linter_score: number;
+      tem_embedding: boolean;
+    }>
+  >`
+    SELECT
+      id, slug, codigo_ordem, siplan_id, natureza_id_siplan, codigo_itn004,
+      tipo_ato, nome_modelo, negocio_juridico, categoria, versao, status,
+      webri_pk_ids, blocos_utilizados, tags, prompt_mestre_md,
+      exemplos_json, regras_anti_erro_json, linter_score,
+      (embedding IS NOT NULL) AS tem_embedding
+    FROM fiorix_ia.ia_prompt_ato_7ri
+    WHERE ${whereClause}
+    ORDER BY
+      CASE tipo_ato WHEN 'REGISTRO' THEN 0 WHEN 'AVERBACAO' THEN 1 ELSE 2 END ASC,
+      codigo_ordem ASC NULLS LAST,
+      slug ASC
+    LIMIT ${limite};
+  `;
+
+  return rows.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    codigoOrdem: r.codigo_ordem,
+    siplanId: r.siplan_id,
+    naturezaIdSiplan: r.natureza_id_siplan,
+    codigoItn004: r.codigo_itn004,
+    tipoAto: r.tipo_ato as PromptAto7RiResumoDTO['tipoAto'],
+    nomeModelo: r.nome_modelo,
+    negocioJuridico: r.negocio_juridico,
+    categoria: r.categoria,
+    versao: r.versao,
+    status: r.status,
+    webriPkIds: r.webri_pk_ids ?? [],
+    blocosUtilizados: r.blocos_utilizados ?? [],
+    tags: r.tags ?? [],
+    promptMestreMd: r.prompt_mestre_md,
+    exemplosJson: r.exemplos_json,
+    regrasAntiErroJson: r.regras_anti_erro_json,
+    linterScore: r.linter_score,
+    temEmbedding: Boolean(r.tem_embedding),
+  }));
 }
 
 export async function listarNormasFiorixIa(opts?: {

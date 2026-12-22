@@ -102,6 +102,56 @@ export interface FiorixIaEstatisticasDTO {
   totalConsultasAuditadas: number;
   embeddingProviderConfigurado: 'GEMINI' | 'OPENAI' | null;
   llmConfigurado: boolean;
+  totalPrompts7Ri?: number;
+  promptsComEmbedding?: number;
+  totalTesesAcervoDevolucao?: number;
+  tesesAcervo20252026?: number;
+  tesesAcervoComEmbedding?: number;
+  arquivosDevolucaoProcessados?: number;
+  arquivosDevolucaoTotal?: number;
+  ultimaIngestaoStatus?: string | null;
+}
+
+export interface AcervoNotaDevolutivaHitDTO {
+  id: string;
+  fator: string;
+  tipoTitulo: string;
+  tituloCurto: string;
+  textoExigenciaAnon: string;
+  normasCitadas: string[];
+  precedentesCitados: string[];
+  pastasOrigem: string[];
+  frequenciaTotal: number;
+  ocorrencias20252026: number;
+  primeiroAno: number;
+  ultimoAno: number;
+  statusVigenciaAcervo: 'ATUAL_2025_2026' | 'RECENTE_2022_2024' | 'HISTORICA_CONFERIR_VIGENCIA';
+  conferirVigencia: boolean;
+  alertaVigencia: string | null;
+  score: number;
+}
+
+export interface PromptAto7RiResumoDTO {
+  id: string;
+  slug: string;
+  codigoOrdem: string | null;
+  siplanId: number | null;
+  naturezaIdSiplan: number | null;
+  codigoItn004: string | null;
+  tipoAto: 'REGISTRO' | 'AVERBACAO' | 'BLOCO_BASE';
+  nomeModelo: string;
+  negocioJuridico: string;
+  categoria: string | null;
+  versao: string | null;
+  status: string;
+  webriPkIds: number[];
+  blocosUtilizados: string[];
+  tags: string[];
+  promptMestreMd: string;
+  exemplosJson: unknown;
+  regrasAntiErroJson: unknown;
+  linterScore: number;
+  temEmbedding: boolean;
 }
 
 export interface FiorixIaSugestaoExigenciaDTO {
