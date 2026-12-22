@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { QualificacaoDossieDTO } from '@/lib/qualificacao-registral/connector-bridge';
+import type {
+  QualificacaoDossieDTO,
+  QualificacaoProcessoFilaDTO,
+} from '@/lib/qualificacao-registral/connector-bridge';
 import type { ExigenciaNotaDTO } from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  avaliarContingenciaErroRoboSiplanIa,
+  selecionarCandidatosTriagemLote,
+} from '@/lib/qualificacao-registral/pre-analise-engine';
 import {
   converterPrecedenteAcervoParaExigencia,
   extrairAlertasVigenciaPrecedentes,
@@ -236,5 +243,121 @@ Gate Nominal aprovado na trilha WORM
     expect(clean).not.toContain('Gate Nominal');
     expect(clean).toContain('7º OFICIAL DE REGISTRO DE IMÓVEIS DA CAPITAL');
     expect(clean).toContain('1. [Fiscal] Apresentar guia ITBI quitada.');
+  });
+});
+
+describe('Contingência FIORIX Read-Only para timeouts do robô SiplanIA', () => {
+  function makeFilaItem(
+    overrides?: Partial<QualificacaoProcessoFilaDTO>,
+  ): QualificacaoProcessoFilaDTO {
+    return {
+      id: 3343,
+      webriIdentificador: null,
+      protocoloLocal: null,
+      numeroProtocoloExterno: '654273',
+      naturezaDescricao: 'Venda e Compra Simples - Escritura',
+      roboStatus: 'erro',
+      roboAtualizadoEm: '2026-12-22T13:15:37.238Z',
+      dataBaseProtocolo: '2026-12-22',
+      dataLimiteValidade: '2027-01-21',
+      dataLimiteTemPendencia: false,
+      encerradoEm: null,
+      temResumoEscritura: true,
+      matriculas: ['53514'],
+      roboFalha: {
+        etapa: 'EXAME_E_ATOS',
+        etapaDetalhe: 'MATRICULA_REFERENCIA',
+        motivo: 'tempo_excedido',
+        mensagem: 'Tempo máximo de 11 min excedido na etapa EXAME_E_ATOS.',
+        duracaoSegundos: 642,
+        tempoLimiteSegundos: 642,
+        tentativas: 1,
+        status: 'aberta',
+        atualizadoEm: '2026-12-22T13:15:37.228Z',
+      },
+      ...overrides,
+    };
+  }
+
+  it('marca como elegível quando falha ocorre em EXAME_E_ATOS/MATRICULA_REFERENCIA com insumos prontos', () => {
+    const res = avaliarContingenciaErroRoboSiplanIa(makeFilaItem());
+    expect(res.elegivel).toBe(true);
+    expect(res.etapaFalha).toBe('MATRICULA_REFERENCIA');
+    expect(res.motivoCurto).toContain('FIORIX');
+  });
+
+  it('recusa contingência se falha for em OCR/RESUMO ou se faltar resumo ou matrícula', () => {
+    const semResumo = avaliarContingenciaErroRoboSiplanIa(
+      makeFilaItem({ temResumoEscritura: false }),
+    );
+    expect(semResumo.elegivel).toBe(false);
+
+    const semMat = avaliarContingenciaErroRoboSiplanIa(makeFilaItem({ matriculas: [] }));
+    expect(semMat.elegivel).toBe(false);
+
+    const falhaOcr = avaliarContingenciaErroRoboSiplanIa(
+      makeFilaItem({
+        roboFalha: {
+          etapa: 'OCR',
+          etapaDetalhe: null,
+          motivo: 'erro_leitura',
+          mensagem: 'Falha ao ler PDF.',
+          duracaoSegundos: 12,
+          tempoLimiteSegundos: 600,
+          tentativas: 1,
+          status: 'aberta',
+          atualizadoEm: null,
+        },
+      }),
+    );
+    expect(falhaOcr.elegivel).toBe(false);
+
+    const falhaResumo = avaliarContingenciaErroRoboSiplanIa(
+      makeFilaItem({
+        roboFalha: {
+          etapa: 'RESUMO',
+          etapaDetalhe: 'RESUMO_GERADO',
+          motivo: 'tempo_excedido',
+          mensagem: 'Timeout resumo.',
+          duracaoSegundos: 600,
+          tempoLimiteSegundos: 600,
+          tentativas: 1,
+          status: 'aberta',
+          atualizadoEm: null,
+        },
+      }),
+    );
+    expect(falhaResumo.elegivel).toBe(false);
+  });
+
+  it('selecionarCandidatosTriagemLote inclui timeouts elegíveis e respeita ocultarCertidoes', () => {
+    const escrituraTimeout = makeFilaItem();
+    const certidaoTimeout = makeFilaItem({
+      id: 3349,
+      numeroProtocoloExterno: '654279',
+      naturezaDescricao: 'Certidão',
+      matriculas: ['228897'],
+    });
+    const erroSemInsumos = makeFilaItem({
+      id: 9999,
+      numeroProtocoloExterno: '654999',
+      temResumoEscritura: false,
+    });
+
+    const comOcultar = selecionarCandidatosTriagemLote({
+      fila: [escrituraTimeout, certidaoTimeout, erroSemInsumos],
+      dossiesPorProcesso: {},
+      preQualPorProcesso: {},
+      ocultarCertidoes: true,
+    });
+    expect(comOcultar.map((x) => x.id)).toEqual([3343]);
+
+    const semOcultar = selecionarCandidatosTriagemLote({
+      fila: [escrituraTimeout, certidaoTimeout, erroSemInsumos],
+      dossiesPorProcesso: {},
+      preQualPorProcesso: {},
+      ocultarCertidoes: false,
+    });
+    expect(semOcultar.map((x) => x.id)).toEqual([3343, 3349]);
   });
 });

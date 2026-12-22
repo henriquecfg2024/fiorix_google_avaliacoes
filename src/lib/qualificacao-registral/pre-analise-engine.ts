@@ -1659,20 +1659,42 @@ export function executarPreAnaliseTituloMatricula(params: {
   }
 
   if (dossie.processo.roboFalha) {
-    exigeConferenciaVisual = true;
     const rf = dossie.processo.roboFalha;
-    pushDiv({
-      fator: 'FORMALIDADE',
-      severidade: 'ATENCAO',
-      origem: 'ROBO_SIPLANIA',
-      titulo: `Análise automática incompleta (${rf.etapaDetalhe || rf.etapa || 'robô'})`,
-      detalhe:
-        rf.motivo ||
-        rf.mensagem ||
-        'O processamento automático foi interrompido. Realize conferência integral visual do PDF e da matrícula (.KEN).',
-      baseLegalSugerida: 'Conferência visual obrigatória (.KEN)',
-      incluirNaNota: false,
+    const contingencia = avaliarContingenciaErroRoboSiplanIa({
+      roboStatus: dossie.processo.roboStatus || 'erro',
+      temResumoEscritura: Boolean(
+        dossie.processo.temResumoEscritura || dossie.processo.resumoEscrituraJson,
+      ),
+      matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+      roboFalha: rf,
+      temDocumentos: dossie.documentos.length > 0,
     });
+    if (contingencia.elegivel) {
+      pushDiv({
+        fator: 'FORMALIDADE',
+        severidade: 'ATENCAO',
+        origem: 'ROBO_SIPLANIA',
+        titulo: `Robô SiplanIA expirou em ${contingencia.etapaFalha} — contingência FIORIX ativa`,
+        detalhe:
+          'OCR, resumo do título e matrícula já estão disponíveis. O FIORIX assumiu a pré-análise, a redação de atos (200 prompts) e a Nota Devolutiva sem depender do robô do SiplanIA.',
+        baseLegalSugerida: 'Conferência visual obrigatória (.KEN)',
+        incluirNaNota: false,
+      });
+    } else {
+      exigeConferenciaVisual = true;
+      pushDiv({
+        fator: 'FORMALIDADE',
+        severidade: 'ATENCAO',
+        origem: 'ROBO_SIPLANIA',
+        titulo: `Análise automática incompleta (${rf.etapaDetalhe || rf.etapa || 'robô'})`,
+        detalhe:
+          rf.motivo ||
+          rf.mensagem ||
+          'O processamento automático foi interrompido. Realize conferência integral visual do PDF e da matrícula (.KEN).',
+        baseLegalSugerida: 'Conferência visual obrigatória (.KEN)',
+        incluirNaNota: false,
+      });
+    }
   }
 
   // 4) ATOS SUGERIDOS (R. / Av.) COM SEQUÊNCIA REAL DO WEBRI
@@ -2376,6 +2398,80 @@ export function isPreQualificacaoDesatualizada(
   return resumo.roboAtualizadoEm !== roboAtualizadoEmAtual;
 }
 
+export interface ContingenciaErroRoboResult {
+  elegivel: boolean;
+  etapaFalha: string | null;
+  motivoCurto: string;
+  detalhe: string;
+}
+
+/**
+ * Avalia se um protocolo cujo robô SiplanIA falhou/expirou pode ser qualificado
+ * integralmente em contingência pelo próprio FIORIX (100% Read-Only), por já
+ * possuir OCR, resumo do título e matrícula(s) disponíveis.
+ */
+export function avaliarContingenciaErroRoboSiplanIa(
+  item: Pick<
+    QualificacaoProcessoFilaDTO,
+    'roboStatus' | 'temResumoEscritura' | 'matriculas' | 'roboFalha'
+  > & { temDocumentos?: boolean },
+): ContingenciaErroRoboResult {
+  if (classifyRoboStatusBucket(item.roboStatus) !== 'erro') {
+    return {
+      elegivel: false,
+      etapaFalha: null,
+      motivoCurto: '',
+      detalhe: '',
+    };
+  }
+
+  const temInsumosBase =
+    Boolean(item.temResumoEscritura) &&
+    Array.isArray(item.matriculas) &&
+    item.matriculas.length > 0 &&
+    item.temDocumentos !== false;
+
+  if (!temInsumosBase) {
+    return {
+      elegivel: false,
+      etapaFalha: item.roboFalha?.etapaDetalhe || item.roboFalha?.etapa || null,
+      motivoCurto: 'Insumos incompletos',
+      detalhe:
+        'Falta resumo do título, documentos ou matrícula vinculada para qualificação em contingência.',
+    };
+  }
+
+  const macroUpper = String(item.roboFalha?.etapa || '').trim().toUpperCase();
+  const detUpper = String(item.roboFalha?.etapaDetalhe || '').trim().toUpperCase();
+  const etapaCombinada = `${macroUpper} ${detUpper}`.trim();
+
+  const falhaEmExtracaoBase =
+    /(^|[\s_(])(DOCUMENTOS_PERSISTIDOS|DOCUMENTOS|OCR|RESUMO_GERADO|RESUMO|RESOLVER_MATRICULA)([\s_)]|$)/.test(
+      etapaCombinada,
+    );
+  const falhaPosExtracao =
+    !etapaCombinada ||
+    /EXAME_E_ATOS|MATRICULA_REFERENCIA|ATOS_REGISTRO|NOTA/.test(etapaCombinada);
+
+  if (falhaEmExtracaoBase || !falhaPosExtracao) {
+    return {
+      elegivel: false,
+      etapaFalha: item.roboFalha?.etapaDetalhe || item.roboFalha?.etapa || null,
+      motivoCurto: 'Falha antes da extração',
+      detalhe:
+        'A falha ocorreu antes da conclusão do OCR/Resumo/Matrícula. Confira os PDFs originais ou solicite reprocessamento no SiplanIA.',
+    };
+  }
+
+  return {
+    elegivel: true,
+    etapaFalha: item.roboFalha?.etapaDetalhe || item.roboFalha?.etapa || 'EXAME_E_ATOS',
+    motivoCurto: 'Pronto no FIORIX (contingência)',
+    detalhe:
+      'OCR, resumo do título e matrícula já concluídos — qualifique, redija atos (200 prompts) ou gere Nota Devolutiva diretamente no FIORIX.',
+  };
+}
+
 export function selecionarCandidatosTriagemLote(params: {
   fila: readonly QualificacaoProcessoFilaDTO[];
   dossiesPorProcesso: Readonly<Record<number, { statusCanonico?: string | null } | undefined>>;
@@ -2388,7 +2484,10 @@ export function selecionarCandidatosTriagemLote(params: {
   const out: QualificacaoProcessoFilaDTO[] = [];
 
   for (const item of params.fila) {
-    if (classifyRoboStatusBucket(item.roboStatus) !== 'concluido') continue;
+    const bucket = classifyRoboStatusBucket(item.roboStatus);
+    const podeContingencia =
+      bucket === 'erro' && avaliarContingenciaErroRoboSiplanIa(item).elegivel;
+    if (bucket !== 'concluido' && !podeContingencia) continue;
     if (
       params.ocultarCertidoes &&
       /^certid[aã]o\b/i.test((item.naturezaDescricao || '').trim())

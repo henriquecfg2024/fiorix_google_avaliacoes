@@ -115,6 +115,7 @@ import {
 } from '@/lib/qualificacao-registral/redator-nota-devolutiva-engine';
 import type { FiorixIaRespostaAssistenteDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import {
+  avaliarContingenciaErroRoboSiplanIa,
   classificarFiltroPreQualificacao,
   formatarResumoParecerParaTrilha,
   isPreQualificacaoDesatualizada,
@@ -3116,6 +3117,8 @@ export function MesaQualificacaoClient({
                       const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
                       const certidao = isCertidaoItem(item);
                       const falhaInfo = bucket === 'erro' ? formatarResumoFalhaRobo(item.roboFalha) : null;
+                      const contingencia =
+                        bucket === 'erro' ? avaliarContingenciaErroRoboSiplanIa(item) : null;
                       const dossieResumo = dossiesPorProcesso[item.id];
                       const dossieAtivoNaFila =
                         Boolean(dossieResumo) &&
@@ -3241,6 +3244,15 @@ export function MesaQualificacaoClient({
                                   </div>
                                 </div>
                               )}
+                              {contingencia?.elegivel && (
+                                <span
+                                  title={contingencia.detalhe}
+                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold leading-snug text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                >
+                                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                  <span>Pronto no FIORIX (OCR + Resumo + LV2)</span>
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
@@ -3326,9 +3338,19 @@ export function MesaQualificacaoClient({
                               <button
                                 type="button"
                                 onClick={() => void abrirDossie(item)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white"
+                                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                                  !dossieAtivoNaFila && contingencia?.elegivel
+                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:border-emerald-500 dark:hover:bg-emerald-500 dark:hover:text-white'
+                                    : 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white'
+                                }`}
                               >
-                                <span>{dossieAtivoNaFila ? 'Continuar' : 'PDF & LV2'}</span>
+                                <span>
+                                  {dossieAtivoNaFila
+                                    ? 'Continuar'
+                                    : contingencia?.elegivel
+                                      ? 'Qualificar FIORIX'
+                                      : 'PDF & LV2'}
+                                </span>
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                               </button>
                             </div>
@@ -3346,6 +3368,8 @@ export function MesaQualificacaoClient({
                   const bucket = classifyRoboStatus(item.roboStatus);
                   const meta = roboStatusMeta(bucket);
                   const falhaInfo = bucket === 'erro' ? formatarResumoFalhaRobo(item.roboFalha) : null;
+                  const contingencia =
+                    bucket === 'erro' ? avaliarContingenciaErroRoboSiplanIa(item) : null;
                   const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
                   const dossieResumo = dossiesPorProcesso[item.id];
                   const dossieAtivoNaFila =
@@ -3430,9 +3454,19 @@ export function MesaQualificacaoClient({
                           <button
                             type="button"
                             onClick={() => void abrirDossie(item)}
-                            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300"
+                            className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              !dossieAtivoNaFila && contingencia?.elegivel
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                : 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300'
+                            }`}
                           >
-                            <span>{dossieAtivoNaFila ? 'Continuar' : 'PDF & LV2'}</span>
+                            <span>
+                              {dossieAtivoNaFila
+                                ? 'Continuar'
+                                : contingencia?.elegivel
+                                  ? 'Qualificar FIORIX'
+                                  : 'PDF & LV2'}
+                            </span>
                             <ArrowUpRight className="h-3 w-3" />
                           </button>
                         </div>
@@ -3446,6 +3480,12 @@ export function MesaQualificacaoClient({
                         <div className="rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1.5 text-[11px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
                           <div className="font-bold">Etapa: {falhaInfo.etapaLabel}</div>
                           <div>{falhaInfo.mensagemCompleta}</div>
+                        </div>
+                      )}
+                      {contingencia?.elegivel && (
+                        <div className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+                          <CheckCircle2 className="h-3 w-3 shrink-0" />
+                          <span>Pronto no FIORIX (OCR + Resumo + LV2)</span>
                         </div>
                       )}
                       <div className="text-xs">
@@ -3576,9 +3616,103 @@ export function MesaQualificacaoClient({
             </div>
           ) : (
             <>
-              {/* Banner de diagnóstico quando o robô SiplanIA falhou neste protocolo */}
+              {/* Banner de diagnóstico / contingência quando o robô SiplanIA falhou neste protocolo */}
               {classifyRoboStatus(dossie.processo.roboStatus) === 'erro' && (() => {
                 const falhaEstudio = formatarResumoFalhaRobo(dossie.processo.roboFalha);
+                const contingenciaEstudio = avaliarContingenciaErroRoboSiplanIa({
+                  roboStatus: dossie.processo.roboStatus,
+                  temResumoEscritura: Boolean(
+                    dossie.processo.temResumoEscritura || dossie.processo.resumoEscrituraJson,
+                  ),
+                  matriculas: dossie.matriculas.map((m) => m.numeroMatricula),
+                  roboFalha: dossie.processo.roboFalha,
+                  temDocumentos: dossie.documentos.length > 0,
+                });
+
+                if (contingenciaEstudio.elegivel) {
+                  return (
+                    <div className="flex flex-col gap-2.5 rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+                      <div className="flex items-start gap-2.5">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/60 bg-emerald-100 px-2 py-0.5 text-[10.5px] font-bold text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/20 dark:text-emerald-200">
+                              Contingência FIORIX Disponível
+                            </span>
+                            <span className="font-bold">
+                              {falhaEstudio
+                                ? `Timeout do robô SiplanIA em ${falhaEstudio.etapaLabel}`
+                                : 'Robô SiplanIA interrompido após extração base'}
+                            </span>
+                          </div>
+                          {falhaEstudio && (
+                            <p className="text-[11px] opacity-90">
+                              {falhaEstudio.mensagemCompleta}
+                              {falhaEstudio.duracaoLabel ? ` (${falhaEstudio.duracaoLabel})` : ''}
+                              {typeof dossie.processo.roboFalha?.tentativas === 'number' &&
+                              dossie.processo.roboFalha.tentativas > 0
+                                ? ` · Tentativas: ${dossie.processo.roboFalha.tentativas}`
+                                : ''}
+                            </p>
+                          )}
+                          <p className="leading-snug">
+                            O robô SiplanIA atingiu o tempo limite nesta etapa, mas{' '}
+                            <strong>OCR, Resumo do Título e Matrícula LV2 já estão prontos</strong>.
+                            Você pode concluir 100% da qualificação diretamente pelo FIORIX:
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pl-6">
+                        <button
+                          type="button"
+                          disabled={loadingPreAnalise}
+                          onClick={() => void executarPreAnalise()}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+                        >
+                          {loadingPreAnalise ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3.5 w-3.5" />
+                          )}
+                          <span>Executar Pré-Análise FIORIX</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={redigindoAtos}
+                          onClick={() => {
+                            setCopilotTab('atos');
+                            void redigirAtosComIa7Ri();
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white disabled:opacity-60 dark:border-indigo-500/30 dark:bg-white/5 dark:text-indigo-200"
+                        >
+                          {redigindoAtos ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <FileText className="h-3.5 w-3.5" />
+                          )}
+                          <span>Redigir Atos Pré-WebRI</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={redigindoNotaIa}
+                          onClick={() => {
+                            setCopilotTab('nota');
+                            void redigirNotaDevolutivaComIa();
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          {redigindoNotaIa ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3.5 w-3.5" />
+                          )}
+                          <span>Redigir Nota Devolutiva</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div className="flex items-start gap-2.5 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
