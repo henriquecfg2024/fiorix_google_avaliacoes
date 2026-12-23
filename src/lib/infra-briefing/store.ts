@@ -1,14 +1,17 @@
 import { prisma } from '@/lib/prisma';
 import { allPublicTablesExist } from '@/lib/db/ddl-guard';
 import { getLatestReleaseManifest } from '@/lib/connector/ha-manager';
+import { obterEstatisticasFiorixIa } from '@/lib/qualificacao-registral/fiorix-ia-engine';
 import { obterStatusBackupLv2 } from '@/lib/qualificacao-registral/lv2-ocr-provider';
 import { loadSrvsqlPerformanceSnapshot } from '@/lib/srvsql-performance/store';
 import {
   evaluateInfraMorningBriefing,
   getBrtClock,
   getBrtDateString,
+  resumirSaudeFiorixIaBriefing,
 } from './engine';
 import type {
+  FiorixIaBriefingSaudeDTO,
   InfraBriefingDashboardSnapshot,
   InfraBriefingHistoryListItem,
   InfraBriefingSrvsqlRaw,
@@ -26,10 +29,32 @@ interface MemoryBriefingTenantState {
 
 const memoryStateByTenant = new Map<string, MemoryBriefingTenantState>();
 let ddlInitialized = false;
+const FIORIX_IA_SAUDE_CACHE_TTL_MS = 60_000;
+let fiorixIaSaudeCache: { value: FiorixIaBriefingSaudeDTO | null; cachedAt: number } | null = null;
 
 export function resetInfraBriefingMemoryForTests(): void {
   memoryStateByTenant.clear();
   ddlInitialized = false;
+  fiorixIaSaudeCache = null;
+}
+
+async function resolveFiorixIaSaudeSummary(): Promise<FiorixIaBriefingSaudeDTO | null> {
+  if (typeof (prisma as unknown as { $queryRaw?: unknown })?.$queryRaw !== 'function') {
+    return null;
+  }
+  const now = Date.now();
+  if (fiorixIaSaudeCache && now - fiorixIaSaudeCache.cachedAt < FIORIX_IA_SAUDE_CACHE_TTL_MS) {
+    return fiorixIaSaudeCache.value;
+  }
+  try {
+    const stats = await obterEstatisticasFiorixIa();
+    const summary = resumirSaudeFiorixIaBriefing(stats, new Date(now).toISOString());
+    fiorixIaSaudeCache = { value: summary, cachedAt: now };
+    return summary;
+  } catch {
+    fiorixIaSaudeCache = { value: null, cachedAt: now };
+    return null;
+  }
 }
 
 function getOrCreateMemoryState(tenantId: string): MemoryBriefingTenantState {
@@ -816,12 +841,17 @@ export async function loadInfraBriefingDashboard(
       Date.now() - Date.parse(forceReqIso) < 5 * 60 * 1000,
   );
 
-  const [{ installedVersion, latestReleaseVersion }, lv2OcrBackup, siplaniaContingencyMode] =
-    await Promise.all([
-      resolveConnectorVersionSummary(tenantId),
-      obterStatusBackupLv2(tenantId).catch(() => null),
-      resolveSiplaniaContingencyMode(tenantId),
-    ]);
+  const [
+    { installedVersion, latestReleaseVersion },
+    lv2OcrBackup,
+    siplaniaContingencyMode,
+    fiorixIaSaude,
+  ] = await Promise.all([
+    resolveConnectorVersionSummary(tenantId),
+    obterStatusBackupLv2(tenantId).catch(() => null),
+    resolveSiplaniaContingencyMode(tenantId),
+    resolveFiorixIaSaudeSummary(),
+  ]);
 
   return {
     selectedBriefing,
@@ -835,6 +865,7 @@ export async function loadInfraBriefingDashboard(
     todayDateBrt,
     lv2OcrBackup,
     siplaniaContingencyMode,
+    fiorixIaSaude,
   };
 }
 

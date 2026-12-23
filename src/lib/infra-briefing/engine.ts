@@ -1,4 +1,6 @@
+import type { FiorixIaEstatisticasDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import type {
+  FiorixIaBriefingSaudeDTO,
   InfraBriefingCheckItem,
   InfraBriefingLongQueryEvaluated,
   InfraBriefingLongQueryRaw,
@@ -1556,4 +1558,57 @@ export function formatBriefingPlainTextSummary(b: InfraMorningBriefingRecord): s
   }
 
   return lines.join('\n');
+}
+
+function calcPct(num: number, den: number): number {
+  if (!Number.isFinite(num) || !Number.isFinite(den) || den <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((num / den) * 100)));
+}
+
+export function resumirSaudeFiorixIaBriefing(
+  stats: FiorixIaEstatisticasDTO,
+  nowIso: string = new Date().toISOString(),
+): FiorixIaBriefingSaudeDTO {
+  const provider: 'GEMINI' | 'OPENAI' | 'NENHUM' = stats.embeddingProviderConfigurado ?? 'NENHUM';
+  const totalPrompts7Ri = stats.totalPrompts7Ri ?? 0;
+  const promptsComEmbedding = stats.promptsComEmbedding ?? 0;
+  const teses20252026Total = stats.tesesAcervo20252026 ?? 0;
+  const teses20252026ComEmbedding = stats.tesesAcervo20252026ComEmbedding ?? 0;
+  const teses20252026TopFreq3 = stats.tesesAcervo20252026TopFreq3 ?? 0;
+  const teses20252026TopFreq3ComEmbedding = stats.tesesAcervo20252026TopFreq3ComEmbedding ?? 0;
+  const totalAtosPadraoOuroWebri = stats.totalAtosPadraoOuroWebri ?? 0;
+  const negociosPadraoOuroCobertos = stats.negociosPadraoOuroCobertos ?? 0;
+
+  const coberturaNormasPct = calcPct(stats.chunksComEmbedding, stats.totalChunks);
+  const coberturaPromptsPct = calcPct(promptsComEmbedding, totalPrompts7Ri);
+  const coberturaTopFreq3Pct = calcPct(teses20252026TopFreq3ComEmbedding, teses20252026TopFreq3);
+
+  const situacao: FiorixIaBriefingSaudeDTO['situacao'] =
+    !stats.pgvectorInstalado || provider === 'NENHUM' || stats.chunksComEmbedding <= 0
+      ? 'FALLBACK_FTS'
+      : coberturaNormasPct >= 95 && coberturaPromptsPct >= 95 && coberturaTopFreq3Pct >= 75
+      ? 'OTIMO'
+      : 'PARCIAL';
+
+  return {
+    pgvectorInstalado: Boolean(stats.pgvectorInstalado),
+    embeddingProviderConfigurado: provider,
+    llmConfigurado: Boolean(stats.llmConfigurado),
+    normasVigentes: stats.normasVigentes,
+    totalChunks: stats.totalChunks,
+    chunksComEmbedding: stats.chunksComEmbedding,
+    totalPrompts7Ri,
+    promptsComEmbedding,
+    teses20252026Total,
+    teses20252026ComEmbedding,
+    teses20252026TopFreq3,
+    teses20252026TopFreq3ComEmbedding,
+    totalAtosPadraoOuroWebri,
+    negociosPadraoOuroCobertos,
+    coberturaNormasPct,
+    coberturaPromptsPct,
+    coberturaTopFreq3Pct,
+    situacao,
+    atualizadoEm: nowIso,
+  };
 }

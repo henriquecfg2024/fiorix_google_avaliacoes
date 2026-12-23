@@ -17,7 +17,8 @@ export type ModuleCategory =
   | 'INSTRUCOES_TRABALHO'
   | 'ROTINA_TRABALHO'
   | 'GESTAO_PESSOAS'
-  | 'SISTEMA_TECNOLOGIA';
+  | 'SISTEMA_TECNOLOGIA'
+  | 'QUALIFICACAO_REGISTRAL';
 
 export type ModuleAction =
   | 'view'
@@ -54,6 +55,7 @@ export const MODULE_CATEGORIES: Record<ModuleCategory, string> = {
   ROTINA_TRABALHO: 'ROTINA DE TRABALHO',
   GESTAO_PESSOAS: 'GESTÃO DE PESSOAS',
   SISTEMA_TECNOLOGIA: 'SISTEMA & TECNOLOGIA',
+  QUALIFICACAO_REGISTRAL: 'QUALIFICAÇÃO REGISTRAL',
 };
 
 export const CANONICAL_MODULES: Record<string, ModuleDefinition> = {
@@ -506,6 +508,87 @@ export const CANONICAL_MODULES: Record<string, ModuleDefinition> = {
     apiEndpoints: ['/api/aprenda-mais/normas', '/api/aprenda-mais/sync'],
     defaultPlanTier: 'BASIC',
     supportedActions: ['view', 'create', 'edit', 'approve'],
+    isCustomizable: true,
+    isSystemCritical: false,
+  },
+
+  // ── 8. QUALIFICAÇÃO REGISTRAL (4 módulos) ─────────────────────────────────
+  'qualificacao.mesa': {
+    id: 'qualificacao.mesa',
+    name: 'Mesa de Qualificação Registral',
+    category: 'QUALIFICACAO_REGISTRAL',
+    categoryLabel: 'QUALIFICAÇÃO REGISTRAL',
+    description: 'Fila read-only SiplanIA/WebRI, pré-qualificação IA, extrator Pré-Robô, redator multi-ato e Gate Nominal',
+    route: '/qualificacao-registral',
+    routes: ['/qualificacao-registral'],
+    apiPrefix: '/api/qualificacao-registral',
+    apiEndpoints: [
+      '/api/qualificacao-registral/fila',
+      '/api/qualificacao-registral/dossie',
+      '/api/qualificacao-registral/contraditorio-webri',
+      '/api/qualificacao-registral/documento-ocr',
+      '/api/qualificacao-registral/dossie-fiorix',
+      '/api/qualificacao-registral/anotacoes',
+      '/api/qualificacao-registral/gate',
+      '/api/qualificacao-registral/exportar-docx',
+      '/api/qualificacao-registral/exportar-rtf',
+      '/api/qualificacao-registral/pre-analise',
+      '/api/qualificacao-registral/redigir-atos',
+      '/api/qualificacao-registral/redigir-nota-devolutiva',
+      '/api/qualificacao-registral/assertividade-webri',
+      '/api/qualificacao-registral/extrair-pre-robo',
+      '/api/qualificacao-registral/reexame-assistido',
+    ],
+    defaultPlanTier: 'OMEGA',
+    supportedActions: ['view', 'create', 'edit', 'approve', 'export'],
+    isCustomizable: true,
+    isSystemCritical: false,
+  },
+  'qualificacao.modelos_nota': {
+    id: 'qualificacao.modelos_nota',
+    name: 'Modelos de Nota Devolutiva',
+    category: 'QUALIFICACAO_REGISTRAL',
+    categoryLabel: 'QUALIFICAÇÃO REGISTRAL',
+    description: 'Biblioteca curada de modelos de nota devolutiva 7º RI com trava de vigência normativa',
+    route: '/qualificacao-registral/modelos-nota',
+    routes: ['/qualificacao-registral/modelos-nota'],
+    apiPrefix: '/api/qualificacao-registral/modelos-nota',
+    apiEndpoints: ['/api/qualificacao-registral/modelos-nota'],
+    defaultPlanTier: 'OMEGA',
+    supportedActions: ['view', 'create', 'edit', 'delete'],
+    isCustomizable: true,
+    isSystemCritical: false,
+  },
+  'qualificacao.base_ia': {
+    id: 'qualificacao.base_ia',
+    name: 'Base Jurídica IA & Prompts 7º RI',
+    category: 'QUALIFICACAO_REGISTRAL',
+    categoryLabel: 'QUALIFICAÇÃO REGISTRAL',
+    description: 'Busca híbrida pgvector+FTS+RRF, consultor Closed-Book e biblioteca de prompts mestres do 7º RI',
+    route: '/qualificacao-registral/base-ia',
+    routes: ['/qualificacao-registral/base-ia'],
+    apiPrefix: '/api/qualificacao-registral/assistente-ia',
+    apiEndpoints: ['/api/qualificacao-registral/assistente-ia'],
+    defaultPlanTier: 'OMEGA',
+    supportedActions: ['view', 'create', 'edit'],
+    isCustomizable: true,
+    isSystemCritical: false,
+  },
+  'qualificacao.painel_oficial': {
+    id: 'qualificacao.painel_oficial',
+    name: 'Painel do Oficial & Correição',
+    category: 'QUALIFICACAO_REGISTRAL',
+    categoryLabel: 'QUALIFICAÇÃO REGISTRAL',
+    description: 'Cockpit do Oficial/Substituto, fila prioritária do Gate Nominal, outorgas (Lei 8.935/94 art. 20) e exportação CGJ-SP',
+    route: '/qualificacao-registral/painel-oficial',
+    routes: ['/qualificacao-registral/painel-oficial'],
+    apiPrefix: '/api/qualificacao-registral/painel-oficial',
+    apiEndpoints: [
+      '/api/qualificacao-registral/painel-oficial',
+      '/api/qualificacao-registral/outorgas',
+    ],
+    defaultPlanTier: 'OMEGA',
+    supportedActions: ['view', 'approve', 'export', 'admin'],
     isCustomizable: true,
     isSystemCritical: false,
   },

@@ -51,6 +51,7 @@ export const CANONICAL_CATEGORIES_BREAKDOWN: Record<ModuleCategory, { label: str
   ROTINA_TRABALHO: { label: 'ROTINA DE TRABALHO', expectedCount: 3 },
   GESTAO_PESSOAS: { label: 'GESTÃO DE PESSOAS', expectedCount: 3 },
   SISTEMA_TECNOLOGIA: { label: 'SISTEMA & TECNOLOGIA', expectedCount: 3 },
+  QUALIFICACAO_REGISTRAL: { label: 'QUALIFICAÇÃO REGISTRAL', expectedCount: 4 },
 };
 
 export function getCategoryCounts(): CategoryCountItem[] {
@@ -203,7 +204,7 @@ export function evaluateOmegaEquivalence(): OmegaEquivalenceMatrix {
   const categoriesBreakdown = getCategoryCounts();
   const total = items.length;
   const omegaCovered = items.filter((i) => i.tiers.OMEGA).length;
-  const isOmegaFullyEquivalent = total === 23 && omegaCovered === 23;
+  const isOmegaFullyEquivalent = total > 0 && omegaCovered === total;
 
   return {
     totalModules: total,
@@ -449,15 +450,15 @@ export async function get7rispEquivalenceAnalysis(
     // Resiliente
   }
 
-  const all23Modules = CANONICAL_MODULES_LIST.map((m) => m.id);
+  const allCanonicalModules = CANONICAL_MODULES_LIST.map((m) => m.id);
   const omegaModules = getDefaultModulesForTier('OMEGA');
 
-  // No FIORIX em produção, o 7º RI-SP consta diretamente com plano OMEGA e acessa 100% dos 23 módulos
-  const legacyAccessibleCount = 23;
+  // No FIORIX em produção, o 7º RI-SP consta diretamente com plano OMEGA e acessa 100% dos módulos canônicos
+  const legacyAccessibleCount = allCanonicalModules.length;
   const omegaCoveredCount = omegaModules.length;
 
   // Módulos perdidos: módulos que o 7º RI-SP acessa hoje que não estariam no OMEGA
-  const lostModules = all23Modules.filter((m) => !omegaModules.includes(m));
+  const lostModules = allCanonicalModules.filter((m) => !omegaModules.includes(m));
 
   return {
     tenantId,
@@ -468,21 +469,21 @@ export async function get7rispEquivalenceAnalysis(
       status: 'ALL_MODULES_ACCESSIBLE',
       accessibleModulesCount: legacyAccessibleCount,
       explanation:
-        'O tenant 7risp consta cadastrado diretamente com o plano OMEGA no banco de produção (desde antes da migration de governança), usufruindo de todos os 23 módulos canônicos do sistema como cliente comum e sem qualquer limite de usuários.',
+        `O tenant 7risp consta cadastrado diretamente com o plano OMEGA no banco de produção (desde antes da migration de governança), usufruindo de todos os ${allCanonicalModules.length} módulos canônicos do sistema como cliente comum e sem qualquer limite de usuários.`,
     },
     omegaSimulatedAccess: {
       status: 'ALL_MODULES_COVERED',
       coveredModulesCount: omegaCoveredCount,
       explanation:
-        'O plano OMEGA foi modelado exatamente para cobrir 100% de todos os 23 módulos reais existentes no FIORIX atual.',
+        `O plano OMEGA foi modelado exatamente para cobrir 100% de todos os ${allCanonicalModules.length} módulos reais existentes no FIORIX atual.`,
     },
     comparisonVerdict: {
       lostModulesCount: lostModules.length,
       lostModules,
       isZeroModulesLost: lostModules.length === 0,
-      isFullyEquivalent: lostModules.length === 0 && omegaCoveredCount === 23,
+      isFullyEquivalent: lostModules.length === 0 && omegaCoveredCount === allCanonicalModules.length,
       summary:
-        'A equivalência é absoluta: exatamente ZERO módulos do comportamento legado atual do 7º RI-SP são perdidos no OMEGA. Todas as rotinas, telas de BI, ITs, comunicados, pessoas, contingência e configurações permanecem preservadas.',
+        'A equivalência é absoluta: exatamente ZERO módulos do comportamento legado atual do 7º RI-SP são perdidos no OMEGA. Todas as rotinas, telas de BI, ITs, comunicados, pessoas, qualificação registral, contingência e configurações permanecem preservadas.',
     },
     rulesCompliance: {
       isCommonClient: true, // Regra: Cliente comum do SaaS

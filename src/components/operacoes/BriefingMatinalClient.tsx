@@ -1374,7 +1374,7 @@ export function BriefingMatinalClient({
                 }
               : situacao === 'CARGA_PARCIAL'
               ? {
-                  label: `Carga parcial · ${totalBlocos}/${blocosEst} blocos · 02:30 BRT`,
+                  label: `Carga parcial · ${totalBlocos}/${blocosEst} blocos · 21:30 / 02:30 BRT`,
                   cls: 'border-sky-500/35 bg-sky-500/12 text-sky-300',
                   accent: 'border-t-2 border-t-sky-400',
                 }
@@ -1385,7 +1385,7 @@ export function BriefingMatinalClient({
                   accent: 'border-t-2 border-t-rose-500',
                 }
               : {
-                  label: 'Aguardando 1ª carga · 02:30 BRT',
+                  label: 'Aguardando 1ª carga · 21:30 / 02:30 BRT',
                   cls: 'border-amber-500/35 bg-amber-500/12 text-amber-300',
                   accent: 'border-t-2 border-t-amber-400',
                 };
@@ -1447,7 +1447,7 @@ export function BriefingMatinalClient({
                 <MetricTile
                   label="Blocos Sincronizados"
                   value={`${totalBlocos} / ${blocosEst}`}
-                  subValue={`${coberturaPct}% · janela 02:30–06:40 BRT`}
+                  subValue={`${coberturaPct}% · janelas 21:30 e 02:30 BRT`}
                   tone={situacao === 'PROTEGIDO' ? 'ok' : situacao === 'CARGA_PARCIAL' ? 'neutral' : situacao === 'ATRASADO' ? 'crit' : 'warn'}
                 />
                 <MetricTile
@@ -1458,13 +1458,101 @@ export function BriefingMatinalClient({
                 />
                 <MetricTile
                   label="Última Sincronização"
-                  value={bk?.atualizadoEm ? formatBrtDateTime(bk.atualizadoEm) : 'Agendada 02:30 BRT'}
+                  value={bk?.atualizadoEm ? formatBrtDateTime(bk.atualizadoEm) : 'Agendada 21:30 / 02:30 BRT'}
                   subValue={
                     bk?.atrasadoHoras !== null && bk?.atrasadoHoras !== undefined
                       ? `há ${bk.atrasadoHoras.toLocaleString('pt-BR')} h · alerta > 36 h`
                       : `Bucket privado ${bk?.bucket ?? 'fiorix-lv2-ocr-backup'}`
                   }
                   tone={situacao === 'ATRASADO' ? 'crit' : situacao === 'PROTEGIDO' ? 'ok' : 'neutral'}
+                />
+              </div>
+            </section>
+          );
+        })()}
+
+        {/* SAÚDE DA BASE VETORIAL FIORIX_IA (PGVECTOR · GEMINI) */}
+        {(() => {
+          const ia = data.fiorixIaSaude ?? null;
+          if (!ia) return null;
+          const statusMeta =
+            ia.situacao === 'OTIMO'
+              ? {
+                  label: 'Híbrido pgvector · Saudável',
+                  cls: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300',
+                  accent: 'border-t-2 border-t-emerald-500/80',
+                }
+              : ia.situacao === 'PARCIAL'
+              ? {
+                  label: 'Cobertura Parcial · pgvector',
+                  cls: 'border-sky-500/35 bg-sky-500/12 text-sky-300',
+                  accent: 'border-t-2 border-t-sky-400',
+                }
+              : {
+                  label: 'Fallback FTS Determinístico',
+                  cls: 'border-amber-500/35 bg-amber-500/12 text-amber-300',
+                  accent: 'border-t-2 border-t-amber-400',
+                };
+          return (
+            <section
+              id="fiorix-ia-saude"
+              className={`scroll-mt-6 rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg space-y-4 ${statusMeta.accent}`}
+            >
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Database className="h-4.5 w-4.5 text-slate-300 shrink-0" />
+                  <h2 className="text-sm sm:text-base font-bold text-white">
+                    Base Jurídica Vetorial fiorix_ia (pgvector · Qualificação)
+                  </h2>
+                  <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${statusMeta.cls}`}>
+                    {statusMeta.label}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-md border border-slate-700 bg-slate-800/80 text-[11px] font-semibold text-slate-200">
+                    Provedor: {ia.embeddingProviderConfigurado} · LLM: {ia.llmConfigurado ? 'Ativo' : 'Fallback'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+                  <Link
+                    href="/qualificacao-registral/base-ia"
+                    className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
+                  >
+                    <span>Base Jurídica IA</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <Link
+                    href="/qualificacao-registral/painel-oficial"
+                    className="inline-flex items-center gap-1 text-slate-400 hover:text-sky-300 font-semibold transition-colors"
+                  >
+                    <span>Painel do Oficial</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <MetricTile
+                  label="Dispositivos Normativos"
+                  value={`${ia.chunksComEmbedding.toLocaleString('pt-BR')} / ${ia.totalChunks.toLocaleString('pt-BR')}`}
+                  subValue={`${ia.coberturaNormasPct}% pgvector · ${ia.normasVigentes} normas vigentes`}
+                  tone={ia.coberturaNormasPct >= 95 ? 'ok' : ia.chunksComEmbedding > 0 ? 'neutral' : 'warn'}
+                />
+                <MetricTile
+                  label="Prompts Mestres 7º RI"
+                  value={`${ia.promptsComEmbedding.toLocaleString('pt-BR')} / ${ia.totalPrompts7Ri.toLocaleString('pt-BR')}`}
+                  subValue={`${ia.coberturaPromptsPct}% vetorizados · Editor WebRI`}
+                  tone={ia.coberturaPromptsPct >= 95 ? 'ok' : ia.promptsComEmbedding > 0 ? 'neutral' : 'warn'}
+                />
+                <MetricTile
+                  label="Teses Devolutivas 2025–2026"
+                  value={`${ia.teses20252026ComEmbedding.toLocaleString('pt-BR')} vetores`}
+                  subValue={`Top freq ≥ 3: ${ia.teses20252026TopFreq3ComEmbedding}/${ia.teses20252026TopFreq3} (${ia.coberturaTopFreq3Pct}%)`}
+                  tone={ia.coberturaTopFreq3Pct >= 75 ? 'ok' : ia.teses20252026ComEmbedding > 0 ? 'neutral' : 'warn'}
+                />
+                <MetricTile
+                  label="Padrão Ouro WebRI"
+                  value={`${ia.totalAtosPadraoOuroWebri.toLocaleString('pt-BR')} atos`}
+                  subValue={`${ia.negociosPadraoOuroCobertos} negócios · 0 PII · US$ 0,00/mês`}
+                  tone={ia.totalAtosPadraoOuroWebri > 0 ? 'ok' : 'neutral'}
                 />
               </div>
             </section>

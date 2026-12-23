@@ -352,6 +352,28 @@ export interface InfraBriefingHistoryListItem {
   executiveHeadline: string;
 }
 
+export interface FiorixIaBriefingSaudeDTO {
+  pgvectorInstalado: boolean;
+  embeddingProviderConfigurado: 'GEMINI' | 'OPENAI' | 'NENHUM';
+  llmConfigurado: boolean;
+  normasVigentes: number;
+  totalChunks: number;
+  chunksComEmbedding: number;
+  totalPrompts7Ri: number;
+  promptsComEmbedding: number;
+  teses20252026Total: number;
+  teses20252026ComEmbedding: number;
+  teses20252026TopFreq3: number;
+  teses20252026TopFreq3ComEmbedding: number;
+  totalAtosPadraoOuroWebri: number;
+  negociosPadraoOuroCobertos: number;
+  coberturaNormasPct: number;
+  coberturaPromptsPct: number;
+  coberturaTopFreq3Pct: number;
+  situacao: 'OTIMO' | 'PARCIAL' | 'FALLBACK_FTS';
+  atualizadoEm: string;
+}
+
 export interface InfraBriefingDashboardSnapshot {
   selectedBriefing: InfraMorningBriefingRecord;
   liveBriefing?: InfraMorningBriefingRecord | null;
@@ -364,4 +386,5 @@ export interface InfraBriefingDashboardSnapshot {
   todayDateBrt: string;
   lv2OcrBackup?: StatusBackupLv2Resumo | null;
   siplaniaContingencyMode?: 'AUTO' | 'WEBRI_ONLY';
+  fiorixIaSaude?: FiorixIaBriefingSaudeDTO | null;
 }

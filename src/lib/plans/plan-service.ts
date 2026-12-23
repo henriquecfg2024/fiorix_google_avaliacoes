@@ -193,6 +193,10 @@ export function getStaticRolePermissions(role: string, moduleId: string): Set<Mo
   if (moduleId.startsWith('aprenda_mais.')) {
     return getAprendaMaisStaticActions(normalizedRole, moduleId, mod.supportedActions);
   }
+  // Qualificação Registral: matriz alinhada a LGPD + Lei 8.935/94 art. 20
+  if (moduleId.startsWith('qualificacao.')) {
+    return getQualificacaoStaticActions(normalizedRole, moduleId, mod.supportedActions);
+  }
   // MASTER possui acesso total irrestrito a todas as ações suportadas
   if (normalizedRole === 'MASTER') {
     mod.supportedActions.forEach((a) => actions.add(a));
@@ -323,6 +327,79 @@ function getAprendaMaisStaticActions(
       add('create');
       add('edit');
       add('approve');
+    }
+    return actions;
+  }
+
+  return actions;
+}
+
+/**
+ * Matriz estática da Qualificação Registral (alinhada a src/lib/qualificacao-registral/permissions.ts).
+ * Bloqueia explicitamente RH, VISITANTE, FINANCEIRO e papéis desconhecidos (LGPD).
+ */
+function getQualificacaoStaticActions(
+  role: string,
+  moduleId: string,
+  supported: ModuleAction[]
+): Set<ModuleAction> {
+  const actions = new Set<ModuleAction>();
+  const add = (a: ModuleAction) => {
+    if (supported.includes(a)) actions.add(a);
+  };
+
+  if (role === 'RH' || role === 'VISITANTE' || role === 'FINANCEIRO') {
+    return actions;
+  }
+
+  if (role === 'MASTER' || role === 'ADMIN') {
+    supported.forEach((a) => actions.add(a));
+    return actions;
+  }
+
+  if (role === 'SUBSTITUTO') {
+    add('view');
+    add('create');
+    add('edit');
+    add('approve');
+    add('export');
+    if (moduleId === 'qualificacao.painel_oficial') {
+      add('admin');
+    }
+    return actions;
+  }
+
+  if (role === 'GESTOR') {
+    add('view');
+    add('create');
+    add('edit');
+    add('approve');
+    add('export');
+    return actions;
+  }
+
+  if (role === 'USER' || role === 'COLABORADOR') {
+    if (moduleId === 'qualificacao.mesa') {
+      add('view');
+      add('create');
+      add('edit');
+      add('export');
+      return actions;
+    }
+    if (moduleId === 'qualificacao.modelos_nota' || moduleId === 'qualificacao.base_ia') {
+      add('view');
+      return actions;
+    }
+    return actions;
+  }
+
+  if (role === 'CONSULTA') {
+    if (
+      moduleId === 'qualificacao.mesa' ||
+      moduleId === 'qualificacao.modelos_nota' ||
+      moduleId === 'qualificacao.base_ia'
+    ) {
+      add('view');
     }
     return actions;
   }
