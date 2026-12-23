@@ -431,7 +431,8 @@ async function executarJobQualificacaoViaConnector<T>(params: {
     | 'qualificacao_documento_ocr'
     | 'qualificacao_contraditorio_webri'
     | 'qualificacao_atos_webri_lote'
-    | 'qualificacao_extrair_titulo_srvfiles';
+    | 'qualificacao_extrair_titulo_srvfiles'
+    | 'qualificacao_dr_drill';
   payload: Record<string, unknown>;
   maxWaitMs?: number;
   pollIntervalMs?: number;
@@ -714,6 +715,55 @@ export function extrairTextoTituloSrvfilesViaConnector(params: {
       maxPaginasPrincipal: params.maxPaginasPrincipal ?? 15,
       maxPaginasAnexo: params.maxPaginasAnexo ?? 4,
       maxCharsPorDoc: params.maxCharsPorDoc ?? 24_000,
+    },
+  });
+}
+
+export interface ResultadoDrDrillConnectorDTO {
+  ok: boolean;
+  executadoEm: string;
+  circuitoSiplaniaAberto: boolean;
+  janelaNoturnaAtiva: boolean;
+  filaWebri: {
+    ok: boolean;
+    qtdProtocolos: number;
+    primeiroProtocolo: string | null;
+    duracaoMs: number;
+    erro: string | null;
+  };
+  dossieContingencia: {
+    ok: boolean;
+    protocolo: string;
+    qtdDocumentos: number;
+    qtdMatriculas: number;
+    temTituloPrincipal: boolean;
+    duracaoMs: number;
+    erro: string | null;
+  };
+  extracaoSrvfiles: {
+    ok: boolean;
+    metodoExtracao: string | null;
+    paginasLidas: number;
+    totalCharsExtraidos: number;
+    duracaoMs: number;
+    erro: string | null;
+  };
+  duracaoTotalMs: number;
+}
+
+export function executarDrDrillContingenciaViaConnector(params: {
+  tenantId: string;
+  userId: string;
+  numeroProtocoloTeste?: string | number | null;
+}) {
+  return executarJobQualificacaoViaConnector<ResultadoDrDrillConnectorDTO>({
+    tenantId: params.tenantId,
+    userId: params.userId,
+    type: 'qualificacao_dr_drill',
+    maxWaitMs: 25_000,
+    pollIntervalMs: 300,
+    payload: {
+      numeroProtocoloTeste: params.numeroProtocoloTeste ?? '652771',
     },
   });
 }

@@ -215,6 +215,12 @@ export const qualificacaoExtrairTituloSrvfilesInput = z.object({
   query: z.string().min(2).max(8000),
 }).strict();
 
+export const qualificacaoDrDrillInput = z.object({
+  connectorId: connectorIdSchema,
+  type: z.literal('qualificacao_dr_drill'),
+  query: z.string().min(2).max(1000),
+}).strict();
+
 export const documentJobInput = z.union([
   searchInput,
   extractPetitionInput,

@@ -260,6 +260,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/v1/operacoes/integracoes/test/route.ts': api('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes' }),
   'app/api/v1/operacoes/telemetry-history/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'sistema.operacoes' }),
   'app/api/v1/operacoes/srvsql-performance/route.ts': api('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes' }),
+  'app/api/v1/operacoes/dr-drill/route.ts': api('CANONICAL', 'HIGH', { moduleId: 'sistema.operacoes', note: 'DR Drill não-disruptivo Fase F (valida Fila WebRI, Dossiê Contingência, unpdf no SRVFILES e leitura Backup OCR LV2 sem desligar SiplanIA Auto).' }),
 
   // ─── SERVER ACTIONS ───────────────────────────────────────────────────────
   'app/(dashboard)/bi/importacoes/actions.ts': action('CANONICAL', 'HIGH', { moduleId: 'sistema.contingencia' }),

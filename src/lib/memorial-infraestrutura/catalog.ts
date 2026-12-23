@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.56 (NSSM + SQLite WAL + LAN :8765 + unpdf nativo) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.57 (NSSM + SQLite WAL + LAN :8765 + unpdf nativo) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -123,6 +123,41 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-23-fase-f-dr-drill-homologado-sync-noturno-v2657',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVFILES',
+    category: 'ALTA_DISPONIBILIDADE',
+    status: 'ATIVO',
+    title:
+      'Fase F (OTA v2.6.57): DR Drill Não-Disruptivo Homologado (4/4) & Hardening do Sync Noturno LV2 (21:30 / 02:30 BRT)',
+    implementedAt: '2026-12-23',
+    connectorVersion: 'v2.6.57',
+    summarySimple:
+      'Homologamos em produção o plano de continuidade de negócios contra indisponibilidade do SRVSIPLANIA sem interromper nenhum escrevente: os 4 pilares do DR Drill (Fila WebRI, Dossiê em Contingência, Extração Nativa PDF no SRVFILES e leitura do Backup OCR LV2 no Supabase Storage) foram aprovados em 1,4 s. Também corrigimos o agendador noturno do backup LV2 para janelas resilientes de 15 minutos (21:30 e 02:30 BRT) e impedimos que uma pausa no fim da janela marcasse carga completa prematura antes dos 272 blocos restantes concluírem.',
+    problemBefore:
+      'O disparo noturno do backup LV2 dependia do segundo exato (02:30:10 BRT), podendo perder a janela em caso de atraso de tick. Além disso, lastFullScanAt podia ser marcado incorretamente caso o loop pausasse em 06:40 BRT ou atingisse o teto de 300 blocos, e não existia DR Drill automatizado não-disruptivo em /sistema/operacoes.',
+    solutionApplied:
+      '1) Release OTA v2.6.57 do fiorix-connector (SHA-256: 269f55e873b9483dbc99f7eaa08cf1e70e9c92ae7a609a3143df00f52fd017a6 · 8.483 KB / 1.776 KB gzip · commit cbb85294): em lv2-ocr-backup-sync.ts, adicionado controle interrompidoCedo para só gravar lastFullScanAt quando todos os blocos terminarem sem erro e sem interrupção (< 300); em scheduler.ts, substituído disparo pontual por janelas seguras 21:30–21:45 BRT (adiantada) e 02:30–02:45 BRT (principal); em document-worker.ts, criado o job read-only qualificacao_dr_drill. 2) No FIORIX: criados motor puro dr-drill-engine.ts, API /api/v1/operacoes/dr-drill (ADMIN/MASTER, auditada via DR_DRILL_CONTINGENCIA_EXECUTADO e inventariada como CANONICAL), TTL efêmero de 2 min em DocumentSearchRequest e botão "Executar DR Drill" com relatório retrátil de 4 pilares na faixa Resiliência DR de ConnectorClusterSection.tsx.',
+    metricBefore:
+      'Backup LV2 sem DR Drill automatizado · Agendamento frágil em único segundo (02:30:10 BRT) · Risco de marcar lastFullScanAt após pausa de janela',
+    metricAfter:
+      'DR Drill ao vivo (23/12/2026 · 100% read-only): 4/4 APROVADO em 1.442 ms (Fila WebRI 152 ms · Dossiê 652771 28 ms [9 docs / 1 mat.] · unpdf SRVFILES 238 ms [3 págs / 8.000 chars] · Backup Storage v1 Mat. 42212 971 ms [3 págs / 3.645 chars]) · 272 blocos pendentes agendados para 21:30 e 02:30 BRT (US$ 0,00/mês)',
+    impactBadge: 'OTA v2.6.57 · DR Drill 4/4 · 1,4 s · US$ 0,00/mês',
+    technicalDetails:
+      'Zero carga pesada executada durante o expediente (apenas 1 consulta indexada MIN/MAX(numero) para contagem dos 272 blocos pendentes). O botão Executar DR Drill jamais altera siplaniaContingencyMode da Mesa de Qualificação. Auditoria gravada em AuditLog com action DR_DRILL_CONTINGENCIA_EXECUTADO.',
+    commandsSnippet: `# Resultado real DR Drill ao vivo (read-only, zero impacto no SRVSIPLANIA):
+# Pilar 1 Fila WebRI:      OK · 152 ms (5 protocolos abertos)
+# Pilar 2 Dossiê 652771:   OK · 28 ms (9 docs · 1 matrícula)
+# Pilar 3 unpdf SRVFILES:  OK · 238 ms (3 págs · 8.000 chars)
+# Pilar 4 Backup LV2 v1:   OK · 971 ms (Mat. 42212 · 3 págs · 3.645 chars)
+# Blocos pendentes (carga noturna 21:30/02:30 BRT): 272 blocos
+# Release OTA: fiorix-connector v2.6.57 (SHA-256: 269f55e873b9483dbc99f7eaa08cf1e70e9c92ae7a609a3143df00f52fd017a6)`,
+    rollbackPlan:
+      'Reverter target_version para v2.6.56 em /sistema/operacoes e reverter o commit em fiorix. Nenhuma migração destrutiva ou alteração em SRVSQL, SRVFILES ou SRVSIPLANIA.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-23T15:45:00.000Z',
+  },
   {
     id: 'imp-2026-12-23-fase-c-pre-robo-srvfiles-unpdf-v2656',
     source: 'OFICIAL_CODIGO',
