@@ -21,6 +21,27 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+const exigenciaOverrideSchema = z.object({
+  id: z.string().min(1).max(64),
+  fator: z.enum([
+    'DISPONIBILIDADE',
+    'CONTINUIDADE',
+    'ESPECIALIDADE',
+    'QUALIFICACAO_REPRESENTACAO',
+    'FISCAL_TRIBUTARIO',
+    'FORMALIDADE',
+  ]),
+  titulo: z.string().trim().min(1).max(220),
+  descricao: z.string().trim().max(2000).optional().default(''),
+  baseLegal: z.string().trim().max(300).optional().default(''),
+  conferirVigencia: z.boolean().optional().default(true),
+  referenciaPaginaOuAto: z.string().trim().max(120).optional(),
+  statusReexame: z.enum(['PENDENTE', 'ATENDIDA', 'DISPENSADA']).optional(),
+  observacaoReexame: z.string().trim().max(500).optional(),
+  entradaOrigem: z.number().int().min(1).max(20).optional(),
+  reexaminadaEm: z.string().trim().max(64).optional(),
+});
+
 const exportSchema = z.object({
   recepcaoProcessoId: z.number().int().positive(),
   tipoDocumento: z.enum(['MINUTA_ATO', 'NOTA_DEVOLUTIVA']),
@@ -31,6 +52,7 @@ const exportSchema = z.object({
   codigoAto: z.string().trim().max(60).optional(),
   tipoAto: z.string().trim().max(60).optional(),
   textoOverride: z.string().max(200_000).optional(),
+  exigenciasOverride: z.array(exigenciaOverrideSchema).max(50).optional(),
   partesAto: z
     .array(
       z.object({
@@ -173,7 +195,11 @@ export async function POST(req: Request) {
         fileName = `Minuta_${sanitizeFileSegment(numeroProtocolo)}${atoSeg}.docx`;
       }
     } else {
-      const exigencias = normalizarExigencias(dossie?.exigenciasJson);
+      const exigenciasOrigem =
+        Array.isArray(data.exigenciasOverride) && data.exigenciasOverride.length > 0
+          ? data.exigenciasOverride
+          : dossie?.exigenciasJson;
+      const exigencias = normalizarExigencias(exigenciasOrigem);
       const pendentesReexame = filtrarExigenciasPendentesReexame(exigencias);
       const temResolvidas = exigencias.some(
         (e) => e.statusReexame === 'ATENDIDA' || e.statusReexame === 'DISPENSADA',

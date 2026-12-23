@@ -229,10 +229,30 @@ export function anonimizarTextoNotaDevolutivaLgpd(raw: string | null | undefined
     // Valores monetários
     .replace(/(?:R\$|Cr\$|NCz\$)\s*\d{1,3}(?:\.\d{3})*(?:,\d{2})?/g, '[VALOR]')
     .replace(/(?:R\$|Cr\$|NCz\$)\s*\d+(?:,\d{2})?/g, '[VALOR]')
-    // Endereços residenciais com número
+    // Endereços residenciais com número (ex.: "rua das Flores, nº 123, ap. 45")
     .replace(
       /\b(rua|avenida|av\.|alameda|estrada|travessa|pra[cç]a)\s+[^,;\n]{3,55},\s*n[º°o.]*\s*\d+[A-Za-z0-9\-/]*(?:\s*,\s*(?:ap\.?|apto\.?|bl\.?|bloco|casa|cs|lj\.?|sala)\s*[A-Za-z0-9\-/]+)*/gi,
       '[ENDERECO]',
+    )
+    // Endereços no padrão "nº 328 da rua Genaro Olavide"
+    .replace(
+      /n[º°o.]*\s*\d+[A-Za-z]?\s+(?:da|do|de)\s+(?:rua|avenida|av\.|alameda|estrada|travessa|pra[cç]a)\s+[^,.;\n]{2,55}/gi,
+      'nº [NUM] de [LOGRADOURO]',
+    )
+    // Logradouro nomeado (ex.: "situado na rua Genaro Olavide")
+    .replace(
+      /\b(situad[oa]\s+n[ao]|n[ao]|d[ao]|pel[ao])\s+(?:rua|avenida|av\.|alameda|estrada|travessa|pra[cç]a)\s+[A-ZÁÀÂÃÉÈÊÍÌÓÒÔÕÚÙÇ][^,.;\n]{2,55}/gi,
+      '$1 [LOGRADOURO]',
+    )
+    // Lote / quadra / loteamento específico
+    .replace(
+      /\blote\s*(?:n[º°o.]*\s*)?[A-Z0-9-]+(?:\s+da\s+quadra\s*["'“”]?[A-Z0-9-]+["'“”]?)?(?:\s+(?:do|da)\s+(?:Jardim|Vila|Parque|Loteamento|Bairro|Conjunto)\s+[A-ZÁÀÂÃÉÈÊÍÌÓÒÔÕÚÙÇ][A-Za-zÁÀÂÃÉÈÊÍÌÓÒÔÕÚÙÇáàâãéèêíìóòôõúùç]+(?:\s+(?:d[aeo]s?|[A-ZÁÀÂÃÉÈÊÍÌÓÒÔÕÚÙÇ][A-Za-zÁÀÂÃÉÈÊÍÌÓÒÔÕÚÙÇáàâãéèêíìóòôõúùç]+)){0,4})?/gi,
+      'lote [LOTE] da quadra [QUADRA]',
+    )
+    // Número predial avulso em contextos específicos (preserva "s/nº", leis, artigos, itens)
+    .replace(
+      /\b((?:inclus[aã]o|atribui[cç][aã]o|substitu[ií]d[oa]\s+pel[oa]|atribu[ií]d[oa]\s+[oa]|n[uú]mero\s+predial)\s+(?:d[oa]\s+)?n[º°o.]*\s*)\d+[A-Za-z]?\b/gi,
+      '$1[NUM]',
     )
     // CEP
     .replace(/\b\d{5}-\d{3}\b/g, '[CEP]');
@@ -278,6 +298,7 @@ export function extrairNormasEPrecedentes(texto: string): {
     /\bPortaria\s+CAT\s*(?:n[º°o.]*\s*)?[\d.]+\/\d{2,4}\b/gi,
     /\bInstru[cç][aã]o\s+T[ée]cnica(?:\s+de\s+Normaliza[cç][aã]o|\s+ONR)?\s*(?:n[º°o.]*\s*)?\d+\b/gi,
     /\bitem\s+\d+(?:\.\d+)*\s*(?:do\s+|,\s*)?Cap(?:[íi]tulo|\.)\s*XX\b/gi,
+    /\bart(?:igo)?s?\.?\s*\d+(?:[º°])?(?:\s*,\s*(?:inciso\s+[IVX]+|item\s+\d+|§\s*\d+[º°]?))+(?:\s*,\s*e\s*\d+(?:[º°])?(?:\s*,\s*§\s*\d+[º°]?)?)?/gi,
     /\bart(?:igo)?s?\.?\s*\d+(?:[º°])?(?:\s*,\s*(?:inciso\s+[IVX]+|§\s*\d+[º°]?))?/gi,
   ];
   for (const rx of normaPatterns) {
@@ -365,7 +386,7 @@ export function classificarFatorNota7Ri(texto: string): FatorAcervo7Ri {
   if (/(continuidade|cadeia dominial|titulo aquisitivo|titular|proprietario|estado civil|certidao de casamento|divorcio|obito|pacto antenupcial|interdicao|art\.?\s*195|art\.?\s*237)/.test(norm)) {
     return 'CONTINUIDADE';
   }
-  if (/(especialidade|contribuinte|\bsql\b|iptu|habite-se|auto de conclusao|certificado de regularidade|area construida|confrontac|desdobro|remanescente|fracao ideal|logradouro|reforma|construcao)/.test(norm)) {
+  if (/(especialidade|contribuinte|\bsql\b|iptu|habite-se|auto de conclusao|certificado de regularidade|area construida|confrontac|desdobro|remanescente|fracao ideal|logradouro|numeracao predial|numero predial|alteracao de denominacao|reforma|construcao)/.test(norm)) {
     return 'ESPECIALIDADE';
   }
   if (/(procuracao|substabelecimento|contrato social|jucesp|ata de assembleia|representa|segundo representante|assinatura conjunta|estatuto|administradora|denominacao|outorga|venia)/.test(norm)) {

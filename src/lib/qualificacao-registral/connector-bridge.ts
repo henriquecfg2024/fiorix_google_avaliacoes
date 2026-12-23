@@ -309,6 +309,19 @@ export interface QualificacaoWebriAtoEditorDTO {
   textoPuro: string | null;
 }
 
+export interface QualificacaoWebriNotaDevolutivaDTO {
+  versaoId: number;
+  andamentoId: number;
+  versao: number;
+  numeroDevolucao: number | null;
+  dataDevolucao: string | null;
+  impresso: boolean;
+  conferido: boolean;
+  verificado: boolean;
+  devolvidoUsuario: boolean;
+  textoPuro: string | null;
+}
+
 export interface QualificacaoContraditorioWebriProtocoloDTO {
   protocolo: number;
   numPrenotacao: number | null;
@@ -318,6 +331,8 @@ export interface QualificacaoContraditorioWebriProtocoloDTO {
   financeiro?: QualificacaoWebriFinanceiroProtocoloDTO;
   minutasEmDigitacao?: QualificacaoWebriMinutaProtocoloDTO[];
   atosEditorWebri?: QualificacaoWebriAtoEditorDTO[];
+  notasDevolutivasWebri?: QualificacaoWebriNotaDevolutivaDTO[];
+  notasDevolutivasWebriPermissaoPendente?: boolean;
   tipoPrenotacao: number | null;
   tipoPrenotacaoDesc: string | null;
   nuncaExpira: boolean;

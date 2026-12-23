@@ -128,6 +128,12 @@ import {
   type PrecedenteAcervoNota7RiDTO,
   type ResultadoRedacaoNota7RiDTO,
 } from '@/lib/qualificacao-registral/redator-nota-devolutiva-engine';
+import {
+  extrairExigenciasEstruturadasDeTextoWebri,
+  limparTextoNotaDevolutivaWebriParaRascunho,
+  type AprendizadoNotaWebriDTO,
+  type OrigemAprendizadoNotaWebri,
+} from '@/lib/qualificacao-registral/nota-devolutiva-webri-engine';
 import type { FiorixIaRespostaAssistenteDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
 import {
   avaliarContingenciaErroRoboSiplanIa,
@@ -574,6 +580,15 @@ export function MesaQualificacaoClient({
   const [loadingAcervoNota, setLoadingAcervoNota] = useState(false);
   const [acervoNotaHits, setAcervoNotaHits] = useState<PrecedenteAcervoNota7RiDTO[]>([]);
   const [acervoNotaBuscado, setAcervoNotaBuscado] = useState(false);
+
+  // Aprendizado contínuo com Notas Devolutivas oficiais do WebRI (ao vivo ou colada)
+  const [textoNotaWebriManual, setTextoNotaWebriManual] = useState('');
+  const [colarNotaWebriAberto, setColarNotaWebriAberto] = useState(false);
+  const [aprendendoNotaWebri, setAprendendoNotaWebri] = useState(false);
+  const [aprendizadosNotaWebri, setAprendizadosNotaWebri] = useState<AprendizadoNotaWebriDTO[]>([]);
+  const [ultimoAprendizadoNotaWebri, setUltimoAprendizadoNotaWebri] =
+    useState<AprendizadoNotaWebriDTO | null>(null);
+  const [copiedWebriNotaId, setCopiedWebriNotaId] = useState<number | null>(null);
 
   // Consultor Jurídico IA contextual (fiorix_ia)
   const [iaPergunta, setIaPergunta] = useState('');
@@ -1459,8 +1474,29 @@ export function MesaQualificacaoClient({
       setErroNotaIa(null);
       setAcervoNotaHits([]);
       setAcervoNotaBuscado(false);
+      setTextoNotaWebriManual('');
+      setColarNotaWebriAberto(false);
+      setAprendizadosNotaWebri([]);
+      setUltimoAprendizadoNotaWebri(null);
+      setCopiedWebriNotaId(null);
       setLoadingFiorixDossie(true);
       setLoadingDossie(true);
+
+      // Carrega histórico de aprendizado com Notas Devolutivas do WebRI (não bloqueante)
+      if (protocoloHint) {
+        fetch(
+          `/api/qualificacao-registral/aprender-nota-webri?numeroProtocolo=${encodeURIComponent(protocoloHint)}`,
+          { cache: 'no-store' },
+        )
+          .then((r) => r.json())
+          .then((j) => {
+            if (activeProcessoIdRef.current !== recepcaoProcessoId || !j?.ok) return;
+            if (Array.isArray(j.aprendizados)) {
+              setAprendizadosNotaWebri(j.aprendizados as AprendizadoNotaWebriDTO[]);
+            }
+          })
+          .catch(() => {});
+      }
 
       // Carrega pré-qualificação salva em segundo plano (recalcula automaticamente se cache for de motor anterior)
       if (preQualPorProcesso[recepcaoProcessoId]) {
@@ -1993,10 +2029,32 @@ export function MesaQualificacaoClient({
       codigoAto?: string;
       tipoAto?: string;
       textoOverride?: string;
+      exigenciasOverride?: ExigenciaNotaDTO[];
       partesAto?: Array<{ nome: string; tipoParticipacao: string; documento?: string | null }>;
       atos?: MinutaAtoDocxItem[];
     }) => {
       if (!dossie || exportingDocxKey) return;
+
+      if (params.tipoDocumento === 'NOTA_DEVOLUTIVA') {
+        const temTexto = Boolean(
+          params.textoOverride?.trim() || dossieFiorix?.notaDevolutivaTexto?.trim(),
+        );
+        const temExigencias = Boolean(
+          (params.exigenciasOverride && params.exigenciasOverride.length > 0) ||
+            (dossieFiorix?.exigencias && dossieFiorix.exigencias.length > 0),
+        );
+        if (!temTexto && !temExigencias) {
+          showFiorixFeedback(
+            'err',
+            'Adicione ao menos uma exigência ou cole/redija o texto da Nota Devolutiva antes de exportar o .docx.',
+          );
+          if (params.key === 'validacao-nota') {
+            setCopilotTab('nota');
+          }
+          return;
+        }
+      }
+
       setExportingDocxKey(params.key);
       setFeedbackFiorix(null);
       try {
@@ -2018,6 +2076,7 @@ export function MesaQualificacaoClient({
             codigoAto: params.codigoAto,
             tipoAto: params.tipoAto,
             textoOverride: params.textoOverride,
+            exigenciasOverride: params.exigenciasOverride,
             partesAto: params.partesAto,
             atos: params.atos,
           }),
@@ -2265,6 +2324,121 @@ export function MesaQualificacaoClient({
       }
     },
     [contraditorioWebri, dossie, exigenciasDraft, redigindoNotaIa, showFiorixFeedback],
+  );
+
+  const aplicarTextoNotaWebriNoRascunho = useCallback(
+    (textoBruto: string, versao?: number | null) => {
+      const limpo = limparTextoNotaDevolutivaWebriParaRascunho(textoBruto);
+      if (!limpo) {
+        showFiorixFeedback('err', 'O texto da Nota Devolutiva do WebRI está vazio.');
+        return;
+      }
+      setNotaTextoDraft(limpo);
+      const extraidas = extrairExigenciasEstruturadasDeTextoWebri(limpo, {
+        versao: versao ?? null,
+      });
+      if (extraidas.length > 0) {
+        setExigenciasDraft(extraidas);
+      }
+      setCopilotTab('nota');
+      showFiorixFeedback(
+        'ok',
+        `Nota Devolutiva do WebRI aplicada${extraidas.length > 0 ? ` (${extraidas.length} exigência(s) estruturada(s))` : ''} — pronta para revisar ou exportar (.docx).`,
+      );
+    },
+    [showFiorixFeedback],
+  );
+
+  const handleAprenderComNotaWebri = useCallback(
+    async (opts: {
+      textoWebri: string;
+      origem: OrigemAprendizadoNotaWebri;
+      webriVersaoId?: number | null;
+      webriVersao?: number | null;
+      aplicarNoRascunho?: boolean;
+    }) => {
+      if (!dossie || aprendendoNotaWebri) return;
+      const textoClean = opts.textoWebri.trim();
+      if (textoClean.length < 30) {
+        showFiorixFeedback(
+          'err',
+          'Cole ou selecione uma Nota Devolutiva do WebRI com pelo menos 30 caracteres.',
+        );
+        return;
+      }
+      setAprendendoNotaWebri(true);
+      try {
+        const proto = String(
+          dossie.processo.numeroProtocoloExterno ||
+            dossie.processo.protocoloLocal ||
+            dossie.processo.id,
+        );
+        const exigenciasBase =
+          exigenciasDraft.length > 0
+            ? exigenciasDraft
+            : (preAnalise?.exigenciasSugeridas ?? []);
+
+        const res = await fetch('/api/qualificacao-registral/aprender-nota-webri', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: dossie.processo.id,
+            numeroProtocolo: proto,
+            naturezaTitulo: dossie.processo.naturezaDescricao ?? null,
+            origem: opts.origem,
+            webriVersaoId: opts.webriVersaoId ?? null,
+            webriVersao: opts.webriVersao ?? null,
+            textoWebri: textoClean,
+            textoFiorix: notaTextoDraft.trim() || null,
+            exigenciasFiorix: exigenciasBase.length > 0 ? exigenciasBase : undefined,
+          }),
+        });
+        const body = (await res.json().catch(() => null)) as
+          | { ok: true; aprendizado: AprendizadoNotaWebriDTO }
+          | { ok?: false; error?: string }
+          | null;
+
+        if (!res.ok || !body || !body.ok) {
+          const msg =
+            (body && 'error' in body && body.error) ||
+            'Não foi possível registrar o aprendizado com a Nota Devolutiva do WebRI.';
+          showFiorixFeedback('err', msg);
+          return;
+        }
+
+        const apr = body.aprendizado;
+        setUltimoAprendizadoNotaWebri(apr);
+        setAprendizadosNotaWebri((prev) => [apr, ...prev].slice(0, 5));
+
+        if (opts.aplicarNoRascunho) {
+          aplicarTextoNotaWebriNoRascunho(textoClean, opts.webriVersao ?? null);
+        }
+
+        const resumoCmp = apr.comparacao
+          ? ` · Aderência FIORIX × WebRI: ${apr.comparacao.similaridadeGeralPct}%`
+          : '';
+        showFiorixFeedback(
+          'ok',
+          `Aprendizado concluído (LGPD anonimizado): ${apr.totalInseridas} nova(s) tese(s) e ${apr.totalReforcadas} reforçada(s) no Acervo 7º RI${resumoCmp}.`,
+        );
+      } catch {
+        showFiorixFeedback(
+          'err',
+          'Erro de comunicação ao aprender com a Nota Devolutiva do WebRI.',
+        );
+      } finally {
+        setAprendendoNotaWebri(false);
+      }
+    },
+    [
+      aplicarTextoNotaWebriNoRascunho,
+      aprendendoNotaWebri,
+      dossie,
+      exigenciasDraft,
+      notaTextoDraft,
+      preAnalise,
+      showFiorixFeedback,
+    ],
   );
 
   const exportarRtfWebri = useCallback(
@@ -5906,38 +6080,96 @@ export function MesaQualificacaoClient({
                                 </span>
                               </button>
                             </div>
-                          ) : dossieFiorix?.statusCanonico === 'DEVOLVIDO_NOTA' ? (
-                            <div className="space-y-2 rounded-lg border border-rose-300 bg-rose-50 p-2.5 text-[11px] text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
-                              <div>
-                                <strong>Devolvido com Nota de Exigências</strong> ({exigenciasDraft.length}{' '}
-                                item(ns) registrado(s)).
+                          ) : dossieFiorix?.statusCanonico === 'DEVOLVIDO_NOTA' ? (() => {
+                            const temConteudoNota = Boolean(
+                              notaTextoDraft.trim() || exigenciasDraft.length > 0,
+                            );
+                            const notasWebriAoVivo =
+                              contraditorioWebri?.protocoloAtual?.notasDevolutivasWebri ?? [];
+                            const primeiraNotaWebri = notasWebriAoVivo.find((n) =>
+                              Boolean(n.textoPuro && n.textoPuro.trim()),
+                            );
+                            const qtdSugeridasPre =
+                              preAnalise?.exigenciasSugeridas?.length ?? 0;
+
+                            return (
+                              <div className="space-y-2 rounded-lg border border-rose-300 bg-rose-50 p-2.5 text-[11px] text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                                <div>
+                                  <strong>Devolvido com Nota de Exigências</strong> (
+                                  {exigenciasDraft.length} item(ns) registrado(s)).
+                                </div>
+                                {!temConteudoNota && (
+                                  <div className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-[10.5px] text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200">
+                                    Nenhuma exigência ou texto foi carregado ainda. Carregue as exigências sugeridas, aplique a Nota do WebRI ou abra a aba Nota Dev. para gerar o .docx.
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      exportingDocxKey === 'validacao-nota' || !temConteudoNota
+                                    }
+                                    title={
+                                      !temConteudoNota
+                                        ? 'Carregue ao menos uma exigência ou texto da Nota Devolutiva antes de exportar.'
+                                        : 'Exportar Nota Devolutiva oficial em .docx'
+                                    }
+                                    onClick={() =>
+                                      void exportarDocx({
+                                        key: 'validacao-nota',
+                                        tipoDocumento: 'NOTA_DEVOLUTIVA',
+                                        textoOverride: notaTextoDraft.trim() || undefined,
+                                        exigenciasOverride:
+                                          exigenciasDraft.length > 0
+                                            ? exigenciasDraft
+                                            : undefined,
+                                      })
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {exportingDocxKey === 'validacao-nota' ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <FileDown className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>Exportar Nota (.docx)</span>
+                                  </button>
+                                  {!temConteudoNota && qtdSugeridasPre > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => aplicarExigenciasPreAnalise()}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-amber-100 px-2.5 py-1.5 text-[11px] font-semibold text-amber-950 hover:bg-amber-200 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-100"
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                      <span>Carregar {qtdSugeridasPre} exigência(s)</span>
+                                    </button>
+                                  )}
+                                  {!temConteudoNota && primeiraNotaWebri?.textoPuro && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        aplicarTextoNotaWebriNoRascunho(
+                                          primeiraNotaWebri.textoPuro!,
+                                          primeiraNotaWebri.versao,
+                                        )
+                                      }
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-100"
+                                    >
+                                      <Sparkles className="h-3.5 w-3.5" />
+                                      <span>Aplicar Nota do WebRI</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setCopilotTab('nota')}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-white/5 dark:text-rose-200"
+                                  >
+                                    <span>Abrir Nota Dev. / Reexame →</span>
+                                  </button>
+                                </div>
                               </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={exportingDocxKey === 'validacao-nota'}
-                                  onClick={() =>
-                                    void exportarDocx({
-                                      key: 'validacao-nota',
-                                      tipoDocumento: 'NOTA_DEVOLUTIVA',
-                                      textoOverride: notaTextoDraft || undefined,
-                                    })
-                                  }
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
-                                >
-                                  <FileDown className="h-3.5 w-3.5" />
-                                  <span>Exportar Nota (.docx)</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setCopilotTab('nota')}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-white/5 dark:text-rose-200"
-                                >
-                                  <span>Abrir Nota Dev. / Reexame →</span>
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
+                            );
+                          })() : (
                             <div className="space-y-2">
                               <input
                                 type="text"
@@ -8935,6 +9167,283 @@ export function MesaQualificacaoClient({
                           )}
                         </div>
 
+                        {/* Aprender com a Nota Devolutiva oficial do WebRI (ao vivo ou colada) */}
+                        {(() => {
+                          const notasWebriAoVivo =
+                            contraditorioWebri?.protocoloAtual?.notasDevolutivasWebri ?? [];
+                          const notasComTexto = notasWebriAoVivo.filter((n) =>
+                            Boolean(n.textoPuro && n.textoPuro.trim().length > 0),
+                          );
+                          const permPendente = Boolean(
+                            contraditorioWebri?.protocoloAtual?.notasDevolutivasWebriPermissaoPendente,
+                          );
+                          const ehDevolvido =
+                            dossieFiorix?.statusCanonico === 'DEVOLVIDO_NOTA' ||
+                            contraditorioWebri?.protocoloAtual?.situacao ===
+                              'RETIRADO_EM_EXIGENCIA';
+                          const mostrarFormManual =
+                            colarNotaWebriAberto ||
+                            (notasComTexto.length === 0 && ehDevolvido);
+                          const aprendizadoExibido =
+                            ultimoAprendizadoNotaWebri ?? aprendizadosNotaWebri[0] ?? null;
+
+                          return (
+                            <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-2.5 dark:border-violet-500/30 dark:bg-violet-500/10">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 flex-1 text-[10.5px] text-violet-950 dark:text-violet-100">
+                                  <div className="inline-flex flex-wrap items-center gap-1.5 font-bold">
+                                    <BookOpen className="h-3.5 w-3.5 text-violet-700 dark:text-violet-300" />
+                                    <span>Aprender com a Nota Devolutiva do WebRI</span>
+                                    {aprendizadosNotaWebri.length > 0 && (
+                                      <span className="rounded-full border border-emerald-400/60 bg-emerald-100 px-2 py-0.5 text-[9.5px] font-bold text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200">
+                                        {aprendizadosNotaWebri.length} aprendizado(s)
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-violet-900/80 dark:text-violet-200/80">
+                                    Anonimiza (LGPD) e incorpora as teses reais do WebRI no Acervo 7º RI usado pelo Redator IA.
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setColarNotaWebriAberto((prev) => !prev)}
+                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-violet-300 bg-white px-2 py-1 text-[10px] font-semibold text-violet-800 hover:bg-violet-100 dark:border-violet-500/30 dark:bg-white/5 dark:text-violet-200"
+                                >
+                                  <span>
+                                    {mostrarFormManual
+                                      ? '▲ Ocultar colagem'
+                                      : 'Colar Nota do WebRI'}
+                                  </span>
+                                </button>
+                              </div>
+
+                              {notasComTexto.length > 0 && (
+                                <div className="space-y-2 border-t border-violet-200/80 pt-2 dark:border-violet-500/20">
+                                  <div className="text-[10px] font-semibold text-emerald-900 dark:text-emerald-200">
+                                    {notasComTexto.length} versão(ões) lida(s) ao vivo de tblWRIVersoesDevolucao (SRVSQL · somente leitura)
+                                  </div>
+                                  {notasComTexto.map((nw) => {
+                                    const isCopied = copiedWebriNotaId === nw.versaoId;
+                                    return (
+                                      <div
+                                        key={nw.versaoId}
+                                        className="space-y-1.5 rounded-lg border border-violet-200 bg-white p-2 dark:border-violet-500/25 dark:bg-[#0B1020]"
+                                      >
+                                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                          <div className="flex flex-wrap items-center gap-1">
+                                            <span className="rounded bg-violet-700 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-white">
+                                              Versão {nw.versao}
+                                            </span>
+                                            {nw.numeroDevolucao !== null && (
+                                              <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[9.5px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                                                Dev. nº {nw.numeroDevolucao}
+                                              </span>
+                                            )}
+                                            {nw.dataDevolucao && (
+                                              <span className="text-[9.5px] text-slate-500 dark:text-slate-400">
+                                                {formatDateTimeCompactBr(nw.dataDevolucao)}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                void copiarTextoSeguro(nw.textoPuro || '');
+                                                setCopiedWebriNotaId(nw.versaoId);
+                                                setTimeout(
+                                                  () =>
+                                                    setCopiedWebriNotaId((cur) =>
+                                                      cur === nw.versaoId ? null : cur,
+                                                    ),
+                                                  2000,
+                                                );
+                                              }}
+                                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                            >
+                                              {isCopied ? (
+                                                <Check className="h-3 w-3" />
+                                              ) : (
+                                                <Copy className="h-3 w-3" />
+                                              )}
+                                              <span>{isCopied ? 'Copiado!' : 'Copiar'}</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                aplicarTextoNotaWebriNoRascunho(
+                                                  nw.textoPuro!,
+                                                  nw.versao,
+                                                )
+                                              }
+                                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                            >
+                                              <span>Aplicar na Nota</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              disabled={aprendendoNotaWebri}
+                                              onClick={() =>
+                                                void handleAprenderComNotaWebri({
+                                                  textoWebri: nw.textoPuro!,
+                                                  origem: 'SRVSQL_AO_VIVO',
+                                                  webriVersaoId: nw.versaoId,
+                                                  webriVersao: nw.versao,
+                                                })
+                                              }
+                                              className="inline-flex cursor-pointer items-center gap-1 rounded bg-violet-700 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-violet-800 disabled:opacity-50"
+                                            >
+                                              {aprendendoNotaWebri ? (
+                                                <Loader2 className="h-3 w-3 animate-spin" />
+                                              ) : (
+                                                <Sparkles className="h-3 w-3" />
+                                              )}
+                                              <span>Aprender com esta Nota</span>
+                                            </button>
+                                          </div>
+                                        </div>
+                                        <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 p-2 font-serif text-[11px] leading-relaxed text-slate-900 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-100">
+                                          {nw.textoPuro}
+                                        </pre>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {mostrarFormManual && (
+                                <div className="space-y-1.5 border-t border-violet-200/80 pt-2 dark:border-violet-500/20">
+                                  {permPendente && notasComTexto.length === 0 && (
+                                    <div className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200">
+                                      Captura automática pendente de GRANT SELECT somente leitura (tblWRIAndamentos / tblWRIVersoesDevolucao) no SRVSQL — cole abaixo o texto de &quot;Textos de devolução&quot; do WebRI para ensinar imediatamente.
+                                    </div>
+                                  )}
+                                  <textarea
+                                    rows={4}
+                                    value={textoNotaWebriManual}
+                                    onChange={(e) => setTextoNotaWebriManual(e.target.value)}
+                                    placeholder="Cole aqui o texto completo da janela 'Textos de devolução' do WebRI..."
+                                    className="w-full rounded-lg border border-violet-200 bg-white p-2 text-[11px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none dark:border-violet-500/30 dark:bg-white/5 dark:text-white"
+                                  />
+                                  <div className="flex flex-wrap gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        aprendendoNotaWebri ||
+                                        textoNotaWebriManual.trim().length < 30
+                                      }
+                                      onClick={() =>
+                                        void handleAprenderComNotaWebri({
+                                          textoWebri: textoNotaWebriManual,
+                                          origem: 'COLAGEM_MANUAL',
+                                        })
+                                      }
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-violet-700 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      {aprendendoNotaWebri ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : (
+                                        <Sparkles className="h-3 w-3" />
+                                      )}
+                                      <span>Aprender com a Nota do WebRI</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        aprendendoNotaWebri ||
+                                        textoNotaWebriManual.trim().length < 30
+                                      }
+                                      onClick={() =>
+                                        void handleAprenderComNotaWebri({
+                                          textoWebri: textoNotaWebriManual,
+                                          origem: 'COLAGEM_MANUAL',
+                                          aplicarNoRascunho: true,
+                                        })
+                                      }
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-violet-300 bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-violet-800 hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-violet-500/35 dark:bg-white/5 dark:text-violet-200"
+                                    >
+                                      <span>Aplicar na Nota e Aprender</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
+                              {aprendizadoExibido && (
+                                <div className="space-y-1.5 rounded-lg border border-emerald-200 bg-white/90 p-2 text-[10px] text-slate-800 dark:border-emerald-500/25 dark:bg-black/25 dark:text-slate-200">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-bold text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200">
+                                      +{aprendizadoExibido.totalInseridas} nova(s)
+                                    </span>
+                                    <span className="rounded-full bg-sky-100 px-2 py-0.5 font-bold text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
+                                      {aprendizadoExibido.totalReforcadas} reforçada(s)
+                                    </span>
+                                    {aprendizadoExibido.comparacao && (
+                                      <span className="rounded-full bg-violet-100 px-2 py-0.5 font-bold text-violet-900 dark:bg-violet-500/20 dark:text-violet-200">
+                                        FIORIX × WebRI:{' '}
+                                        {aprendizadoExibido.comparacao.similaridadeGeralPct}% ·{' '}
+                                        {aprendizadoExibido.comparacao.classificacaoLabel}
+                                      </span>
+                                    )}
+                                    <span className="text-slate-500 dark:text-slate-400">
+                                      {aprendizadoExibido.origem === 'SRVSQL_AO_VIVO'
+                                        ? 'WebRI ao vivo'
+                                        : 'Colagem manual'}{' '}
+                                      · {formatDateTimeCompactBr(aprendizadoExibido.aprendidoEm)}
+                                    </span>
+                                  </div>
+
+                                  {aprendizadoExibido.comparacao &&
+                                    (aprendizadoExibido.comparacao.fatoresNaoCaptadosPeloFiorix
+                                      .length > 0 ||
+                                      aprendizadoExibido.comparacao.normasNovasWebri.length >
+                                        0) && (
+                                      <div className="rounded border border-amber-200 bg-amber-50/80 px-2 py-1 text-[10px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                                        {aprendizadoExibido.comparacao.fatoresNaoCaptadosPeloFiorix
+                                          .length > 0 && (
+                                          <div>
+                                            <strong>Fatores não captados pelo FIORIX:</strong>{' '}
+                                            {aprendizadoExibido.comparacao.fatoresNaoCaptadosPeloFiorix.join(
+                                              ', ',
+                                            )}
+                                          </div>
+                                        )}
+                                        {aprendizadoExibido.comparacao.normasNovasWebri.length >
+                                          0 && (
+                                          <div>
+                                            <strong>Normas novas trazidas pelo WebRI:</strong>{' '}
+                                            {aprendizadoExibido.comparacao.normasNovasWebri
+                                              .slice(0, 4)
+                                              .join('; ')}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+
+                                  {aprendizadoExibido.tesesAprendidas.length > 0 && (
+                                    <details className="rounded border border-slate-200/80 bg-slate-50/70 p-1.5 dark:border-white/10 dark:bg-white/[0.02]">
+                                      <summary className="cursor-pointer font-semibold text-violet-900 dark:text-violet-200">
+                                        Teses anonimizadas (LGPD) incorporadas (
+                                        {aprendizadoExibido.tesesAprendidas.length})
+                                      </summary>
+                                      <ul className="mt-1 space-y-1">
+                                        {aprendizadoExibido.tesesAprendidas.map((t) => (
+                                          <li key={t.id} className="leading-snug">
+                                            <strong>
+                                              [{t.acao === 'INSERIDA' ? 'NOVA' : 'REFORÇO'} ·{' '}
+                                              {t.fator}]
+                                            </strong>{' '}
+                                            {t.tituloCurto}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </details>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+
                         {/* Biblioteca 7º RI recolhível */}
                         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -9592,6 +10101,8 @@ export function MesaQualificacaoClient({
                                 key: 'nota',
                                 tipoDocumento: 'NOTA_DEVOLUTIVA',
                                 textoOverride: notaTextoDraft.trim() || undefined,
+                                exigenciasOverride:
+                                  exigenciasDraft.length > 0 ? exigenciasDraft : undefined,
                               })
                             }
                             className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white disabled:opacity-50 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
@@ -10110,6 +10621,32 @@ export function MesaQualificacaoClient({
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {feedbackFiorix && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 right-5 z-50 flex max-w-md items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-xl backdrop-blur-sm ${
+            feedbackFiorix.kind === 'ok'
+              ? 'border-emerald-300 bg-emerald-50/95 text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/90 dark:text-emerald-100'
+              : 'border-rose-300 bg-rose-50/95 text-rose-950 dark:border-rose-500/40 dark:bg-rose-950/90 dark:text-rose-100'
+          }`}
+        >
+          {feedbackFiorix.kind === 'ok' ? (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          ) : (
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+          )}
+          <span className="leading-snug">{feedbackFiorix.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedbackFiorix(null)}
+            aria-label="Fechar aviso"
+            className="ml-1 shrink-0 cursor-pointer rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
     </div>
