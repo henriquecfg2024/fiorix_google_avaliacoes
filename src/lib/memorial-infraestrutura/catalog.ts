@@ -64,7 +64,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     protection:
       'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED + WITH (NOLOCK) + LOCK_TIMEOUT 2000 ms',
     notes:
-      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões/WEBRI. Além da Pesquisa Registral e REURB, o adaptador webri-contraditorio-readonly.ts (job qualificacao_contraditorio_webri / descoberta universal de matrículas em 4 camadas, OTA v2.6.52) lê via Index Seek exclusivamente tabelas já autorizadas (tblWRIRecepcao incluindo colunas financeiras de depósito/saldo/custas, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal, tblWRIImovel para fallback de SQL único 1..3 matrículas, tblWRIAtos, tblWRIAtosTitulos e tblWRIVersoesExtratos — zero novos GRANTs). Em 22/12/2026 foi liberado GRANT SELECT adicional estritamente somente leitura em dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos (SELECT=1, INSERT/UPDATE/DELETE=0) para conferência e aprendizado contínuo de atos da Qualificação Registral. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
+      'Possui apenas VIEW SERVER STATE, VIEW ANY DEFINITION, EXECUTE nas procedures de BI/RH e SELECT nas tabelas de Pesquisa/Certidões/WEBRI. Além da Pesquisa Registral e REURB, o adaptador webri-contraditorio-readonly.ts (job qualificacao_contraditorio_webri / descoberta universal de matrículas em 4 camadas, OTA v2.6.52) lê via Index Seek exclusivamente tabelas já autorizadas (tblWRIRecepcao incluindo colunas financeiras de depósito/saldo/custas, tblWRITipoPrenotacao, tblWRITitulos, tblWRITitulosReal, tblWRIReal, tblWRIImovel para fallback de SQL único 1..3 matrículas, tblWRIAtos, tblWRIAtosTitulos e tblWRIVersoesExtratos — zero novos GRANTs). Em 22/12/2026 foi liberado GRANT SELECT adicional estritamente somente leitura em dbo.tblWRIVersoesExtratos, dbo.tblWRITextos e dbo.tblWRITextosBasicos (SELECT=1, INSERT/UPDATE/DELETE=0) para conferência e aprendizado contínuo de atos da Qualificação Registral. Em 23/12/2026 foi liberado GRANT SELECT estritamente somente leitura em dbo.tblWRIAndamentos e dbo.tblWRIVersoesDevolucao (SELECT=1, INSERT/UPDATE/DELETE=0, OTA v2.6.58) para leitura ao vivo e aprendizado contínuo anonimizado (LGPD) com Notas Devolutivas do WebRI. Nunca executa procedures da Siplan que escrevam tblWRILogOcorrencias.',
   },
   {
     id: 'gov-siplania-ro',
@@ -130,33 +130,35 @@ export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
     category: 'IA_OCR_PESQUISA',
     status: 'ATIVO',
     title:
-      'Query 6 Somente Leitura (Notas Devolutivas WebRI) + Script GRANT SELECT Mínimo para Aprendizado Contínuo',
+      'OTA v2.6.58 — Leitura ao Vivo de Notas Devolutivas WebRI (Query 6) & GRANT SELECT Mínimo Ativo',
     implementedAt: '2026-12-23',
-    connectorVersion: 'v2.6.57+',
+    connectorVersion: 'v2.6.58',
     summarySimple:
-      'Preparamos o FIORIX Connector para ler automaticamente, em modo 100% somente leitura, as Notas Devolutivas oficiais gravadas no WebRI (caso real 653480 e demais prenotações) e alimentar o Acervo 7º RI anonimizado usado pelo Redator IA. Enquanto o DBA não aplica a permissão mínima de leitura nas duas tabelas no SRVSQL, o sistema degrada silenciosamente sem erro e permite colar o texto da janela Textos de devolução do WebRI na aba Nota Dev. para ensinar o FIORIX imediatamente.',
+      'Ativamos em produção a leitura automática 100% somente leitura das Notas Devolutivas oficiais do WebRI no SRVSQL (dbo.tblWRIAndamentos e dbo.tblWRIVersoesDevolucao). Agora, ao abrir qualquer prenotação devolvida (como a 653480), a aba Nota Dev. já exibe o texto oficial do WebRI pronto para aplicar no rascunho .docx ou ensinar o Acervo 7º RI com anonimização LGPD estrita. Também mantivemos o modo manual por colagem como alternativa instantânea.',
     problemBefore:
-      'O login [fiorix_connector] ainda não possui SELECT em dbo.tblWRIAndamentos e dbo.tblWRIVersoesDevolucao (erro SQL 229). Além disso, o FIORIX não tinha fluxo de aprendizado contínuo com Notas Devolutivas emitidas no WebRI nem comparação FIORIX × WebRI para exigências.',
+      'O login [fiorix_connector] não possuía SELECT em dbo.tblWRIAndamentos e dbo.tblWRIVersoesDevolucao (erro SQL 229), impedindo a leitura automática das Notas Devolutivas reais emitidas no WebRI para aplicação no .docx e aprendizado contínuo do Redator IA.',
     solutionApplied:
-      '1) Adicionada Query 6 em fiorix-connector/src/db/webri-contraditorio-readonly.ts usando READ UNCOMMITTED, LOCK_TIMEOUT 2000 e WITH (NOLOCK) com Index Seek em IX_tblWRIAndamentos e IX_tblWRIVersoesDevolucao_Andamento_Versao, além do helper extrairTextoLimpoNotaDevolutivaWebri (prioriza TextoPuro com fallback limpo para TextoCompletoHTML/Texto). 2) Erro SQL 229 (permissão pendente) é tratado silenciosamente sem poluir avisosDegradacao, sinalizando apenas notasDevolutivasWebriPermissaoPendente=true. 3) Criado o script mínimo somente leitura fiorix-connector/sql/grant_select_notas_devolutivas_webri.sql (apenas GRANT SELECT nas duas tabelas). 4) No FIORIX: criados motor puro LGPD nota-devolutiva-webri-engine.ts, persistência/API /api/qualificacao-registral/aprender-nota-webri (tabela fiorix_ia.ia_aprendizado_nota_webri com RLS deny anon/authenticated + upsert anonimizado em fiorix_ia.ia_nota_devolutiva_acervo) e card na aba Nota Dev. da Mesa.',
+      '1) Aplicado GRANT SELECT estritamente somente leitura em 23/12/2026 (16:28 BRT) no SRVSQL\\WEBRI via fiorix-connector/sql/grant_select_notas_devolutivas_webri.sql (SELECT=1, INSERT=0, UPDATE=0, DELETE=0 em dbo.tblWRIAndamentos e dbo.tblWRIVersoesDevolucao). 2) Query 6 em webri-contraditorio-readonly.ts (READ UNCOMMITTED, LOCK_TIMEOUT 2000, WITH (NOLOCK), Index Seek em IX_tblWRIAndamentos e IX_tblWRIVersoesDevolucao_Andamento_Versao) + helper extrairTextoLimpoNotaDevolutivaWebri (TextoPuro com fallback limpo para TextoCompletoHTML/Texto e tratamento silencioso de SQL 229). 3) Publicada release OTA fiorix-connector v2.6.58 (SHA-256: 482ffc43ca4bdf860afad6243709ce3c3e14eeb71de7e73e9b2996bc5cecdcb7 · 8.489 KB / 1.778 KB gzip · bundle único sem chunks). 4) No FIORIX: motor puro LGPD nota-devolutiva-webri-engine.ts, API /api/qualificacao-registral/aprender-nota-webri (tabela fiorix_ia.ia_aprendizado_nota_webri com RLS deny anon/authenticated + upsert anonimizado em fiorix_ia.ia_nota_devolutiva_acervo) e card na aba Nota Dev. da Mesa.',
     metricBefore:
-      'Sem captura automática de Notas Devolutivas do WebRI · Sem aprendizado contínuo anonimizado a partir das devoluções reais · SQL 229 em tblWRIAndamentos / tblWRIVersoesDevolucao',
+      'SQL 229 (SELECT=0) em tblWRIAndamentos / tblWRIVersoesDevolucao · Sem captura automática de Notas Devolutivas do WebRI · Sem aprendizado contínuo anonimizado das devoluções reais',
     metricAfter:
-      'Leitura 100% read-only preparada via Index Seek (TOP 10 versões/protocolo) · Fallback manual imediato por colagem (0 erro) · Trava LGPD fail-closed contra CPF/CNPJ/e-mail/CNJ · Script GRANT SELECT mínimo pronto (US$ 0,00/mês)',
-    impactBadge: 'Query 6 Read-Only · SQL 229 Seguro · LGPD · US$ 0,00/mês',
+      'GRANT SELECT validado ao vivo (SELECT=1, INSERT/UPDATE/DELETE=0) · Prot. 653480 (Mat. 36915) lido em 378 ms (versaoId=528262, v1, 1.241 chars, conferido=true, verificado=true, devolvidoUsuario=true, notasDevolutivasWebriPermissaoPendente=false, avisosDegradacao=[]) · OTA v2.6.58 (8.489 KB / 1.778 KB gzip · US$ 0,00/mês)',
+    impactBadge: 'OTA v2.6.58 · Query 6 Ao Vivo (378 ms) · LGPD · US$ 0,00/mês',
     technicalDetails:
-      'Tabelas consultadas na Query 6: dbo.tblWRIAndamentos (PK_ID, FK_tblWRIRecepcaoFlagRecepcao, FK_tblWRIRecepcaoRecepcao, Data) e dbo.tblWRIVersoesDevolucao (PK_Id, FK_tblWRIAndamentos_Id, Versao, Numero_Devolucao, Impresso, FK_tblWRIUsuarios_*, TextoPuro, TextoCompletoHTML, Texto). Zero INSERT/UPDATE/DELETE/EXECUTE.',
-    commandsSnippet: `-- Script opcional para habilitar captura automática ao vivo no SRVSQL (10.0.0.25):
+      'Tabelas consultadas na Query 6: dbo.tblWRIAndamentos (PK_ID, FK_tblWRIRecepcaoFlagRecepcao, FK_tblWRIRecepcaoRecepcao, Data) e dbo.tblWRIVersoesDevolucao (PK_Id, FK_tblWRIAndamentos_Id, Versao, Numero_Devolucao, Impresso, FK_tblWRIUsuarios_*, TextoPuro, TextoCompletoHTML, Texto). Zero INSERT/UPDATE/DELETE/EXECUTE. Release OTA v2.6.58: index.js 8.692.423 bytes (1.820.441 bytes gzip), SHA-256 482ffc43ca4bdf860afad6243709ce3c3e14eeb71de7e73e9b2996bc5cecdcb7.',
+    commandsSnippet: `-- GRANT SELECT aplicado em 23/12/2026 (16:28 BRT) em SRVSQL (10.0.0.25):
 -- Arquivo: fiorix-connector/sql/grant_select_notas_devolutivas_webri.sql
 USE [WEBRI];
 GO
 GRANT SELECT ON [dbo].[tblWRIAndamentos] TO [fiorix_connector];
 GRANT SELECT ON [dbo].[tblWRIVersoesDevolucao] TO [fiorix_connector];
-GO`,
+GO
+-- Validacao ao vivo (prot. 653480, Mat. 36915): 378 ms, versaoId=528262, 1.241 chars, avisos=[]
+-- Release OTA: fiorix-connector v2.6.58 (SHA-256: 482ffc43ca4bdf860afad6243709ce3c3e14eeb71de7e73e9b2996bc5cecdcb7)`,
     rollbackPlan:
-      'Executar REVOKE SELECT ON [dbo].[tblWRIVersoesDevolucao] FROM [fiorix_connector]; e REVOKE SELECT ON [dbo].[tblWRIAndamentos] FROM [fiorix_connector]; em WEBRI — o connector volta silenciosamente ao modo manual por colagem sem erro.',
+      'Executar REVOKE SELECT ON [dbo].[tblWRIVersoesDevolucao] FROM [fiorix_connector]; e REVOKE SELECT ON [dbo].[tblWRIAndamentos] FROM [fiorix_connector]; em WEBRI e/ou reverter target_version para v2.6.57 em /sistema/operacoes — o sistema volta silenciosamente ao modo manual por colagem sem erro.',
     authorName: 'Henrique C. F. Gama + Antigravity',
-    updatedAtIso: '2026-12-23T19:15:00.000Z',
+    updatedAtIso: '2026-12-23T19:30:00.000Z',
   },
   {
     id: 'imp-2026-12-23-fase-f-dr-drill-homologado-sync-noturno-v2657',
