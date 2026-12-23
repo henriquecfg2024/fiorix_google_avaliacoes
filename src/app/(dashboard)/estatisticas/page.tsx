@@ -78,9 +78,9 @@ export default async function EstatisticasPage() {
         {/* BARRA DE NAVEGAÇÃO COMPACTA EM LINHA ÚNICA (PADRÃO FIORIX) */}
         <div className="flex items-center justify-between gap-2 px-1 pt-1 pb-2 border-b border-slate-200 dark:border-white/6">
           <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="text-slate-400 tracking-wider">PRESENÇA NO GOOGLE</span>
-            <span className="text-slate-600">/</span>
-            <span className="text-cyan-400 font-extrabold tracking-wider">ESTATÍSTICAS</span>
+            <span className="text-slate-600 dark:text-slate-400 tracking-wider">PRESENÇA NO GOOGLE</span>
+            <span className="text-slate-400 dark:text-slate-600">/</span>
+            <span className="text-cyan-700 dark:text-cyan-400 font-extrabold tracking-wider">ESTATÍSTICAS</span>
             <h1 className="sr-only">Estatísticas de Desempenho</h1>
           </div>
         </div>
@@ -88,31 +88,31 @@ export default async function EstatisticasPage() {
         {/* Linha Superior: Distribuição de Notas & Análise Qualitativa Real */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-stretch">
           {/* Card 1: Distribuição de Notas */}
-          <div className="flex flex-col justify-between rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-6 shadow-sm shadow-sm backdrop-blur-xl transition-all space-y-5">
+          <div className="flex flex-col justify-between rounded-[28px] border border-slate-200/90 bg-white dark:border-white/20 dark:bg-[#0B1020]/90 p-6 shadow-sm backdrop-blur-xl transition-all space-y-5">
             <div>
               {/* Header do Card */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600/20 to-indigo-600/20 border border-blue-500/30 text-blue-600 dark:text-blue-400 shadow-sm">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 border border-blue-200 text-blue-600 dark:bg-gradient-to-br dark:from-blue-600/20 dark:to-indigo-600/20 dark:border-blue-500/30 dark:text-blue-400 shadow-sm">
                     <BarChart3 className="h-5 w-5" />
                   </div>
                   <div>
                     <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
                       Distribuição de Notas
                     </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
                       Volume de avaliações separadas por número de estrelas
                     </p>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-1.5 flex items-center gap-2 shadow-xs">
-                  <Star className="h-4 w-4 text-emerald-400 fill-emerald-400 shrink-0" />
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-500/25 dark:bg-emerald-500/10 px-3.5 py-1.5 flex items-center gap-2 shadow-xs">
+                  <Star className="h-4 w-4 text-emerald-600 fill-emerald-600 dark:text-emerald-400 dark:fill-emerald-400 shrink-0" />
                   <div className="leading-tight">
-                    <span className="text-xs font-black text-emerald-300 block">
+                    <span className="text-xs font-black text-emerald-800 dark:text-emerald-300 block">
                       {totalReviews > 0 ? (((fiveStars + fourStars) / totalReviews) * 100).toFixed(1).replace('.', ',') : '0,0'}% Positivas
                     </span>
-                    <span className="text-[10px] font-medium text-emerald-400/80 block">
+                    <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400/90 block">
                       4 e 5 estrelas
                     </span>
                   </div>
@@ -125,53 +125,53 @@ export default async function EstatisticasPage() {
                   {
                     starsLabel: '5 estrelas',
                     starsSymbols: '★★★★★',
-                    starsColor: 'text-emerald-400',
+                    starsColor: 'text-emerald-600 dark:text-emerald-400',
                     barColor: 'bg-emerald-500',
                     count: fiveStars,
                   },
                   {
                     starsLabel: '4 estrelas',
                     starsSymbols: '★★★★☆',
-                    starsColor: 'text-cyan-400',
-                    barColor: 'bg-cyan-400',
+                    starsColor: 'text-cyan-600 dark:text-cyan-400',
+                    barColor: 'bg-cyan-500 dark:bg-cyan-400',
                     count: fourStars,
                   },
                   {
                     starsLabel: '3 estrelas',
                     starsSymbols: '★★★☆☆',
-                    starsColor: 'text-amber-400',
+                    starsColor: 'text-amber-500 dark:text-amber-400',
                     barColor: 'bg-amber-400',
                     count: threeStars,
                   },
                   {
                     starsLabel: '2 estrelas',
                     starsSymbols: '★★☆☆☆',
-                    starsColor: 'text-orange-400',
+                    starsColor: 'text-orange-500 dark:text-orange-400',
                     barColor: 'bg-orange-400',
                     count: twoStars,
                   },
                   {
                     starsLabel: '1 estrela',
                     starsSymbols: '★☆☆☆☆',
-                    starsColor: 'text-rose-500',
+                    starsColor: 'text-rose-600 dark:text-rose-500',
                     barColor: 'bg-rose-500',
                     count: oneStar,
                   },
                 ].map((row, idx) => (
-                  <div key={idx} className="flex items-center gap-3 text-xs">
-                    <span className="w-18 font-semibold text-slate-300 shrink-0">{row.starsLabel}</span>
-                    <span className={`w-16 font-bold tracking-widest shrink-0 ${row.starsColor}`}>
+                  <div key={idx} className="flex items-center gap-3 text-[13px]">
+                    <span className="w-[72px] font-semibold text-slate-700 dark:text-slate-300 shrink-0">{row.starsLabel}</span>
+                    <span className={`w-[72px] font-bold tracking-widest shrink-0 ${row.starsColor}`}>
                       {row.starsSymbols}
                     </span>
-                    <div className="flex-1 h-2.5 overflow-hidden rounded-full bg-slate-800/90 shadow-inner">
+                    <div className="flex-1 h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800/90 shadow-inner">
                       <div
-                        className={`${row.barColor} h-full transition-all duration-500`}
+                        className={`${row.barColor} h-full rounded-full transition-all duration-500`}
                         style={{ width: `${getPercent(row.count)}%` }}
                       />
                     </div>
-                    <span className="w-24 text-right font-bold text-white shrink-0">
+                    <span className="w-24 text-right font-bold text-slate-900 dark:text-white tabular-nums shrink-0">
                       {row.count}{' '}
-                      <span className="text-slate-400 font-medium text-[11px]">
+                      <span className="text-slate-600 dark:text-slate-400 font-medium text-xs">
                         ({getPercent(row.count).replace('.', ',')}%)
                       </span>
                     </span>
@@ -181,84 +181,84 @@ export default async function EstatisticasPage() {
             </div>
 
             {/* Resumo Executivo: 4 KPIs compactos na parte inferior */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-4 border-t border-white/8">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-4 border-t border-slate-200 dark:border-white/8">
               {/* Total de avaliações */}
-              <div className="rounded-xl border border-white/10 bg-[#070D1E]/90 p-3 flex flex-col justify-between shadow-xs">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-[#070D1E]/90 p-3 flex flex-col justify-between shadow-xs">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-300">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300">
                     <MessageSquare className="h-3.5 w-3.5" />
                   </div>
-                  <span className="text-lg font-black text-white">{totalReviews}</span>
+                  <span className="text-xl font-black text-slate-900 dark:text-white tabular-nums">{totalReviews}</span>
                 </div>
-                <span className="text-[10px] text-slate-400 font-medium mt-1.5 block leading-tight">
+                <span className="text-xs text-slate-700 dark:text-slate-300 font-semibold mt-1.5 block leading-tight">
                   Total de avaliações
                 </span>
               </div>
 
               {/* Avaliações Positivas */}
-              <div className="rounded-xl border border-white/10 bg-[#070D1E]/90 p-3 flex flex-col justify-between shadow-xs">
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 dark:border-white/10 dark:bg-[#070D1E]/90 p-3 flex flex-col justify-between shadow-xs">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-300">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
                     <Smile className="h-3.5 w-3.5" />
                   </div>
-                  <span className="text-lg font-black text-white">{fiveStars + fourStars}</span>
+                  <span className="text-xl font-black text-slate-900 dark:text-white tabular-nums">{fiveStars + fourStars}</span>
                 </div>
                 <div className="leading-tight mt-1.5">
-                  <span className="text-[10px] text-slate-400 font-medium block">Avaliações positivas</span>
-                  <span className="text-[9px] text-emerald-400/80 font-medium">(4 e 5 estrelas)</span>
+                  <span className="text-xs text-slate-700 dark:text-slate-300 font-semibold block">Avaliações positivas</span>
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">(4 e 5 estrelas)</span>
                 </div>
               </div>
 
               {/* Avaliações Neutras */}
-              <div className="rounded-xl border border-white/10 bg-[#070D1E]/90 p-3 flex flex-col justify-between shadow-xs">
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 dark:border-white/10 dark:bg-[#070D1E]/90 p-3 flex flex-col justify-between shadow-xs">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-300">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
                     <Meh className="h-3.5 w-3.5" />
                   </div>
-                  <span className="text-lg font-black text-white">{threeStars}</span>
+                  <span className="text-xl font-black text-slate-900 dark:text-white tabular-nums">{threeStars}</span>
                 </div>
                 <div className="leading-tight mt-1.5">
-                  <span className="text-[10px] text-slate-400 font-medium block">Avaliações neutras</span>
-                  <span className="text-[9px] text-amber-400/80 font-medium">(3 estrelas)</span>
+                  <span className="text-xs text-slate-700 dark:text-slate-300 font-semibold block">Avaliações neutras</span>
+                  <span className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold">(3 estrelas)</span>
                 </div>
               </div>
 
               {/* Avaliações Negativas */}
-              <div className="rounded-xl border border-white/10 bg-[#070D1E]/90 p-3 flex flex-col justify-between shadow-xs">
+              <div className="rounded-xl border border-rose-200/80 bg-rose-50/70 dark:border-white/10 dark:bg-[#070D1E]/90 p-3 flex flex-col justify-between shadow-xs">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/15 text-rose-300">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
                     <Frown className="h-3.5 w-3.5" />
                   </div>
-                  <span className="text-lg font-black text-white">{twoStars + oneStar}</span>
+                  <span className="text-xl font-black text-slate-900 dark:text-white tabular-nums">{twoStars + oneStar}</span>
                 </div>
                 <div className="leading-tight mt-1.5">
-                  <span className="text-[10px] text-slate-400 font-medium block">Avaliações negativas</span>
-                  <span className="text-[9px] text-rose-400/80 font-medium">(1 e 2 estrelas)</span>
+                  <span className="text-xs text-slate-700 dark:text-slate-300 font-semibold block">Avaliações negativas</span>
+                  <span className="text-[11px] text-rose-700 dark:text-rose-400 font-semibold">(1 e 2 estrelas)</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Card 2: Análise Qualitativa Semântica */}
-          <div className="flex flex-col justify-between rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-6 shadow-sm shadow-sm backdrop-blur-xl transition-all space-y-4">
+          <div className="flex flex-col justify-between rounded-[28px] border border-slate-200/90 bg-white dark:border-white/20 dark:bg-[#0B1020]/90 p-6 shadow-sm backdrop-blur-xl transition-all space-y-4">
             {/* Header do Card */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-600 dark:bg-[#0E172A] dark:bg-gradient-to-br dark:from-cyan-600/20 dark:to-blue-600/20 dark:border-cyan-500/30 dark:text-cyan-400 shadow-sm">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-700 dark:bg-gradient-to-br dark:from-cyan-600/20 dark:to-blue-600/20 dark:border-cyan-500/30 dark:text-cyan-400 shadow-sm">
                   <Brain className="h-5 w-5" />
                 </div>
                 <div>
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
                     Análise Qualitativa Semântica
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     Fatores operacionais reais mais citados nas resenhas do cartório.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 rounded-lg border border-cyan-500/25 bg-cyan-50 dark:bg-cyan-500/10 px-2.5 py-1 text-xs font-mono font-bold text-cyan-700 dark:text-cyan-300">
-                <CheckCircle2 className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+              <div className="flex items-center gap-1.5 rounded-lg border border-cyan-200 bg-cyan-50 dark:border-cyan-500/25 dark:bg-cyan-500/10 px-2.5 py-1 text-xs font-mono font-bold text-cyan-800 dark:text-cyan-300">
+                <CheckCircle2 className="h-3.5 w-3.5 text-cyan-700 dark:text-cyan-400" />
                 <span>100% ANALISADO</span>
               </div>
             </div>
@@ -275,9 +275,9 @@ export default async function EstatisticasPage() {
                   count: reputationHealth.indicadores.find((i) => i.id === 'fila')?.count || 0,
                   Icon: Zap,
                   borderClass: 'border-emerald-200 dark:border-emerald-500/25 hover:border-emerald-400 dark:hover:border-emerald-500/40',
-                  iconBoxClass: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+                  iconBoxClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
                   barColor: 'bg-emerald-500',
-                  textColor: 'text-emerald-600 dark:text-emerald-300',
+                  textColor: 'text-emerald-700 dark:text-emerald-300',
                 },
                 {
                   id: 'atendimento',
@@ -288,9 +288,9 @@ export default async function EstatisticasPage() {
                   count: reputationHealth.indicadores.find((i) => i.id === 'atendimento')?.count || 0,
                   Icon: UserCheck,
                   borderClass: 'border-emerald-200 dark:border-emerald-500/25 hover:border-emerald-400 dark:hover:border-emerald-500/40',
-                  iconBoxClass: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+                  iconBoxClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
                   barColor: 'bg-emerald-500',
-                  textColor: 'text-emerald-600 dark:text-emerald-300',
+                  textColor: 'text-emerald-700 dark:text-emerald-300',
                 },
                 {
                   id: 'prazo',
@@ -301,9 +301,9 @@ export default async function EstatisticasPage() {
                   count: reputationHealth.indicadores.find((i) => i.id === 'prazo')?.count || 0,
                   Icon: Clock,
                   borderClass: 'border-amber-200 dark:border-amber-500/25 hover:border-amber-400 dark:hover:border-amber-500/40',
-                  iconBoxClass: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+                  iconBoxClass: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
                   barColor: 'bg-amber-400',
-                  textColor: 'text-amber-600 dark:text-amber-300',
+                  textColor: 'text-amber-700 dark:text-amber-300',
                 },
                 {
                   id: 'telefone',
@@ -314,9 +314,9 @@ export default async function EstatisticasPage() {
                   count: reputationHealth.indicadores.find((i) => i.id === 'telefone')?.count || 0,
                   Icon: Timer,
                   borderClass: 'border-rose-200 dark:border-rose-500/25 hover:border-rose-400 dark:hover:border-rose-500/40',
-                  iconBoxClass: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
+                  iconBoxClass: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
                   barColor: 'bg-rose-500',
-                  textColor: 'text-rose-600 dark:text-rose-300',
+                  textColor: 'text-rose-700 dark:text-rose-300',
                 },
               ].map((factor, idx) => {
                 const FactorIcon = factor.Icon;
@@ -324,15 +324,15 @@ export default async function EstatisticasPage() {
                   <Link
                     key={idx}
                     href={`/avaliacoes?search=${encodeURIComponent(factor.query)}`}
-                    className={`group flex items-center justify-between gap-3 rounded-2xl border bg-slate-50 dark:bg-[#070D1E]/90 p-3.5 transition-all shadow-xs ${factor.borderClass}`}
+                    className={`group flex items-center justify-between gap-3 rounded-2xl border bg-slate-50/90 hover:bg-white dark:bg-[#070D1E]/90 dark:hover:bg-[#0c1428] p-3.5 transition-all shadow-xs ${factor.borderClass}`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${factor.iconBoxClass}`}>
                         <FactorIcon className="h-4.5 w-4.5" />
                       </div>
                       <div className="space-y-1.5 min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate block">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                          <span className="text-[13px] sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
                             {factor.topic}
                           </span>
                           <span className={`text-xs sm:text-sm font-bold shrink-0 ${factor.textColor}`}>
@@ -346,14 +346,14 @@ export default async function EstatisticasPage() {
                               style={{ width: `${factor.score}%` }}
                             />
                           </div>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium shrink-0">
+                          <span className="text-xs text-slate-600 dark:text-slate-300 font-medium shrink-0 tabular-nums">
                             {factor.count} menções registradas
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-200/60 dark:bg-white/[0.04] text-slate-500 dark:text-slate-400 transition-colors group-hover:bg-slate-300 dark:group-hover:bg-white/[0.08] group-hover:text-slate-900 dark:group-hover:text-white">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-200/70 dark:bg-white/[0.04] text-slate-600 dark:text-slate-400 transition-colors group-hover:bg-slate-300 dark:group-hover:bg-white/[0.08] group-hover:text-slate-900 dark:group-hover:text-white">
                       <ChevronRight className="h-4 w-4" />
                     </div>
                   </Link>
@@ -369,63 +369,63 @@ export default async function EstatisticasPage() {
         {/* Seção Complementar: Metodologia da Saúde da Reputação */}
         <div
           id="metodologia-reputacao"
-          className="space-y-5 rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-6 shadow-sm shadow-sm backdrop-blur-xl transition-all scroll-mt-6"
+          className="space-y-5 rounded-[28px] border border-slate-200/90 bg-white dark:border-white/20 dark:bg-[#0B1020]/90 p-6 shadow-sm backdrop-blur-xl transition-all scroll-mt-6"
         >
-          <div className="flex flex-col justify-between gap-4 border-b border-white/8 pb-5 md:flex-row md:items-center">
+          <div className="flex flex-col justify-between gap-4 border-b border-slate-200 dark:border-white/8 pb-5 md:flex-row md:items-center">
             <div>
               <div className="flex items-center gap-2">
-                <Target className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
+                <Target className="h-5 w-5 text-cyan-700 dark:text-cyan-300" />
                 <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                   Metodologia da Saúde da Reputação (10 Indicadores)
                 </h2>
               </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-white/50">
+              <p className="mt-1 text-[13px] text-slate-600 dark:text-slate-300">
                 Composição do Score da Saúde da Reputação, ponderando os fatores de Saúde Operacional e Qualidade Percebida.
               </p>
             </div>
 
-            <div className="self-start rounded-2xl border border-cyan-500/25 bg-cyan-50 dark:bg-cyan-500/10 p-3 px-6 text-center md:self-auto shadow-xs dark:shadow-[0_10px_30px_rgba(6,182,212,0.15)]">
-              <span className="block text-[10px] font-extrabold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">
+            <div className="self-start rounded-2xl border border-cyan-200 bg-cyan-50 dark:border-cyan-500/25 dark:bg-cyan-500/10 p-3 px-6 text-center md:self-auto shadow-xs dark:shadow-[0_10px_30px_rgba(6,182,212,0.15)]">
+              <span className="block text-[10px] font-extrabold uppercase tracking-[0.18em] text-cyan-800 dark:text-cyan-300">
                 SCORE GLOBAL DE REPUTAÇÃO
               </span>
-              <div className="text-3xl font-black text-cyan-700 dark:text-cyan-300">
-                {reputationHealth.scoreGeral} <span className="text-xs font-semibold text-cyan-600 dark:text-cyan-400">pts</span>
+              <div className="text-3xl font-black text-cyan-800 dark:text-cyan-300 tabular-nums">
+                {reputationHealth.scoreGeral} <span className="text-xs font-semibold text-cyan-700 dark:text-cyan-400">pts</span>
               </div>
             </div>
           </div>
 
           {/* Como é calculado o Score Final */}
-          <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0B1020]/90 p-5">
+          <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/90 dark:bg-[#0B1020]/90 p-5">
             <h4 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
               <span>📐</span> Como é Calculado o Score Final da Saúde da Reputação?
             </h4>
-            <p className="text-xs leading-relaxed text-slate-600 dark:text-white/80">
+            <p className="text-[13px] leading-relaxed text-slate-700 dark:text-white/80">
               O score global reflete o desempenho ponderado dos 10 indicadores operacionais avaliados no cartório:
             </p>
             <div className="inline-block rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-white/[0.04] px-4 py-2.5 font-mono text-xs font-bold text-slate-800 dark:text-white">
               Saúde da Reputação = <span className="text-cyan-700 dark:text-cyan-300 text-sm font-black">{reputationHealth.scoreGeral} Pontos</span> ➜{' '}
-              <span className="text-emerald-600 dark:text-emerald-400 text-sm font-black">Reputação {reputationHealth.reputacaoLabel}</span>
+              <span className="text-emerald-700 dark:text-emerald-400 text-sm font-black">Reputação {reputationHealth.reputacaoLabel}</span>
             </div>
           </div>
 
           {/* Simulação de Impacto Operacional */}
-          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-cyan-200 dark:border-cyan-500/20 bg-gradient-to-r from-cyan-50 via-indigo-50/50 to-transparent dark:from-cyan-950/20 dark:via-indigo-950/20 dark:to-transparent p-5 md:flex-row md:items-center">
+          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-cyan-200 dark:border-cyan-500/20 bg-gradient-to-r from-cyan-50 via-indigo-50/60 to-white dark:from-cyan-950/20 dark:via-indigo-950/20 dark:to-transparent p-5 md:flex-row md:items-center">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">
-                <Sparkles className="h-4 w-4 text-amber-500 dark:text-amber-300" />
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-cyan-800 dark:text-cyan-300">
+                <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-300" />
                 <span>Simulação de Impacto Operacional</span>
               </div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Resolvendo os gargalos de Telefone, Agendamento e Estacionamento, o Score salta de {reputationHealth.scoreGeral} ➜{' '}
-                <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">92 pts</span>!
+                <span className="text-emerald-700 dark:text-emerald-400 font-extrabold">92 pts</span>!
               </h3>
-              <p className="text-xs text-slate-600 dark:text-white/60">
+              <p className="text-[13px] leading-relaxed text-slate-700 dark:text-white/65">
                 Elevar o atendimento telefônico e os agendamentos online alçará o cartório diretamente ao topo da excelência institucional.
               </p>
             </div>
             <Link
               href="/bi"
-              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-600 text-white dark:bg-cyan-500/10 dark:text-cyan-200 px-4 py-2.5 text-xs font-extrabold transition-all hover:bg-cyan-700 dark:hover:bg-cyan-500/20 dark:hover:text-white"
+              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-cyan-600/30 bg-cyan-600 text-white dark:bg-cyan-500/10 dark:text-cyan-200 px-4 py-2.5 text-xs font-extrabold transition-all hover:bg-cyan-700 dark:hover:bg-cyan-500/20 dark:hover:text-white"
             >
               <span>Ver Ações no BI</span>
               <ArrowRight className="h-4 w-4" />
@@ -434,13 +434,13 @@ export default async function EstatisticasPage() {
         </div>
 
         {/* Nota Metodológica de Rodapé */}
-        <div className="mt-6 flex items-start gap-3 rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-5 shadow-sm shadow-sm backdrop-blur-xl transition-all">
-          <Lightbulb className="mt-0.5 h-6 w-6 shrink-0 text-amber-500 dark:text-amber-300" />
-          <div className="space-y-1 text-xs text-slate-600 dark:text-white/80">
-            <h4 className="text-sm font-bold text-amber-600 dark:text-amber-300">
+        <div className="mt-6 flex items-start gap-3 rounded-[28px] border border-amber-200/80 bg-white dark:border-white/20 dark:bg-[#0B1020]/90 p-5 shadow-sm backdrop-blur-xl transition-all">
+          <Lightbulb className="mt-0.5 h-6 w-6 shrink-0 text-amber-600 dark:text-amber-300" />
+          <div className="space-y-1 text-[13px] text-slate-700 dark:text-white/80">
+            <h4 className="text-sm font-bold text-amber-700 dark:text-amber-300">
               Por que a &quot;Taxa de Resposta&quot; NÃO entra no cálculo de Saúde da Reputação?
             </h4>
-            <p className="leading-relaxed text-slate-600 dark:text-white/70">
+            <p className="leading-relaxed text-slate-700 dark:text-white/75">
               A <em>Taxa de Resposta</em> é um indicador de SLA administrativo interno (produtividade da equipe em dar retorno). A <strong>Saúde da Reputação</strong> mede exclusivamente os 10 fatores que impactam a experiência real do cidadão no cartório.
             </p>
           </div>

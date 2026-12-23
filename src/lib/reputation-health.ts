@@ -20,7 +20,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /atendimento|atendente|atendeu|cordial|educad|gentil|prestativ|recepção/i,
     baseScore: 93,
     iconName: 'Handshake',
-    iconBoxClass: 'bg-amber-500/15 text-amber-300',
+    iconBoxClass: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
     group: 'saudavel',
   },
   {
@@ -31,7 +31,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /compet|prepar|profission|capacit|experi[eê]n|qualific/i,
     baseScore: 91,
     iconName: 'Target',
-    iconBoxClass: 'bg-fuchsia-500/15 text-fuchsia-300',
+    iconBoxClass: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300',
     group: 'saudavel',
   },
   {
@@ -42,7 +42,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /fila|espera|demora|aguard/i,
     baseScore: 85,
     iconName: 'Hourglass',
-    iconBoxClass: 'bg-cyan-500/15 text-cyan-300',
+    iconBoxClass: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300',
     group: 'saudavel',
   },
   {
@@ -53,7 +53,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /ar condicionado|espaço|local|limp|confort|estrutura|prédio|sala|ambiente/i,
     baseScore: 88,
     iconName: 'Building2',
-    iconBoxClass: 'bg-teal-500/15 text-teal-300',
+    iconBoxClass: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
     group: 'saudavel',
   },
   // 🟠 Pontos de Atenção (3)
@@ -65,7 +65,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /document|nota devolutiva|exig[eê]ncia|papel/i,
     baseScore: 62,
     iconName: 'FileText',
-    iconBoxClass: 'bg-amber-500/15 text-amber-300',
+    iconBoxClass: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
     group: 'atencao',
   },
   {
@@ -76,7 +76,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /preço|taxa|custo|caro|emolumento|valor/i,
     baseScore: 42,
     iconName: 'DollarSign',
-    iconBoxClass: 'bg-yellow-500/15 text-yellow-300',
+    iconBoxClass: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/15 dark:text-yellow-300',
     group: 'atencao',
   },
   {
@@ -87,7 +87,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /prazo|entrega|devolu|dia/i,
     baseScore: 42,
     iconName: 'Clock',
-    iconBoxClass: 'bg-amber-500/15 text-amber-300',
+    iconBoxClass: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
     group: 'atencao',
   },
   // 🔴 Indicadores Críticos (3)
@@ -99,7 +99,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /telefone|lig|contato|whatsapp|zap/i,
     baseScore: 28,
     iconName: 'Phone',
-    iconBoxClass: 'bg-rose-500/15 text-rose-300',
+    iconBoxClass: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
     group: 'critico',
   },
   {
@@ -110,7 +110,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /site|agend|online|portal|sistema|internet/i,
     baseScore: 33,
     iconName: 'Globe',
-    iconBoxClass: 'bg-blue-500/15 text-blue-300',
+    iconBoxClass: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
     group: 'critico',
   },
   {
@@ -121,7 +121,7 @@ export const REPUTATION_INDICATORS_CONFIG: IndicatorConfig[] = [
     regex: /estacionamento|carro|vaga|estacionar|parar/i,
     baseScore: 17,
     iconName: 'SquareParking',
-    iconBoxClass: 'bg-rose-500/15 text-rose-300',
+    iconBoxClass: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
     group: 'critico',
   },
 ];
@@ -212,12 +212,12 @@ export function computeReputationHealth(
     scoreGeral >= 80 ? 'Excelente' : scoreGeral >= 60 ? 'Boa' : scoreGeral >= 40 ? 'Regular' : 'Crítica';
   const reputacaoLabelColor =
     scoreGeral >= 80
-      ? 'text-emerald-400'
+      ? 'text-emerald-700 dark:text-emerald-400'
       : scoreGeral >= 60
-      ? 'text-cyan-400'
+      ? 'text-cyan-700 dark:text-cyan-400'
       : scoreGeral >= 40
-      ? 'text-amber-400'
-      : 'text-rose-400';
+      ? 'text-amber-700 dark:text-amber-400'
+      : 'text-rose-700 dark:text-rose-400';
   const reputacaoMsg =
     scoreGeral >= 80
       ? 'A reputação está em um ótimo nível.'
