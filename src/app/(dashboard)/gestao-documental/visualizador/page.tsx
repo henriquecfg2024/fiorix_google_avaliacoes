@@ -5,7 +5,7 @@ import { getAllowedNavItemsForUser } from '@/lib/nav-permissions/service';
 import { isAcessoExclusivoVisualizador } from '@/lib/documental/visualizadorHelpers';
 import { VisualizadorJanela } from '@/components/documental/VisualizadorJanela';
 import { VisualizadorDedicado } from '@/components/documental/VisualizadorDedicado';
-import { listarAbasGestaoDocumentalVisiveis } from '@/components/documental/GestaoDocumentalAbas';
+import { GestaoDocumentalCabecalho, listarAbasGestaoDocumentalVisiveis } from '@/components/documental/GestaoDocumentalAbas';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,19 +62,34 @@ export default async function VisualizadorPage({
     role: String(user.role || 'USER'),
   };
 
+  const exibirBarraAbasTopo = !modoJanelaSeparada && !acessoExclusivoVisualizador;
+
   return (
     <div className="h-full w-full bg-slate-50 text-slate-900 dark:bg-[#070A12] dark:text-white overflow-hidden flex flex-col font-sans">
-      <h1 className="sr-only">Visualizador de Documentos</h1>
-      <VisualizadorDedicado
-        initialMatricula={initialMatricula}
-        initialSessao={initialSessao}
-        modoJanelaSeparada={modoJanelaSeparada}
-        initialTermoDestaque={initialTermoDestaque}
-        initialPagina={initialPagina}
-        abasNavegacao={abasNavegacao}
-        acessoExclusivoVisualizador={acessoExclusivoVisualizador}
-        usuarioAtual={usuarioAtual}
-      />
+      {exibirBarraAbasTopo ? (
+        <GestaoDocumentalCabecalho
+          ativa="visualizador"
+          sectionLabel="GESTÃO DOCUMENTAL"
+          tituloAtual="VISUALIZADOR"
+          srTitle="Visualizador de Documentos"
+          compacto
+        />
+      ) : (
+        <h1 className="sr-only">Visualizador de Documentos</h1>
+      )}
+      <div className="flex-1 min-h-0 overflow-hidden">
+        <VisualizadorDedicado
+          initialMatricula={initialMatricula}
+          initialSessao={initialSessao}
+          modoJanelaSeparada={modoJanelaSeparada}
+          initialTermoDestaque={initialTermoDestaque}
+          initialPagina={initialPagina}
+          abasNavegacao={abasNavegacao}
+          acessoExclusivoVisualizador={acessoExclusivoVisualizador}
+          exibirBarraAbasTopo={exibirBarraAbasTopo}
+          usuarioAtual={usuarioAtual}
+        />
+      </div>
     </div>
   );
 }

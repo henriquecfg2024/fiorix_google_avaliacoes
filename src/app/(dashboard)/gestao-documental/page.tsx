@@ -1,5 +1,5 @@
 import { DocumentSearch } from '@/components/documental/DocumentSearch';
-import { GestaoDocumentalAbas } from '@/components/documental/GestaoDocumentalAbas';
+import { GestaoDocumentalCabecalho } from '@/components/documental/GestaoDocumentalAbas';
 import { requireDocumentAccess, DocumentAccessError } from '@/lib/documental/access';
 
 export const dynamic = 'force-dynamic';
@@ -27,19 +27,12 @@ export default async function DocumentalPage() {
 
       <div className="relative mx-auto max-w-[1600px] p-4 md:p-6 lg:p-8 space-y-6">
         {/* BARRA DE NAVEGAÇÃO COMPACTA EM LINHA ÚNICA (PADRÃO FIORIX) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1 pb-3 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 text-xs font-mono">
-              <span className="text-slate-400 tracking-wider">GESTÃO DOCUMENTAL</span>
-              <span className="text-slate-600">/</span>
-              <span className="text-cyan-400 font-extrabold tracking-wider">MANIFESTAÇÕES</span>
-              <h1 className="sr-only">Manifestações</h1>
-            </div>
-
-            {/* Alternador de Submenus */}
-            <GestaoDocumentalAbas ativa="manifestacoes" />
-          </div>
-        </div>
+        <GestaoDocumentalCabecalho
+          ativa="manifestacoes"
+          sectionLabel="GESTÃO DOCUMENTAL"
+          tituloAtual="MANIFESTAÇÕES"
+          srTitle="Manifestações"
+        />
 
         <DocumentSearch />
       </div>

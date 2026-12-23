@@ -177,6 +177,7 @@ export function VisualizadorDedicado({
   initialPagina,
   abasNavegacao = [],
   acessoExclusivoVisualizador = false,
+  exibirBarraAbasTopo = false,
   usuarioAtual,
 }: {
   initialMatricula?: string;
@@ -186,6 +187,7 @@ export function VisualizadorDedicado({
   initialPagina?: number;
   abasNavegacao?: AbaGestaoDocumentalLink[];
   acessoExclusivoVisualizador?: boolean;
+  exibirBarraAbasTopo?: boolean;
   usuarioAtual?: UsuarioVisualizadorResumo;
 } = {}) {
   // Conectores e Servidor
@@ -2034,9 +2036,9 @@ export function VisualizadorDedicado({
       <div className="min-h-[40px] px-2 sm:px-3 py-1 bg-white border-b border-slate-200 dark:bg-[#0B1020] dark:border-white/10 flex flex-wrap md:flex-nowrap items-center justify-between gap-1.5 shrink-0">
         {/* Esquerda: Voltar, Menu de Abas, Painel Lateral e Explorador */}
         <div className="shrink-0 flex items-center gap-1.5">
-          {!acessoExclusivoVisualizador && <BotaoVoltarTelaAnterior compact label="Voltar" />}
+          {!acessoExclusivoVisualizador && !exibirBarraAbasTopo && <BotaoVoltarTelaAnterior compact label="Voltar" />}
 
-          {abasNavegacao.length > 1 && (
+          {!exibirBarraAbasTopo && !modoJanelaSeparada && abasNavegacao.length > 1 && (
             <div ref={menuAbasRef} className="relative">
               <button
                 type="button"

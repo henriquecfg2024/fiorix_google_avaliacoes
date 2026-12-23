@@ -51,10 +51,12 @@ describe('Ergonomia e Layout Full-Bleed do Visualizador de Documentos', () => {
     expect(obterRotuloSessaoAcervo()).toBe('LOCAL');
   });
 
-  it('garante página full-bleed sem moldura externa nem barra de topo separada', () => {
+  it('garante página full-bleed com cabeçalho único condicional fora de janela separada e acesso exclusivo', () => {
     const pageSrc = lerArquivoRepo('src/app/(dashboard)/gestao-documental/visualizador/page.tsx');
     expect(pageSrc).not.toContain('max-w-[1600px]');
-    expect(pageSrc).not.toContain('<GestaoDocumentalAbas');
+    expect(pageSrc).toContain('const exibirBarraAbasTopo = !modoJanelaSeparada && !acessoExclusivoVisualizador;');
+    expect(pageSrc).toContain('<GestaoDocumentalCabecalho');
+    expect(pageSrc).toContain('exibirBarraAbasTopo={exibirBarraAbasTopo}');
     expect(pageSrc).toContain('listarAbasGestaoDocumentalVisiveis');
     expect(pageSrc).toContain('abasNavegacao={abasNavegacao}');
 
@@ -63,6 +65,32 @@ describe('Ergonomia e Layout Full-Bleed do Visualizador de Documentos', () => {
     expect(layoutSrc).toContain('bg-slate-50');
     expect(layoutSrc).toContain('dark:bg-[#070A12]');
     expect(layoutSrc).toContain('flex flex-col');
+  });
+
+  it('padroniza o mesmo menu horizontal em linha única nas 6 telas de MANIFESTAÇÕES EM PROCESSO', () => {
+    const abasSrc = lerArquivoRepo('src/components/documental/GestaoDocumentalAbas.tsx');
+    expect(abasSrc).toContain('whitespace-nowrap');
+    expect(abasSrc).toContain('overflow-x-auto');
+    expect(abasSrc).toContain('export async function GestaoDocumentalCabecalho');
+    expect(abasSrc).not.toContain('BotaoVoltarTelaAnterior');
+
+    const paginas = [
+      'src/app/(dashboard)/gestao-documental/page.tsx',
+      'src/app/(dashboard)/gestao-documental/pesquisa/page.tsx',
+      'src/app/(dashboard)/gestao-documental/visualizador/page.tsx',
+      'src/app/(dashboard)/gestao-documental/conferencia/page.tsx',
+      'src/app/(dashboard)/gestao-documental/arquivo/page.tsx',
+      'src/app/(dashboard)/gestao-documental/historico/page.tsx',
+    ];
+    for (const relPath of paginas) {
+      const src = lerArquivoRepo(relPath);
+      expect(src).toContain('<GestaoDocumentalCabecalho');
+      expect(src).not.toContain('<header');
+    }
+    expect(lerArquivoRepo('src/app/(dashboard)/gestao-documental/conferencia/page.tsx')).not.toContain('BotaoVoltarTelaAnterior');
+    expect(lerArquivoRepo('src/app/(dashboard)/gestao-documental/arquivo/page.tsx')).not.toContain('BotaoVoltarTelaAnterior');
+    expect(lerArquivoRepo('src/app/(dashboard)/gestao-documental/historico/page.tsx')).not.toContain('BotaoVoltarTelaAnterior');
+    expect(lerArquivoRepo('src/app/(dashboard)/gestao-documental/pesquisa/page.tsx')).not.toContain('PageHeader');
   });
 
   it('unifica em barra única, reduz painel lateral para 260px e remove rodapé/barra PDF duplicada', () => {
@@ -146,7 +174,8 @@ describe('Ergonomia e Layout Full-Bleed do Visualizador de Documentos', () => {
     expect(pageSrc).toContain('acessoExclusivoVisualizador={acessoExclusivoVisualizador}');
 
     const src = lerArquivoRepo('src/components/documental/VisualizadorDedicado.tsx');
-    expect(src).toContain('{!acessoExclusivoVisualizador && <BotaoVoltarTelaAnterior');
+    expect(src).toContain('{!acessoExclusivoVisualizador && !exibirBarraAbasTopo && <BotaoVoltarTelaAnterior');
+    expect(src).toContain('{!exibirBarraAbasTopo && !modoJanelaSeparada && abasNavegacao.length > 1 && (');
     expect(src).toContain('id="btn-menu-conta-visualizador"');
     expect(src).toContain('href="/minha-conta"');
     expect(src).toContain('handleSignOut');

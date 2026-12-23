@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { HistoricoManifestacoes } from '@/components/documental/HistoricoManifestacoes';
-import { GestaoDocumentalAbas } from '@/components/documental/GestaoDocumentalAbas';
+import { GestaoDocumentalCabecalho } from '@/components/documental/GestaoDocumentalAbas';
 import { requireHistoricoManifestacaoAccess, DocumentAccessError } from '@/lib/documental/access';
-import { BotaoVoltarTelaAnterior } from '@/components/ui/BotaoVoltarTelaAnterior';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,19 +32,12 @@ export default async function HistoricoManifestacoesPage() {
       </div>
 
       <div className="relative mx-auto max-w-[1600px] p-4 md:p-6 lg:p-8 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1 pb-3 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 text-xs font-mono">
-              <span className="text-slate-400 tracking-wider">GESTÃO DOCUMENTAL</span>
-              <span className="text-slate-600">/</span>
-              <span className="text-cyan-400 font-extrabold tracking-wider">ANDAMENTOS</span>
-              <h1 className="sr-only">Andamentos de Manifestações</h1>
-            </div>
-            <GestaoDocumentalAbas ativa="historico" />
-          </div>
-
-          <BotaoVoltarTelaAnterior />
-        </div>
+        <GestaoDocumentalCabecalho
+          ativa="historico"
+          sectionLabel="GESTÃO DOCUMENTAL"
+          tituloAtual="ANDAMENTOS"
+          srTitle="Andamentos de Manifestações"
+        />
 
         <HistoricoManifestacoes />
       </div>

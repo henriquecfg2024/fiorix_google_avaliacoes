@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { GestaoDocumentalAbas } from '@/components/documental/GestaoDocumentalAbas';
+import { GestaoDocumentalCabecalho } from '@/components/documental/GestaoDocumentalAbas';
 import { PesquisaRegistralClient } from '@/components/documental/PesquisaRegistralClient';
 import { BotaoVoltarTelaAnterior } from '@/components/ui/BotaoVoltarTelaAnterior';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { requireDocumentAccess, DocumentAccessError } from '@/lib/documental/access';
 import { extrairDigitosEntidade } from '@/lib/navigation/entity-links';
 
@@ -55,13 +54,11 @@ export default async function PesquisaRegistralPage({ searchParams }: PageProps)
       </div>
 
       <div className="relative mx-auto max-w-[1600px] p-4 md:p-6 lg:p-8 space-y-6">
-        <PageHeader
+        <GestaoDocumentalCabecalho
+          ativa="pesquisa"
           sectionLabel="GESTÃO DOCUMENTAL"
-          accentClassName="text-cyan-400"
-          currentLabel="PESQUISA REGISTRAL"
+          tituloAtual="PESQUISA REGISTRAL"
           srTitle="Pesquisa Registral Integrada"
-          tabs={<GestaoDocumentalAbas ativa="pesquisa" />}
-          showBackButton
         />
 
         <PesquisaRegistralClient initialMatricula={initialMatricula} />
