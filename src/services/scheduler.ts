@@ -180,6 +180,7 @@ export class Scheduler {
   private lastMorningPingDate: string | null = null;
   private lastMorningBriefingDate: string | null = null;
   private lastLv2OcrBackupDate: string | null = null;
+  private lastLv2OcrBackupEarlyDate: string | null = null;
   private startupCatchupScheduledCount = 0;
   private lastCpuUsage = process.cpuUsage();
   private lastCpuSampleTimeMs = Date.now();
@@ -875,20 +876,36 @@ export class Scheduler {
       });
     }
 
-    // 2b-ii. Backup noturno incremental de OCR LV2 -> Supabase Storage privado (02:30:10 BRT, US$ 0,00/mês)
+    // 2b-ii. Backup noturno resiliente de OCR LV2 -> Supabase Storage privado (US$ 0,00/mês)
+    // Janela adiantada (21:30–21:45 BRT) e janela principal (02:30–02:45 BRT) para não perder tick exato.
     if (
-      sp.hour === 2 &&
-      sp.minute === 30 &&
-      sp.second === 10 &&
-      this.lastLv2OcrBackupDate !== sp.dateStr &&
       process.env.LV2_OCR_BACKUP_ENABLED !== 'false' &&
       runtimeDirective.shouldRunSqlSync()
     ) {
-      this.lastLv2OcrBackupDate = sp.dateStr;
-      logger.info(`[LV2_OCR_BACKUP] Disparando sync noturno de redundância OCR LV2 (${sp.dateStr} 02:30 BRT).`);
-      executarSyncNoturnoLv2OcrBackup().catch((bkErr) => {
-        logger.warn(`[LV2_OCR_BACKUP] Falha no sync noturno: ${bkErr?.message || bkErr}`);
-      });
+      const inEarlyWindow =
+        sp.hour === 21 &&
+        sp.minute >= 30 &&
+        sp.minute <= 45 &&
+        this.lastLv2OcrBackupEarlyDate !== sp.dateStr;
+      const inMainWindow =
+        sp.hour === 2 &&
+        sp.minute >= 30 &&
+        sp.minute <= 45 &&
+        this.lastLv2OcrBackupDate !== sp.dateStr;
+
+      if (inEarlyWindow) {
+        this.lastLv2OcrBackupEarlyDate = sp.dateStr;
+        logger.info(`[LV2_OCR_BACKUP] Disparando janela noturna adiantada de redundância OCR LV2 (${sp.dateStr} ${String(sp.hour).padStart(2, '0')}:${String(sp.minute).padStart(2, '0')} BRT).`);
+        executarSyncNoturnoLv2OcrBackup().catch((bkErr) => {
+          logger.warn(`[LV2_OCR_BACKUP] Falha no sync noturno (21h30): ${bkErr?.message || bkErr}`);
+        });
+      } else if (inMainWindow) {
+        this.lastLv2OcrBackupDate = sp.dateStr;
+        logger.info(`[LV2_OCR_BACKUP] Disparando janela noturna principal de redundância OCR LV2 (${sp.dateStr} ${String(sp.hour).padStart(2, '0')}:${String(sp.minute).padStart(2, '0')} BRT).`);
+        executarSyncNoturnoLv2OcrBackup().catch((bkErr) => {
+          logger.warn(`[LV2_OCR_BACKUP] Falha no sync noturno (02h30): ${bkErr?.message || bkErr}`);
+        });
+      }
     }
 
     // 2c. Auto-recuperação de conectividade SQL (inclui nós em STANDBY para não travar em "Falha SQL")

@@ -1,5 +1,5 @@
 import zlib from 'node:zlib';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   computeLv2BlockName,
   exportarBlocoLv2CompactadoReadOnly,
@@ -7,6 +7,7 @@ import {
   listarBlocosParaBackupLv2ReadOnly,
   type Lv2OcrQueryable,
 } from '../src/db/lv2-ocr-backup-exporter.js';
+import { executarSyncNoturnoLv2OcrBackup } from '../src/services/lv2-ocr-backup-sync.js';
 import {
   getSiplanIaCircuitStatus,
   isSiplanIaCircuitOpen,
@@ -144,5 +145,22 @@ describe('lv2-ocr-backup & circuit breaker do SRVSIPLANIA', () => {
       mockPool,
     );
     expect(blocos).toEqual([1000, 3000]);
+  });
+
+  it('bloqueia sync noturno fora da janela 21:00–06:40 BRT (ex.: 12:40 BRT) e libera 21:30/02:30 BRT', async () => {
+    expect(isJanelaNoturnaSegura(new Date('2026-12-23T00:30:00.000Z'))).toBe(true);  // 21:30 BRT
+    expect(isJanelaNoturnaSegura(new Date('2026-12-23T05:30:00.000Z'))).toBe(true);  // 02:30 BRT
+    expect(isJanelaNoturnaSegura(new Date('2026-12-23T15:40:00.000Z'))).toBe(false); // 12:40 BRT
+
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-23T15:40:00.000Z')); // 12:40 BRT
+      const res = await executarSyncNoturnoLv2OcrBackup();
+      expect(res.skipped).toBe(true);
+      expect(res.reason).toBe('FORA_JANELA_NOTURNA_21H_06H40');
+      expect(res.blocosProcessados).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

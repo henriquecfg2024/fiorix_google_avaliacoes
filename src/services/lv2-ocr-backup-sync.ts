@@ -11,6 +11,7 @@ import { runtimeDirective } from './runtime-directive.js';
 export interface Lv2OcrBackupSyncResult {
   skipped: boolean;
   reason?: string;
+  interrompidoCedo?: boolean;
   blocosProcessados: number;
   blocosComErro: number;
   matriculasEnviadas: number;
@@ -165,12 +166,15 @@ export async function executarSyncNoturnoLv2OcrBackup(options?: {
     );
 
     let unsavedCount = 0;
+    let interrompidoCedo = false;
     for (const blocoInicio of blocosAlvo) {
       if (!options?.forceAllowOutsideNightWindow && !isJanelaNoturnaSegura()) {
+        interrompidoCedo = true;
         logger.info('LV2_OCR_BACKUP: Janela noturna encerrada (06:40 BRT); pausando para retomada na próxima madrugada.');
         break;
       }
       if (!options?.dryRun && runtimeDirective.isPaused()) {
+        interrompidoCedo = true;
         logger.info('LV2_OCR_BACKUP: Connector pausado pelo operador; encerrando ciclo com segurança.');
         break;
       }
@@ -218,9 +222,15 @@ export async function executarSyncNoturnoLv2OcrBackup(options?: {
       }
     }
 
-    if (!options?.dryRun && (unsavedCount > 0 || (blocosComErro === 0 && blocosAlvo.length >= 0))) {
+    if (!options?.dryRun && (unsavedCount > 0 || (blocosComErro === 0 && !interrompidoCedo && blocosAlvo.length >= 0))) {
       const nowIso = new Date().toISOString();
-      if (blocosComErro === 0 && typeof options?.onlyBlock !== 'number' && !options?.maxBlocks) {
+      if (
+        !interrompidoCedo &&
+        blocosComErro === 0 &&
+        typeof options?.onlyBlock !== 'number' &&
+        !options?.maxBlocks &&
+        blocosAlvo.length < 300
+      ) {
         if (mode === 'initial_or_resume') manifest.lastFullScanAt = nowIso;
         manifest.lastIncrementalAt = nowIso;
       }
@@ -230,11 +240,12 @@ export async function executarSyncNoturnoLv2OcrBackup(options?: {
 
     const duracaoMs = Date.now() - startedAt;
     logger.info(
-      `LV2_OCR_BACKUP: Finalizado em ${duracaoMs} ms · blocos=${blocosProcessados} (erros=${blocosComErro}) · mats=${matriculasEnviadas} · pags=${paginasEnviadas} · gzip=${(bytesGzipEnviados / (1024 * 1024)).toFixed(2)} MB.`,
+      `LV2_OCR_BACKUP: Finalizado em ${duracaoMs} ms · blocos=${blocosProcessados} (erros=${blocosComErro}, interrompido=${interrompidoCedo}) · mats=${matriculasEnviadas} · pags=${paginasEnviadas} · gzip=${(bytesGzipEnviados / (1024 * 1024)).toFixed(2)} MB.`,
     );
 
     return {
       skipped: false,
+      interrompidoCedo,
       blocosProcessados,
       blocosComErro,
       matriculasEnviadas,

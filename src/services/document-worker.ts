@@ -41,6 +41,7 @@ import {
   resolveTituloPathOnSrvfiles,
   type ExtrairTextosTituloSrvfilesParams,
 } from './qualificacao-extrair-titulo-srvfiles.js';
+import { isJanelaNoturnaSegura } from '../db/lv2-ocr-backup-exporter.js';
 import {
   executarPesquisaRegistralHibridaReadOnly,
   listarCatalogosPesquisaRegistralReadOnly,
@@ -1159,6 +1160,136 @@ export function startDocumentWorker(): () => void {
               throw new Error('Informe numeroProtocolo ou caminhosPreferenciais para extrair o título no SRVFILES.');
             }
             result = await extrairTextosTituloSrvfilesReadOnly(payload, activeRoots);
+          } else if (job.type === 'qualificacao_dr_drill') {
+            let payload: { numeroProtocoloTeste?: string | number | null } = {};
+            try {
+              payload = JSON.parse(job.query || '{}') as typeof payload;
+            } catch {
+              throw new Error('Parâmetros inválidos para DR Drill de contingência.');
+            }
+            const drillStart = Date.now();
+            const protoInformado = String(payload.numeroProtocoloTeste ?? '').replace(/\D+/g, '');
+
+            // 1. Fila em Contingência (SRVSQL\WEBRI, read-only)
+            const tFila = Date.now();
+            let filaWebri: {
+              ok: boolean;
+              qtdProtocolos: number;
+              primeiroProtocolo: string | null;
+              duracaoMs: number;
+              erro: string | null;
+            };
+            try {
+              const items = await listarFilaContingenciaWebriReadOnly({ limit: 5, apenasAbertos: true });
+              const first = items[0]
+                ? String(items[0].numeroProtocoloExterno || items[0].protocoloLocal || '') || null
+                : null;
+              filaWebri = {
+                ok: items.length > 0,
+                qtdProtocolos: items.length,
+                primeiroProtocolo: first,
+                duracaoMs: Date.now() - tFila,
+                erro: items.length > 0 ? null : 'Fila de contingência retornou vazia.',
+              };
+            } catch (err: any) {
+              filaWebri = {
+                ok: false,
+                qtdProtocolos: 0,
+                primeiroProtocolo: null,
+                duracaoMs: Date.now() - tFila,
+                erro: String(err?.message || err).slice(0, 180),
+              };
+            }
+
+            const protoAlvo = protoInformado || filaWebri.primeiroProtocolo || '652771';
+
+            // 2. Dossiê Contingência (SRVSQL\WEBRI + SRVFILES)
+            const tDossie = Date.now();
+            let dossieContingencia: {
+              ok: boolean;
+              protocolo: string;
+              qtdDocumentos: number;
+              qtdMatriculas: number;
+              temTituloPrincipal: boolean;
+              duracaoMs: number;
+              erro: string | null;
+            };
+            try {
+              const dos = await consultarDossieContingenciaWebriReadOnly(
+                { numeroProtocolo: protoAlvo },
+                activeRoots,
+              );
+              dossieContingencia = {
+                ok: Boolean(dos),
+                protocolo: protoAlvo,
+                qtdDocumentos: dos?.documentos.length ?? 0,
+                qtdMatriculas: dos?.matriculas.length ?? 0,
+                temTituloPrincipal: Boolean(dos?.documentos.some((d) => d.isTitulo)),
+                duracaoMs: Date.now() - tDossie,
+                erro: dos ? null : `Dossiê não encontrado em contingência para protocolo ${protoAlvo}.`,
+              };
+            } catch (err: any) {
+              dossieContingencia = {
+                ok: false,
+                protocolo: protoAlvo,
+                qtdDocumentos: 0,
+                qtdMatriculas: 0,
+                temTituloPrincipal: false,
+                duracaoMs: Date.now() - tDossie,
+                erro: String(err?.message || err).slice(0, 180),
+              };
+            }
+
+            // 3. Extração Nativa PDF (SRVFILES via unpdf)
+            const tPdf = Date.now();
+            let extracaoSrvfiles: {
+              ok: boolean;
+              metodoExtracao: string | null;
+              paginasLidas: number;
+              totalCharsExtraidos: number;
+              duracaoMs: number;
+              erro: string | null;
+            };
+            try {
+              const extRes = await extrairTextosTituloSrvfilesReadOnly(
+                {
+                  numeroProtocolo: protoAlvo,
+                  maxDocs: 1,
+                  maxPaginasPrincipal: 3,
+                  maxCharsPorDoc: 8000,
+                },
+                activeRoots,
+              );
+              const firstDoc = extRes.documentos[0] ?? null;
+              extracaoSrvfiles = {
+                ok: Boolean(firstDoc && firstDoc.metodoExtracao !== 'erro' && (extRes.totalCharsExtraidos > 0 || firstDoc.metodoExtracao === 'pdf_multimodal_base64')),
+                metodoExtracao: firstDoc?.metodoExtracao ?? null,
+                paginasLidas: firstDoc?.paginasLidas ?? 0,
+                totalCharsExtraidos: extRes.totalCharsExtraidos,
+                duracaoMs: Date.now() - tPdf,
+                erro: firstDoc?.erro ?? (extRes.documentos.length === 0 ? 'Nenhum PDF/DOCX localizado no SRVFILES.' : null),
+              };
+            } catch (err: any) {
+              extracaoSrvfiles = {
+                ok: false,
+                metodoExtracao: null,
+                paginasLidas: 0,
+                totalCharsExtraidos: 0,
+                duracaoMs: Date.now() - tPdf,
+                erro: String(err?.message || err).slice(0, 180),
+              };
+            }
+
+            result = {
+              ok: true,
+              executadoEm: new Date().toISOString(),
+              circuitoSiplaniaAberto: isSiplanIaCircuitOpen(),
+              janelaNoturnaAtiva: isJanelaNoturnaSegura(),
+              filaWebri,
+              dossieContingencia,
+              extracaoSrvfiles,
+              duracaoTotalMs: Date.now() - drillStart,
+            };
           } else {
             result = await searchDocuments(activeRoots, job.query || '');
           }
