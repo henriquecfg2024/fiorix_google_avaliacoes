@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  consultarAtosEditorWebriLoteReadOnly,
   consultarContraditorioAoVivoWebriReadOnly,
   consultarSituacaoLoteWebriReadOnly,
   sanitizeWebriDateOnly,
@@ -649,5 +650,157 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
     expect(map['600237']?.faseOperacionalWebri).toBe('REGISTRADO');
     expect(map['654001']?.faseOperacionalWebri).toBe('RETIRADO_EM_EXIGENCIA');
     expect(map['654999']?.faseOperacionalWebri).toBe('EM_ANALISE');
+  });
+
+  it('preenche atosEditorWebri com textoPuro, negocioNome e statusRegistro na Query 5', async () => {
+    const { queryable } = createMockQueryable({
+      proto: [
+        {
+          PK_FlagRecepcao: 1,
+          PK_Recepcao: 652756,
+          NumPrenotacao: 652756,
+          ProtocoloEntidade: '',
+          DtRecep: new Date('2026-12-08T10:00:00.000Z'),
+          DtPrenotacao: new Date('2026-12-08T10:00:00.000Z'),
+          FlagRetirada: 'N',
+          FlagRegParcial: ' ',
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagExpiraPrn: ' ',
+          TipoPrenotacao: 1,
+          TipoPrenotacaoDesc: 'PRENOTADO',
+          NuncaExpira: false,
+          Prenota: true,
+          Duvida: false,
+          DtExpiraPrn: new Date('2027-01-15T00:00:00.000Z'),
+          QtdAtos: 0,
+        },
+      ],
+      minutas: [
+        {
+          atoId: 5429081,
+          matricula: 247572,
+          seqAto: 6,
+          compleAto: null,
+          dataAto: null,
+          dataDigitacao: new Date('2026-12-17T09:46:00.000Z'),
+          impresso: false,
+          valorAtoTotal: 2001.17,
+          negocioId: 488,
+          negocioNome: 'Venda e Compra',
+          tipoAtoPrefix: 'R.',
+          codigoSrei: '2.02.01.008',
+          versao: 1,
+          dataVersao: new Date('2026-12-17T15:59:51.000Z'),
+          usuarioConfere: 12,
+          usuarioVerifica: null,
+          usuarioRegistra: null,
+          textoPuro: 'R. 06, em (aguardando registro!)- (PRENOTAÇÃO n° 652.756 de 08/12/2026). VENDEU o imóvel.',
+        },
+        {
+          atoId: 5429082,
+          matricula: 247572,
+          seqAto: 7,
+          compleAto: null,
+          dataAto: new Date('2026-12-20T14:00:00.000Z'),
+          dataDigitacao: new Date('2026-12-18T10:00:00.000Z'),
+          impresso: true,
+          valorAtoTotal: 150,
+          negocioId: 143,
+          negocioNome: 'Contribuinte',
+          tipoAtoPrefix: 'Av.',
+          codigoSrei: '2.09.01.001',
+          versao: 2,
+          dataVersao: new Date('2026-12-20T14:00:00.000Z'),
+          usuarioConfere: 12,
+          usuarioVerifica: 15,
+          usuarioRegistra: 19,
+          textoPuro: 'Av. 07, em 20 de dezembro de 2026- (PRENOTAÇÃO n° 652.756 de 08/12/2026). Contribuinte.',
+        },
+      ],
+    });
+
+    const res = await consultarContraditorioAoVivoWebriReadOnly(
+      { numeroProtocolo: 652756, matriculas: [247572] },
+      { queryable, now: FIXED_NOW },
+    );
+
+    const atos = res.protocoloAtual?.atosEditorWebri ?? [];
+    expect(atos).toHaveLength(2);
+    expect(atos[0]?.codigoAto).toBe('R. 06');
+    expect(atos[0]?.negocioNome).toBe('Venda e Compra');
+    expect(atos[0]?.statusRegistro).toBe('MINUTA_SEM_REGISTRO');
+    expect(atos[0]?.conferido).toBe(true);
+    expect(atos[0]?.textoPuro).toContain('VENDEU o imóvel');
+
+    expect(atos[1]?.codigoAto).toBe('Av. 07');
+    expect(atos[1]?.negocioNome).toBe('Contribuinte');
+    expect(atos[1]?.statusRegistro).toBe('REGISTRADO');
+    expect(atos[1]?.registradoUsuario).toBe(true);
+  });
+
+  it('consulta atos do Editor WebRI em lote mantendo cláusulas estritas READ UNCOMMITTED e NOLOCK', async () => {
+    const sqlLog: string[] = [];
+    const queryable: WebriContraditorioQueryable = {
+      async query(sqlText) {
+        sqlLog.push(sqlText);
+        return [
+          {
+            protocolo: 652756,
+            atoId: 5429081,
+            matricula: 247572,
+            seqAto: 6,
+            compleAto: null,
+            dataAto: null,
+            dataDigitacao: new Date('2026-12-17T09:46:00.000Z'),
+            impresso: false,
+            valorAtoTotal: 2001.17,
+            negocioId: 488,
+            negocioNome: 'Venda e Compra',
+            tipoAtoPrefix: 'R.',
+            codigoSrei: '2.02.01.008',
+            versao: 1,
+            dataVersao: new Date('2026-12-17T15:59:51.000Z'),
+            usuarioConfere: null,
+            usuarioVerifica: null,
+            usuarioRegistra: null,
+            textoPuro: 'R. 06 texto completo',
+          },
+          {
+            protocolo: 651235,
+            atoId: 5414119,
+            matricula: 108521,
+            seqAto: 11,
+            compleAto: null,
+            dataAto: new Date('2026-12-22T17:31:00.000Z'),
+            dataDigitacao: new Date('2026-12-07T10:55:00.000Z'),
+            impresso: false,
+            valorAtoTotal: 0,
+            negocioId: 742,
+            negocioNome: 'Casamento',
+            tipoAtoPrefix: 'Av.',
+            codigoSrei: null,
+            versao: 1,
+            dataVersao: new Date('2026-12-07T10:57:34.000Z'),
+            usuarioConfere: 1,
+            usuarioVerifica: 2,
+            usuarioRegistra: 3,
+            textoPuro: 'Av. 11 texto registrado',
+          },
+        ];
+      },
+    };
+
+    const grouped = await consultarAtosEditorWebriLoteReadOnly([652756, 651235], { queryable });
+    expect(sqlLog).toHaveLength(1);
+    expect(sqlLog[0]).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
+    expect(sqlLog[0]).toContain('SET LOCK_TIMEOUT 2000;');
+    expect(sqlLog[0]).toContain('WITH (NOLOCK)');
+    expect(sqlLog[0]).not.toMatch(/\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|DROP|ALTER|CREATE|TRUNCATE)\b/i);
+
+    expect(grouped['652756']).toHaveLength(1);
+    expect(grouped['652756'][0]?.codigoAto).toBe('R. 06');
+    expect(grouped['651235']).toHaveLength(1);
+    expect(grouped['651235'][0]?.statusRegistro).toBe('REGISTRADO');
   });
 });

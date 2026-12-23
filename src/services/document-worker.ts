@@ -65,6 +65,7 @@ import {
   normalizarNumeroMatriculaLv2,
 } from '../db/matricula-discovery.js';
 import {
+  consultarAtosEditorWebriLoteReadOnly,
   consultarContraditorioAoVivoWebriReadOnly,
   consultarMatriculasPorSqlWebriReadOnly,
   consultarMatriculasProtocoloWebriReadOnly,
@@ -1141,6 +1142,16 @@ export function startDocumentWorker(): () => void {
             }
             const contraditorioWebri = await consultarContraditorioAoVivoWebriReadOnly(payload);
             result = { ok: true, contraditorioWebri, coletadoEm: new Date().toISOString() };
+          } else if (job.type === 'qualificacao_atos_webri_lote') {
+            let payload: { protocolos?: Array<number | string> } = {};
+            try {
+              payload = JSON.parse(job.query || '{}') as typeof payload;
+            } catch {
+              throw new Error('Parâmetros inválidos para consulta em lote de atos do Editor WebRI.');
+            }
+            const protocolos = Array.isArray(payload.protocolos) ? payload.protocolos : [];
+            const atosPorProtocolo = await consultarAtosEditorWebriLoteReadOnly(protocolos);
+            result = { ok: true, atosPorProtocolo, coletadoEm: new Date().toISOString() };
           } else {
             result = await searchDocuments(activeRoots, job.query || '');
           }

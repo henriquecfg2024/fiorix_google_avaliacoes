@@ -61,6 +61,29 @@ export interface WebriMinutaProtocoloDTO {
   registradoUsuario: boolean;
 }
 
+export interface WebriAtoEditorDTO {
+  atoId: number;
+  matricula: number;
+  seqAto: number;
+  compleAto: string | null;
+  tipoAtoPrefix: string | null;
+  codigoAto: string;
+  negocioId: number | null;
+  negocioNome: string | null;
+  codigoSrei: string | null;
+  statusRegistro: 'MINUTA_SEM_REGISTRO' | 'REGISTRADO';
+  dataAto: string | null;
+  dataDigitacao: string | null;
+  dataVersao: string | null;
+  versao: number | null;
+  impresso: boolean;
+  valorAtoTotal: number;
+  conferido: boolean;
+  verificado: boolean;
+  registradoUsuario: boolean;
+  textoPuro: string | null;
+}
+
 export interface WebriFinanceiroProtocoloDTO {
   valorTotalDeposito: number;
   valorCredito: number;
@@ -101,6 +124,7 @@ export interface WebriContraditorioProtocoloDTO {
   faseOperacionalWebri: FaseOperacionalProtocoloWebri;
   financeiro: WebriFinanceiroProtocoloDTO;
   minutasEmDigitacao: WebriMinutaProtocoloDTO[];
+  atosEditorWebri?: WebriAtoEditorDTO[];
   tipoPrenotacao: number | null;
   tipoPrenotacaoDesc: string | null;
   nuncaExpira: boolean;
@@ -799,18 +823,36 @@ SELECT TOP (25)
   a.DataDigitacao AS dataDigitacao,
   a.Impresso AS impresso,
   ISNULL(a.ValorTotAtoTotal, 0) AS valorAtoTotal,
+  neg.negocioId AS negocioId,
+  neg.negocioNome AS negocioNome,
+  neg.tipoAtoPrefix AS tipoAtoPrefix,
+  neg.codigoSrei AS codigoSrei,
   v.Versao AS versao,
   v.Data AS dataVersao,
   v.FK_tblWRIUsuarios_Confere AS usuarioConfere,
   v.FK_tblWRIUsuarios_Verifica AS usuarioVerifica,
-  v.FK_tblWRIUsuarios_Registra AS usuarioRegistra
+  v.FK_tblWRIUsuarios_Registra AS usuarioRegistra,
+  v.textoPuro AS textoPuro
 FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)
 INNER JOIN dbo.tblWRIAtos a WITH (NOLOCK) ON a.PK_Id = at.FK_tblWRIAtos_Id
 INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = a.FK_tblWRIReal_Id
 OUTER APPLY (
   SELECT TOP (1)
+    n.PK_Id AS negocioId,
+    NULLIF(LTRIM(RTRIM(ISNULL(n.Negocio, ''))), '') AS negocioNome,
+    NULLIF(LTRIM(RTRIM(ISNULL(ta.Tipo, ''))), '') AS tipoAtoPrefix,
+    NULLIF(LTRIM(RTRIM(ISNULL(n.CodigoNegocioSREI, ''))), '') AS codigoSrei
+  FROM dbo.tblWRIAtosNegocios an WITH (NOLOCK)
+  INNER JOIN dbo.tblWRINegocios n WITH (NOLOCK) ON n.PK_Id = an.FK_tblWRINegocios_Id
+  LEFT JOIN dbo.tblWRITipoAtos ta WITH (NOLOCK) ON ta.PK_Id = n.FK_tblWRITipoatos_id
+  WHERE an.FK_tblWRIAtos_Id = a.PK_Id
+  ORDER BY an.PK_ID ASC
+) neg
+OUTER APPLY (
+  SELECT TOP (1)
     ve.Versao, ve.Data,
-    ve.FK_tblWRIUsuarios_Confere, ve.FK_tblWRIUsuarios_Verifica, ve.FK_tblWRIUsuarios_Registra
+    ve.FK_tblWRIUsuarios_Confere, ve.FK_tblWRIUsuarios_Verifica, ve.FK_tblWRIUsuarios_Registra,
+    LEFT(ISNULL(ve.TextoPuro_NVARCHAR, N''), 24000) AS textoPuro
   FROM dbo.tblWRIVersoesExtratos ve WITH (NOLOCK)
   WHERE ve.FK_tblWRIAtos_Id = a.PK_Id
   ORDER BY ve.Versao DESC, ve.PK_Id DESC
@@ -822,17 +864,23 @@ ORDER BY r.PK_Num_Livro ASC, a.PK_SeqAto ASC, a.PK_Id ASC;`,
         );
 
         const minutas: WebriMinutaProtocoloDTO[] = [];
+        const atosEditorWebri: WebriAtoEditorDTO[] = [];
         let somaValorMinutas = 0;
         let qtdAtosRegistradosWebri = 0;
         for (const row of minutaRows) {
+          const atoId = toOptInt(row.atoId);
+          const matricula = parsePositiveInt(row.matricula, 9_999_999);
+          const seqAto = toOptInt(row.seqAto);
           const dataAtoValid = sanitizeWebriDateTimeBrt(row.dataAto);
+          if (atoId !== null && matricula !== null && seqAto !== null) {
+            atosEditorWebri.push(
+              mapRowToAtoEditorDto(row, atoId, matricula, seqAto, dataAtoValid),
+            );
+          }
           if (dataAtoValid) {
             qtdAtosRegistradosWebri += 1;
             continue;
           }
-          const atoId = toOptInt(row.atoId);
-          const matricula = parsePositiveInt(row.matricula, 9_999_999);
-          const seqAto = toOptInt(row.seqAto);
           if (atoId === null || matricula === null || seqAto === null) continue;
           const valorAtoTotal = Math.max(0, toOptNumber(row.valorAtoTotal));
           somaValorMinutas += valorAtoTotal;
@@ -876,6 +924,7 @@ ORDER BY r.PK_Num_Livro ASC, a.PK_SeqAto ASC, a.PK_Id ASC;`,
           situacao: situacaoCorrigida,
           qtdAtosTotal: qtdAtosFinal,
           minutasEmDigitacao: minutas,
+          atosEditorWebri,
           financeiro: financeiroAtualizado,
           faseOperacionalWebri: classificarFaseOperacionalWebri(
             situacaoCorrigida,
@@ -1847,4 +1896,156 @@ ORDER BY tr.FK_tblWRIRecepcaoRecepcao DESC;`,
   } catch {
     return [];
   }
+}
+
+function formatCodigoAtoEditor(
+  tipoAtoPrefix: string | null,
+  seqAto: number,
+  compleAto: string | null,
+): string {
+  const prefix = (tipoAtoPrefix || '').trim();
+  const seqStr = String(Math.max(0, Math.trunc(seqAto))).padStart(2, '0');
+  const comple = (compleAto || '').trim();
+  if (prefix) {
+    return `${prefix} ${seqStr}${comple}`;
+  }
+  return `Ato ${seqStr}${comple}`;
+}
+
+function mapRowToAtoEditorDto(
+  row: Record<string, unknown>,
+  atoId: number,
+  matricula: number,
+  seqAto: number,
+  dataAtoValid: string | null,
+): WebriAtoEditorDTO {
+  const compleAto = toOptString(row.compleAto);
+  const tipoAtoPrefix = toOptString(row.tipoAtoPrefix);
+  const rawTexto = toOptString(row.textoPuro);
+  return {
+    atoId,
+    matricula,
+    seqAto,
+    compleAto,
+    tipoAtoPrefix,
+    codigoAto: formatCodigoAtoEditor(tipoAtoPrefix, seqAto, compleAto),
+    negocioId: toOptInt(row.negocioId),
+    negocioNome: toOptString(row.negocioNome),
+    codigoSrei: toOptString(row.codigoSrei),
+    statusRegistro: dataAtoValid ? 'REGISTRADO' : 'MINUTA_SEM_REGISTRO',
+    dataAto: dataAtoValid,
+    dataDigitacao: sanitizeWebriDateTimeBrt(row.dataDigitacao),
+    dataVersao: sanitizeWebriDateTimeBrt(row.dataVersao),
+    versao: toOptInt(row.versao),
+    impresso: toBool(row.impresso),
+    valorAtoTotal: Math.max(0, toOptNumber(row.valorAtoTotal)),
+    conferido: toOptInt(row.usuarioConfere) !== null,
+    verificado: toOptInt(row.usuarioVerifica) !== null,
+    registradoUsuario: toOptInt(row.usuarioRegistra) !== null,
+    textoPuro: rawTexto ? rawTexto.slice(0, 24000) : null,
+  };
+}
+
+/**
+ * Consulta em lote (até 50 protocolos) os textos finais mais recentes do Editor WebRI
+ * (`tblWRIVersoesExtratos.TextoPuro_NVARCHAR`) + negócio jurídico (`tblWRIAtosNegocios` /
+ * `tblWRINegocios` / `tblWRITipoAtos`) em modo 100% SOMENTE LEITURA para calibração e
+ * assertividade real (FIORIX × WebRI).
+ */
+export async function consultarAtosEditorWebriLoteReadOnly(
+  rawProtocolos: ReadonlyArray<number | string>,
+  options?: { queryable?: WebriContraditorioQueryable },
+): Promise<Record<string, WebriAtoEditorDTO[]>> {
+  const uniq = Array.from(
+    new Set(
+      rawProtocolos
+        .map((p) => parsePositiveInt(p))
+        .filter((n): n is number => n !== null),
+    ),
+  ).slice(0, 50);
+
+  if (uniq.length === 0) return {};
+
+  let queryable = options?.queryable ?? null;
+  if (!queryable) {
+    const pool = await getWebriContraditorioPool();
+    if (!pool) return {};
+    queryable = createPoolQueryable(pool);
+  }
+
+  const params: Record<string, WebriContraditorioParam> = {};
+  const placeholders: string[] = [];
+  uniq.forEach((p, idx) => {
+    const key = `P${idx}`;
+    params[key] = { type: 'int', value: p };
+    placeholders.push(`@${key}`);
+  });
+
+  const rows = await queryable.query(
+    `${SQL_HEADER}
+SELECT TOP (200)
+  at.FK_tblWRIRecepcaoRecepcao AS protocolo,
+  a.PK_Id AS atoId,
+  r.PK_Num_Livro AS matricula,
+  a.PK_SeqAto AS seqAto,
+  NULLIF(LTRIM(RTRIM(ISNULL(a.CompleAto, ''))), '') AS compleAto,
+  a.DataAto AS dataAto,
+  a.DataDigitacao AS dataDigitacao,
+  a.Impresso AS impresso,
+  ISNULL(a.ValorTotAtoTotal, 0) AS valorAtoTotal,
+  neg.negocioId AS negocioId,
+  neg.negocioNome AS negocioNome,
+  neg.tipoAtoPrefix AS tipoAtoPrefix,
+  neg.codigoSrei AS codigoSrei,
+  v.Versao AS versao,
+  v.Data AS dataVersao,
+  v.FK_tblWRIUsuarios_Confere AS usuarioConfere,
+  v.FK_tblWRIUsuarios_Verifica AS usuarioVerifica,
+  v.FK_tblWRIUsuarios_Registra AS usuarioRegistra,
+  v.textoPuro AS textoPuro
+FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)
+INNER JOIN dbo.tblWRIAtos a WITH (NOLOCK) ON a.PK_Id = at.FK_tblWRIAtos_Id
+INNER JOIN dbo.tblWRIReal r WITH (NOLOCK) ON r.PK_Id = a.FK_tblWRIReal_Id
+OUTER APPLY (
+  SELECT TOP (1)
+    n.PK_Id AS negocioId,
+    NULLIF(LTRIM(RTRIM(ISNULL(n.Negocio, ''))), '') AS negocioNome,
+    NULLIF(LTRIM(RTRIM(ISNULL(ta.Tipo, ''))), '') AS tipoAtoPrefix,
+    NULLIF(LTRIM(RTRIM(ISNULL(n.CodigoNegocioSREI, ''))), '') AS codigoSrei
+  FROM dbo.tblWRIAtosNegocios an WITH (NOLOCK)
+  INNER JOIN dbo.tblWRINegocios n WITH (NOLOCK) ON n.PK_Id = an.FK_tblWRINegocios_Id
+  LEFT JOIN dbo.tblWRITipoAtos ta WITH (NOLOCK) ON ta.PK_Id = n.FK_tblWRITipoatos_id
+  WHERE an.FK_tblWRIAtos_Id = a.PK_Id
+  ORDER BY an.PK_ID ASC
+) neg
+OUTER APPLY (
+  SELECT TOP (1)
+    ve.Versao, ve.Data,
+    ve.FK_tblWRIUsuarios_Confere, ve.FK_tblWRIUsuarios_Verifica, ve.FK_tblWRIUsuarios_Registra,
+    LEFT(ISNULL(ve.TextoPuro_NVARCHAR, N''), 24000) AS textoPuro
+  FROM dbo.tblWRIVersoesExtratos ve WITH (NOLOCK)
+  WHERE ve.FK_tblWRIAtos_Id = a.PK_Id
+  ORDER BY ve.Versao DESC, ve.PK_Id DESC
+) v
+WHERE at.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND at.FK_tblWRIRecepcaoRecepcao IN (${placeholders.join(', ')})
+ORDER BY at.FK_tblWRIRecepcaoRecepcao DESC, r.PK_Num_Livro ASC, a.PK_SeqAto ASC, a.PK_Id ASC;`,
+    params,
+  );
+
+  const grouped: Record<string, WebriAtoEditorDTO[]> = {};
+  for (const row of rows) {
+    const proto = parsePositiveInt(row.protocolo);
+    const atoId = toOptInt(row.atoId);
+    const matricula = parsePositiveInt(row.matricula, 9_999_999);
+    const seqAto = toOptInt(row.seqAto);
+    if (proto === null || atoId === null || matricula === null || seqAto === null) continue;
+    const key = String(proto);
+    const dataAtoValid = sanitizeWebriDateTimeBrt(row.dataAto);
+    const list = grouped[key] ?? [];
+    list.push(mapRowToAtoEditorDto(row, atoId, matricula, seqAto, dataAtoValid));
+    grouped[key] = list;
+  }
+
+  return grouped;
 }
