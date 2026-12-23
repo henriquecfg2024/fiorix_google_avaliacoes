@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import { FiorixBrandLogo } from '@/components/layout/FiorixBrandLogo';
 import React, { useState, useEffect, useRef } from 'react';
 import { Mail, Lock, LogIn, ShieldCheck, Eye, EyeOff, Loader2, Smartphone, ArrowLeft } from 'lucide-react';
 import { authenticate, checkCredentials } from '@/app/actions/auth';
@@ -181,14 +181,10 @@ export default function LoginPage() {
         {/* Logo e Cabeçalho */}
         <div className="login-header">
           <div className="login-brand">
-            <Image
-              src="/logo-fiorix.png"
-              alt="FIORIX Gestão de Qualidade"
-              width={280}
-              height={56}
-              unoptimized
-              className="h-14 w-auto max-w-[280px] object-contain select-none filter drop-shadow-[0_8px_24px_rgba(79,70,229,0.25)]"
-              draggable={false}
+            <FiorixBrandLogo
+              variant="dark"
+              size="lg"
+              className="filter drop-shadow-[0_8px_24px_rgba(79,70,229,0.28)]"
             />
           </div>
           <h1 className="login-title">Bem-vindo de volta</h1>

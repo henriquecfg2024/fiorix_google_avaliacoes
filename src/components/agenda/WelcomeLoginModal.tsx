@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import { FiorixBrandLogo } from '@/components/layout/FiorixBrandLogo';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import {
@@ -90,14 +90,7 @@ export function WelcomeLoginModal({
       <div className="w-full max-w-[560px] max-h-[92dvh] overflow-y-auto rounded-[28px] bg-[#0B1120] p-3.5 shadow-2xl border border-slate-800/80 animate-in fade-in zoom-in-95 duration-200">
         {/* Cabeçalho escuro oficial FIORIX (idêntico aos Prints 1 e 2) */}
         <div className="flex items-center gap-3 px-3 pt-1.5 pb-3.5">
-          <Image
-            src="/logo-fiorix.png"
-            alt="FIORIX — Enterprise Digital Governance"
-            width={160}
-            height={36}
-            className="h-9 w-auto object-contain"
-            priority
-          />
+          <FiorixBrandLogo variant="dark" size="md" />
         </div>
 
         {/* Cartão branco claro principal */}

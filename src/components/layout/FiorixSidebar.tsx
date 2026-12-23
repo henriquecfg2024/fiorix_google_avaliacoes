@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Building2, ChevronLeft, Home, Loader2, LogOut, Search } from "lucide-react";
@@ -21,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/comp
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { FiorixLogoIcon } from "@/components/layout/FiorixLogoIcon";
+import { FiorixBrandLogo } from "@/components/layout/FiorixBrandLogo";
 import { GlobalNotificationBell } from "@/components/layout/GlobalNotificationBell";
 import { ThemeToggleButton } from "@/components/ui/ThemeToggleButton";
 
@@ -282,14 +282,9 @@ export function FiorixSidebar() {
                 className="flex items-center overflow-hidden group cursor-pointer min-w-0"
                 title="FIORIX - Gestão de Qualidade"
               >
-                <Image
-                  src="/logo-fiorix.png"
-                  alt="FIORIX Gestão de Qualidade"
-                  width={180}
-                  height={32}
-                  unoptimized
-                  className="h-8 w-auto max-w-[180px] object-contain select-none group-hover:scale-[1.02] transition-transform"
-                  draggable={false}
+                <FiorixBrandLogo
+                  size="md"
+                  className="group-hover:scale-[1.02] transition-transform"
                 />
               </Link>
 

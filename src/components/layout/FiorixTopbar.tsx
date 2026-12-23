@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Image from "next/image";
+import { FiorixBrandLogo } from "./FiorixBrandLogo";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Menu, LogOut, Building2, Home, Loader2, Search } from "lucide-react";
@@ -171,15 +171,7 @@ export function FiorixTopbar() {
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="flex items-center"
                 >
-                  <Image
-                    src="/logo-fiorix.png"
-                    alt="FIORIX Gestão de Qualidade"
-                    width={190}
-                    height={32}
-                    unoptimized
-                    className="h-8 w-auto max-w-[190px] object-contain select-none"
-                    draggable={false}
-                  />
+                  <FiorixBrandLogo size="md" />
                 </Link>
               </SheetTitle>
             </SheetHeader>
