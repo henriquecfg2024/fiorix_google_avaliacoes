@@ -3,6 +3,8 @@
  * consolidando os 3 servidores locais da serventia: SRVSQL, SRVFILES e SRVSIPLANIA.
  */
 
+import type { StatusBackupLv2Resumo } from '@/lib/qualificacao-registral/lv2-ocr-provider';
+
 export type InfraBriefingTrigger =
   | 'STARTUP'
   | 'SCHEDULED_0715'
@@ -360,4 +362,6 @@ export interface InfraBriefingDashboardSnapshot {
   connectorInstalledVersion: string | null;
   latestReleaseVersion: string | null;
   todayDateBrt: string;
+  lv2OcrBackup?: StatusBackupLv2Resumo | null;
+  siplaniaContingencyMode?: 'AUTO' | 'WEBRI_ONLY';
 }

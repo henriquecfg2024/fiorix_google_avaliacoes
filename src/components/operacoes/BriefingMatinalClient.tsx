@@ -18,6 +18,7 @@ import {
   Network,
   RefreshCw,
   Server,
+  ShieldCheck,
   Sunrise,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -1350,6 +1351,125 @@ export function BriefingMatinalClient({
             </div>
           </article>
         </section>
+
+        {/* CONTINUIDADE & BACKUP OCR LV2 (DR · SRVSIPLANIA) */}
+        {(() => {
+          const bk = data.lv2OcrBackup ?? null;
+          const situacao = bk?.situacao ?? 'AGUARDANDO_CARGA';
+          const siplaniaMode = data.siplaniaContingencyMode ?? 'AUTO';
+          const totalMats = bk?.totalMatriculas ?? 0;
+          const totalPags = bk?.totalPaginas ?? 0;
+          const totalBlocos = bk?.totalBlocos ?? 0;
+          const blocosEst = bk?.blocosEstimadosTotal ?? 271;
+          const coberturaPct = bk?.coberturaPercent ?? 0;
+          const totalMb = bk?.totalMbGzip ?? 0;
+          const limiteGb = bk?.limiteStorageGb ?? 100;
+          const isPostgresV2 = bk?.modo === 'postgres_v2';
+          const statusMeta =
+            situacao === 'PROTEGIDO'
+              ? {
+                  label: 'Protegido · Em dia',
+                  cls: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300',
+                  accent: 'border-t-2 border-t-emerald-500/80',
+                }
+              : situacao === 'CARGA_PARCIAL'
+              ? {
+                  label: `Carga parcial · ${totalBlocos}/${blocosEst} blocos · 02:30 BRT`,
+                  cls: 'border-sky-500/35 bg-sky-500/12 text-sky-300',
+                  accent: 'border-t-2 border-t-sky-400',
+                }
+              : situacao === 'ATRASADO'
+              ? {
+                  label: 'Atrasado (> 36 h)',
+                  cls: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
+                  accent: 'border-t-2 border-t-rose-500',
+                }
+              : {
+                  label: 'Aguardando 1ª carga · 02:30 BRT',
+                  cls: 'border-amber-500/35 bg-amber-500/12 text-amber-300',
+                  accent: 'border-t-2 border-t-amber-400',
+                };
+          return (
+            <section
+              id="backup-lv2-dr"
+              className={`scroll-mt-6 rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg space-y-4 ${statusMeta.accent}`}
+            >
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <ShieldCheck className="h-4.5 w-4.5 text-slate-300 shrink-0" />
+                  <h2 className="text-sm sm:text-base font-bold text-white">
+                    Continuidade &amp; Backup OCR LV2 (DR · SRVSIPLANIA)
+                  </h2>
+                  <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${statusMeta.cls}`}>
+                    {statusMeta.label}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${
+                      siplaniaMode === 'WEBRI_ONLY'
+                        ? 'border-amber-500/35 bg-amber-500/12 text-amber-300'
+                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    }`}
+                  >
+                    {siplaniaMode === 'WEBRI_ONLY'
+                      ? 'Mesa: Contingência WebRI + SRVFILES'
+                      : 'Mesa: SiplanIA Auto · Failover 60 s'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+                  {canAccessOperacoes && (
+                    <Link
+                      href="/sistema/operacoes"
+                      className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
+                    >
+                      <span>Gerenciar em Operações</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                  {isMaster && (
+                    <Link
+                      href="/master/memorial-infraestrutura?servidor=SRVSIPLANIA"
+                      className="inline-flex items-center gap-1 text-slate-400 hover:text-sky-300 font-semibold transition-colors"
+                    >
+                      <span>Memorial DR</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <MetricTile
+                  label="Matrículas Protegidas"
+                  value={totalMats.toLocaleString('pt-BR')}
+                  subValue={`${totalPags.toLocaleString('pt-BR')} páginas OCR`}
+                  tone={situacao === 'ATRASADO' ? 'crit' : totalMats > 0 ? 'ok' : 'neutral'}
+                />
+                <MetricTile
+                  label="Blocos Sincronizados"
+                  value={`${totalBlocos} / ${blocosEst}`}
+                  subValue={`${coberturaPct}% · janela 02:30–06:40 BRT`}
+                  tone={situacao === 'PROTEGIDO' ? 'ok' : situacao === 'CARGA_PARCIAL' ? 'neutral' : situacao === 'ATRASADO' ? 'crit' : 'warn'}
+                />
+                <MetricTile
+                  label="Storage Privado"
+                  value={`${totalMb.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB / ${limiteGb} GB`}
+                  subValue={isPostgresV2 ? 'Opção 2 · Postgres FTS' : 'Opção 1 · US$ 0,00/mês'}
+                  tone={totalMb > 0 ? 'ok' : 'neutral'}
+                />
+                <MetricTile
+                  label="Última Sincronização"
+                  value={bk?.atualizadoEm ? formatBrtDateTime(bk.atualizadoEm) : 'Agendada 02:30 BRT'}
+                  subValue={
+                    bk?.atrasadoHoras !== null && bk?.atrasadoHoras !== undefined
+                      ? `há ${bk.atrasadoHoras.toLocaleString('pt-BR')} h · alerta > 36 h`
+                      : `Bucket privado ${bk?.bucket ?? 'fiorix-lv2-ocr-backup'}`
+                  }
+                  tone={situacao === 'ATRASADO' ? 'crit' : situacao === 'PROTEGIDO' ? 'ok' : 'neutral'}
+                />
+              </div>
+            </section>
+          );
+        })()}
 
         {/* CHECKLIST COMPARATIVO AUDITADO */}
         <section className="rounded-xl border border-slate-800/90 bg-[#0C111D] p-5 shadow-lg space-y-3.5">

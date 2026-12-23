@@ -2,24 +2,53 @@ import { prisma } from '@/lib/prisma';
 import {
   lerMatriculaDoBackupLv2,
   readLv2OcrBackupManifest,
+  type Lv2OcrBackupManifestV1,
   type Lv2OcrBackupRecordV1,
 } from './lv2-ocr-backup-storage';
 
 export type ModoOcrContingencia = 'storage_v1' | 'postgres_v2';
+export type SituacaoBackupLv2 = 'PROTEGIDO' | 'CARGA_PARCIAL' | 'AGUARDANDO_CARGA' | 'ATRASADO';
 
 export interface StatusBackupLv2Resumo {
   ativo: boolean;
+  situacao: SituacaoBackupLv2;
   modo: ModoOcrContingencia;
   bucket: string;
   totalMatriculas: number;
   totalPaginas: number;
   totalBlocos: number;
+  blocosEstimadosTotal: number;
+  coberturaPercent: number;
   totalMbGzip: number;
+  limiteStorageGb: number;
   atualizadoEm: string | null;
   lastFullScanAt: string | null;
   lastIncrementalAt: string | null;
   atrasadoHoras: number | null;
   alertaAtraso: boolean;
+}
+
+const STATUS_BACKUP_CACHE_TTL_MS = 60_000;
+const BLOCOS_ESTIMADOS_MINIMO = 271;
+const LIMITE_STORAGE_GB = 100;
+
+interface CachedStatusBackupEntry {
+  expiresAt: number;
+  value: StatusBackupLv2Resumo;
+}
+
+const statusBackupCache = new Map<string, CachedStatusBackupEntry>();
+
+export function invalidateStatusBackupLv2Cache(tenantId?: string): void {
+  if (tenantId) {
+    statusBackupCache.delete(tenantId);
+  } else {
+    statusBackupCache.clear();
+  }
+}
+
+export function __resetStatusBackupLv2CacheForTests(): void {
+  statusBackupCache.clear();
 }
 
 /**
@@ -112,46 +141,118 @@ export async function consultarMatriculaOcrContingencia(
   };
 }
 
-export async function obterStatusBackupLv2(tenantId: string): Promise<StatusBackupLv2Resumo> {
+export async function obterStatusBackupLv2(
+  tenantId: string,
+  options?: {
+    bypassCache?: boolean;
+    manifestReader?: (tenantId: string) => Promise<Lv2OcrBackupManifestV1 | null>;
+    nowMs?: number;
+  },
+): Promise<StatusBackupLv2Resumo> {
+  const canUseCache =
+    !options?.bypassCache && !options?.manifestReader && options?.nowMs === undefined;
+  const nowMs = options?.nowMs ?? Date.now();
+
+  if (canUseCache) {
+    const cached = statusBackupCache.get(tenantId);
+    if (cached && cached.expiresAt > nowMs) {
+      return cached.value;
+    }
+  }
+
   const modo = obterModoOcrContingencia();
   const bucket = process.env.SUPABASE_LV2_OCR_BACKUP_BUCKET?.trim() || 'fiorix-lv2-ocr-backup';
-  const manifest = await readLv2OcrBackupManifest(tenantId).catch(() => null);
 
-  if (!manifest) {
-    return {
-      ativo: false,
-      modo,
-      bucket,
-      totalMatriculas: 0,
-      totalPaginas: 0,
-      totalBlocos: 0,
-      totalMbGzip: 0,
-      atualizadoEm: null,
-      lastFullScanAt: null,
-      lastIncrementalAt: null,
-      atrasadoHoras: null,
-      alertaAtraso: true,
-    };
+  const buildEmpty = (): StatusBackupLv2Resumo => ({
+    ativo: false,
+    situacao: 'AGUARDANDO_CARGA',
+    modo,
+    bucket,
+    totalMatriculas: 0,
+    totalPaginas: 0,
+    totalBlocos: 0,
+    blocosEstimadosTotal: BLOCOS_ESTIMADOS_MINIMO,
+    coberturaPercent: 0,
+    totalMbGzip: 0,
+    limiteStorageGb: LIMITE_STORAGE_GB,
+    atualizadoEm: null,
+    lastFullScanAt: null,
+    lastIncrementalAt: null,
+    atrasadoHoras: null,
+    alertaAtraso: false,
+  });
+
+  if (!options?.manifestReader && !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const empty = buildEmpty();
+    if (canUseCache) {
+      statusBackupCache.set(tenantId, {
+        expiresAt: nowMs + STATUS_BACKUP_CACHE_TTL_MS,
+        value: empty,
+      });
+    }
+    return empty;
   }
+
+  const readManifest = options?.manifestReader ?? readLv2OcrBackupManifest;
+  const manifest = await readManifest(tenantId).catch(() => null);
+
+  if (!manifest || manifest.totalMatriculas === 0) {
+    const empty = buildEmpty();
+    if (canUseCache) {
+      statusBackupCache.set(tenantId, {
+        expiresAt: nowMs + STATUS_BACKUP_CACHE_TTL_MS,
+        value: empty,
+      });
+    }
+    return empty;
+  }
+
+  const totalBlocos = Object.keys(manifest.blocos).length;
+  const blocosEstimadosTotal = Math.max(BLOCOS_ESTIMADOS_MINIMO, totalBlocos);
+  const coberturaPercent =
+    totalBlocos === 0
+      ? 0
+      : manifest.lastFullScanAt
+        ? 100
+        : Math.min(99, Math.max(1, Math.round((totalBlocos / blocosEstimadosTotal) * 100)));
 
   const refIso = manifest.lastIncrementalAt || manifest.lastFullScanAt || manifest.updatedAt;
   const refMs = Date.parse(refIso);
   const atrasadoHoras = Number.isFinite(refMs)
-    ? Number(Math.max(0, (Date.now() - refMs) / 3_600_000).toFixed(1))
+    ? Number(Math.max(0, (nowMs - refMs) / 3_600_000).toFixed(1))
     : null;
+  const alertaAtraso = atrasadoHoras === null || atrasadoHoras > 36;
+  const situacao: SituacaoBackupLv2 = alertaAtraso
+    ? 'ATRASADO'
+    : manifest.lastFullScanAt
+      ? 'PROTEGIDO'
+      : 'CARGA_PARCIAL';
 
-  return {
+  const result: StatusBackupLv2Resumo = {
     ativo: manifest.totalMatriculas > 0,
+    situacao,
     modo,
     bucket,
     totalMatriculas: manifest.totalMatriculas,
     totalPaginas: manifest.totalPaginas,
-    totalBlocos: Object.keys(manifest.blocos).length,
+    totalBlocos,
+    blocosEstimadosTotal,
+    coberturaPercent,
     totalMbGzip: Number((manifest.totalBytesGzip / (1024 * 1024)).toFixed(2)),
+    limiteStorageGb: LIMITE_STORAGE_GB,
     atualizadoEm: manifest.updatedAt,
     lastFullScanAt: manifest.lastFullScanAt,
     lastIncrementalAt: manifest.lastIncrementalAt,
     atrasadoHoras,
-    alertaAtraso: atrasadoHoras === null || atrasadoHoras > 36,
+    alertaAtraso,
   };
+
+  if (canUseCache) {
+    statusBackupCache.set(tenantId, {
+      expiresAt: nowMs + STATUS_BACKUP_CACHE_TTL_MS,
+      value: result,
+    });
+  }
+
+  return result;
 }

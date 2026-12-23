@@ -1,3 +1,5 @@
+import type { StatusBackupLv2Resumo } from '@/lib/qualificacao-registral/lv2-ocr-provider';
+
 export type Provenance = 'live' | 'calculated' | 'unavailable';
 export type DeliveryStatus = 'fresh' | 'cached' | 'stale';
 
@@ -266,6 +268,7 @@ export interface ConnectorClusterInfo {
   failoverMode: 'MANUAL' | 'AUTO';
   autoFailoverTimeoutSec: number;
   siplaniaContingencyMode?: 'AUTO' | 'WEBRI_ONLY';
+  lv2OcrBackup?: StatusBackupLv2Resumo | null;
   latestReleaseVersion: string | null;
   latestReleasePublishedAt: string | null;
   rollingUpdate: {

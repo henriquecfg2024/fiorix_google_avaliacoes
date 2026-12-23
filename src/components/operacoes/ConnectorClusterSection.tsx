@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   Server,
   Plus,
   ArrowLeftRight,
+  ArrowRight,
   PauseCircle,
   PlayCircle,
   Settings2,
@@ -549,6 +551,71 @@ export function ConnectorClusterSection({
           </button>
         </div>
       </div>
+
+      {/* Faixa compacta de Resiliência DR · SRVSIPLANIA & Backup OCR LV2 */}
+      {(() => {
+        const bk = cluster?.lv2OcrBackup ?? null;
+        const situacao = bk?.situacao ?? 'AGUARDANDO_CARGA';
+        const badgeMeta =
+          situacao === 'PROTEGIDO'
+            ? { label: 'Protegido', cls: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300' }
+            : situacao === 'CARGA_PARCIAL'
+            ? {
+                label: `Carga Parcial ${bk?.totalBlocos ?? 0}/${bk?.blocosEstimadosTotal ?? 271}`,
+                cls: 'border-sky-500/35 bg-sky-500/12 text-sky-300',
+              }
+            : situacao === 'ATRASADO'
+            ? { label: 'Atrasado > 36 h', cls: 'border-rose-500/40 bg-rose-500/15 text-rose-300' }
+            : {
+                label: 'Aguardando 1ª carga 02:30 BRT',
+                cls: 'border-amber-500/35 bg-amber-500/12 text-amber-300',
+              };
+        const lastSyncBrt = bk?.atualizadoEm
+          ? new Date(bk.atualizadoEm).toLocaleString('pt-BR', {
+              day: '2-digit',
+              month: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'America/Sao_Paulo',
+            }) + ' BRT'
+          : null;
+        return (
+          <div className="rounded-lg border border-slate-800/80 bg-[#090D17] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <ShieldCheck className="h-4 w-4 text-slate-300 shrink-0" />
+              <span className="font-semibold text-white whitespace-nowrap">
+                Resiliência DR · Backup OCR LV2:
+              </span>
+              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold font-mono ${badgeMeta.cls}`}>
+                {badgeMeta.label}
+              </span>
+              <span className="text-slate-300 font-mono tabular-nums text-[11px]">
+                {(bk?.totalMatriculas ?? 0).toLocaleString('pt-BR')} mat. ·{' '}
+                {(bk?.totalPaginas ?? 0).toLocaleString('pt-BR')} págs ·{' '}
+                {(bk?.totalMbGzip ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB / {bk?.limiteStorageGb ?? 100} GB ·{' '}
+                {bk?.modo === 'postgres_v2' ? 'Opção 2 Postgres FTS' : 'Opção 1 US$ 0/mês'}
+                {lastSyncBrt ? ` · Sync ${lastSyncBrt}` : ''}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
+                  siplaniaMode === 'WEBRI_ONLY'
+                    ? 'border-amber-500/35 bg-amber-500/12 text-amber-300'
+                    : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                }`}
+              >
+                {siplaniaMode === 'WEBRI_ONLY' ? 'Contingência WebRI Ativa' : 'SiplanIA Auto'}
+              </span>
+            </div>
+            <Link
+              href="/sistema/briefing-matinal#backup-lv2-dr"
+              className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold whitespace-nowrap shrink-0"
+            >
+              <span>Ver no Briefing Matinal</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        );
+      })()}
 
       {/* Faixa de Rolling Update em andamento */}
       {rollingUpdate?.active && (

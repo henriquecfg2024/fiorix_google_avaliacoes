@@ -312,6 +312,24 @@ export function MorningBriefingSummaryCard() {
                 OTA {data.connectorInstalledVersion} → {data.latestReleaseVersion}
               </span>
             )}
+
+            {data.siplaniaContingencyMode === 'WEBRI_ONLY' && (
+              <Link
+                href="/sistema/operacoes"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/35 bg-amber-500/12 text-amber-300 text-[10px] font-semibold hover:bg-amber-500/20 transition-colors"
+              >
+                Contingência WebRI ativa
+              </Link>
+            )}
+
+            {data.lv2OcrBackup?.situacao === 'ATRASADO' && (
+              <Link
+                href="/sistema/briefing-matinal#backup-lv2-dr"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-500/40 bg-rose-500/15 text-rose-300 text-[10px] font-semibold hover:bg-rose-500/25 transition-colors"
+              >
+                Backup OCR LV2 atrasado (&gt;36h)
+              </Link>
+            )}
           </div>
         </div>
       </div>

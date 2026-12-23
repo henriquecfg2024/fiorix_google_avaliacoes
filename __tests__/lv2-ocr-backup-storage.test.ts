@@ -5,12 +5,18 @@ import {
   computeLv2BlockStoragePath,
   computeLv2ManifestStoragePath,
   parseLv2OcrBlockGzip,
+  type Lv2OcrBackupManifestV1,
   type Lv2OcrBackupRecordV1,
 } from '@/lib/qualificacao-registral/lv2-ocr-backup-storage';
 import {
+  __resetStatusBackupLv2CacheForTests,
   consultarMatriculaOcrContingencia,
+  invalidateStatusBackupLv2Cache,
   obterModoOcrContingencia,
+  obterStatusBackupLv2,
 } from '@/lib/qualificacao-registral/lv2-ocr-provider';
+import * as storageMod from '@/lib/qualificacao-registral/lv2-ocr-backup-storage';
+import { vi } from 'vitest';
 
 const SAMPLE_RECORD: Lv2OcrBackupRecordV1 = {
   v: 1,
@@ -81,6 +87,126 @@ describe('lv2-ocr-backup-storage & provider (Opção 1 pronta para Opção 2)', 
     } finally {
       if (prev === undefined) delete process.env.LV2_OCR_CONTINGENCY_MODE;
       else process.env.LV2_OCR_CONTINGENCY_MODE = prev;
+    }
+  });
+
+  it('calcula situacao, cobertura e alertaAtraso corretamente em obterStatusBackupLv2', async () => {
+    __resetStatusBackupLv2CacheForTests();
+    const fixedNow = Date.parse('2026-12-23T13:00:00.000Z');
+
+    const baseManifest = (overrides?: Partial<Lv2OcrBackupManifestV1>): Lv2OcrBackupManifestV1 => ({
+      schemaVersion: 1,
+      updatedAt: '2026-12-23T12:00:00.000Z',
+      lastFullScanAt: null,
+      lastIncrementalAt: null,
+      totalMatriculas: 1000,
+      totalPaginas: 3905,
+      totalBytesRaw: 15_842_289,
+      totalBytesGzip: 2_804_323,
+      blocos: {
+        '00042000': {
+          count: 1000,
+          paginas: 3905,
+          bytesRaw: 15_842_289,
+          bytesGzip: 2_804_323,
+          sha256: 'b'.repeat(64),
+          updatedAt: '2026-12-23T12:00:00.000Z',
+        },
+      },
+      ...overrides,
+    });
+
+    // 1) Sem manifesto -> AGUARDANDO_CARGA (sem falso alarme vermelho)
+    const empty = await obterStatusBackupLv2('7ri_sp', {
+      nowMs: fixedNow,
+      manifestReader: async () => null,
+    });
+    expect(empty.ativo).toBe(false);
+    expect(empty.situacao).toBe('AGUARDANDO_CARGA');
+    expect(empty.alertaAtraso).toBe(false);
+    expect(empty.coberturaPercent).toBe(0);
+    expect(empty.blocosEstimadosTotal).toBe(271);
+    expect(empty.limiteStorageGb).toBe(100);
+
+    // 2) Manifesto parcial recente (1 bloco, lastFullScanAt: null) -> CARGA_PARCIAL
+    const parcial = await obterStatusBackupLv2('7ri_sp', {
+      nowMs: fixedNow,
+      manifestReader: async () => baseManifest(),
+    });
+    expect(parcial.ativo).toBe(true);
+    expect(parcial.situacao).toBe('CARGA_PARCIAL');
+    expect(parcial.alertaAtraso).toBe(false);
+    expect(parcial.totalBlocos).toBe(1);
+    expect(parcial.coberturaPercent).toBe(1);
+    expect(parcial.atrasadoHoras).toBe(1);
+
+    // 3) Manifesto completo recente (lastFullScanAt há 2h) -> PROTEGIDO
+    const completo = await obterStatusBackupLv2('7ri_sp', {
+      nowMs: fixedNow,
+      manifestReader: async () =>
+        baseManifest({
+          lastFullScanAt: '2026-12-23T11:00:00.000Z',
+          lastIncrementalAt: '2026-12-23T11:00:00.000Z',
+        }),
+    });
+    expect(completo.situacao).toBe('PROTEGIDO');
+    expect(completo.alertaAtraso).toBe(false);
+    expect(completo.coberturaPercent).toBe(100);
+
+    // 4) Manifesto antigo (> 36h) -> ATRASADO
+    const atrasado = await obterStatusBackupLv2('7ri_sp', {
+      nowMs: fixedNow,
+      manifestReader: async () =>
+        baseManifest({
+          updatedAt: '2026-12-21T10:00:00.000Z',
+          lastFullScanAt: '2026-12-21T10:00:00.000Z',
+          lastIncrementalAt: '2026-12-21T10:00:00.000Z',
+        }),
+    });
+    expect(atrasado.situacao).toBe('ATRASADO');
+    expect(atrasado.alertaAtraso).toBe(true);
+    expect(atrasado.atrasadoHoras).toBe(51);
+  });
+
+  it('usa cache em memória de 60 s e respeita invalidateStatusBackupLv2Cache', async () => {
+    __resetStatusBackupLv2CacheForTests();
+    const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake-service-role-key-for-unit-test';
+    const spy = vi.spyOn(storageMod, 'readLv2OcrBackupManifest').mockResolvedValue({
+      schemaVersion: 1,
+      updatedAt: new Date().toISOString(),
+      lastFullScanAt: new Date().toISOString(),
+      lastIncrementalAt: new Date().toISOString(),
+      totalMatriculas: 1000,
+      totalPaginas: 3905,
+      totalBytesRaw: 15_842_289,
+      totalBytesGzip: 2_804_323,
+      blocos: {
+        '00042000': {
+          count: 1000,
+          paginas: 3905,
+          bytesRaw: 15_842_289,
+          bytesGzip: 2_804_323,
+          sha256: 'c'.repeat(64),
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    });
+    try {
+      const a = await obterStatusBackupLv2('tenant-cache-test');
+      const b = await obterStatusBackupLv2('tenant-cache-test');
+      expect(a.situacao).toBe('PROTEGIDO');
+      expect(b.situacao).toBe('PROTEGIDO');
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      invalidateStatusBackupLv2Cache('tenant-cache-test');
+      await obterStatusBackupLv2('tenant-cache-test');
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      spy.mockRestore();
+      if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+      __resetStatusBackupLv2CacheForTests();
     }
   });
 });

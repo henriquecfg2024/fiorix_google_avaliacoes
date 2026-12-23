@@ -8,6 +8,10 @@ import {
   type ConnectorHaNodeRecord,
 } from '@/lib/connector/ha-manager';
 import {
+  obterStatusBackupLv2,
+  type StatusBackupLv2Resumo,
+} from '@/lib/qualificacao-registral/lv2-ocr-provider';
+import {
   bufferHealthSample,
   getHealthMeasurement,
   getRecentHealthFailures,
@@ -979,9 +983,13 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     rollingUpdateState: null,
     siplaniaContingencyMode: 'AUTO',
   };
+  let lv2OcrBackup: StatusBackupLv2Resumo | null = null;
   if (dbRespondeu) {
-    haNodes = await listTenantConnectorNodes(tenantId).catch(() => []);
-    haSettings = await getTenantConnectorSettings(tenantId).catch(() => haSettings);
+    [haNodes, haSettings, lv2OcrBackup] = await Promise.all([
+      listTenantConnectorNodes(tenantId).catch(() => []),
+      getTenantConnectorSettings(tenantId).catch(() => haSettings),
+      obterStatusBackupLv2(tenantId).catch(() => null),
+    ]);
   }
   const releaseManifest = getLatestReleaseManifest();
 
@@ -2422,6 +2430,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     failoverMode: haSettings.failoverMode,
     autoFailoverTimeoutSec: haSettings.autoFailoverTimeoutSec,
     siplaniaContingencyMode: haSettings.siplaniaContingencyMode,
+    lv2OcrBackup,
     latestReleaseVersion: releaseManifest?.version ?? null,
     latestReleasePublishedAt: releaseManifest?.publishedAt ?? null,
     rollingUpdate: haSettings.rollingUpdateState ?? null,

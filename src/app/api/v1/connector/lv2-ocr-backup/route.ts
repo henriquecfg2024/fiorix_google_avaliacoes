@@ -7,6 +7,7 @@ import {
   readLv2OcrBackupManifest,
   writeLv2OcrBackupManifest,
 } from '@/lib/qualificacao-registral/lv2-ocr-backup-storage';
+import { invalidateStatusBackupLv2Cache } from '@/lib/qualificacao-registral/lv2-ocr-provider';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,6 +77,7 @@ export async function POST(req: Request) {
     }
 
     const saved = await writeLv2OcrBackupManifest(tenantId, msg.manifest);
+    invalidateStatusBackupLv2Cache(tenantId);
     return reply({ ok: true, manifest: saved });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro interno no serviço de backup OCR LV2.';

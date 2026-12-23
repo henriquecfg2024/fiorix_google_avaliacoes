@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { allPublicTablesExist } from '@/lib/db/ddl-guard';
 import { getLatestReleaseManifest } from '@/lib/connector/ha-manager';
+import { obterStatusBackupLv2 } from '@/lib/qualificacao-registral/lv2-ocr-provider';
 import { loadSrvsqlPerformanceSnapshot } from '@/lib/srvsql-performance/store';
 import {
   evaluateInfraMorningBriefing,
@@ -570,6 +571,22 @@ export async function consumePendingInfraBriefingDirective(tenantId: string): Pr
   return null;
 }
 
+async function resolveSiplaniaContingencyMode(tenantId: string): Promise<'AUTO' | 'WEBRI_ONLY'> {
+  if (!hasRawSqlSupport()) return 'AUTO';
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ siplania_contingency_mode: string | null }>>(
+      `SELECT siplania_contingency_mode
+       FROM public.fiorix_tenant_connector_settings
+       WHERE tenant_id = $1
+       LIMIT 1`,
+      tenantId,
+    );
+    return rows[0]?.siplania_contingency_mode === 'WEBRI_ONLY' ? 'WEBRI_ONLY' : 'AUTO';
+  } catch {
+    return 'AUTO';
+  }
+}
+
 async function resolveConnectorVersionSummary(tenantId: string): Promise<{
   installedVersion: string | null;
   latestReleaseVersion: string | null;
@@ -799,7 +816,12 @@ export async function loadInfraBriefingDashboard(
       Date.now() - Date.parse(forceReqIso) < 5 * 60 * 1000,
   );
 
-  const { installedVersion, latestReleaseVersion } = await resolveConnectorVersionSummary(tenantId);
+  const [{ installedVersion, latestReleaseVersion }, lv2OcrBackup, siplaniaContingencyMode] =
+    await Promise.all([
+      resolveConnectorVersionSummary(tenantId),
+      obterStatusBackupLv2(tenantId).catch(() => null),
+      resolveSiplaniaContingencyMode(tenantId),
+    ]);
 
   return {
     selectedBriefing,
@@ -811,6 +833,8 @@ export async function loadInfraBriefingDashboard(
     connectorInstalledVersion: installedVersion,
     latestReleaseVersion,
     todayDateBrt,
+    lv2OcrBackup,
+    siplaniaContingencyMode,
   };
 }
 

@@ -194,12 +194,11 @@ export async function readLv2OcrBackupManifest(
   tenantId: string,
 ): Promise<Lv2OcrBackupManifestV1 | null> {
   const path = computeLv2ManifestStoragePath(tenantId);
-  await ensureLv2OcrBackupBucketExists();
-  const admin = getSupabaseAdmin();
-  const { data, error } = await admin.storage.from(LV2_OCR_BACKUP_BUCKET).download(path);
-  if (error || !data) return null;
-
   try {
+    const admin = getSupabaseAdmin();
+    const { data, error } = await admin.storage.from(LV2_OCR_BACKUP_BUCKET).download(path);
+    if (error || !data) return null;
+
     const text = await data.text();
     const parsed = lv2OcrManifestSchema.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : null;
@@ -278,7 +277,6 @@ export async function lerMatriculaDoBackupLv2(
   }
 
   const storagePath = computeLv2BlockStoragePath(tenantId, bloco);
-  await ensureLv2OcrBackupBucketExists();
   const admin = getSupabaseAdmin();
   const { data, error } = await admin.storage.from(LV2_OCR_BACKUP_BUCKET).download(storagePath);
   if (error || !data) return null;

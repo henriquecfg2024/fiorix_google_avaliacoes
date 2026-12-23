@@ -124,6 +124,38 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
   {
+    id: 'imp-2026-12-23-fase-a-observabilidade-dr-backup-lv2-smoke-test',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSIPLANIA',
+    category: 'OBSERVABILIDADE',
+    status: 'ATIVO',
+    title:
+      'Fase A DR: Observabilidade do Backup OCR LV2 (US$ 0,00/mês) no Briefing Matinal/Operações + Smoke Test Real do Bloco 00042000 (Mat. 42212)',
+    implementedAt: '2026-12-23',
+    connectorVersion: 'v2.6.54',
+    summarySimple:
+      'Fechamento prático da blindagem preventiva contra desastres do SRVSIPLANIA (10.0.0.6). Confirmamos em produção que os dois conectores (SRVFILES Principal e HCFG-001 Standby) já estão ativos em v2.6.54, validamos ponta a ponta o bucket privado fiorix-lv2-ocr-backup com o bloco 00042000 (1.000 matrículas / 3.905 páginas OCR em 2,67 MB gzip, leitura direta da Matrícula 42212 em segundos) e adicionamos cards de observabilidade DR no Briefing Matinal e na Central de Operações com custo adicional US$ 0,00/mês.',
+    problemBefore:
+      'Após publicar as Entregas 1 e 2 (OTA v2.6.53 e v2.6.54), ainda não havia um card visível no Briefing Matinal ou na Central de Operações informando o andamento do backup noturno OCR LV2, se o bucket privado fiorix-lv2-ocr-backup já estava criado e funcional ponta a ponta, ou se o sync noturno atrasou mais de 36 horas. Além disso, as leituras do Storage executavam ensureLv2OcrBackupBucketExists() desnecessariamente.',
+    solutionApplied:
+      '1) Leituras somente leitura otimizadas em lv2-ocr-backup-storage.ts (removida chamada ensureLv2OcrBackupBucketExists() de readLv2OcrBackupManifest e lerMatriculaDoBackupLv2, mantendo-a apenas em operações de escrita) e cache em memória de 60 s em obterStatusBackupLv2() (lv2-ocr-provider.ts) com invalidação imediata após commit_manifest em /api/v1/connector/lv2-ocr-backup. 2) StatusBackupLv2Resumo estendido com situacao (PROTEGIDO, CARGA_PARCIAL, AGUARDANDO_CARGA, ATRASADO), blocosEstimadosTotal, coberturaPercent e limiteStorageGb (100 GB), evitando falso alerta vermelho antes da 1ª carga noturna. 3) Cards compactos DR adicionados no Briefing Matinal (/sistema/briefing-matinal), na faixa de cluster da Central de Operações (/sistema/operacoes) e alertas discretos no MorningBriefingSummaryCard quando ATRASADO ou em Contingência WebRI. 4) Confirmados em produção ambos os conectores em v2.6.54 (conn_197ae152ff4e03e5a237c598 SRVFILES ACTIVE e conn_46a639d77b217e8bb697bc9f HCFG-001 STANDBY). 5) Smoke test seguro de 1 único bloco (--only-block=42000 --allow-daytime) executado em 3,79 s com criação automática do bucket privado fiorix-lv2-ocr-backup e leitura ponta a ponta da Matrícula 42212 (fonte supabase_storage_v1).',
+    metricBefore:
+      'Bucket fiorix-lv2-ocr-backup ainda inexistente · Sem visibilidade do backup DR no Briefing Matinal/Operações · Leituras de Storage sem cache e com checagem extra de bucket',
+    metricAfter:
+      'SRVFILES e HCFG-001 em v2.6.54 (SUCCEEDED) · Bloco 00042000 validado ao vivo: 1.000 matrículas / 3.905 págs / 2,67 MB gzip em 3,79 s · Bucket privado (public=false) · Mat. 42212 lida via supabase_storage_v1 (3 págs, 3.645 chars) · Cache 60 s e 0 queries extras no Postgres · US$ 0,00/mês',
+    impactBadge: 'DR Validado ao Vivo · v2.6.54 · US$ 0,00/mês',
+    technicalDetails:
+      'Upload real em 23/12/2026 via scripts/run-lv2-ocr-backup-now.ts --only-block=42000 --allow-daytime: skipped=false, blocosProcessados=1, blocosComErro=0, matriculasEnviadas=1000, paginasEnviadas=3905, bytesGzipEnviados=2804323 (2,67 MB), duracaoMs=3792. Verificação read-only: bucketExists=true, bucketPublic=false, situacao=CARGA_PARCIAL (cobertura 1%, alertaAtraso=false, lastFullScanAt=null), Matrícula 42212 lida via supabase_storage_v1 (qtdPaginas=3, paginasArrayLen=3, textoLen=3645, titularesLen=0, indisponibilidadesLen=0, filiacoesLen=0). Na janela noturna das 02:30 BRT o SRVFILES pulará 00042000, enviará os ~270 blocos restantes e preencherá lastFullScanAt (mudando o card para PROTEGIDO verde).',
+    commandsSnippet: `# Smoke test seguro executado (1 único bloco, zero impacto no expediente):
+npx tsx scripts/run-lv2-ocr-backup-now.ts --only-block=42000 --allow-daytime
+# Resultado: blocos=1 (erros=0) · mats=1000 · pags=3905 · gzip=2.67 MB · duracao=3792 ms
+# Leitura validada em fiorix: fonte=supabase_storage_v1, Mat. 42212 (3 págs, 3.645 chars), bucket privado (public=false).`,
+    rollbackPlan:
+      'Alteração 100% aditiva e de observabilidade. Caso necessário, reverter o commit no repositório fiorix (sem impacto em SRVSQL, SRVFILES, SRVSIPLANIA ou no conector v2.6.54). O bucket privado fiorix-lv2-ocr-backup pode permanecer intacto sem custo (2,67 MB de 100 GB inclusos).',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-23T13:20:00.000Z',
+  },
+  {
     id: 'imp-2026-12-23-mesa-contingencia-zero-parada-webri-srvfiles-v2654',
     source: 'OFICIAL_CODIGO',
     server: 'SRVSIPLANIA',
