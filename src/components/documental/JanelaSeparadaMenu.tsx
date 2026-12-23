@@ -99,11 +99,11 @@ export function JanelaSeparadaMenu({ item, onAberto, variant = 'siplan', compact
           isSiplan
             ? 'inline-flex items-center gap-1 rounded border border-[#C0C0C0] bg-white px-1.5 h-5 text-[11px] font-bold text-[#800000] hover:border-[#800000] hover:bg-gray-50 transition cursor-pointer'
             : compact
-            ? 'inline-flex h-7 items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/10 px-2 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20 transition cursor-pointer'
-            : 'inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/50 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 transition'
+            ? 'inline-flex h-7 items-center gap-1 rounded-md border border-cyan-300 bg-cyan-50 px-2 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-100 dark:border-cyan-500/50 dark:bg-cyan-500/10 dark:text-cyan-200 dark:hover:bg-cyan-500/20 transition cursor-pointer'
+            : 'inline-flex items-center gap-1.5 rounded-lg border border-cyan-300 bg-cyan-50 px-2.5 py-1.5 text-xs font-semibold text-cyan-800 hover:bg-cyan-100 dark:border-cyan-500/50 dark:bg-cyan-500/10 dark:text-cyan-200 dark:hover:bg-cyan-500/20 transition'
         }
       >
-        <MonitorUp className={isSiplan ? 'h-3 w-3 text-[#800000]' : 'h-3.5 w-3.5 text-cyan-300'} />
+        <MonitorUp className={isSiplan ? 'h-3 w-3 text-[#800000]' : 'h-3.5 w-3.5 text-cyan-700 dark:text-cyan-300'} />
         <span className={compact ? 'hidden 2xl:inline' : 'hidden md:inline'}>Outro monitor</span>
       </button>
 
@@ -113,15 +113,15 @@ export function JanelaSeparadaMenu({ item, onAberto, variant = 'siplan', compact
           className={
             isSiplan
               ? 'absolute right-0 top-full z-[130] mt-1 w-72 rounded border border-gray-300 bg-white p-2 text-xs text-gray-800 shadow-xl'
-              : 'absolute right-0 top-full z-[130] mt-1.5 w-72 rounded-xl border border-slate-700 bg-slate-900 p-2 text-xs text-slate-200 shadow-2xl'
+              : 'absolute right-0 top-full z-[130] mt-1.5 w-72 rounded-xl border border-slate-200 bg-white p-2 text-xs text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-2xl'
           }
         >
-          <p className={`px-2 pb-1.5 pt-0.5 text-[10px] font-bold uppercase tracking-wider ${isSiplan ? 'text-[#800000]' : 'text-slate-400'}`}>
+          <p className={`px-2 pb-1.5 pt-0.5 text-[10px] font-bold uppercase tracking-wider ${isSiplan ? 'text-[#800000]' : 'text-slate-500 dark:text-slate-400'}`}>
             Abrir em janela separada
           </p>
 
           {detectando && (
-            <div className={`flex items-center gap-2 px-2 py-2 ${isSiplan ? 'text-gray-500' : 'text-slate-400'}`}>
+            <div className={`flex items-center gap-2 px-2 py-2 ${isSiplan ? 'text-gray-500' : 'text-slate-500 dark:text-slate-400'}`}>
               <Loader2 className={`h-3.5 w-3.5 animate-spin ${isSiplan ? 'text-[#800000]' : ''}`} /> Detectando monitores…
             </div>
           )}
@@ -142,14 +142,14 @@ export function JanelaSeparadaMenu({ item, onAberto, variant = 'siplan', compact
                           ? 'bg-[#FFF0F0] text-[#800000] font-bold'
                           : 'hover:bg-gray-100 text-gray-700'
                         : lembrado
-                        ? 'bg-cyan-950/60 text-cyan-200'
-                        : 'hover:bg-slate-800 text-slate-200'
+                        ? 'bg-cyan-50 text-cyan-800 font-semibold dark:bg-cyan-950/60 dark:text-cyan-200 dark:font-normal'
+                        : 'hover:bg-slate-100 text-slate-700 dark:hover:bg-slate-800 dark:text-slate-200'
                     }`}
                   >
-                    <Monitor className={`h-4 w-4 ${isSiplan ? (lembrado ? 'text-[#800000]' : 'text-gray-500') : (lembrado ? 'text-cyan-300' : 'text-slate-400')}`} />
+                    <Monitor className={`h-4 w-4 ${isSiplan ? (lembrado ? 'text-[#800000]' : 'text-gray-500') : (lembrado ? 'text-cyan-700 dark:text-cyan-300' : 'text-slate-500 dark:text-slate-400')}`} />
                     <span className="flex-1">{m.rotulo}</span>
                     <span className="font-mono text-[10px] text-gray-400">{m.width}×{m.height}</span>
-                    {lembrado && <Check className={`h-3.5 w-3.5 ${isSiplan ? 'text-[#800000]' : 'text-cyan-300'}`} aria-label="Último usado para este tipo" />}
+                    {lembrado && <Check className={`h-3.5 w-3.5 ${isSiplan ? 'text-[#800000]' : 'text-cyan-700 dark:text-cyan-300'}`} aria-label="Último usado para este tipo" />}
                   </button>
                 );
               })}
@@ -161,7 +161,7 @@ export function JanelaSeparadaMenu({ item, onAberto, variant = 'siplan', compact
               type="button"
               role="menuitem"
               onClick={detectarMonitores}
-              className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition ${isSiplan ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-800 text-slate-200'}`}
+              className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition ${isSiplan ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-100 text-slate-700 dark:hover:bg-slate-800 dark:text-slate-200'}`}
             >
               <Monitor className="h-4 w-4 text-gray-400" />
               <span>Detectar monitores (pedir permissão)</span>
@@ -172,7 +172,7 @@ export function JanelaSeparadaMenu({ item, onAberto, variant = 'siplan', compact
             type="button"
             role="menuitem"
             onClick={() => abrir(null)}
-            className={`mt-0.5 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition ${isSiplan ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-800 text-slate-200'}`}
+            className={`mt-0.5 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition ${isSiplan ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-100 text-slate-700 dark:hover:bg-slate-800 dark:text-slate-200'}`}
           >
             <AppWindow className="h-4 w-4 text-gray-400" />
             <span>Nova janela (arrastar para o monitor)</span>
@@ -190,8 +190,8 @@ export function JanelaSeparadaMenu({ item, onAberto, variant = 'siplan', compact
             </p>
           )}
 
-          <div className={`mt-2 space-y-1.5 border-t ${isSiplan ? 'border-gray-200' : 'border-slate-800'} pt-2`}>
-            <label className={`flex cursor-pointer items-start gap-2 px-2 text-[11px] ${isSiplan ? 'text-gray-700' : 'text-slate-300'}`}>
+          <div className={`mt-2 space-y-1.5 border-t ${isSiplan ? 'border-gray-200' : 'border-slate-200 dark:border-slate-800'} pt-2`}>
+            <label className={`flex cursor-pointer items-start gap-2 px-2 text-[11px] ${isSiplan ? 'text-gray-700' : 'text-slate-700 dark:text-slate-300'}`}>
               <input
                 type="checkbox"
                 checked={pref.lembrarUltimoMonitor}
@@ -200,13 +200,13 @@ export function JanelaSeparadaMenu({ item, onAberto, variant = 'siplan', compact
                   setPref(novo);
                   gravarPreferenciasJanelas(novo);
                 }}
-                className={`mt-0.5 ${isSiplan ? 'accent-[#800000]' : 'accent-cyan-500'}`}
+                className={`mt-0.5 ${isSiplan ? 'accent-[#800000]' : 'accent-cyan-600 dark:accent-cyan-500'}`}
               />
               <span>Sempre abrir no monitor da última vez</span>
             </label>
 
             {pref.ultimoMonitor && (
-              <div className={`flex items-center justify-between rounded px-2.5 py-1 text-[10px] ${isSiplan ? 'bg-gray-100 text-gray-700' : 'bg-slate-950 text-slate-400'}`}>
+              <div className={`flex items-center justify-between rounded px-2.5 py-1 text-[10px] ${isSiplan ? 'bg-gray-100 text-gray-700' : 'bg-slate-100 text-slate-700 dark:bg-slate-950 dark:text-slate-400'}`}>
                 <span>Monitor memorizado ({pref.ultimoMonitor.rotulo || `${pref.ultimoMonitor.left},${pref.ultimoMonitor.top}`})</span>
                 <button
                   type="button"
@@ -214,7 +214,7 @@ export function JanelaSeparadaMenu({ item, onAberto, variant = 'siplan', compact
                     const limpo = desfazerMemorizacaoMonitor();
                     setPref(limpo);
                   }}
-                  className={`font-semibold underline ${isSiplan ? 'text-[#800000] hover:text-[#990000]' : 'text-rose-400 hover:text-rose-300'}`}
+                  className={`font-semibold underline ${isSiplan ? 'text-[#800000] hover:text-[#990000]' : 'text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300'}`}
                   title="Desfazer memorização e voltar a abrir ao lado da tela principal"
                 >
                   Desfazer
@@ -222,12 +222,12 @@ export function JanelaSeparadaMenu({ item, onAberto, variant = 'siplan', compact
               </div>
             )}
 
-            <label className={`flex cursor-pointer items-start gap-2 px-2 text-[11px] ${isSiplan ? 'text-gray-500' : 'text-slate-400'}`}>
+            <label className={`flex cursor-pointer items-start gap-2 px-2 text-[11px] ${isSiplan ? 'text-gray-500' : 'text-slate-600 dark:text-slate-400'}`}>
               <input
                 type="checkbox"
                 checked={pref.sempreEmJanela}
                 onChange={alternarSempreEmJanela}
-                className={`mt-0.5 ${isSiplan ? 'accent-[#800000]' : 'accent-cyan-500'}`}
+                className={`mt-0.5 ${isSiplan ? 'accent-[#800000]' : 'accent-cyan-600 dark:accent-cyan-500'}`}
               />
               <span>Abrir sempre em janela separada por padrão</span>
             </label>

@@ -59,7 +59,10 @@ describe('Ergonomia e Layout Full-Bleed do Visualizador de Documentos', () => {
     expect(pageSrc).toContain('abasNavegacao={abasNavegacao}');
 
     const layoutSrc = lerArquivoRepo('src/app/(dashboard)/layout.tsx');
-    expect(layoutSrc).toContain('h-dvh w-screen overflow-hidden bg-[#070A12] flex flex-col');
+    expect(layoutSrc).toContain('h-dvh w-screen overflow-hidden');
+    expect(layoutSrc).toContain('bg-slate-50');
+    expect(layoutSrc).toContain('dark:bg-[#070A12]');
+    expect(layoutSrc).toContain('flex flex-col');
   });
 
   it('unifica em barra única, reduz painel lateral para 260px e remove rodapé/barra PDF duplicada', () => {

@@ -1499,9 +1499,9 @@ export function VisualizadorDedicado({
 
     const corExtensao = (nome: string) => {
       const n = nome.toLowerCase();
-      if (n.endsWith('.ken') || n.endsWith('.tif') || n.endsWith('.tiff')) return 'bg-amber-900/80 text-amber-300 border-amber-600/50';
-      if (n.endsWith('.pdf')) return 'bg-rose-900/80 text-rose-300 border-rose-600/50';
-      return 'bg-sky-900/80 text-sky-300 border-sky-600/50';
+      if (n.endsWith('.ken') || n.endsWith('.tif') || n.endsWith('.tiff')) return 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-900/80 dark:text-amber-300 dark:border-amber-600/50';
+      if (n.endsWith('.pdf')) return 'bg-rose-50 text-rose-800 border-rose-300 dark:bg-rose-900/80 dark:text-rose-300 dark:border-rose-600/50';
+      return 'bg-sky-50 text-sky-800 border-sky-300 dark:bg-sky-900/80 dark:text-sky-300 dark:border-sky-600/50';
     };
 
     const tileArquivo = (file: MatchItem, mostrarCaminho: boolean) => {
@@ -1512,15 +1512,15 @@ export function VisualizadorDedicado({
           type="button"
           onClick={() => abrirDocumento(file)}
           title={`${raizArquivo ? raizArquivo.caminho + '\\' : ''}${file.relativePath}`}
-          className="group flex flex-col items-center gap-1.5 rounded-xl border border-transparent p-2.5 text-center transition hover:border-cyan-500/40 hover:bg-slate-900/80"
+          className="group flex flex-col items-center gap-1.5 rounded-xl border border-transparent p-2.5 text-center transition hover:border-cyan-400 hover:bg-white hover:shadow-xs dark:hover:border-cyan-500/40 dark:hover:bg-slate-900/80"
         >
           <div className="relative">
-            <FileText className="h-10 w-10 text-slate-400 group-hover:text-slate-200 transition" strokeWidth={1.25} />
+            <FileText className="h-10 w-10 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition" strokeWidth={1.25} />
             <span className={`absolute -bottom-1 -right-2 rounded border px-1 font-mono text-[8px] font-black uppercase ${corExtensao(file.name)}`}>
               {file.name.split('.').pop()}
             </span>
           </div>
-          <span className="w-full break-all text-[11px] leading-tight text-slate-200 line-clamp-2">{file.name}</span>
+          <span className="w-full break-all text-[11px] leading-tight text-slate-800 dark:text-slate-200 line-clamp-2">{file.name}</span>
           {mostrarCaminho ? (
             <span className="w-full truncate font-mono text-[9px] text-slate-500">{segmentosCaminho(file.relativePath).slice(0, -1).join('\\') || raizArquivo?.caminho}</span>
           ) : file.size !== undefined ? (
@@ -1535,17 +1535,17 @@ export function VisualizadorDedicado({
       : false;
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col bg-slate-950">
+      <div className="flex-1 min-h-0 flex flex-col bg-slate-50 dark:bg-slate-950">
         {/* Barra de Pesquisa em Destaque + Seletor de Pasta (VOL1, IMAGENS ou DEP) */}
-        <div className="border-b border-white/10 bg-[#0B1020] px-3 py-2 space-y-2">
+        <div className="border-b border-slate-200 bg-white dark:border-white/10 dark:bg-[#0B1020] px-3 py-2 space-y-2">
           {/* Linha 1 (DESTAQUE PRINCIPAL): Campo de Pesquisa amplo e visível + Endereço compacto */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Bloco de Pesquisa em Alto Destaque */}
             <div className="flex items-center gap-2 flex-1 min-w-[260px]">
-              <div className="relative flex-1 flex items-center h-10 rounded-xl border-2 border-cyan-400/75 bg-[#060C1C] shadow-md shadow-cyan-950/50 focus-within:border-cyan-300 focus-within:ring-2 focus-within:ring-cyan-400/30 transition">
-                <div className="flex items-center gap-1.5 pl-3 pr-2 text-cyan-300 select-none pointer-events-none border-r border-cyan-500/25">
-                  <Search className="h-4 w-4 text-cyan-400 shrink-0" />
-                  <span className="hidden md:inline text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
+              <div className="relative flex-1 flex items-center h-10 rounded-xl border-2 border-cyan-500/80 bg-white shadow-sm shadow-cyan-500/10 focus-within:border-cyan-600 focus-within:ring-2 focus-within:ring-cyan-500/25 dark:border-cyan-400/75 dark:bg-[#060C1C] dark:shadow-md dark:shadow-cyan-950/50 dark:focus-within:border-cyan-300 dark:focus-within:ring-cyan-400/30 transition">
+                <div className="flex items-center gap-1.5 pl-3 pr-2 text-cyan-700 select-none pointer-events-none border-r border-cyan-200 dark:text-cyan-300 dark:border-cyan-500/25">
+                  <Search className="h-4 w-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                  <span className="hidden md:inline text-[10px] font-extrabold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
                     Pesquisar
                   </span>
                 </div>
@@ -1561,10 +1561,10 @@ export function VisualizadorDedicado({
                       : 'Digite nº da matrícula, protocolo, processo ou nome do arquivo…'
                   }
                   aria-label="Filtrar ou pesquisar arquivos"
-                  className="w-full h-full bg-transparent pl-2.5 pr-8 text-xs sm:text-sm font-medium text-white placeholder:text-slate-300/75 focus:outline-none"
+                  className="w-full h-full bg-transparent pl-2.5 pr-8 text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none dark:text-white dark:placeholder:text-slate-300/75"
                 />
                 {isSearching ? (
-                  <RefreshCw className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-amber-400" />
+                  <RefreshCw className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
                 ) : filtroPasta ? (
                   <button
                     type="button"
@@ -1573,7 +1573,7 @@ export function VisualizadorDedicado({
                       setResultadosBusca(null);
                     }}
                     aria-label="Limpar filtro"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -1583,7 +1583,7 @@ export function VisualizadorDedicado({
                 type="button"
                 onClick={executarPesquisa}
                 disabled={isSearching || filtroPasta.trim().length < 2}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-blue-400/50 bg-blue-600 hover:bg-blue-500 px-4 sm:px-5 text-xs sm:text-sm font-bold text-white shadow-md shadow-blue-950/60 transition disabled:opacity-50 cursor-pointer"
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-blue-600/20 bg-blue-600 hover:bg-blue-700 px-4 sm:px-5 text-xs sm:text-sm font-bold text-white shadow-sm dark:border-blue-400/50 dark:hover:bg-blue-500 dark:shadow-md dark:shadow-blue-950/60 transition disabled:opacity-50 cursor-pointer"
               >
                 <Search className="h-4 w-4" />
                 <span>{isSearching ? 'Buscando…' : 'Pesquisar'}</span>
@@ -1598,7 +1598,7 @@ export function VisualizadorDedicado({
                 disabled={!pastaAtual}
                 title="Subir um nível"
                 aria-label="Subir um nível"
-                className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 transition disabled:opacity-40"
+                className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white dark:hover:border-slate-600 transition disabled:opacity-40"
               >
                 <ArrowUp className="h-3.5 w-3.5" />
               </button>
@@ -1608,33 +1608,33 @@ export function VisualizadorDedicado({
                 disabled={!pastaAtual || carregandoPasta}
                 title="Atualizar pasta"
                 aria-label="Atualizar pasta"
-                className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 transition disabled:opacity-40"
+                className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white dark:hover:border-slate-600 transition disabled:opacity-40"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${carregandoPasta ? 'animate-spin' : ''}`} />
               </button>
               <nav
                 aria-label="Endereço da pasta"
-                className="flex-1 lg:flex-initial lg:max-w-[300px] h-8 flex items-center gap-0.5 overflow-x-auto rounded-lg border border-white/10 bg-slate-950 px-2 font-mono text-[11px] whitespace-nowrap"
+                className="flex-1 lg:flex-initial lg:max-w-[300px] h-8 flex items-center gap-0.5 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-[11px] whitespace-nowrap dark:border-white/10 dark:bg-slate-950"
               >
-                <button type="button" onClick={irParaAcervo} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-300 hover:bg-slate-800 hover:text-white transition">
-                  <HardDrive className="h-3.5 w-3.5 text-amber-400" />
+                <button type="button" onClick={irParaAcervo} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white transition">
+                  <HardDrive className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   Acervo
                 </button>
                 {raizAtual && pastaAtual && (
                   <>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600" />
-                    <button type="button" onClick={() => abrirPasta(pastaAtual.rootId, '')} className="rounded px-1.5 py-0.5 text-slate-300 hover:bg-slate-800 hover:text-white transition">
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-600" />
+                    <button type="button" onClick={() => abrirPasta(pastaAtual.rootId, '')} className="rounded px-1.5 py-0.5 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white transition">
                       {raizAtual.caminho}
                     </button>
                   </>
                 )}
                 {pastaAtual && segmentos.map((seg, i) => (
                   <React.Fragment key={`m-${i}-${seg}`}>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-600" />
                     <button
                       type="button"
                       onClick={() => abrirPasta(pastaAtual.rootId, segmentos.slice(0, i + 1).join('\\'))}
-                      className={`rounded px-1.5 py-0.5 transition hover:bg-slate-800 hover:text-white ${i === segmentos.length - 1 ? 'text-amber-300 font-semibold' : 'text-slate-300'}`}
+                      className={`rounded px-1.5 py-0.5 transition hover:bg-slate-200/70 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white ${i === segmentos.length - 1 ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-slate-700 dark:text-slate-300'}`}
                     >
                       {seg}
                     </button>
@@ -1653,11 +1653,11 @@ export function VisualizadorDedicado({
                   }
                   className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition ${
                     pastaAtualFavorita
-                      ? 'border-amber-500/60 bg-amber-950/70 text-amber-200 hover:bg-amber-900/70'
-                      : 'border-white/15 bg-slate-900 text-slate-300 hover:border-amber-500/40 hover:text-amber-200'
+                      ? 'border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/60 dark:bg-amber-950/70 dark:text-amber-200 dark:hover:bg-amber-900/70'
+                      : 'border-slate-300 bg-white text-slate-700 hover:border-amber-400 hover:text-amber-800 dark:border-white/15 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-amber-500/40 dark:hover:text-amber-200'
                   }`}
                 >
-                  <Star className={`h-3.5 w-3.5 ${pastaAtualFavorita ? 'fill-amber-400 text-amber-400' : 'text-slate-400'}`} />
+                  <Star className={`h-3.5 w-3.5 ${pastaAtualFavorita ? 'fill-amber-400 text-amber-500 dark:text-amber-400' : 'text-slate-400'}`} />
                   <span className="hidden xl:inline">{pastaAtualFavorita ? 'Favorita' : 'Favoritar'}</span>
                 </button>
               )}
@@ -1666,7 +1666,7 @@ export function VisualizadorDedicado({
                 <button
                   type="button"
                   onClick={() => setExploradorAberto(false)}
-                  className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-cyan-500/40 bg-cyan-950/60 px-2.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-900/60 transition"
+                  className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-cyan-300 bg-cyan-50 px-2.5 text-xs font-semibold text-cyan-800 hover:bg-cyan-100 dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:text-cyan-300 dark:hover:bg-cyan-900/60 transition"
                   title="Voltar ao documento aberto"
                 >
                   <FileText className="h-3.5 w-3.5" />
@@ -1682,16 +1682,16 @@ export function VisualizadorDedicado({
               type="button"
               onClick={() => setMostrarCardsPastasServidor(v => !v)}
               aria-expanded={mostrarCardsPastasServidor}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-200 hover:text-cyan-300 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 hover:text-cyan-700 dark:text-slate-200 dark:hover:text-cyan-300 transition cursor-pointer"
             >
               <ChevronDown
-                className={`h-3.5 w-3.5 text-cyan-400 transition-transform ${
+                className={`h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400 transition-transform ${
                   mostrarCardsPastasServidor ? '' : '-rotate-90'
                 }`}
               />
               <span>Pastas do Servidor e Favoritos (VOL1, IMAGENS ou DEP)</span>
               {pastaAtual && raizAtual && (
-                <span className="rounded-md border border-cyan-500/40 bg-cyan-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                <span className="rounded-md border border-cyan-300 bg-cyan-50 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-800 dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:text-cyan-300">
                   Pasta ativa: {[raizAtual.caminho, ...segmentos].join('\\')}
                 </span>
               )}
@@ -1707,12 +1707,12 @@ export function VisualizadorDedicado({
                 type="button"
                 onClick={() => setMostrarCardsPastasServidor(v => !v)}
                 aria-expanded={mostrarCardsPastasServidor}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200 transition cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-cyan-500 hover:text-cyan-800 dark:border-white/15 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200 transition cursor-pointer"
               >
                 {mostrarCardsPastasServidor ? (
-                  <EyeOff className="h-3 w-3 text-cyan-400" />
+                  <EyeOff className="h-3 w-3 text-cyan-600 dark:text-cyan-400" />
                 ) : (
-                  <Eye className="h-3 w-3 text-cyan-400" />
+                  <Eye className="h-3 w-3 text-cyan-600 dark:text-cyan-400" />
                 )}
                 <span>{mostrarCardsPastasServidor ? 'Ocultar' : 'Desocultar'}</span>
               </button>
@@ -1722,18 +1722,18 @@ export function VisualizadorDedicado({
           {mostrarCardsPastasServidor && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-slate-400 mr-1">Pasta da pesquisa:</span>
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mr-1">Pasta da pesquisa:</span>
                 <button
                   type="button"
                   onClick={irParaAcervo}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
                     !pastaAtual
-                      ? 'border-cyan-500/60 bg-cyan-950/70 text-cyan-200 shadow-sm'
-                      : 'border-white/10 bg-slate-900/80 text-slate-300 hover:border-slate-600 hover:text-white'
+                      ? 'border-cyan-400 bg-cyan-50 text-cyan-800 shadow-xs dark:border-cyan-500/60 dark:bg-cyan-950/70 dark:text-cyan-200 dark:shadow-sm'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-white'
                   }`}
                   title="Pesquisar em todas as pastas do acervo (VOL1, IMAGENS e DEP)"
                 >
-                  <HardDrive className="h-3 w-3 text-cyan-400" />
+                  <HardDrive className="h-3 w-3 text-cyan-600 dark:text-cyan-400" />
                   <span>Todas</span>
                 </button>
                 {UNIDADES_PRINCIPAIS.map(u => {
@@ -1746,14 +1746,14 @@ export function VisualizadorDedicado({
                       onClick={() => abrirPasta(u.id, '')}
                       className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold transition ${
                         selecionada
-                          ? 'border-amber-500/70 bg-amber-950/70 text-amber-200 shadow-sm'
+                          ? 'border-amber-400 bg-amber-50 text-amber-800 shadow-xs dark:border-amber-500/70 dark:bg-amber-950/70 dark:text-amber-200 dark:shadow-sm'
                           : dentroDaUnidade
-                          ? 'border-amber-500/40 bg-amber-950/30 text-amber-300 hover:bg-amber-950/50'
-                          : 'border-white/10 bg-slate-900/80 text-slate-300 hover:border-amber-500/40 hover:text-white'
+                          ? 'border-amber-300 bg-amber-50/70 text-amber-700 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:border-amber-500/40 dark:hover:text-white'
                       }`}
                       title={`Selecionar e pesquisar na pasta ${u.rotulo} — ${u.descricao}`}
                     >
-                      <Folder className="h-3 w-3 text-amber-400 fill-amber-400/20" />
+                      <Folder className="h-3 w-3 text-amber-500 fill-amber-400/25 dark:text-amber-400 dark:fill-amber-400/20" />
                       <span>{u.sigla}</span>
                       <span className="font-mono text-[9px] opacity-75">({u.caminho.replace('\\', '')})</span>
                     </button>
@@ -1764,8 +1764,8 @@ export function VisualizadorDedicado({
               {/* Chips rápidos de Pastas Favoritas na barra superior */}
               {pastasFavoritas.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300/90">
-                    <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300/90">
+                    <Star className="h-3 w-3 fill-amber-400 text-amber-500 dark:text-amber-400" />
                     Favoritos:
                   </span>
                   {pastasFavoritas.map(fav => {
@@ -1777,17 +1777,17 @@ export function VisualizadorDedicado({
                         key={`top-fav-${fav.id}`}
                         className={`inline-flex items-center rounded-lg border text-[11px] transition ${
                           ativo
-                            ? 'border-amber-400/70 bg-amber-950/80 text-amber-100 shadow-sm'
-                            : 'border-amber-500/25 bg-slate-900/90 text-slate-200 hover:border-amber-500/50'
+                            ? 'border-amber-400 bg-amber-50 text-amber-900 shadow-xs dark:border-amber-400/70 dark:bg-amber-950/80 dark:text-amber-100 dark:shadow-sm'
+                            : 'border-amber-200 bg-white text-slate-700 hover:border-amber-400 dark:border-amber-500/25 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:border-amber-500/50'
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => abrirPasta(fav.rootId, fav.relativePath)}
                           title={`Abrir e pesquisar em ${fav.caminhoExibicao}`}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 font-medium hover:text-white"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 font-medium hover:text-slate-900 dark:hover:text-white"
                         >
-                          <span className="rounded bg-amber-500/20 px-1 font-mono text-[9px] font-bold text-amber-300">
+                          <span className="rounded bg-amber-100 px-1 font-mono text-[9px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                             {fav.unidade}
                           </span>
                           <span className="max-w-[150px] truncate">{fav.rotulo}</span>
@@ -1797,7 +1797,7 @@ export function VisualizadorDedicado({
                           onClick={e => toggleFavorito(fav.rootId, fav.relativePath, fav.rotulo, e)}
                           title={`Retirar "${fav.rotulo}" dos favoritos`}
                           aria-label={`Retirar ${fav.rotulo} dos favoritos`}
-                          className="px-1.5 py-0.5 text-amber-400 hover:text-rose-300 transition border-l border-white/10"
+                          className="px-1.5 py-0.5 text-amber-500 hover:text-rose-600 dark:text-amber-400 dark:hover:text-rose-300 transition border-l border-slate-200 dark:border-white/10"
                         >
                           <Star className="h-3 w-3 fill-amber-400" />
                         </button>
@@ -1813,10 +1813,10 @@ export function VisualizadorDedicado({
         {/* Conteúdo */}
         <div className="flex-1 overflow-y-auto p-4">
           {erroPasta && (
-            <div className="mb-3 flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-950/40 p-3 text-xs text-rose-200">
+            <div className="mb-3 flex items-start gap-2 rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
               <span className="flex-1">{erroPasta}</span>
               {pastaAtual && !resultadosBusca && !listagem && (
-                <button type="button" onClick={() => abrirPasta(pastaAtual.rootId, pastaAtual.relativePath, true)} className="shrink-0 font-semibold text-rose-100 underline hover:text-white">
+                <button type="button" onClick={() => abrirPasta(pastaAtual.rootId, pastaAtual.relativePath, true)} className="shrink-0 font-semibold text-rose-900 underline hover:text-rose-700 dark:text-rose-100 dark:hover:text-white">
                   Tentar novamente
                 </button>
               )}
@@ -1826,13 +1826,13 @@ export function VisualizadorDedicado({
           {resultadosBusca ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs font-semibold text-slate-200">
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                   {resultadosBusca.files.length} resultado(s) para “{resultadosBusca.termo}”
                   {pastaAtual && raizAtual ? ` em ${formatarCaminhoPasta(pastaAtual.rootId, pastaAtual.relativePath)}` : ''}
                 </span>
                 {resultadosBusca.ocultados > 0 && <span className="text-[11px] text-slate-500">{resultadosBusca.ocultados} em outras pastas ocultado(s)</span>}
-                {resultadosBusca.parcial && <span className="text-[11px] text-amber-300/80">Pesquisa parcial — refine o termo</span>}
-                <button type="button" onClick={() => setResultadosBusca(null)} className="text-[11px] font-semibold text-amber-400 hover:underline">
+                {resultadosBusca.parcial && <span className="text-[11px] text-amber-700 dark:text-amber-300/80">Pesquisa parcial — refine o termo</span>}
+                <button type="button" onClick={() => setResultadosBusca(null)} className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 hover:underline">
                   {pastaAtual ? 'Voltar à pasta' : 'Fechar resultados'}
                 </button>
               </div>
@@ -1852,8 +1852,8 @@ export function VisualizadorDedicado({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
-                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                        <h3 className="text-xs font-bold text-slate-200">Pastas Favoritas</h3>
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500 dark:text-amber-400" />
+                        <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">Pastas Favoritas</h3>
                       </div>
                       <span className="text-[10px] text-slate-500">Clique na estrela ★ para retirar ou adicionar pastas</span>
                     </div>
@@ -1865,22 +1865,22 @@ export function VisualizadorDedicado({
                           role="button"
                           tabIndex={0}
                           onKeyDown={e => e.key === 'Enter' && abrirPasta(fav.rootId, fav.relativePath)}
-                          className="group flex items-center gap-2 rounded-xl border border-amber-500/30 bg-gradient-to-br from-amber-950/25 via-slate-900 to-slate-950 px-2.5 py-2 text-left transition hover:border-amber-400/60 hover:bg-slate-900/90 cursor-pointer"
+                          className="group flex items-center gap-2 rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50/70 via-white to-slate-50 px-2.5 py-2 text-left shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/60 dark:border-amber-500/30 dark:from-amber-950/25 dark:via-slate-900 dark:to-slate-950 dark:hover:border-amber-400/60 dark:hover:bg-slate-900/90 cursor-pointer"
                         >
-                          <div className="h-8 w-8 shrink-0 rounded-lg bg-amber-500/15 text-amber-300 flex flex-col items-center justify-center border border-amber-500/30">
+                          <div className="h-8 w-8 shrink-0 rounded-lg bg-amber-100 text-amber-700 flex flex-col items-center justify-center border border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
                             <Folder className="h-3.5 w-3.5 fill-amber-400/30" />
                             <span className="font-mono text-[7px] font-black leading-none">{fav.unidade}</span>
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="text-[11px] font-bold text-slate-100 truncate group-hover:text-amber-200">{fav.rotulo}</p>
-                            <p className="font-mono text-[9px] text-slate-400 truncate">{fav.caminhoExibicao}</p>
+                            <p className="text-[11px] font-bold text-slate-900 truncate group-hover:text-amber-800 dark:text-slate-100 dark:group-hover:text-amber-200">{fav.rotulo}</p>
+                            <p className="font-mono text-[9px] text-slate-500 dark:text-slate-400 truncate">{fav.caminhoExibicao}</p>
                           </div>
                           <button
                             type="button"
                             onClick={e => toggleFavorito(fav.rootId, fav.relativePath, fav.rotulo, e)}
                             title="Retirar pasta dos favoritos"
                             aria-label={`Retirar ${fav.rotulo} dos favoritos`}
-                            className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md border border-amber-500/30 bg-amber-950/50 text-amber-400 hover:bg-rose-950/70 hover:border-rose-500/40 hover:text-rose-300 transition"
+                            className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md border border-amber-300 bg-amber-50 text-amber-500 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-600 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-400 dark:hover:bg-rose-950/70 dark:hover:border-rose-500/40 dark:hover:text-rose-300 transition"
                           >
                             <Star className="h-3 w-3 fill-amber-400" />
                           </button>
@@ -1893,7 +1893,7 @@ export function VisualizadorDedicado({
                 {/* Seção 2: Unidades e Pastas do Servidor em cards compactos */}
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-xs font-bold text-slate-200">
+                    <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">
                       Pastas do Servidor (VOL1, IMAGENS ou DEP)
                     </h3>
                     <span className="text-[10px] text-slate-500">
@@ -1913,19 +1913,19 @@ export function VisualizadorDedicado({
                           title={`${r.rotulo} (${r.caminho}) — ${r.descricao}`}
                           className={`group flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition hover:-translate-y-0.5 cursor-pointer ${
                             r.principal
-                              ? 'border-cyan-500/30 bg-gradient-to-br from-slate-900 via-[#0D1528] to-slate-950 hover:border-cyan-400/60 hover:shadow-md hover:shadow-cyan-950/40'
-                              : 'border-white/10 bg-gradient-to-br from-slate-900 to-slate-950 hover:border-amber-500/50 hover:shadow-md hover:shadow-amber-950/40'
+                              ? 'border-cyan-200 bg-gradient-to-br from-white via-cyan-50/40 to-slate-50 shadow-2xs hover:border-cyan-400 hover:shadow-md dark:border-cyan-500/30 dark:from-slate-900 dark:via-[#0D1528] dark:to-slate-950 dark:hover:border-cyan-400/60 dark:hover:shadow-cyan-950/40'
+                              : 'border-slate-200 bg-white shadow-2xs hover:border-amber-400 hover:bg-amber-50/40 hover:shadow-md dark:border-white/10 dark:bg-gradient-to-br dark:from-slate-900 dark:to-slate-950 dark:hover:border-amber-500/50 dark:hover:shadow-amber-950/40'
                           }`}
                         >
                           <div className={`h-8 w-8 shrink-0 rounded-lg flex flex-col items-center justify-center ${
-                            r.principal ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                            r.principal ? 'bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/30' : 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20'
                           }`}>
                             <HardDrive className="h-3.5 w-3.5" />
                             <span className="font-mono text-[8px] font-black leading-none mt-0.5">{r.sigla}</span>
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-slate-100 truncate">{r.rotuloCurto || r.rotulo}</p>
-                            <p className="font-mono text-[10px] text-slate-400 truncate">{r.caminho}</p>
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{r.rotuloCurto || r.rotulo}</p>
+                            <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate">{r.caminho}</p>
                           </div>
                           <button
                             type="button"
@@ -1934,8 +1934,8 @@ export function VisualizadorDedicado({
                             aria-label={isFav ? `Retirar ${r.rotulo} dos favoritos` : `Favoritar ${r.rotulo}`}
                             className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md border transition ${
                               isFav
-                                ? 'border-amber-500/50 bg-amber-950/60 text-amber-400'
-                                : 'border-white/10 bg-slate-900/80 text-slate-500 hover:border-amber-500/40 hover:text-amber-300'
+                                ? 'border-amber-300 bg-amber-50 text-amber-500 dark:border-amber-500/50 dark:bg-amber-950/60 dark:text-amber-400'
+                                : 'border-slate-200 bg-slate-50 text-slate-400 hover:border-amber-400 hover:text-amber-600 dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-500 dark:hover:border-amber-500/40 dark:hover:text-amber-300'
                             }`}
                           >
                             <Star className={`h-3 w-3 ${isFav ? 'fill-amber-400' : ''}`} />
@@ -1948,8 +1948,8 @@ export function VisualizadorDedicado({
               </div>
             ) : null
           ) : carregandoPasta && !listagem ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-24 text-xs text-slate-400">
-              <RefreshCw className="h-6 w-6 animate-spin text-amber-400" />
+            <div className="flex flex-col items-center justify-center gap-2 py-24 text-xs text-slate-600 dark:text-slate-400">
+              <RefreshCw className="h-6 w-6 animate-spin text-amber-500 dark:text-amber-400" />
               Abrindo pasta no Connector do cartório…
             </div>
           ) : listagem ? (
@@ -1971,7 +1971,7 @@ export function VisualizadorDedicado({
                           tabIndex={0}
                           onKeyDown={e => e.key === 'Enter' && abrirPasta(pastaAtual.rootId, entrada.relativePath)}
                           title={entrada.name}
-                          className="group relative flex flex-col items-center gap-1.5 rounded-xl border border-transparent p-2.5 text-center transition hover:border-amber-500/40 hover:bg-slate-900/80 cursor-pointer"
+                          className="group relative flex flex-col items-center gap-1.5 rounded-xl border border-transparent p-2.5 text-center transition hover:border-amber-400 hover:bg-white hover:shadow-xs dark:hover:border-amber-500/40 dark:hover:bg-slate-900/80 cursor-pointer"
                         >
                           <button
                             type="button"
@@ -1980,14 +1980,14 @@ export function VisualizadorDedicado({
                             aria-label={dirFav ? `Retirar ${entrada.name} dos favoritos` : `Favoritar pasta ${entrada.name}`}
                             className={`absolute top-1.5 right-1.5 h-6 w-6 inline-flex items-center justify-center rounded-md border transition ${
                               dirFav
-                                ? 'border-amber-500/50 bg-amber-950/80 text-amber-400 opacity-100'
-                                : 'border-white/10 bg-slate-900/90 text-slate-400 opacity-0 group-hover:opacity-100 hover:border-amber-500/40 hover:text-amber-300'
+                                ? 'border-amber-300 bg-amber-50 text-amber-500 opacity-100 dark:border-amber-500/50 dark:bg-amber-950/80 dark:text-amber-400'
+                                : 'border-slate-200 bg-white text-slate-400 opacity-0 group-hover:opacity-100 hover:border-amber-400 hover:text-amber-600 dark:border-white/10 dark:bg-slate-900/90 dark:hover:border-amber-500/40 dark:hover:text-amber-300'
                             }`}
                           >
                             <Star className={`h-3.5 w-3.5 ${dirFav ? 'fill-amber-400' : ''}`} />
                           </button>
-                          <Folder className="h-11 w-11 text-amber-400 fill-amber-400/25 group-hover:fill-amber-400/40 transition" strokeWidth={1.25} />
-                          <span className="w-full break-all text-[11px] leading-tight text-slate-200 line-clamp-2">{entrada.name}</span>
+                          <Folder className="h-11 w-11 text-amber-500 fill-amber-400/25 group-hover:fill-amber-400/40 dark:text-amber-400 transition" strokeWidth={1.25} />
+                          <span className="w-full break-all text-[11px] leading-tight text-slate-800 dark:text-slate-200 line-clamp-2">{entrada.name}</span>
                         </div>
                       );
                     }
@@ -2008,7 +2008,7 @@ export function VisualizadorDedicado({
         </div>
 
         {/* Barra de status */}
-        <div className="border-t border-white/10 bg-[#0B1020] px-4 py-1.5 text-[11px] text-slate-500">
+        <div className="border-t border-slate-200 bg-white px-4 py-1.5 text-[11px] text-slate-600 dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-500">
           {pastaAtual && listagem && !resultadosBusca
             ? <>
                 {qtdPastas.toLocaleString('pt-BR')} pasta(s) • {qtdArquivos.toLocaleString('pt-BR')} arquivo(s)
@@ -2026,12 +2026,12 @@ export function VisualizadorDedicado({
 
   return (
     <div
-      className={`flex flex-col bg-[#070A12] text-white overflow-hidden ${
+      className={`flex flex-col bg-slate-50 text-slate-900 dark:bg-[#070A12] dark:text-white overflow-hidden ${
         isFullScreen ? 'fixed inset-0 z-50' : 'h-full w-full'
       }`}
     >
       {/* 1. BARRA SUPERIOR ÚNICA COMPACTA (~40 px) */}
-      <div className="min-h-[40px] px-2 sm:px-3 py-1 bg-[#0B1020] border-b border-white/10 flex flex-wrap md:flex-nowrap items-center justify-between gap-1.5 shrink-0">
+      <div className="min-h-[40px] px-2 sm:px-3 py-1 bg-white border-b border-slate-200 dark:bg-[#0B1020] dark:border-white/10 flex flex-wrap md:flex-nowrap items-center justify-between gap-1.5 shrink-0">
         {/* Esquerda: Voltar, Menu de Abas, Painel Lateral e Explorador */}
         <div className="shrink-0 flex items-center gap-1.5">
           {!acessoExclusivoVisualizador && <BotaoVoltarTelaAnterior compact label="Voltar" />}
@@ -2045,11 +2045,11 @@ export function VisualizadorDedicado({
                 aria-haspopup="menu"
                 aria-expanded={menuAbasAberto}
                 title="Trocar de tela na Gestão Documental"
-                className="h-7 px-2 rounded-md border border-white/15 bg-slate-900/90 text-[11px] font-semibold text-cyan-300 hover:bg-slate-800 inline-flex items-center gap-1 transition cursor-pointer shrink-0"
+                className="h-7 px-2 rounded-md border border-cyan-300 bg-cyan-50 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-100 dark:border-white/15 dark:bg-slate-900/90 dark:text-cyan-300 dark:hover:bg-slate-800 inline-flex items-center gap-1 transition cursor-pointer shrink-0"
               >
                 <span>Visualizador</span>
                 <ChevronDown
-                  className={`h-3 w-3 text-cyan-400 transition-transform ${menuAbasAberto ? 'rotate-180' : ''}`}
+                  className={`h-3 w-3 text-cyan-600 dark:text-cyan-400 transition-transform ${menuAbasAberto ? 'rotate-180' : ''}`}
                 />
               </button>
 
@@ -2057,7 +2057,7 @@ export function VisualizadorDedicado({
                 <div
                   role="menu"
                   aria-label="Módulos da Gestão Documental"
-                  className="absolute left-0 top-full z-[140] mt-1 w-52 rounded-lg border border-white/15 bg-[#0B1020] p-1 text-xs shadow-2xl"
+                  className="absolute left-0 top-full z-[140] mt-1 w-52 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-xl dark:border-white/15 dark:bg-[#0B1020] dark:shadow-2xl"
                 >
                   {abasNavegacao.map(aba => {
                     const ativa = aba.id === 'visualizador';
@@ -2070,12 +2070,12 @@ export function VisualizadorDedicado({
                         onClick={() => setMenuAbasAberto(false)}
                         className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 font-semibold transition ${
                           ativa
-                            ? 'bg-cyan-600/25 text-cyan-200 border border-cyan-500/40'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                            ? 'bg-cyan-50 text-cyan-800 border border-cyan-300 dark:bg-cyan-600/25 dark:text-cyan-200 dark:border-cyan-500/40'
+                            : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
                         }`}
                       >
                         <span className="truncate">{aba.rotulo}</span>
-                        {ativa && <Check className="h-3.5 w-3.5 text-cyan-300 shrink-0" />}
+                        {ativa && <Check className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-300 shrink-0" />}
                       </Link>
                     );
                   })}
@@ -2093,8 +2093,8 @@ export function VisualizadorDedicado({
                 disabled={exibindoExplorador}
                 className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                   sidebarOpen && !exibindoExplorador
-                    ? 'border-cyan-500/50 bg-slate-800 text-cyan-300 shadow-sm'
-                    : 'border-white/15 bg-slate-900 text-slate-300 hover:text-white'
+                    ? 'border-cyan-400 bg-cyan-50 text-cyan-800 shadow-xs dark:border-cyan-500/50 dark:bg-slate-800 dark:text-cyan-300 dark:shadow-sm'
+                    : 'border-slate-300 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:border-white/15 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
                 title={
                   exibindoExplorador
@@ -2103,9 +2103,9 @@ export function VisualizadorDedicado({
                 }
               >
                 {sidebarOpen && !exibindoExplorador ? (
-                  <PanelLeftClose className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                  <PanelLeftClose className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                 ) : (
-                  <PanelLeft className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  <PanelLeft className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                 )}
                 <span className="hidden lg:inline">Painel</span>
               </button>
@@ -2116,8 +2116,8 @@ export function VisualizadorDedicado({
                 onClick={() => setExploradorAberto(a => !a)}
                 className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold transition cursor-pointer ${
                   exploradorAberto
-                    ? 'border-amber-500/50 bg-amber-950/60 text-amber-300 shadow-sm'
-                    : 'border-white/15 bg-slate-900 text-slate-300 hover:text-white'
+                    ? 'border-amber-400 bg-amber-50 text-amber-800 shadow-xs dark:border-amber-500/50 dark:bg-amber-950/60 dark:text-amber-300 dark:shadow-sm'
+                    : 'border-slate-300 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:border-white/15 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
                 title={exploradorAberto ? 'Voltar ao documento aberto' : 'Abrir o Explorador de pastas do cartório'}
               >
@@ -2133,22 +2133,22 @@ export function VisualizadorDedicado({
           className="min-w-0 flex-1 flex items-center gap-1.5 overflow-hidden px-1"
           title={tituloDocumentoTooltip}
         >
-          <Building2 className="h-3.5 w-3.5 text-cyan-400 shrink-0 hidden sm:block" />
-          <h2 className="truncate text-xs sm:text-[13px] font-bold text-slate-100 font-mono tracking-tight">
+          <Building2 className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400 shrink-0 hidden sm:block" />
+          <h2 className="truncate text-xs sm:text-[13px] font-bold text-slate-900 dark:text-slate-100 font-mono tracking-tight">
             {documentoAtivo ? documentoAtivo.fileName : 'Visualizador de Documentos'}
           </h2>
           {documentoAtivo && (
-            <span className="rounded border border-cyan-500/40 bg-cyan-950/60 px-1.5 py-0.5 font-mono text-[9px] font-black text-cyan-300 uppercase shrink-0">
+            <span className="rounded border border-cyan-300 bg-cyan-50 px-1.5 py-0.5 font-mono text-[9px] font-black text-cyan-800 dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:text-cyan-300 uppercase shrink-0">
               {ext.replace('.', '') || 'KEN'}
             </span>
           )}
           {documentoAtivo &&
             (isKenOrTif && pages.length > 0 ? (
-              <span className="hidden md:inline shrink-0 rounded border border-white/10 bg-slate-900/90 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              <span className="hidden md:inline shrink-0 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:border-white/10 dark:bg-slate-900/90 dark:text-slate-300">
                 {pages.length} {pages.length === 1 ? 'ficha' : 'fichas'}
               </span>
             ) : tamanhoFormatado ? (
-              <span className="hidden md:inline shrink-0 font-mono text-[10px] text-slate-400">
+              <span className="hidden md:inline shrink-0 font-mono text-[10px] text-slate-500 dark:text-slate-400">
                 {tamanhoFormatado}
               </span>
             ) : null)}
@@ -2157,12 +2157,12 @@ export function VisualizadorDedicado({
         {/* Centro-Direita: Controles de Imagem .KEN / TIFF inline (somente com imagem aberta no canvas) */}
         {isKenOrTif && pages.length > 0 && !exploradorAberto && (
           <div className="shrink-0 flex items-center gap-1">
-            <div className="flex h-7 items-center gap-0.5 bg-slate-950/90 border border-slate-800 rounded-md px-0.5 shadow-inner">
+            <div className="flex h-7 items-center gap-0.5 bg-slate-100 border border-slate-200 dark:bg-slate-950/90 dark:border-slate-600/80 rounded-md px-0.5 shadow-inner">
               <button
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => mudarPagina(1)}
-                className="p-1 rounded text-slate-400 hover:text-white disabled:opacity-25 hover:bg-slate-900 transition"
+                className="p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 disabled:opacity-25 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-900 transition"
                 title="Primeira Ficha (1.F)"
               >
                 <ChevronsLeft className="h-3.5 w-3.5" />
@@ -2171,24 +2171,24 @@ export function VisualizadorDedicado({
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => mudarPagina(currentPage - 1)}
-                className="p-1 rounded text-slate-400 hover:text-white disabled:opacity-25 hover:bg-slate-900 transition"
+                className="p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 disabled:opacity-25 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-900 transition"
                 title="Ficha anterior"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
 
               <div className="flex items-center gap-1 px-1">
-                <span className="rounded bg-[#8B1E1E] px-1 py-0.5 font-mono text-[10px] font-black text-white shadow-sm border border-red-500/40 leading-none">
+                <span data-theme-surface="dark-locked" className="rounded bg-[#8B1E1E] px-1 py-0.5 font-mono text-[10px] font-black text-white shadow-sm border border-red-500/40 leading-none">
                   {getFichaRotulo(currentPage - 1).codigo}
                 </span>
                 <select
                   value={currentPage}
                   onChange={e => mudarPagina(Number(e.target.value))}
-                  className="bg-transparent text-slate-100 font-mono text-[11px] font-semibold focus:outline-none cursor-pointer hover:text-cyan-300 transition max-w-[72px]"
+                  className="bg-transparent text-slate-900 dark:text-slate-100 font-mono text-[11px] font-semibold focus:outline-none cursor-pointer hover:text-cyan-700 dark:hover:text-cyan-300 transition max-w-[72px]"
                   title="Selecionar ficha diretamente"
                 >
                   {pages.map((_, i) => (
-                    <option key={i} value={i + 1} className="bg-slate-900 text-slate-200">
+                    <option key={i} value={i + 1} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-200">
                       {getFichaRotulo(i).codigo} — {getFichaRotulo(i).descricao} ({i + 1}/{totalPages})
                     </option>
                   ))}
@@ -2199,7 +2199,7 @@ export function VisualizadorDedicado({
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => mudarPagina(currentPage + 1)}
-                className="p-1 rounded text-slate-400 hover:text-white disabled:opacity-25 hover:bg-slate-900 transition"
+                className="p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 disabled:opacity-25 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-900 transition"
                 title="Próxima Ficha"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -2208,7 +2208,7 @@ export function VisualizadorDedicado({
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => mudarPagina(totalPages)}
-                className="p-1 rounded text-slate-400 hover:text-white disabled:opacity-25 hover:bg-slate-900 transition"
+                className="p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 disabled:opacity-25 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-900 transition"
                 title="Última Ficha"
               >
                 <ChevronsRight className="h-3.5 w-3.5" />
@@ -2216,14 +2216,14 @@ export function VisualizadorDedicado({
             </div>
 
             {pages.length > 1 && (
-              <div className="hidden xl:flex h-7 items-center rounded-md border border-slate-800 bg-slate-950 p-0.5 text-[11px] font-medium">
+              <div className="hidden xl:flex h-7 items-center rounded-md border border-slate-200 bg-slate-100 dark:border-slate-600/80 dark:bg-slate-950 p-0.5 text-[11px] font-medium">
                 <button
                   type="button"
                   onClick={() => setModoVisualizacao('pagina')}
                   className={`rounded px-1.5 py-0.5 transition ${
                     modoVisualizacao === 'pagina'
-                      ? 'bg-slate-800 text-cyan-300 border border-cyan-500/30 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-cyan-700 border border-cyan-300 shadow-xs dark:bg-slate-800 dark:text-cyan-300 dark:border-cyan-500/30 dark:shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
                   Única
@@ -2233,8 +2233,8 @@ export function VisualizadorDedicado({
                   onClick={() => setModoVisualizacao('todas')}
                   className={`rounded px-1.5 py-0.5 transition ${
                     modoVisualizacao === 'todas'
-                      ? 'bg-slate-800 text-cyan-300 border border-cyan-500/30 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-cyan-700 border border-cyan-300 shadow-xs dark:bg-slate-800 dark:text-cyan-300 dark:border-cyan-500/30 dark:shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
                   Todas ({totalPages})
@@ -2242,11 +2242,11 @@ export function VisualizadorDedicado({
               </div>
             )}
 
-            <div className="flex h-7 items-center rounded-md border border-slate-800 bg-slate-950 px-0.5">
+            <div className="flex h-7 items-center rounded-md border border-slate-200 bg-slate-100 dark:border-slate-600/80 dark:bg-slate-950 px-0.5">
               <button
                 type="button"
                 onClick={() => setRotation(r => (r - 90 + 360) % 360)}
-                className="p-1 text-slate-400 hover:text-amber-300 transition"
+                className="p-1 text-slate-600 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-300 transition"
                 title="Girar 90° para a esquerda"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -2254,18 +2254,18 @@ export function VisualizadorDedicado({
               <button
                 type="button"
                 onClick={() => setRotation(r => (r + 90) % 360)}
-                className="p-1 text-slate-400 hover:text-amber-300 transition"
+                className="p-1 text-slate-600 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-300 transition"
                 title="Girar 90° para a direita"
               >
                 <RotateCw className="h-3.5 w-3.5" />
               </button>
             </div>
 
-            <div className="flex h-7 items-center rounded-md border border-slate-800 bg-slate-950 px-0.5">
+            <div className="flex h-7 items-center rounded-md border border-slate-200 bg-slate-100 dark:border-slate-600/80 dark:bg-slate-950 px-0.5">
               <button
                 type="button"
                 onClick={() => setZoom(z => Math.max(30, z - 25))}
-                className="p-1 text-slate-400 hover:text-white transition"
+                className="p-1 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition"
                 title="Diminuir Zoom"
               >
                 <ZoomOut className="h-3.5 w-3.5" />
@@ -2273,16 +2273,16 @@ export function VisualizadorDedicado({
               <select
                 value={zoom}
                 onChange={e => setZoom(Number(e.target.value))}
-                className="bg-transparent text-slate-200 font-mono text-[11px] font-bold focus:outline-none cursor-pointer px-0.5"
+                className="bg-transparent text-slate-800 dark:text-slate-200 font-mono text-[11px] font-bold focus:outline-none cursor-pointer px-0.5"
                 title="Zoom"
               >
                 {[50, 75, 100, 125, 150, 175, 200, 250].map(v => (
-                  <option key={v} value={v} className="bg-slate-900 text-slate-200">
+                  <option key={v} value={v} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-200">
                     {v}%
                   </option>
                 ))}
                 {![50, 75, 100, 125, 150, 175, 200, 250].includes(zoom) && (
-                  <option value={zoom} className="bg-slate-900 text-slate-200">
+                  <option value={zoom} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-200">
                     {zoom}%
                   </option>
                 )}
@@ -2290,7 +2290,7 @@ export function VisualizadorDedicado({
               <button
                 type="button"
                 onClick={() => setZoom(z => Math.min(300, z + 25))}
-                className="p-1 text-slate-400 hover:text-white transition"
+                className="p-1 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition"
                 title="Aumentar Zoom"
               >
                 <ZoomIn className="h-3.5 w-3.5" />
@@ -2303,7 +2303,7 @@ export function VisualizadorDedicado({
               className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-semibold transition cursor-pointer ${
                 modoNegativo
                   ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-md font-bold'
-                  : 'border-slate-800 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-700'
+                  : 'border-slate-200 bg-slate-100 text-slate-700 hover:text-slate-900 hover:border-slate-400 dark:border-slate-600/80 dark:bg-slate-950 dark:text-slate-300 dark:hover:text-white dark:hover:border-slate-500'
               }`}
               title="Modo Negativo (Inversão de cores / Alto contraste) — ideal para carimbos apagados e assinaturas antigas"
             >
@@ -2319,7 +2319,7 @@ export function VisualizadorDedicado({
                   setRotation(0);
                   setPanPosition({ x: 0, y: 0 });
                 }}
-                className="h-7 rounded-md border border-slate-800 bg-slate-950 px-2 text-[11px] text-slate-300 hover:text-white transition cursor-pointer"
+                className="h-7 rounded-md border border-slate-200 bg-slate-100 px-2 text-[11px] text-slate-700 hover:text-slate-900 dark:border-slate-600/80 dark:bg-slate-950 dark:text-slate-300 dark:hover:text-white transition cursor-pointer"
                 title="Ajustar ao tamanho original"
               >
                 Ajustar
@@ -2333,18 +2333,18 @@ export function VisualizadorDedicado({
           <select
             value={connectorId}
             onChange={e => setConnectorId(e.target.value)}
-            className="h-7 max-w-[140px] rounded-md border border-white/15 bg-[#080D1A] px-1.5 text-[11px] text-slate-200 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+            className="h-7 max-w-[140px] rounded-md border border-slate-300 bg-white px-1.5 text-[11px] text-slate-800 dark:border-white/15 dark:bg-[#080D1A] dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-cyan-500"
             title="Conector ativo"
           >
             {connectors.length === 0 && (
-              <option value="auto" className="bg-[#0B1020]">
+              <option value="auto" className="bg-white text-slate-900 dark:bg-[#0B1020] dark:text-slate-200">
                 🟢 Automático (Servidor Ativo)
               </option>
             )}
             {connectors.map(c => {
               const online = isConnectorOnline(c);
               return (
-                <option key={c.id} value={c.id} className="bg-[#0B1020]">
+                <option key={c.id} value={c.id} className="bg-white text-slate-900 dark:bg-[#0B1020] dark:text-slate-200">
                   {online ? '🟢' : '🔴'} {c.name}
                 </option>
               );
@@ -2361,7 +2361,7 @@ export function VisualizadorDedicado({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-950/60 hover:bg-cyan-900/60 px-2 text-[11px] font-semibold text-cyan-300 transition shadow-sm cursor-pointer"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-cyan-300 bg-cyan-50 hover:bg-cyan-100 px-2 text-[11px] font-semibold text-cyan-800 dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:hover:bg-cyan-900/60 dark:text-cyan-300 transition shadow-sm cursor-pointer"
             title="Abrir arquivo do computador ou da rede local"
           >
             <Upload className="h-3.5 w-3.5 shrink-0" />
@@ -2389,10 +2389,10 @@ export function VisualizadorDedicado({
                 if (isPdf && documentoAtivo.pdfDataUrl) window.open(documentoAtivo.pdfDataUrl, '_blank');
                 else if (pages[currentPage - 1]) window.open(pages[currentPage - 1], '_blank');
               }}
-              className="hidden sm:inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 text-[11px] font-semibold text-slate-300 hover:bg-white/10 transition cursor-pointer"
+              className="hidden sm:inline-flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/15 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 transition cursor-pointer"
               title="Abrir em nova guia"
             >
-              <ExternalLink className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+              <ExternalLink className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
               <span className="hidden 2xl:inline">Nova Guia</span>
             </button>
           )}
@@ -2401,10 +2401,10 @@ export function VisualizadorDedicado({
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 text-[11px] font-semibold text-slate-300 hover:bg-white/10 transition cursor-pointer"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/15 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 transition cursor-pointer"
               title="Baixar cópia oficial"
             >
-              <Download className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+              <Download className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
               <span className="hidden 2xl:inline">Baixar</span>
             </button>
           )}
@@ -2413,10 +2413,10 @@ export function VisualizadorDedicado({
             <button
               type="button"
               onClick={() => handlePrint()}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 text-[11px] font-semibold text-slate-300 hover:bg-white/10 transition cursor-pointer"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/15 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 transition cursor-pointer"
               title="Imprimir visualização oficial"
             >
-              <Printer className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+              <Printer className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
               <span className="hidden 2xl:inline">Imprimir</span>
             </button>
           )}
@@ -2424,7 +2424,7 @@ export function VisualizadorDedicado({
           <button
             type="button"
             onClick={() => void alternarTelaCheia()}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-white/15 bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 transition cursor-pointer"
             title={isFullScreen ? 'Sair da tela cheia' : 'Tela cheia'}
           >
             {isFullScreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -2439,16 +2439,16 @@ export function VisualizadorDedicado({
                 aria-haspopup="menu"
                 aria-expanded={menuContaAberto}
                 title={usuarioAtual?.nome ? `${usuarioAtual.nome} • Conta e Sair` : 'Conta e Sair'}
-                className="h-7 px-2 rounded-md border border-white/15 bg-slate-900/90 hover:bg-slate-800 text-[11px] font-semibold text-slate-200 inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+                className="h-7 px-2 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-800 dark:border-white/15 dark:bg-slate-900/90 dark:hover:bg-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
               >
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-cyan-500/40 bg-cyan-950/80 text-[9px] font-bold text-cyan-200 shrink-0">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-cyan-300 bg-cyan-50 text-[9px] font-bold text-cyan-800 dark:border-cyan-500/40 dark:bg-cyan-950/80 dark:text-cyan-200 shrink-0">
                   {obterIniciaisUsuario(usuarioAtual?.nome)}
                 </span>
                 <span className="hidden sm:inline max-w-[90px] truncate">
                   {(usuarioAtual?.nome || 'Conta').trim().split(/\s+/)[0]}
                 </span>
                 <ChevronDown
-                  className={`h-3 w-3 text-slate-400 transition-transform ${menuContaAberto ? 'rotate-180' : ''}`}
+                  className={`h-3 w-3 text-slate-500 dark:text-slate-400 transition-transform ${menuContaAberto ? 'rotate-180' : ''}`}
                 />
               </button>
 
@@ -2456,22 +2456,22 @@ export function VisualizadorDedicado({
                 <div
                   role="menu"
                   aria-label="Conta e sessão do usuário"
-                  className="absolute right-0 top-full z-[150] mt-1 w-60 rounded-xl border border-white/15 bg-[#0B1020] p-2 text-xs text-slate-200 shadow-2xl"
+                  className="absolute right-0 top-full z-[150] mt-1 w-60 rounded-xl border border-slate-200 bg-white p-2 text-xs text-slate-800 shadow-xl dark:border-white/15 dark:bg-[#0B1020] dark:text-slate-200 dark:shadow-2xl"
                 >
-                  <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-slate-300">
-                    <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
+                    <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
                     <span className="truncate">7º RI São Paulo</span>
                   </div>
 
-                  <div className="mb-1.5 border-b border-white/10 px-2.5 pb-2">
-                    <p className="truncate text-xs font-semibold text-slate-100">
+                  <div className="mb-1.5 border-b border-slate-200 dark:border-white/10 px-2.5 pb-2">
+                    <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                       {usuarioAtual?.nome || 'Usuário'}
                     </p>
                     {usuarioAtual?.email && (
-                      <p className="mt-0.5 truncate text-[10px] text-slate-400">{usuarioAtual.email}</p>
+                      <p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-slate-400">{usuarioAtual.email}</p>
                     )}
                     <div className="mt-1">
-                      <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-300">
+                      <span className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
                         {usuarioAtual?.role || 'USER'}
                       </span>
                     </div>
@@ -2481,9 +2481,9 @@ export function VisualizadorDedicado({
                     href="/minha-conta"
                     role="menuitem"
                     onClick={() => setMenuContaAberto(false)}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-200 transition hover:bg-white/[0.06] hover:text-white"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-white/[0.06] dark:hover:text-white"
                   >
-                    <User className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                    <User className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                     <span>Minha Conta</span>
                   </Link>
 
@@ -2491,7 +2491,7 @@ export function VisualizadorDedicado({
                     <button
                       type="submit"
                       role="menuitem"
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-rose-400 transition hover:bg-rose-500/10 hover:text-rose-300"
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
                     >
                       <LogOut className="h-3.5 w-3.5 shrink-0" />
                       <span>Sair</span>
@@ -2505,11 +2505,11 @@ export function VisualizadorDedicado({
       </div>
 
       {/* 3. CORPO CENTRAL: PAINEL LATERAL + CANVAS SIPLAN */}
-      <div className="flex-1 flex overflow-hidden bg-slate-950/80 relative">
+      <div className="flex-1 flex overflow-hidden bg-slate-100 dark:bg-slate-950/80 relative">
         {/* Backdrop mobile quando o painel lateral está aberto */}
         {sidebarOpen && !exibindoExplorador && (
           <div
-            className="fixed inset-0 z-20 bg-black/55 md:hidden"
+            className="fixed inset-0 z-20 bg-black/45 md:hidden"
             onClick={() => setSidebarOpen(false)}
             aria-hidden="true"
           />
@@ -2517,17 +2517,17 @@ export function VisualizadorDedicado({
 
         {/* PAINEL LATERAL COM 3 ABAS: Miniaturas | Arquivos | Metadados */}
         {sidebarOpen && !exibindoExplorador && (
-          <div className="absolute inset-y-0 left-0 z-30 w-[84vw] max-w-[280px] shadow-2xl md:static md:z-auto md:w-[260px] md:max-w-none md:shadow-none border-r border-white/10 bg-[#0B1020] md:bg-[#0B1020]/95 flex flex-col shrink-0">
+          <div className="absolute inset-y-0 left-0 z-30 w-[84vw] max-w-[280px] shadow-2xl md:static md:z-auto md:w-[260px] md:max-w-none md:shadow-none border-r border-slate-200 bg-white dark:border-white/10 dark:bg-[#0B1020] dark:md:bg-[#0B1020]/95 flex flex-col shrink-0">
             {/* Abas do Painel */}
-            <div className="p-2 border-b border-white/10 bg-[#080D1A]">
-              <div className="grid grid-cols-3 gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[11px] font-semibold">
+            <div className="p-2 border-b border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-[#080D1A]">
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200 dark:bg-slate-950 dark:border-slate-600/80 text-[11px] font-semibold">
                 <button
                   type="button"
                   onClick={() => setSidebarTab('miniaturas')}
                   className={`py-1 text-center rounded transition ${
                     sidebarTab === 'miniaturas'
-                      ? 'bg-slate-800 text-cyan-300 border border-cyan-500/40 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-cyan-700 border border-cyan-300 shadow-xs dark:bg-slate-800 dark:text-cyan-300 dark:border-cyan-500/40 dark:shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
                   Miniaturas
@@ -2537,8 +2537,8 @@ export function VisualizadorDedicado({
                   onClick={() => setSidebarTab('arquivos')}
                   className={`py-1 text-center rounded transition ${
                     sidebarTab === 'arquivos'
-                      ? 'bg-slate-800 text-cyan-300 border border-cyan-500/40 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-cyan-700 border border-cyan-300 shadow-xs dark:bg-slate-800 dark:text-cyan-300 dark:border-cyan-500/40 dark:shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
                   Explorador
@@ -2548,8 +2548,8 @@ export function VisualizadorDedicado({
                   onClick={() => setSidebarTab('metadados')}
                   className={`py-1 text-center rounded transition ${
                     sidebarTab === 'metadados'
-                      ? 'bg-slate-800 text-cyan-300 border border-cyan-500/40 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-cyan-700 border border-cyan-300 shadow-xs dark:bg-slate-800 dark:text-cyan-300 dark:border-cyan-500/40 dark:shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
                   Metadados
@@ -2562,19 +2562,19 @@ export function VisualizadorDedicado({
               <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1.5">
                 {isKenOrTif && pages.length > 0 ? (
                   <>
-                    <div className="flex items-center justify-between rounded-lg border border-slate-800/80 bg-slate-900/40 px-2 py-1 text-xs text-slate-300">
+                    <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 dark:border-slate-800/80 dark:bg-slate-900/40 dark:text-slate-300">
                       <button
                         type="button"
                         onClick={() => setImprimirTodas(c => !c)}
-                        className="flex items-center gap-1.5 text-[11px] hover:text-white transition"
+                        className="flex items-center gap-1.5 text-[11px] hover:text-slate-900 dark:hover:text-white transition"
                       >
-                        {imprimirTodas ? <CheckSquare className="h-3.5 w-3.5 text-amber-400" /> : <Square className="h-3.5 w-3.5 text-slate-500" />}
+                        {imprimirTodas ? <CheckSquare className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" /> : <Square className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />}
                         <span>Imprimir todas as fichas</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handlePrint(imprimirTodas)}
-                        className="p-1 text-slate-400 hover:text-amber-300 transition"
+                        className="p-1 text-slate-500 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-300 transition"
                         title="Imprimir"
                       >
                         <Printer className="h-3.5 w-3.5" />
@@ -2593,8 +2593,8 @@ export function VisualizadorDedicado({
                             onClick={() => mudarPagina(pageNum)}
                             className={`group relative cursor-pointer rounded-xl border p-1.5 transition-all ${
                               isSelected
-                                ? 'border-amber-500 bg-amber-950/40 shadow-lg shadow-amber-950/50 ring-1 ring-amber-500/40'
-                                : 'border-slate-800/80 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-900/80'
+                                ? 'border-amber-500 bg-amber-50 shadow-sm ring-1 ring-amber-400/50 dark:bg-amber-950/40 dark:shadow-lg dark:shadow-amber-950/50 dark:ring-amber-500/40'
+                                : 'border-slate-200 bg-slate-50 hover:border-slate-400 hover:bg-slate-100 dark:border-slate-800/80 dark:bg-slate-900/40 dark:hover:border-slate-700 dark:hover:bg-slate-900/80'
                             }`}
                           >
                             <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-white shadow-inner flex items-center justify-center">
@@ -2611,12 +2611,12 @@ export function VisualizadorDedicado({
                                 </div>
                               )}
                               {/* Badge Bordô Siplan Image */}
-                              <div className="absolute bottom-1 right-1 rounded bg-[#8B1E1E] px-1.5 py-0.5 font-mono text-[10px] font-black text-white shadow-md border border-white/20">
+                              <div data-theme-surface="dark-locked" className="absolute bottom-1 right-1 rounded bg-[#8B1E1E] px-1.5 py-0.5 font-mono text-[10px] font-black text-white shadow-md border border-white/20">
                                 {ficha.codigo}
                               </div>
                             </div>
                             <div className="mt-1.5 flex items-center justify-between text-xs">
-                              <span className={`font-semibold ${isSelected ? 'text-amber-300' : 'text-slate-300 group-hover:text-white'}`}>
+                              <span className={`font-semibold ${isSelected ? 'text-amber-800 dark:text-amber-300' : 'text-slate-700 group-hover:text-slate-900 dark:text-slate-300 dark:group-hover:text-white'}`}>
                                 {ficha.descricao}
                               </span>
                               <span className="font-mono text-[10px] text-slate-500">Fl. {pageNum}</span>
@@ -2627,8 +2627,8 @@ export function VisualizadorDedicado({
                     </div>
                   </>
                 ) : (
-                  <div className="p-4 text-center text-xs text-slate-400 space-y-2">
-                    <FileText className="h-8 w-8 mx-auto text-slate-600" />
+                  <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-2">
+                    <FileText className="h-8 w-8 mx-auto text-slate-400 dark:text-slate-600" />
                     <p>Miniaturas disponíveis para imagens digitalizadas (.KEN / TIFF).</p>
                     <p className="text-[11px] text-slate-500">Abra uma matrícula do Livro 2 para folhear as fichas.</p>
                   </div>
@@ -2662,18 +2662,18 @@ export function VisualizadorDedicado({
                     title={`Abrir ${file.name}`}
                     className={`w-full text-left px-2 py-1.5 rounded-lg border text-xs transition ${
                       isSel
-                        ? 'border-amber-500 bg-amber-950/40 text-white'
-                        : 'border-transparent hover:bg-slate-900 hover:border-slate-700 text-slate-300'
+                        ? 'border-amber-400 bg-amber-50 text-slate-900 dark:border-amber-500 dark:bg-amber-950/40 dark:text-white'
+                        : 'border-transparent hover:bg-slate-100 hover:border-slate-200 text-slate-700 dark:hover:bg-slate-900 dark:hover:border-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <span
                         className={`shrink-0 w-9 text-center py-0.5 rounded font-mono text-[9px] font-black uppercase ${
                           isK
-                            ? 'bg-amber-900 text-amber-300 border border-amber-600/50'
+                            ? 'bg-amber-50 text-amber-800 border border-amber-300 dark:bg-amber-900 dark:text-amber-300 dark:border-amber-600/50'
                             : isP
-                            ? 'bg-rose-900 text-rose-300 border border-rose-600/50'
-                            : 'bg-sky-900 text-sky-300 border border-sky-600/50'
+                            ? 'bg-rose-50 text-rose-800 border border-rose-300 dark:bg-rose-900 dark:text-rose-300 dark:border-rose-600/50'
+                            : 'bg-sky-50 text-sky-800 border border-sky-300 dark:bg-sky-900 dark:text-sky-300 dark:border-sky-600/50'
                         }`}
                       >
                         {file.name.split('.').pop() || 'ARQ'}
@@ -2699,16 +2699,16 @@ export function VisualizadorDedicado({
               return (
                 <div className="flex-1 min-h-0 flex flex-col">
                   {/* Barra de navegação + seletor VOL1 / IMAGENS / DEP + favoritos */}
-                  <div className="p-2 border-b border-white/10 space-y-1.5">
+                  <div className="p-2 border-b border-slate-200 dark:border-white/10 space-y-1.5">
                     {/* Seletor rápido de pasta: Todas | VOL1 | IMAGENS | DEP */}
-                    <div className="grid grid-cols-4 gap-1 rounded-lg border border-white/10 bg-slate-950 p-0.5 text-[10px] font-bold">
+                    <div className="grid grid-cols-4 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-white/10 dark:bg-slate-950 text-[10px] font-bold">
                       <button
                         type="button"
                         onClick={irParaAcervo}
                         className={`rounded py-1 text-center transition ${
                           !pastaAtual
-                            ? 'bg-cyan-950/90 text-cyan-300 border border-cyan-500/40'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-cyan-50 text-cyan-800 border border-cyan-300 dark:bg-cyan-950/90 dark:text-cyan-300 dark:border-cyan-500/40'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                         }`}
                         title="Todas as pastas (VOL1, IMAGENS e DEP)"
                       >
@@ -2723,8 +2723,8 @@ export function VisualizadorDedicado({
                             onClick={() => abrirPasta(u.id, '')}
                             className={`rounded py-1 text-center transition ${
                               ativo
-                                ? 'bg-amber-950/90 text-amber-300 border border-amber-500/50'
-                                : 'text-slate-400 hover:text-white'
+                                ? 'bg-amber-50 text-amber-800 border border-amber-300 dark:bg-amber-950/90 dark:text-amber-300 dark:border-amber-500/50'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                             }`}
                             title={`Selecionar ${u.rotulo}`}
                           >
@@ -2741,7 +2741,7 @@ export function VisualizadorDedicado({
                         disabled={!pastaAtual}
                         title="Subir um nível"
                         aria-label="Subir um nível"
-                        className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 transition disabled:opacity-40"
+                        className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white dark:hover:border-slate-600 transition disabled:opacity-40"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
                       </button>
@@ -2751,29 +2751,29 @@ export function VisualizadorDedicado({
                         disabled={!pastaAtual || carregandoPasta}
                         title="Atualizar pasta"
                         aria-label="Atualizar pasta"
-                        className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-600 transition disabled:opacity-40"
+                        className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white dark:hover:border-slate-600 transition disabled:opacity-40"
                       >
                         <RefreshCw className={`h-3.5 w-3.5 ${carregandoPasta ? 'animate-spin' : ''}`} />
                       </button>
                       <nav
                         aria-label="Caminho da pasta"
-                        className="flex-1 min-w-0 h-7 flex items-center gap-0.5 overflow-x-auto rounded-lg border border-white/10 bg-slate-950 px-1.5 font-mono text-[10px] whitespace-nowrap"
+                        className="flex-1 min-w-0 h-7 flex items-center gap-0.5 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-1.5 font-mono text-[10px] whitespace-nowrap dark:border-white/10 dark:bg-slate-950"
                       >
                         <button
                           type="button"
                           onClick={irParaAcervo}
-                          className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-slate-400 hover:bg-slate-800 hover:text-white transition"
+                          className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white transition"
                         >
-                          <HardDrive className="h-3 w-3 text-amber-400" />
+                          <HardDrive className="h-3 w-3 text-amber-600 dark:text-amber-400" />
                           Acervo
                         </button>
                         {raizAtual && pastaAtual && (
                           <>
-                            <ChevronRight className="h-3 w-3 shrink-0 text-slate-600" />
+                            <ChevronRight className="h-3 w-3 shrink-0 text-slate-400 dark:text-slate-600" />
                             <button
                               type="button"
                               onClick={() => abrirPasta(pastaAtual.rootId, '')}
-                              className="rounded px-1 py-0.5 text-slate-300 hover:bg-slate-800 hover:text-white transition"
+                              className="rounded px-1 py-0.5 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white transition"
                             >
                               {raizAtual.caminho}
                             </button>
@@ -2781,12 +2781,12 @@ export function VisualizadorDedicado({
                         )}
                         {pastaAtual && segmentos.map((seg, i) => (
                           <React.Fragment key={`${i}-${seg}`}>
-                            <ChevronRight className="h-3 w-3 shrink-0 text-slate-600" />
+                            <ChevronRight className="h-3 w-3 shrink-0 text-slate-400 dark:text-slate-600" />
                             <button
                               type="button"
                               onClick={() => abrirPasta(pastaAtual.rootId, segmentos.slice(0, i + 1).join('\\'))}
-                              className={`rounded px-1 py-0.5 transition hover:bg-slate-800 hover:text-white ${
-                                i === segmentos.length - 1 ? 'text-amber-300 font-semibold' : 'text-slate-300'
+                              className={`rounded px-1 py-0.5 transition hover:bg-slate-200/70 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white ${
+                                i === segmentos.length - 1 ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-slate-700 dark:text-slate-300'
                               }`}
                             >
                               {seg}
@@ -2802,8 +2802,8 @@ export function VisualizadorDedicado({
                           aria-label={pastaAtualFavorita ? 'Retirar pasta atual dos Favoritos' : 'Colocar pasta atual nos Favoritos'}
                           className={`h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-lg border transition ${
                             pastaAtualFavorita
-                              ? 'border-amber-500/60 bg-amber-950/70 text-amber-400'
-                              : 'border-white/10 bg-slate-900 text-slate-400 hover:border-amber-500/40 hover:text-amber-300'
+                              ? 'border-amber-300 bg-amber-50 text-amber-500 dark:border-amber-500/60 dark:bg-amber-950/70 dark:text-amber-400'
+                              : 'border-slate-300 bg-white text-slate-400 hover:border-amber-400 hover:text-amber-600 dark:border-white/10 dark:bg-slate-900 dark:hover:border-amber-500/40 dark:hover:text-amber-300'
                           }`}
                         >
                           <Star className={`h-3.5 w-3.5 ${pastaAtualFavorita ? 'fill-amber-400' : ''}`} />
@@ -2814,7 +2814,7 @@ export function VisualizadorDedicado({
                     {/* Filtro instantâneo da pasta / pesquisa nas subpastas */}
                     <div className="flex gap-1.5">
                       <div className="relative flex-1">
-                        <Search className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
+                        <Search className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                         <input
                           type="text"
                           value={filtroPasta}
@@ -2822,14 +2822,14 @@ export function VisualizadorDedicado({
                           onKeyDown={e => e.key === 'Enter' && executarPesquisa()}
                           placeholder={pastaAtual ? 'Filtrar/pesquisar nesta pasta…' : 'Pesquisar no acervo…'}
                           aria-label="Filtrar ou pesquisar arquivos"
-                          className="w-full h-8 rounded-lg border border-white/15 bg-slate-900 pl-7 pr-7 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                          className="w-full h-8 rounded-lg border border-slate-300 bg-white pl-7 pr-7 text-xs text-slate-900 placeholder:text-slate-400 dark:border-white/15 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         />
                         {filtroPasta && (
                           <button
                             type="button"
                             onClick={() => { setFiltroPasta(''); setResultadosBusca(null); setTermoDestaque(''); }}
                             aria-label="Limpar filtro"
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 hover:text-white"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 hover:text-slate-900 dark:hover:text-white"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -2840,21 +2840,21 @@ export function VisualizadorDedicado({
                         onClick={executarPesquisa}
                         disabled={isSearching || filtroPasta.trim().length < 2}
                         title={pastaAtual ? 'Pesquisar nesta pasta e em todas as subpastas' : 'Pesquisar em todas as pastas do acervo'}
-                        className="px-2.5 h-8 rounded-lg border border-amber-500/40 bg-amber-700 hover:bg-amber-600 text-xs font-semibold text-white transition disabled:opacity-50"
+                        className="px-2.5 h-8 rounded-lg border border-amber-500/40 bg-amber-600 hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-600 text-xs font-semibold text-white transition disabled:opacity-50"
                       >
                         {isSearching ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : 'Pesquisar'}
                       </button>
                     </div>
                     <p className="text-[10px] text-slate-500 truncate" title={caminhoExibicao}>
-                      Pesquisa em: <span className="font-mono text-slate-400">{caminhoExibicao}</span>
+                      Pesquisa em: <span className="font-mono text-slate-700 dark:text-slate-400">{caminhoExibicao}</span>
                     </p>
 
                     {/* Atalhos rápidos de Pastas Favoritas no painel lateral */}
                     {pastasFavoritas.length > 0 && (
                       <div className="pt-0.5 space-y-1">
                         <div className="flex items-center justify-between text-[10px]">
-                          <span className="inline-flex items-center gap-1 font-semibold text-amber-300/90">
-                            <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />
+                          <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300/90">
+                            <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-500 dark:text-amber-400" />
                             Favoritos
                           </span>
                         </div>
@@ -2868,15 +2868,15 @@ export function VisualizadorDedicado({
                                 key={`sb-fav-${fav.id}`}
                                 className={`inline-flex items-center rounded-md border text-[10px] transition ${
                                   ativo
-                                    ? 'border-amber-400/70 bg-amber-950/80 text-amber-100'
-                                    : 'border-white/10 bg-slate-900/90 text-slate-300 hover:border-amber-500/40'
+                                    ? 'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-400/70 dark:bg-amber-950/80 dark:text-amber-100'
+                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-400 dark:border-white/10 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:border-amber-500/40'
                                 }`}
                               >
                                 <button
                                   type="button"
                                   onClick={() => abrirPasta(fav.rootId, fav.relativePath)}
                                   title={fav.caminhoExibicao}
-                                  className="px-1.5 py-0.5 truncate max-w-[130px] hover:text-white"
+                                  className="px-1.5 py-0.5 truncate max-w-[130px] hover:text-slate-900 dark:hover:text-white"
                                 >
                                   {fav.rotulo}
                                 </button>
@@ -2884,7 +2884,7 @@ export function VisualizadorDedicado({
                                   type="button"
                                   onClick={e => toggleFavorito(fav.rootId, fav.relativePath, fav.rotulo, e)}
                                   title={`Retirar "${fav.rotulo}" dos favoritos`}
-                                  className="px-1 py-0.5 text-amber-400 hover:text-rose-300 border-l border-white/10"
+                                  className="px-1 py-0.5 text-amber-500 hover:text-rose-600 dark:text-amber-400 dark:hover:text-rose-300 border-l border-slate-200 dark:border-white/10"
                                 >
                                   <Star className="h-2.5 w-2.5 fill-amber-400" />
                                 </button>
@@ -2899,13 +2899,13 @@ export function VisualizadorDedicado({
                   {/* Conteúdo da pasta */}
                   <div className="flex-1 overflow-y-auto p-2">
                     {erroPasta && (
-                      <div className="mb-2 flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-950/40 p-2.5 text-[11px] text-rose-200">
+                      <div className="mb-2 flex items-start gap-2 rounded-lg border border-rose-300 bg-rose-50 p-2.5 text-[11px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
                         <span className="flex-1">{erroPasta}</span>
                         {pastaAtual && !resultadosBusca && !listagem && (
                           <button
                             type="button"
                             onClick={() => abrirPasta(pastaAtual.rootId, pastaAtual.relativePath, true)}
-                            className="shrink-0 font-semibold text-rose-100 underline hover:text-white"
+                            className="shrink-0 font-semibold text-rose-900 underline hover:text-rose-700 dark:text-rose-100 dark:hover:text-white"
                           >
                             Tentar novamente
                           </button>
@@ -2917,19 +2917,19 @@ export function VisualizadorDedicado({
                       /* Resultado da pesquisa (pasta atual + subpastas) */
                       <div className="space-y-1">
                         <div className="flex items-center justify-between px-1 pb-1">
-                          <span className="text-[11px] font-semibold text-slate-300">
+                          <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                             {resultadosBusca.files.length} resultado(s) para “{resultadosBusca.termo}”
                           </span>
                           <button
                             type="button"
                             onClick={() => setResultadosBusca(null)}
-                            className="text-[10px] font-semibold text-amber-400 hover:underline"
+                            className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 hover:underline"
                           >
                             {pastaAtual ? 'Voltar à pasta' : 'Fechar'}
                           </button>
                         </div>
                         {resultadosBusca.parcial && (
-                          <p className="px-1 text-[10px] text-amber-300/80">Pesquisa parcial (limite de tempo ou de arquivos). Refine o termo.</p>
+                          <p className="px-1 text-[10px] text-amber-700 dark:text-amber-300/80">Pesquisa parcial (limite de tempo ou de arquivos). Refine o termo.</p>
                         )}
                         {resultadosBusca.ocultados > 0 && (
                           <p className="px-1 text-[10px] text-slate-500">
@@ -2955,15 +2955,15 @@ export function VisualizadorDedicado({
                               role="button"
                               tabIndex={0}
                               onKeyDown={e => e.key === 'Enter' && abrirPasta(r.id, '')}
-                              className="group w-full flex items-center gap-2 rounded-xl border border-white/10 bg-slate-900/60 p-2 text-left transition hover:border-amber-500/40 hover:bg-slate-900 cursor-pointer"
+                              className="group w-full flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-left transition hover:border-amber-400 hover:bg-amber-50/40 dark:border-white/10 dark:bg-slate-900/60 dark:hover:border-amber-500/40 dark:hover:bg-slate-900 cursor-pointer"
                             >
-                              <div className="h-8 w-8 shrink-0 rounded-lg bg-amber-500/10 text-amber-400 flex flex-col items-center justify-center">
+                              <div className="h-8 w-8 shrink-0 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 dark:border-transparent dark:bg-amber-500/10 dark:text-amber-400 flex flex-col items-center justify-center">
                                 <HardDrive className="h-3.5 w-3.5" />
                                 <span className="font-mono text-[8px] font-black">{r.sigla}</span>
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-slate-100 truncate">{r.rotulo}</p>
-                                <p className="font-mono text-[10px] text-slate-400 truncate">{r.caminho}</p>
+                                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">{r.rotulo}</p>
+                                <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate">{r.caminho}</p>
                               </div>
                               <button
                                 type="button"
@@ -2971,8 +2971,8 @@ export function VisualizadorDedicado({
                                 title={isFav ? 'Retirar dos favoritos' : 'Colocar nos favoritos'}
                                 className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md border transition ${
                                   isFav
-                                    ? 'border-amber-500/50 bg-amber-950/60 text-amber-400'
-                                    : 'border-white/10 bg-slate-950 text-slate-500 hover:text-amber-300'
+                                    ? 'border-amber-300 bg-amber-50 text-amber-500 dark:border-amber-500/50 dark:bg-amber-950/60 dark:text-amber-400'
+                                    : 'border-slate-200 bg-slate-50 text-slate-400 hover:text-amber-600 dark:border-white/10 dark:bg-slate-950 dark:text-slate-500 dark:hover:text-amber-300'
                                 }`}
                               >
                                 <Star className={`h-3 w-3 ${isFav ? 'fill-amber-400' : ''}`} />
@@ -2982,8 +2982,8 @@ export function VisualizadorDedicado({
                         })}
                       </div>
                     ) : carregandoPasta && !listagem ? (
-                      <div className="flex flex-col items-center justify-center gap-2 py-10 text-[11px] text-slate-400">
-                        <RefreshCw className="h-5 w-5 animate-spin text-amber-400" />
+                      <div className="flex flex-col items-center justify-center gap-2 py-10 text-[11px] text-slate-600 dark:text-slate-400">
+                        <RefreshCw className="h-5 w-5 animate-spin text-amber-500 dark:text-amber-400" />
                         Abrindo pasta no Connector…
                       </div>
                     ) : listagem ? (
@@ -3004,9 +3004,9 @@ export function VisualizadorDedicado({
                                 tabIndex={0}
                                 onKeyDown={e => e.key === 'Enter' && abrirPasta(pastaAtual.rootId, entrada.relativePath)}
                                 title={`Abrir pasta ${entrada.name}`}
-                                className="group w-full flex items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left text-xs text-slate-200 transition hover:bg-slate-900 hover:border-slate-700 cursor-pointer"
+                                className="group w-full flex items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left text-xs text-slate-800 transition hover:bg-slate-100 hover:border-slate-200 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:border-slate-700 cursor-pointer"
                               >
-                                <Folder className="h-4 w-4 shrink-0 text-amber-400 fill-amber-400/20" />
+                                <Folder className="h-4 w-4 shrink-0 text-amber-500 fill-amber-400/20 dark:text-amber-400" />
                                 <span className="truncate flex-1">{entrada.name}</span>
                                 <button
                                   type="button"
@@ -3014,8 +3014,8 @@ export function VisualizadorDedicado({
                                   title={dirFav ? `Retirar "${entrada.name}" dos favoritos` : `Favoritar "${entrada.name}"`}
                                   className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded border transition ${
                                     dirFav
-                                      ? 'border-amber-500/50 bg-amber-950/60 text-amber-400 opacity-100'
-                                      : 'border-transparent text-slate-500 opacity-60 group-hover:opacity-100 hover:text-amber-300'
+                                      ? 'border-amber-300 bg-amber-50 text-amber-500 opacity-100 dark:border-amber-500/50 dark:bg-amber-950/60 dark:text-amber-400'
+                                      : 'border-transparent text-slate-400 opacity-60 group-hover:opacity-100 hover:text-amber-600 dark:text-slate-500 dark:hover:text-amber-300'
                                   }`}
                                 >
                                   <Star className={`h-3 w-3 ${dirFav ? 'fill-amber-400' : ''}`} />
@@ -3039,7 +3039,7 @@ export function VisualizadorDedicado({
 
                   {/* Barra de status */}
                   {pastaAtual && listagem && !resultadosBusca && (
-                    <div className="border-t border-white/10 px-3 py-1.5 text-[10px] text-slate-500">
+                    <div className="border-t border-slate-200 dark:border-white/10 px-3 py-1.5 text-[10px] text-slate-500">
                       {qtdPastas.toLocaleString('pt-BR')} pasta(s) • {qtdArquivos.toLocaleString('pt-BR')} arquivo(s)
                       {listagem.truncated && ` • exibindo os primeiros ${listagem.entries.length.toLocaleString('pt-BR')} de ${listagem.total.toLocaleString('pt-BR')}`}
                     </div>
@@ -3051,9 +3051,9 @@ export function VisualizadorDedicado({
             {/* ABA 3: METADADOS TÉCNICOS */}
             {sidebarTab === 'metadados' && (
               <div className="flex-1 overflow-y-auto p-2.5 text-[11px] space-y-2 font-mono">
-                <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2 space-y-1.5">
-                  <p className="text-amber-400 font-bold text-[10px] uppercase tracking-wider">Identificação do Acervo</p>
-                  <div className="space-y-1 text-slate-300 text-[11px] break-all">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-1.5 dark:border-slate-800 dark:bg-slate-900/60">
+                  <p className="text-amber-700 dark:text-amber-400 font-bold text-[10px] uppercase tracking-wider">Identificação do Acervo</p>
+                  <div className="space-y-1 text-slate-700 dark:text-slate-300 text-[11px] break-all">
                     <div><span className="text-slate-500">Serventia:</span> 7º Oficial de Registro de Imóveis de SP</div>
                     <div><span className="text-slate-500">Sessão / Origem:</span> {sessaoRotulo}</div>
                     <div><span className="text-slate-500">Arquivo:</span> {documentoAtivo?.fileName || '-'}</div>
@@ -3062,9 +3062,9 @@ export function VisualizadorDedicado({
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2 space-y-1.5">
-                  <p className="text-amber-400 font-bold text-[10px] uppercase tracking-wider">Especificações Técnicas</p>
-                  <div className="space-y-1 text-slate-300 text-[11px]">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-1.5 dark:border-slate-800 dark:bg-slate-900/60">
+                  <p className="text-amber-700 dark:text-amber-400 font-bold text-[10px] uppercase tracking-wider">Especificações Técnicas</p>
+                  <div className="space-y-1 text-slate-700 dark:text-slate-300 text-[11px]">
                     <div><span className="text-slate-500">Formato:</span> {(ext || 'N/D').toUpperCase()}</div>
                     {isKenOrTif ? (
                       <>
@@ -3086,7 +3086,7 @@ export function VisualizadorDedicado({
         {/* CANVAS PRINCIPAL DE VISUALIZAÇÃO */}
         <div className="flex-1 flex flex-col overflow-hidden relative">
           {!exploradorAberto && documentoAtivo && !isLoadingDoc && !errorMessage && (
-            <div className="min-h-[34px] px-2.5 py-1 bg-[#080D1A] border-b border-white/10 flex flex-wrap items-center gap-2 shrink-0 text-[11px]">
+            <div className="min-h-[34px] px-2.5 py-1 bg-slate-50 border-b border-slate-200 dark:bg-[#080D1A] dark:border-white/10 flex flex-wrap items-center gap-2 shrink-0 text-[11px]">
               <div className="relative flex items-center">
                 <Search className="pointer-events-none absolute left-2 h-3 w-3 text-slate-400" />
                 <input
@@ -3100,7 +3100,7 @@ export function VisualizadorDedicado({
                   }}
                   placeholder="Destacar no documento…"
                   aria-label="Destacar informação no documento"
-                  className="h-6 w-44 sm:w-52 rounded border border-white/15 bg-slate-900 pl-6 pr-6 text-[11px] text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                  className="h-6 w-44 sm:w-52 rounded border border-slate-300 bg-white pl-6 pr-6 text-[11px] text-slate-900 placeholder:text-slate-400 dark:border-white/15 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-400"
                 />
                 {termoDestaque && (
                   <button
@@ -3110,7 +3110,7 @@ export function VisualizadorDedicado({
                       setIndiceOcorrenciaAtiva(0);
                     }}
                     aria-label="Limpar destaque"
-                    className="absolute right-1 rounded p-0.5 text-slate-400 hover:text-white cursor-pointer"
+                    className="absolute right-1 rounded p-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -3121,14 +3121,14 @@ export function VisualizadorDedicado({
                 <>
                   {resumoDestaque.total > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
-                      <div className="inline-flex items-center rounded border border-amber-500/40 bg-amber-950/50 text-amber-200 px-1 py-0.5 gap-0.5 shrink-0">
+                      <div className="inline-flex items-center rounded border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200 px-1 py-0.5 gap-0.5 shrink-0">
                         <span className="px-1 font-semibold">
                           {resumoDestaque.total} {resumoDestaque.total === 1 ? 'ocorrência' : 'ocorrências'}
                         </span>
                         <button
                           type="button"
                           onClick={() => irParaOcorrencia(idxOcorrenciaSegura - 1)}
-                          className="p-0.5 rounded hover:bg-amber-500/20 text-amber-300 cursor-pointer"
+                          className="p-0.5 rounded hover:bg-amber-200/70 text-amber-700 dark:hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
                           title="Ocorrência anterior"
                           aria-label="Ocorrência anterior"
                         >
@@ -3140,7 +3140,7 @@ export function VisualizadorDedicado({
                         <button
                           type="button"
                           onClick={() => irParaOcorrencia(idxOcorrenciaSegura + 1)}
-                          className="p-0.5 rounded hover:bg-amber-500/20 text-amber-300 cursor-pointer"
+                          className="p-0.5 rounded hover:bg-amber-200/70 text-amber-700 dark:hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
                           title="Próxima ocorrência"
                           aria-label="Próxima ocorrência"
                         >
@@ -3159,14 +3159,14 @@ export function VisualizadorDedicado({
                               onClick={() => irParaPaginaComOcorrencia(pInfo.page)}
                               className={`shrink-0 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] transition cursor-pointer ${
                                 ativa
-                                  ? 'border-amber-400 bg-amber-500/25 text-amber-100 font-bold shadow-sm'
-                                  : 'border-white/15 bg-slate-900 text-slate-300 hover:border-amber-400/50 hover:text-amber-200'
+                                  ? 'border-amber-400 bg-amber-100 text-amber-900 font-bold shadow-xs dark:bg-amber-500/25 dark:text-amber-100 dark:shadow-sm'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:border-amber-400 hover:text-amber-800 dark:border-white/15 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-amber-400/50 dark:hover:text-amber-200'
                               }`}
                               title={`Ir para Página ${pInfo.page} (Ficha ${fichaCodigo})`}
                             >
                               <span>Pág. {pInfo.page} ({fichaCodigo})</span>
                               {pInfo.count > 1 && (
-                                <span className="text-amber-300">×{pInfo.count}</span>
+                                <span className="text-amber-700 dark:text-amber-300">×{pInfo.count}</span>
                               )}
                             </button>
                           );
@@ -3178,8 +3178,8 @@ export function VisualizadorDedicado({
                         onClick={() => setDestaqueVisivel(v => !v)}
                         className={`ml-auto shrink-0 inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
                           destaqueVisivel
-                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                            : 'border-white/15 bg-slate-900 text-slate-400 hover:text-white'
+                            ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25'
+                            : 'border-slate-300 bg-white text-slate-600 hover:text-slate-900 dark:border-white/15 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-white'
                         }`}
                         title={destaqueVisivel ? 'Ocultar marcações na imagem' : 'Mostrar marcações na imagem'}
                       >
@@ -3190,7 +3190,7 @@ export function VisualizadorDedicado({
                   )}
 
                   {ocrProgresso && (
-                    <span className="inline-flex items-center gap-1 text-[10px] text-cyan-300/90 font-mono">
+                    <span className="inline-flex items-center gap-1 text-[10px] text-cyan-700 dark:text-cyan-300/90 font-mono">
                       <Loader2 className="h-3 w-3 animate-spin" />
                       <span>
                         Lendo pág. {Math.min(ocrProgresso.lidas + 1, ocrProgresso.total)}/{ocrProgresso.total}…
@@ -3199,7 +3199,7 @@ export function VisualizadorDedicado({
                   )}
 
                   {ocrConcluido && !ocrProgresso && temTermoDestaqueValido && resumoDestaque.total === 0 && (
-                    <span className="text-[10px] text-slate-400">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">
                       Não encontrado nas {totalPages} página(s).
                     </span>
                   )}
@@ -3207,13 +3207,13 @@ export function VisualizadorDedicado({
               )}
 
               {isDoc && temTermoDestaqueValido && (
-                <span className="text-[10px] font-medium text-amber-200">
+                <span className="text-[10px] font-medium text-amber-800 dark:text-amber-200">
                   {htmlDocProcessado.total} {htmlDocProcessado.total === 1 ? 'ocorrência destacada' : 'ocorrências destacadas'} no texto
                 </span>
               )}
 
               {isPdf && temTermoDestaqueValido && (
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">
                   Busca enviada ao leitor de PDF (“{termoDestaque.trim()}”) • Use Ctrl+F no leitor se necessário
                 </span>
               )}
@@ -3223,15 +3223,15 @@ export function VisualizadorDedicado({
           {exploradorAberto ? (
             renderExploradorPrincipal()
           ) : isLoadingDoc ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 bg-slate-950">
-              <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900/90 p-6 text-center shadow-2xl space-y-4">
-                <RefreshCw className="h-8 w-8 animate-spin text-amber-400 mx-auto" />
+            <div className="flex-1 flex flex-col items-center justify-center p-6 bg-slate-100 dark:bg-slate-950">
+              <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl dark:border-white/10 dark:bg-slate-900/90 dark:shadow-2xl space-y-4">
+                <RefreshCw className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400 mx-auto" />
                 <div className="space-y-1">
-                  <p className="text-sm text-slate-200 font-semibold">Carregando documento pelo conector...</p>
+                  <p className="text-sm text-slate-900 dark:text-slate-200 font-semibold">Carregando documento pelo conector...</p>
                   {arquivoAtivo?.name && (
-                    <p className="text-xs text-cyan-300 font-mono break-all">{arquivoAtivo.name}</p>
+                    <p className="text-xs text-cyan-700 dark:text-cyan-300 font-mono break-all">{arquivoAtivo.name}</p>
                   )}
-                  <p className="text-[11px] text-slate-400 font-mono">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                     {progressoPdf && progressoPdf.total > 0
                       ? `Transferindo via HTTPS seguro • ${formatarTamanho(progressoPdf.recebido)} de ${formatarTamanho(progressoPdf.total)} (${Math.min(100, Math.round((progressoPdf.recebido / progressoPdf.total) * 100))}%)`
                       : 'Processando acervo oficial do 7º RI'}
@@ -3239,7 +3239,7 @@ export function VisualizadorDedicado({
                 </div>
 
                 {progressoPdf && progressoPdf.total > 0 && (
-                  <div className="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden border border-white/10">
+                  <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300 dark:border-white/10">
                     <div
                       className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-200"
                       style={{
@@ -3253,27 +3253,27 @@ export function VisualizadorDedicado({
                   <button
                     type="button"
                     onClick={cancelarCarregamentoDocumento}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-800/80 px-3.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 hover:text-white transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/15 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white transition cursor-pointer"
                   >
-                    <X className="h-3.5 w-3.5 text-slate-400" />
+                    <X className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
                     <span>Cancelar carregamento</span>
                   </button>
                 </div>
               </div>
             </div>
           ) : errorMessage && !documentoAtivo ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3 bg-slate-950">
-              <div className="p-3 rounded-full bg-rose-950/60 border border-rose-500/40 text-rose-400">
+            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3 bg-slate-100 dark:bg-slate-950">
+              <div className="p-3 rounded-full bg-rose-50 border border-rose-300 text-rose-600 dark:bg-rose-950/60 dark:border-rose-500/40 dark:text-rose-400">
                 <FileSearch className="h-8 w-8" />
               </div>
-              <h3 className="text-base font-bold text-slate-200">Não foi possível carregar o documento</h3>
-              <p className="text-xs text-slate-400 max-w-md">{errorMessage}</p>
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-200">Não foi possível carregar o documento</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md">{errorMessage}</p>
               <button
                 type="button"
                 onClick={() => arquivoAtivo && abrirDocumento(arquivoAtivo)}
-                className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/40 bg-slate-800 px-4 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-slate-700 hover:text-white transition shadow-sm"
+                className="inline-flex items-center gap-2 rounded-lg border border-cyan-300 bg-white px-4 py-1.5 text-xs font-semibold text-cyan-800 hover:bg-cyan-50 dark:border-cyan-500/40 dark:bg-slate-800 dark:text-cyan-300 dark:hover:bg-slate-700 dark:hover:text-white transition shadow-sm"
               >
-                <RefreshCw className="h-3.5 w-3.5 text-cyan-400" />
+                <RefreshCw className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span>Tentar Novamente</span>
               </button>
             </div>
@@ -3327,7 +3327,7 @@ export function VisualizadorDedicado({
                     onTouchStart={handleTouchStart}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={handleMouseUp}
-                    className="flex-1 overflow-auto flex items-center justify-center p-1 sm:p-1.5 bg-slate-950 select-none relative"
+                    className="flex-1 overflow-auto flex items-center justify-center p-1 sm:p-1.5 bg-slate-100 dark:bg-slate-950 select-none relative"
                     style={{
                       cursor: isPanning ? 'grabbing' : zoom > 100 ? 'grab' : 'default',
                     }}
@@ -3364,8 +3364,8 @@ export function VisualizadorDedicado({
                         </div>
                       </div>
                     ) : (
-                      <div className="flex flex-col items-center justify-center gap-2 text-xs text-slate-300">
-                        <Loader2 className="h-6 w-6 animate-spin text-amber-400" />
+                      <div className="flex flex-col items-center justify-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                        <Loader2 className="h-6 w-6 animate-spin text-amber-500 dark:text-amber-400" />
                         <span>Carregando imagem da Página {currentPage}…</span>
                       </div>
                     )}
@@ -3402,9 +3402,9 @@ export function VisualizadorDedicado({
             );
           })() : isPdf && documentoAtivo?.pdfDataUrl ? (
             /* CASO 2: VISUALIZADOR PDF INTERATIVO (Safari, Chrome, Edge, Firefox) */
-            <div className="flex-1 min-h-0 w-full flex flex-col bg-slate-900">
+            <div className="flex-1 min-h-0 w-full flex flex-col bg-slate-100 dark:bg-slate-900">
               {isIOSOrIPadOS() && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-slate-900 px-3 py-1.5 text-[11px] text-slate-300 shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 text-[11px] text-slate-700 dark:border-white/10 dark:bg-slate-900 dark:text-slate-300 shrink-0">
                   <span className="flex-1 min-w-0 leading-snug">
                     No iPad/iPhone (Safari), toque em &quot;Abrir PDF completo&quot; para navegar por todas as páginas.
                   </span>
@@ -3429,7 +3429,7 @@ export function VisualizadorDedicado({
             </div>
           ) : isDoc && documentoAtivo ? (
             /* CASO 3: MINUTA WORD (.DOCX / .DOC) EM FOLHA OFICIAL */
-            <div className="flex-1 overflow-y-auto p-2 sm:p-4 bg-slate-950">
+            <div className="flex-1 overflow-y-auto p-2 sm:p-4 bg-slate-100 dark:bg-slate-950">
               <div className="mx-auto max-w-4xl rounded-xl border border-slate-300 bg-white text-slate-900 shadow-xl p-4 sm:p-8 min-h-full">
                 <div className="text-center border-b border-slate-300 pb-4 mb-6">
                   <div className="flex items-center justify-center gap-2 text-slate-700 mb-1">
@@ -3445,6 +3445,7 @@ export function VisualizadorDedicado({
                     <div className="mt-3 flex items-center justify-center">
                       <button
                         type="button"
+                        data-theme-surface="dark-locked"
                         disabled={baixandoOriginal}
                         onClick={() => handleDownload()}
                         className="inline-flex items-center gap-1.5 rounded bg-[#0F3D6E] px-3 py-1.5 font-sans text-xs font-semibold text-white shadow transition hover:bg-[#174E8B] disabled:opacity-60 cursor-pointer"

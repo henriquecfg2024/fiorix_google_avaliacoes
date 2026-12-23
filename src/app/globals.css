@@ -784,6 +784,7 @@ html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0A0F1C]"]:not([data-the
 }
 
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0B1020]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0B101E]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0C111D]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0B1224]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0B0F1A]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
@@ -811,6 +812,7 @@ html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0c1427]"]:not([data-the
 }
 
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#080D1A]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#080C18]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#080d1a]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#090D17]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#090D1A]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
@@ -827,6 +829,13 @@ html.light [data-fiorix-shell="dashboard"] [class*="bg-slate-900"]:not([data-the
 html.light [data-fiorix-shell="dashboard"] [class*="bg-slate-950"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
   background-color: #f8fafc;
   border-color: #cbd5e1;
+}
+
+/* Campos de busca e formulário escuros no Tema Claro (preservando bordas de destaque) */
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#060C1C]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0A0F1D]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+  background-color: #ffffff;
+  color: #0f172a;
 }
 
 /* Gradientes de painel escuro (ex.: barra de filtros do Cartório Virtual e banners legados) */

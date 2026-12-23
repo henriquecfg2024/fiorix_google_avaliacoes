@@ -139,7 +139,8 @@ describe('Fase 4B (Parte 2) — Tema claro/escuro unificado e adoção do Kit UI
 
     const dashLayout = read('src/app/(dashboard)/layout.tsx');
     expect(dashLayout).toContain('data-fiorix-shell="dashboard"');
-    expect(dashLayout).toContain('data-theme-surface="dark-locked"');
+    expect(dashLayout).toContain('bg-slate-50 text-slate-900 dark:bg-[#070A12] dark:text-white');
+    expect(read('src/components/documental/VisualizadorDedicado.tsx')).toContain('data-theme-surface="dark-locked"');
 
     expect(read('src/components/layout/FiorixSidebar.tsx')).toContain('ThemeToggleButton');
     expect(read('src/components/layout/FiorixTopbar.tsx')).toContain('ThemeToggleButton');

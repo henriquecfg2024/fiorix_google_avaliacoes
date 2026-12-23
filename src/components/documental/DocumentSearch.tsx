@@ -2096,18 +2096,18 @@ export function DocumentSearch({
       <div className={fichaAberta ? 'hidden' : 'space-y-4'}>
       {modo === 'manifestacoes' && (
       /* Card Principal de Pesquisa + Pastas do Servidor — Mesma formatação visual, tamanhos, cores e identificações do Visualizador */
-      <div className="rounded-2xl border border-white/10 bg-[#0B1020] text-white shadow-2xl overflow-hidden">
+      <div className="rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm dark:border-white/10 dark:bg-[#0B1020] dark:text-white dark:shadow-2xl overflow-hidden">
         {/* Barra Superior de Identificação + Seletor do Servidor + Modo de Busca */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-slate-900/90 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 dark:border-white/10 dark:bg-slate-900/90 px-4 py-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-400 dark:border-cyan-500/30">
               <FileText className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
+              <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">
                 Pesquisa de Processos e Manifestações
               </h2>
-              <p className="text-[11px] text-slate-400 truncate">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
                 Selecione uma pasta ou pesquise uma matrícula / processo
               </p>
             </div>
@@ -2124,17 +2124,17 @@ export function DocumentSearch({
               disabled={busy || !!processandoAcao}
               title="Servidor do cartório"
               aria-label="Servidor do cartório"
-              className="h-8 min-w-0 max-w-[210px] rounded-lg border border-white/15 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
+              className="h-8 min-w-0 max-w-[210px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-cyan-500 focus:outline-none dark:border-white/15 dark:bg-slate-950 dark:text-slate-200"
             >
               {connectors.length === 0 ? (
-                <option value="" disabled className="bg-slate-950 text-slate-400">
+                <option value="" disabled className="bg-white text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                   Localizando servidores…
                 </option>
               ) : (
                 connectors.map(connector => {
                   const online = isConnectorOnline(connector);
                   return (
-                    <option key={connector.id} value={connector.id} className="bg-slate-950 text-white">
+                    <option key={connector.id} value={connector.id} className="bg-white text-slate-900 dark:bg-slate-950 dark:text-white">
                       {online ? '🟢' : '🔴'} {connector.name} {online ? '' : '(Sem sinal)'}
                     </option>
                   );
@@ -2143,7 +2143,7 @@ export function DocumentSearch({
             </select>
 
             {/* Abas: Busca Simples vs Busca Cruzada */}
-            <div className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-700/70 bg-slate-950 p-0.5" role="tablist" aria-label="Tipo de busca">
+            <div className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-600/70 dark:bg-slate-950" role="tablist" aria-label="Tipo de busca">
               <button
                 type="button"
                 role="tab"
@@ -2152,11 +2152,11 @@ export function DocumentSearch({
                 title="Busca simples"
                 className={`inline-flex h-full items-center gap-1 rounded-md px-2 sm:px-2.5 text-[11px] font-semibold transition ${
                   searchMode === 'simples'
-                    ? 'bg-cyan-950/80 text-cyan-200 border border-cyan-500/50 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-cyan-50 text-cyan-800 border border-cyan-300 shadow-xs dark:bg-cyan-950/80 dark:text-cyan-200 dark:border-cyan-500/50 dark:shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
-                <Search className={`h-3.5 w-3.5 ${searchMode === 'simples' ? 'text-cyan-400' : 'text-slate-400'}`} />
+                <Search className={`h-3.5 w-3.5 ${searchMode === 'simples' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>Simples</span>
               </button>
               <button
@@ -2167,11 +2167,11 @@ export function DocumentSearch({
                 title="Busca cruzada (multicritérios)"
                 className={`inline-flex h-full items-center gap-1 rounded-md px-2 sm:px-2.5 text-[11px] font-semibold transition ${
                   searchMode === 'cruzada'
-                    ? 'bg-amber-950/70 text-amber-200 border border-amber-600/50 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-amber-50 text-amber-800 border border-amber-300 shadow-xs dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-600/50 dark:shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
-                <Layers className={`h-3.5 w-3.5 ${searchMode === 'cruzada' ? 'text-amber-400' : 'text-slate-400'}`} />
+                <Layers className={`h-3.5 w-3.5 ${searchMode === 'cruzada' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>Cruzada</span>
               </button>
             </div>
@@ -2180,23 +2180,23 @@ export function DocumentSearch({
               type="button"
               onClick={abrirNovoFormulario}
               title="Abrir formulário de manifestação em branco"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/60 hover:bg-cyan-900/70 px-2.5 text-xs font-semibold text-cyan-300 transition cursor-pointer"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-cyan-300 bg-cyan-50 hover:bg-cyan-100 px-2.5 text-xs font-semibold text-cyan-800 dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:hover:bg-cyan-900/70 dark:text-cyan-300 transition cursor-pointer"
             >
-              <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+              <Sparkles className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
               <span className="hidden sm:inline">Novo Formulário</span>
             </button>
           </div>
         </div>
 
         {/* Barra de Pesquisa em Alto Destaque + Seletor de Pasta (idêntico ao Visualizador) */}
-        <div className="border-b border-white/10 bg-[#0B1020] px-3 py-2.5 space-y-2">
+        <div className="border-b border-slate-200 bg-white dark:border-white/10 dark:bg-[#0B1020] px-3 py-2.5 space-y-2">
           {searchMode === 'simples' ? (
             <form onSubmit={handleSearchSimples} className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-2 flex-1 min-w-[260px]">
-                <div className="relative flex-1 flex items-center h-10 rounded-xl border-2 border-cyan-400/75 bg-[#060C1C] shadow-md shadow-cyan-950/50 focus-within:border-cyan-300 focus-within:ring-2 focus-within:ring-cyan-400/30 transition">
-                  <div className="flex items-center gap-1.5 pl-3 pr-2 text-cyan-300 select-none pointer-events-none border-r border-cyan-500/25">
-                    <Search className="h-4 w-4 text-cyan-400 shrink-0" />
-                    <span className="hidden md:inline text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
+                <div className="relative flex-1 flex items-center h-10 rounded-xl border-2 border-cyan-500/80 bg-white shadow-sm shadow-cyan-500/10 focus-within:border-cyan-600 focus-within:ring-2 focus-within:ring-cyan-500/25 dark:border-cyan-400/75 dark:bg-[#060C1C] dark:shadow-md dark:shadow-cyan-950/50 dark:focus-within:border-cyan-300 dark:focus-within:ring-cyan-400/30 transition">
+                  <div className="flex items-center gap-1.5 pl-3 pr-2 text-cyan-700 select-none pointer-events-none border-r border-cyan-200 dark:text-cyan-300 dark:border-cyan-500/25">
+                    <Search className="h-4 w-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                    <span className="hidden md:inline text-[10px] font-extrabold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
                       Pesquisar
                     </span>
                   </div>
@@ -2215,16 +2215,16 @@ export function DocumentSearch({
                     aria-label="Pesquisar processo, matrícula ou nome de arquivo"
                     required
                     disabled={busy || !!processandoAcao}
-                    className="w-full h-full bg-transparent pl-2.5 pr-8 text-xs sm:text-sm font-medium text-white placeholder:text-slate-300/75 focus:outline-none"
+                    className="w-full h-full bg-transparent pl-2.5 pr-8 text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none dark:text-white dark:placeholder:text-slate-300/75"
                   />
                   {busy ? (
-                    <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-amber-400" />
+                    <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
                   ) : query ? (
                     <button
                       type="button"
                       onClick={() => setQuery('')}
                       aria-label="Limpar pesquisa"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-white"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -2237,7 +2237,7 @@ export function DocumentSearch({
                     onClick={voltarTelaAnterior}
                     title={`Voltar para pesquisa anterior: ${historicoBuscas[historicoBuscas.length - 1].query}`}
                     aria-label="Voltar para pesquisa anterior"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/60 bg-amber-950/60 text-amber-300 hover:bg-amber-900/70 hover:text-white transition active:scale-95"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 hover:text-amber-900 dark:border-amber-400/60 dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-900/70 dark:hover:text-white transition active:scale-95"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
@@ -2246,7 +2246,7 @@ export function DocumentSearch({
                 <button
                   type="submit"
                   disabled={busy || !connectorId || !!processandoAcao}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-blue-400/50 bg-blue-600 hover:bg-blue-500 px-4 sm:px-5 text-xs sm:text-sm font-bold text-white shadow-md shadow-blue-950/60 transition disabled:opacity-50 cursor-pointer"
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-blue-600/20 bg-blue-600 hover:bg-blue-700 px-4 sm:px-5 text-xs sm:text-sm font-bold text-white shadow-sm dark:border-blue-400/50 dark:hover:bg-blue-500 dark:shadow-md dark:shadow-blue-950/60 transition disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? (
                     <>
@@ -2271,7 +2271,7 @@ export function DocumentSearch({
                 aria-label="Processo Judicial / CNJ"
                 title="Processo Judicial / CNJ (ex.: 1035968-12 ou 0000001)"
                 disabled={busy || !!processandoAcao}
-                className="h-10 w-full sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-xl border-2 border-cyan-400/60 bg-[#060C1C] px-3 text-xs sm:text-sm font-medium text-white focus:border-cyan-300 focus:outline-none placeholder:text-slate-300/75"
+                className="h-10 w-full sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-xl border-2 border-cyan-500/70 bg-white px-3 text-xs sm:text-sm font-medium text-slate-900 focus:border-cyan-600 focus:outline-none placeholder:text-slate-500 dark:border-cyan-400/60 dark:bg-[#060C1C] dark:text-white dark:focus:border-cyan-300 dark:placeholder:text-slate-300/75"
               />
               <input
                 value={cruzadaMatricula}
@@ -2280,7 +2280,7 @@ export function DocumentSearch({
                 aria-label="Matrícula ou Transcrição"
                 title="Matrícula ou Transcrição (ex.: 123.456 ou 45.890)"
                 disabled={busy || !!processandoAcao}
-                className="h-10 w-full sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-xl border-2 border-cyan-400/60 bg-[#060C1C] px-3 text-xs sm:text-sm font-medium text-white focus:border-cyan-300 focus:outline-none placeholder:text-slate-300/75"
+                className="h-10 w-full sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-xl border-2 border-cyan-500/70 bg-white px-3 text-xs sm:text-sm font-medium text-slate-900 focus:border-cyan-600 focus:outline-none placeholder:text-slate-500 dark:border-cyan-400/60 dark:bg-[#060C1C] dark:text-white dark:focus:border-cyan-300 dark:placeholder:text-slate-300/75"
               />
               <input
                 value={cruzadaContribuinte}
@@ -2289,7 +2289,7 @@ export function DocumentSearch({
                 aria-label="Contribuinte (SQL / IPTU)"
                 title="Contribuinte (SQL / IPTU) (ex.: 012.345.6789-1)"
                 disabled={busy || !!processandoAcao}
-                className="h-10 w-full sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-xl border-2 border-cyan-400/60 bg-[#060C1C] px-3 text-xs sm:text-sm font-medium text-white focus:border-cyan-300 focus:outline-none placeholder:text-slate-300/75"
+                className="h-10 w-full sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-xl border-2 border-cyan-500/70 bg-white px-3 text-xs sm:text-sm font-medium text-slate-900 focus:border-cyan-600 focus:outline-none placeholder:text-slate-500 dark:border-cyan-400/60 dark:bg-[#060C1C] dark:text-white dark:focus:border-cyan-300 dark:placeholder:text-slate-300/75"
               />
               <input
                 value={cruzadaRequerente}
@@ -2298,7 +2298,7 @@ export function DocumentSearch({
                 aria-label="Requerente ou Parte"
                 title="Requerente ou Parte (ex.: Basilio, Ficticia)"
                 disabled={busy || !!processandoAcao}
-                className="h-10 w-full sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-xl border-2 border-cyan-400/60 bg-[#060C1C] px-3 text-xs sm:text-sm font-medium text-white focus:border-cyan-300 focus:outline-none placeholder:text-slate-300/75"
+                className="h-10 w-full sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-xl border-2 border-cyan-500/70 bg-white px-3 text-xs sm:text-sm font-medium text-slate-900 focus:border-cyan-600 focus:outline-none placeholder:text-slate-500 dark:border-cyan-400/60 dark:bg-[#060C1C] dark:text-white dark:focus:border-cyan-300 dark:placeholder:text-slate-300/75"
               />
               <input
                 value={cruzadaTitulo}
@@ -2307,7 +2307,7 @@ export function DocumentSearch({
                 aria-label="Protocolo, Prenotação ou Título Online (AC, PH)"
                 title="Protocolo, Prenotação ou Código Central (ex.: 645706, AC016401954, PH000633289)"
                 disabled={busy || !!processandoAcao}
-                className="h-10 w-full sm:w-auto sm:min-w-[155px] sm:flex-1 rounded-xl border-2 border-cyan-400/60 bg-[#060C1C] px-3 text-xs sm:text-sm font-medium text-white focus:border-cyan-300 focus:outline-none placeholder:text-slate-300/75"
+                className="h-10 w-full sm:w-auto sm:min-w-[155px] sm:flex-1 rounded-xl border-2 border-cyan-500/70 bg-white px-3 text-xs sm:text-sm font-medium text-slate-900 focus:border-cyan-600 focus:outline-none placeholder:text-slate-500 dark:border-cyan-400/60 dark:bg-[#060C1C] dark:text-white dark:focus:border-cyan-300 dark:placeholder:text-slate-300/75"
               />
               <div className="flex w-full sm:w-auto shrink-0 items-center justify-end gap-2">
                 {historicoBuscas.length > 0 && (
@@ -2316,7 +2316,7 @@ export function DocumentSearch({
                     onClick={voltarTelaAnterior}
                     title={`Voltar para pesquisa anterior: ${historicoBuscas[historicoBuscas.length - 1].query}`}
                     aria-label="Voltar para pesquisa anterior"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/60 bg-amber-950/60 text-amber-300 hover:bg-amber-900/70 hover:text-white transition active:scale-95"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 hover:text-amber-900 dark:border-amber-400/60 dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-900/70 dark:hover:text-white transition active:scale-95"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
@@ -2324,7 +2324,7 @@ export function DocumentSearch({
                 <button
                   type="submit"
                   disabled={busy || !connectorId || !!processandoAcao}
-                  className="inline-flex h-10 flex-1 sm:flex-initial justify-center items-center gap-1.5 rounded-xl border border-blue-400/50 bg-blue-600 hover:bg-blue-500 px-5 text-xs sm:text-sm font-bold text-white shadow-md shadow-blue-950/60 disabled:opacity-50 transition cursor-pointer"
+                  className="inline-flex h-10 flex-1 sm:flex-initial justify-center items-center gap-1.5 rounded-xl border border-blue-600/20 bg-blue-600 hover:bg-blue-700 px-5 text-xs sm:text-sm font-bold text-white shadow-sm dark:border-blue-400/50 dark:hover:bg-blue-500 dark:shadow-md dark:shadow-blue-950/60 disabled:opacity-50 transition cursor-pointer"
                 >
                   {busy ? (
                     <>
@@ -2345,22 +2345,22 @@ export function DocumentSearch({
           {/* Seletor rápido da pasta + Favoritos + Cards Compactos das 6 Pastas do Servidor (Sempre ocultos por padrão; expansíveis pelo botão Desocultar) */}
         </div>
 
-        <div className="bg-slate-950/90 px-3 py-2 space-y-2.5">
+        <div className="bg-slate-50/80 dark:bg-slate-950/90 px-3 py-2 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setMostrarCardsPastasServidor(v => !v)}
               aria-expanded={mostrarCardsPastasServidor}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-200 hover:text-cyan-300 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 hover:text-cyan-700 dark:text-slate-200 dark:hover:text-cyan-300 transition cursor-pointer"
             >
               <ChevronDown
-                className={`h-3.5 w-3.5 text-cyan-400 transition-transform ${
+                className={`h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400 transition-transform ${
                   mostrarCardsPastasServidor ? '' : '-rotate-90'
                 }`}
               />
               <span>Pastas do Servidor e Favoritos (VOL1, IMAGENS ou DEP)</span>
               {pastaFiltro && (
-                <span className="rounded-md border border-cyan-500/40 bg-cyan-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                <span className="rounded-md border border-cyan-300 bg-cyan-50 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-800 dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:text-cyan-300">
                   Filtro ativo: {pastaFiltro.rotulo}
                 </span>
               )}
@@ -2376,9 +2376,9 @@ export function DocumentSearch({
                 type="button"
                 onClick={() => setMostrarCardsPastasServidor(v => !v)}
                 aria-expanded={mostrarCardsPastasServidor}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200 transition cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-cyan-500 hover:text-cyan-800 dark:border-white/15 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200 transition cursor-pointer"
               >
-                <Eye className="h-3 w-3 text-cyan-400" />
+                <Eye className="h-3 w-3 text-cyan-600 dark:text-cyan-400" />
                 <span>{mostrarCardsPastasServidor ? 'Ocultar' : 'Desocultar'}</span>
               </button>
             </div>
@@ -2388,18 +2388,18 @@ export function DocumentSearch({
             <div className="space-y-2.5 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-slate-400 mr-1">Pasta da pesquisa:</span>
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mr-1">Pasta da pesquisa:</span>
                   <button
                     type="button"
                     onClick={() => setPastaFiltro(null)}
                     className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
                       !pastaFiltro
-                        ? 'border-cyan-500/60 bg-cyan-950/70 text-cyan-200 shadow-sm'
-                        : 'border-white/10 bg-slate-900/80 text-slate-300 hover:border-slate-600 hover:text-white'
+                        ? 'border-cyan-400 bg-cyan-50 text-cyan-800 shadow-xs dark:border-cyan-500/60 dark:bg-cyan-950/70 dark:text-cyan-200 dark:shadow-sm'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-white'
                     }`}
                     title="Pesquisar em todas as pastas do acervo (VOL1, IMAGENS e DEP)"
                   >
-                    <HardDrive className="h-3 w-3 text-cyan-400" />
+                    <HardDrive className="h-3 w-3 text-cyan-600 dark:text-cyan-400" />
                     <span>Todas</span>
                   </button>
                   {UNIDADES_PRINCIPAIS.map(u => {
@@ -2411,12 +2411,12 @@ export function DocumentSearch({
                         onClick={() => setPastaFiltro(selecionada ? null : { rootId: u.id, relativePath: '', rotulo: u.rotuloCurto })}
                         className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold transition ${
                           selecionada
-                            ? 'border-amber-500/70 bg-amber-950/70 text-amber-200 shadow-sm'
-                            : 'border-white/10 bg-slate-900/80 text-slate-300 hover:border-amber-500/40 hover:text-white'
+                            ? 'border-amber-400 bg-amber-50 text-amber-800 shadow-xs dark:border-amber-500/70 dark:bg-amber-950/70 dark:text-amber-200 dark:shadow-sm'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:border-amber-500/40 dark:hover:text-white'
                         }`}
                         title={`Selecionar e pesquisar na pasta ${u.rotulo} — ${u.descricao}`}
                       >
-                        <Folder className="h-3 w-3 text-amber-400 fill-amber-400/20" />
+                        <Folder className="h-3 w-3 text-amber-500 fill-amber-400/25 dark:text-amber-400 dark:fill-amber-400/20" />
                         <span>{u.sigla}</span>
                         <span className="font-mono text-[9px] opacity-75">({u.caminho.replace('\\', '')})</span>
                       </button>
@@ -2426,8 +2426,8 @@ export function DocumentSearch({
 
                 {pastasFavoritas.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300/90">
-                      <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300/90">
+                      <Star className="h-3 w-3 fill-amber-400 text-amber-500 dark:text-amber-400" />
                       Favoritos:
                     </span>
                     {pastasFavoritas.map(fav => {
@@ -2440,8 +2440,8 @@ export function DocumentSearch({
                           key={`ds-fav-${fav.id}`}
                           className={`inline-flex items-center rounded-lg border text-[11px] transition ${
                             ativo
-                              ? 'border-amber-400/70 bg-amber-950/80 text-amber-100 shadow-sm'
-                              : 'border-amber-500/25 bg-slate-900/90 text-slate-200 hover:border-amber-500/50'
+                              ? 'border-amber-400 bg-amber-50 text-amber-900 shadow-xs dark:border-amber-400/70 dark:bg-amber-950/80 dark:text-amber-100 dark:shadow-sm'
+                              : 'border-amber-200 bg-white text-slate-700 hover:border-amber-400 dark:border-amber-500/25 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:border-amber-500/50'
                           }`}
                         >
                           <button
@@ -2454,9 +2454,9 @@ export function DocumentSearch({
                               )
                             }
                             title={`Filtrar pesquisa pela pasta favorita ${fav.caminhoExibicao}`}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 font-medium hover:text-white"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 font-medium hover:text-slate-900 dark:hover:text-white"
                           >
-                            <span className="rounded bg-amber-500/20 px-1 font-mono text-[9px] font-bold text-amber-300">
+                            <span className="rounded bg-amber-100 px-1 font-mono text-[9px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                               {fav.unidade}
                             </span>
                             <span className="max-w-[150px] truncate">{fav.rotulo}</span>
@@ -2465,7 +2465,7 @@ export function DocumentSearch({
                             type="button"
                             onClick={e => toggleFavoritoBusca(fav.rootId, fav.relativePath, fav.rotulo, e)}
                             title={`Retirar "${fav.rotulo}" dos favoritos`}
-                            className="px-1.5 py-0.5 text-amber-400 hover:text-rose-300 transition border-l border-white/10"
+                            className="px-1.5 py-0.5 text-amber-500 hover:text-rose-600 dark:text-amber-400 dark:hover:text-rose-300 transition border-l border-slate-200 dark:border-white/10"
                           >
                             <Star className="h-3 w-3 fill-amber-400" />
                           </button>
@@ -2501,25 +2501,25 @@ export function DocumentSearch({
                       title={`${r.rotulo} (${r.caminho}) — ${r.descricao}`}
                       className={`group flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition hover:-translate-y-0.5 cursor-pointer ${
                         selecionada
-                          ? 'border-cyan-400 bg-cyan-950/50 ring-1 ring-cyan-400/50 shadow-md shadow-cyan-950/50'
+                          ? 'border-cyan-500 bg-cyan-50 ring-1 ring-cyan-500/40 shadow-sm dark:border-cyan-400 dark:bg-cyan-950/50 dark:ring-cyan-400/50 dark:shadow-md dark:shadow-cyan-950/50'
                           : r.principal
-                          ? 'border-cyan-500/30 bg-gradient-to-br from-slate-900 via-[#0D1528] to-slate-950 hover:border-cyan-400/60 hover:shadow-md hover:shadow-cyan-950/40'
-                          : 'border-white/10 bg-gradient-to-br from-slate-900 to-slate-950 hover:border-amber-500/50 hover:shadow-md hover:shadow-amber-950/40'
+                          ? 'border-cyan-200 bg-gradient-to-br from-white via-cyan-50/40 to-slate-50 shadow-2xs hover:border-cyan-400 hover:shadow-md dark:border-cyan-500/30 dark:from-slate-900 dark:via-[#0D1528] dark:to-slate-950 dark:hover:border-cyan-400/60 dark:hover:shadow-cyan-950/40'
+                          : 'border-slate-200 bg-white shadow-2xs hover:border-amber-400 hover:bg-amber-50/40 hover:shadow-md dark:border-white/10 dark:bg-gradient-to-br dark:from-slate-900 dark:to-slate-950 dark:hover:border-amber-500/50 dark:hover:shadow-amber-950/40'
                       }`}
                     >
                       <div
                         className={`h-8 w-8 shrink-0 rounded-lg flex flex-col items-center justify-center ${
                           r.principal
-                            ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                            : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                            ? 'bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/30'
+                            : 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20'
                         }`}
                       >
                         <HardDrive className="h-3.5 w-3.5" />
                         <span className="font-mono text-[8px] font-black leading-none mt-0.5">{r.sigla}</span>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-slate-100 truncate">{r.rotuloCurto || r.rotulo}</p>
-                        <p className="font-mono text-[10px] text-slate-400 truncate">{r.caminho}</p>
+                        <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{r.rotuloCurto || r.rotulo}</p>
+                        <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate">{r.caminho}</p>
                       </div>
                       <button
                         type="button"
@@ -2528,8 +2528,8 @@ export function DocumentSearch({
                         aria-label={isFav ? `Retirar ${r.rotulo} dos favoritos` : `Favoritar ${r.rotulo}`}
                         className={`h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md border transition ${
                           isFav
-                            ? 'border-amber-500/50 bg-amber-950/60 text-amber-400'
-                            : 'border-white/10 bg-slate-900/80 text-slate-500 hover:border-amber-500/40 hover:text-amber-300'
+                            ? 'border-amber-300 bg-amber-50 text-amber-500 dark:border-amber-500/50 dark:bg-amber-950/60 dark:text-amber-400'
+                            : 'border-slate-200 bg-slate-50 text-slate-400 hover:border-amber-400 hover:text-amber-600 dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-500 dark:hover:border-amber-500/40 dark:hover:text-amber-300'
                         }`}
                       >
                         <Star className={`h-3 w-3 ${isFav ? 'fill-amber-400' : ''}`} />
@@ -2542,26 +2542,26 @@ export function DocumentSearch({
           )}
 
           {/* Filtros e tempos de pesquisa */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-white/10 pt-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-200 dark:border-white/10 pt-2 text-[11px]">
             <button
               type="button"
               id="toggle-filtros-pesquisa"
               onClick={() => setMostrarOpcoesOcr(!mostrarOpcoesOcr)}
               aria-expanded={mostrarOpcoesOcr}
-              className="inline-flex items-center gap-1 font-semibold text-white/65 hover:text-cyan-300 transition"
+              className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-cyan-700 dark:text-white/65 dark:hover:text-cyan-300 transition"
             >
               <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mostrarOpcoesOcr ? '' : '-rotate-90'}`} />
-              <SlidersHorizontal className="h-3.5 w-3.5 text-cyan-400" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
               <span>Filtros</span>
-              <span className="font-normal text-white/40">
+              <span className="font-normal text-slate-500 dark:text-white/40">
                 · OCR {ocrModoPagina === 'padrao' ? 'automático' : ocrModoPagina === 'personalizado' ? `págs ${ocrPaginaInicio} a ${ocrPaginaFim}` : 'ampliado (1 a 40)'}
               </span>
             </button>
 
             {busy ? (
-              <span className="inline-flex items-center gap-1 text-white/55">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-400" />
-                Pesquisando… <strong className="font-mono text-cyan-300">{formatTempoMMSS(tempoBuscaDecorrido)}</strong>
+              <span className="inline-flex items-center gap-1 text-slate-600 dark:text-white/55">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-600 dark:text-cyan-400" />
+                Pesquisando… <strong className="font-mono text-cyan-700 dark:text-cyan-300">{formatTempoMMSS(tempoBuscaDecorrido)}</strong>
               </span>
             ) : temposBusca.length > 0 ? (
               <button
@@ -2569,13 +2569,13 @@ export function DocumentSearch({
                 id="toggle-tempos-pesquisa"
                 onClick={() => setMostrarTemposBusca(v => !v)}
                 aria-expanded={mostrarTemposBusca}
-                className="inline-flex items-center gap-1 font-semibold text-white/65 hover:text-cyan-300 transition"
+                className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-cyan-700 dark:text-white/65 dark:hover:text-cyan-300 transition"
               >
                 <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mostrarTemposBusca ? '' : '-rotate-90'}`} />
-                <History className="h-3.5 w-3.5 text-cyan-400" />
+                <History className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span>
-                  Última pesquisa: <strong className="text-white/85">{fmtDuracaoBusca(temposBusca[0].ms)}</strong> · {temposBusca[0].resultados} resultado(s)
-                  {temposBusca[0].cache && <span className="font-normal text-cyan-400/70"> · cache</span>}
+                  Última pesquisa: <strong className="text-slate-900 dark:text-white/85">{fmtDuracaoBusca(temposBusca[0].ms)}</strong> · {temposBusca[0].resultados} resultado(s)
+                  {temposBusca[0].cache && <span className="font-normal text-cyan-700 dark:text-cyan-400/70"> · cache</span>}
                 </span>
               </button>
             ) : null}
@@ -2589,16 +2589,16 @@ export function DocumentSearch({
                     type="button"
                     onClick={() => { setSearchMode('simples'); setQuery(t.termo); executeSearch(t.termo); }}
                     title={`Repetir pesquisa "${t.termo}"`}
-                    className="w-full rounded-lg border border-white/10 bg-[#080D1A] px-2.5 py-1.5 text-left text-[11px] transition hover:border-cyan-500/40"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] transition hover:border-cyan-400 dark:border-white/10 dark:bg-[#080D1A] dark:hover:border-cyan-500/40"
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate font-semibold text-white/85">{t.termo || '(sem termo)'}</span>
-                      <span className="shrink-0 font-mono font-bold text-cyan-300">{fmtDuracaoBusca(t.ms)}</span>
+                      <span className="truncate font-semibold text-slate-900 dark:text-white/85">{t.termo || '(sem termo)'}</span>
+                      <span className="shrink-0 font-mono font-bold text-cyan-700 dark:text-cyan-300">{fmtDuracaoBusca(t.ms)}</span>
                     </div>
-                    <div className="mt-0.5 flex flex-wrap gap-x-2 text-[10px] text-white/40">
+                    <div className="mt-0.5 flex flex-wrap gap-x-2 text-[10px] text-slate-500 dark:text-white/40">
                       <span>{fmtQuandoBusca(t.quando)}</span>
                       <span>{t.resultados} resultado(s)</span>
-                      {t.cache && <span className="text-cyan-400/70">cache</span>}
+                      {t.cache && <span className="text-cyan-700 dark:text-cyan-400/70">cache</span>}
                     </div>
                   </button>
                 </li>
@@ -2607,71 +2607,71 @@ export function DocumentSearch({
           )}
 
           {mostrarOpcoesOcr && (
-            <div className="space-y-2 rounded-lg border border-white/10 bg-[#080D1A] px-3 py-2.5 animate-in slide-in-from-top-1 duration-200">
-              <p className="text-[11px] leading-relaxed text-white/50">
-                Busca recursiva em <strong className="text-white/75">W:\USUCAPIAO</strong> (minutas dos escreventes),{' '}
-                <strong className="text-white/75">H:\PROCESSOS - ENVIADOS POR E-MAIL</strong>,{' '}
-                <strong className="text-white/75">K:\IMAGENS\LV2</strong>,{' '}
-                <strong className="text-white/75">K:\IMAGENS\TITULOS-VISUALIZA</strong> e{' '}
-                <strong className="text-white/75">K:\IMAGENS\Titulos_Online</strong>. Processamento local: nenhum arquivo original deixa a rede do cartório.
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-[#080D1A] animate-in slide-in-from-top-1 duration-200">
+              <p className="text-[11px] leading-relaxed text-slate-600 dark:text-white/50">
+                Busca recursiva em <strong className="text-slate-800 dark:text-white/75">W:\USUCAPIAO</strong> (minutas dos escreventes),{' '}
+                <strong className="text-slate-800 dark:text-white/75">H:\PROCESSOS - ENVIADOS POR E-MAIL</strong>,{' '}
+                <strong className="text-slate-800 dark:text-white/75">K:\IMAGENS\LV2</strong>,{' '}
+                <strong className="text-slate-800 dark:text-white/75">K:\IMAGENS\TITULOS-VISUALIZA</strong> e{' '}
+                <strong className="text-slate-800 dark:text-white/75">K:\IMAGENS\Titulos_Online</strong>. Processamento local: nenhum arquivo original deixa a rede do cartório.
               </p>
               <div className="flex flex-wrap items-center gap-4 text-xs">
-                <span className="font-semibold text-white/70">OCR dos PDFs:</span>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
+                <span className="font-semibold text-slate-800 dark:text-white/70">OCR dos PDFs:</span>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-300">
                   <input
                     type="radio"
                     name="ocrModo"
                     value="padrao"
                     checked={ocrModoPagina === 'padrao'}
                     onChange={() => setOcrModoPagina('padrao')}
-                    className="text-cyan-500 focus:ring-0"
+                    className="accent-cyan-600 dark:accent-cyan-500 text-cyan-600 focus:ring-0"
                   />
                   <span>Automático — Petição Inicial (Rápido)</span>
                 </label>
 
-                <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-300">
                   <input
                     type="radio"
                     name="ocrModo"
                     value="personalizado"
                     checked={ocrModoPagina === 'personalizado'}
                     onChange={() => setOcrModoPagina('personalizado')}
-                    className="text-cyan-500 focus:ring-0"
+                    className="accent-cyan-600 dark:accent-cyan-500 text-cyan-600 focus:ring-0"
                   />
                   <span>Intervalo personalizado</span>
                 </label>
 
-                <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-300">
                   <input
                     type="radio"
                     name="ocrModo"
                     value="todas"
                     checked={ocrModoPagina === 'todas'}
                     onChange={() => setOcrModoPagina('todas')}
-                    className="text-cyan-500 focus:ring-0"
+                    className="accent-cyan-600 dark:accent-cyan-500 text-cyan-600 focus:ring-0"
                   />
                   <span>Arquivo completo</span>
                 </label>
 
                 {ocrModoPagina === 'personalizado' && (
-                  <div className="inline-flex items-center gap-2 pl-3 border-l border-white/15">
-                    <span className="text-white/50">De pág:</span>
+                  <div className="inline-flex items-center gap-2 pl-3 border-l border-slate-200 dark:border-white/15">
+                    <span className="text-slate-600 dark:text-white/50">De pág:</span>
                     <input
                       type="number"
                       min={1}
                       max={9999}
                       value={ocrPaginaInicio}
                       onChange={e => setOcrPaginaInicio(parseInt(e.target.value) || 1)}
-                      className="w-16 rounded-lg border border-white/20 bg-[#0B1020] px-2 py-1 text-center font-mono text-xs text-white focus:border-cyan-500 focus:outline-none"
+                      className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs text-slate-900 focus:border-cyan-500 focus:outline-none dark:border-white/20 dark:bg-[#0B1020] dark:text-white"
                     />
-                    <span className="text-white/50">até:</span>
+                    <span className="text-slate-600 dark:text-white/50">até:</span>
                     <input
                       type="number"
                       min={1}
                       max={9999}
                       value={ocrPaginaFim}
                       onChange={e => setOcrPaginaFim(parseInt(e.target.value) || 1)}
-                      className="w-16 rounded-lg border border-white/20 bg-[#0B1020] px-2 py-1 text-center font-mono text-xs text-white focus:border-cyan-500 focus:outline-none"
+                      className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs text-slate-900 focus:border-cyan-500 focus:outline-none dark:border-white/20 dark:bg-[#0B1020] dark:text-white"
                     />
                   </div>
                 )}
@@ -2763,7 +2763,7 @@ export function DocumentSearch({
               <button
                 type="button"
                 onClick={abrirNovoFormulario}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25 cursor-pointer"
                 title="Criar novo formulário de manifestação em branco"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2774,7 +2774,7 @@ export function DocumentSearch({
                 type="button"
                 onClick={() => { setFilaCarregando(true); void recarregarFila(); }}
                 disabled={filaCarregando}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/80 dark:hover:bg-white/[0.08] cursor-pointer"
                 title="Atualizar a lista de formulários em conferência"
               >
                 <RotateCw className={`h-3.5 w-3.5 ${filaCarregando ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -3007,8 +3007,8 @@ export function DocumentSearch({
                                 onClick={() => void alternarConferenciaCard(ficha)}
                                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
                                   isConferido
-                                    ? 'border-white/10 bg-white/[0.04] text-white/75 hover:border-rose-500/30 hover:bg-rose-500/15 hover:text-rose-200'
-                                    : 'border-sky-500/35 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+                                    ? 'border-slate-300 bg-white text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/75 dark:hover:border-rose-500/30 dark:hover:bg-rose-500/15 dark:hover:text-rose-200'
+                                    : 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25'
                                 }`}
                                 title={
                                   isConferido
@@ -3017,9 +3017,9 @@ export function DocumentSearch({
                                 }
                               >
                                 {isConferido ? (
-                                  <Clock className="h-3.5 w-3.5 text-rose-300 shrink-0" />
+                                  <Clock className="h-3.5 w-3.5 text-rose-600 dark:text-rose-300 shrink-0" />
                                 ) : (
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300 shrink-0" />
                                 )}
                                 <span>
                                   {processandoCard
@@ -3034,7 +3034,7 @@ export function DocumentSearch({
                                 type="button"
                                 disabled={excluindoCard}
                                 onClick={() => reabrirFichaDaFila(ficha)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20 cursor-pointer"
                                 title="Abrir formulário para conferência ou Etapa 2"
                               >
                                 <Eye className="h-3.5 w-3.5" aria-hidden="true" />
@@ -3045,7 +3045,7 @@ export function DocumentSearch({
                                 type="button"
                                 disabled={processandoCard || excluindoCard}
                                 onClick={() => void removerFichaDaFila(ficha)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800 transition hover:bg-rose-100 disabled:opacity-50 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200 dark:hover:bg-rose-500/20 cursor-pointer"
                                 title="Excluir este procedimento da fila Em Conferência"
                               >
                                 <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -3164,20 +3164,20 @@ export function DocumentSearch({
                     type="button"
                     disabled={paginaSegura <= 1}
                     onClick={() => setPaginaConferencia(p => Math.max(1, p - 1))}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/80 dark:hover:bg-white/[0.08] cursor-pointer"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Anterior</span>
                   </button>
-                  <span className="px-2 text-[11px] text-white/60">
-                    Página <strong className="text-white">{paginaSegura}</strong> de{' '}
-                    <strong className="text-white">{totalPaginas}</strong>
+                  <span className="px-2 text-[11px] text-slate-600 dark:text-white/60">
+                    Página <strong className="text-slate-900 dark:text-white">{paginaSegura}</strong> de{' '}
+                    <strong className="text-slate-900 dark:text-white">{totalPaginas}</strong>
                   </span>
                   <button
                     type="button"
                     disabled={paginaSegura >= totalPaginas}
                     onClick={() => setPaginaConferencia(p => Math.min(totalPaginas, p + 1))}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/80 dark:hover:bg-white/[0.08] cursor-pointer"
                   >
                     <span>Próxima</span>
                     <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -3558,18 +3558,18 @@ export function DocumentSearch({
                             onClick={() => visualizarDocumento(file)}
                             className={`h-9 flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
                               jaLido
-                                ? 'border-cyan-500/50 bg-cyan-950/70 text-cyan-200'
-                                : 'border-slate-700 bg-slate-800/90 text-slate-100 hover:bg-slate-700'
+                                ? 'border-cyan-300 bg-cyan-50 text-cyan-800 dark:border-cyan-500/50 dark:bg-cyan-950/70 dark:text-cyan-200'
+                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-600/80 dark:bg-slate-800/90 dark:text-slate-100 dark:hover:bg-slate-700'
                             }`}
                           >
                             {emProcessamento && processandoAcao?.tipo === 'leitura' ? (
                               <>
-                                <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-400" />
+                                <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-600 dark:text-cyan-400" />
                                 <span className="font-mono">{formatTempoMMSS(tempoDecorrido)}</span>
                               </>
                             ) : (
                               <>
-                                <Eye className="h-3.5 w-3.5 text-cyan-400" />
+                                <Eye className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
                                 <span>Visualizar</span>
                               </>
                             )}
@@ -3580,9 +3580,9 @@ export function DocumentSearch({
                               type="button"
                               disabled={!!processandoAcao}
                               onClick={() => extrairPeticao(file)}
-                              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 transition active:scale-[0.98] disabled:opacity-50"
+                              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20 transition active:scale-[0.98] disabled:opacity-50"
                             >
-                              <Zap className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                              <Zap className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                               <span>{jaExtraido ? 'Abrir Form.' : 'Formulário'}</span>
                             </button>
                           )}
@@ -3594,8 +3594,8 @@ export function DocumentSearch({
                             aria-expanded={menuAbertoKey === fileKey}
                             className={`h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-lg border transition active:scale-95 ${
                               menuAbertoKey === fileKey
-                                ? 'border-cyan-500 bg-cyan-950 text-cyan-200 shadow'
-                                : 'border-slate-700 bg-slate-800/90 text-slate-300'
+                                ? 'border-cyan-500 bg-cyan-50 text-cyan-800 shadow-xs dark:bg-cyan-950 dark:text-cyan-200 dark:shadow'
+                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-600/80 dark:bg-slate-800/90 dark:text-slate-300'
                             }`}
                           >
                             <MoreVertical className="h-4 w-4" />
@@ -3615,7 +3615,7 @@ export function DocumentSearch({
                         <th className="p-3.5 sm:p-4 w-36 whitespace-nowrap">Pasta</th>
                         <th className="p-3.5 sm:p-4 w-24 whitespace-nowrap">Tamanho</th>
                         <th className="p-3.5 sm:p-4 w-28 whitespace-nowrap">Modificado</th>
-                        <th className="sticky right-0 bg-[#080D1A] p-3 w-20 min-w-[80px] max-w-[80px] text-right whitespace-nowrap z-20 border-l border-white/10 shadow-[-12px_0_16px_-4px_rgba(0,0,0,0.6)]">
+                        <th className="sticky right-0 bg-slate-50 dark:bg-[#080D1A] p-3 w-20 min-w-[80px] max-w-[80px] text-right whitespace-nowrap z-20 border-l border-slate-200 dark:border-white/10 shadow-[-8px_0_12px_-4px_rgba(15,23,42,0.08)] dark:shadow-[-12px_0_16px_-4px_rgba(0,0,0,0.6)]">
                           Ações
                         </th>
                       </tr>
@@ -3731,7 +3731,7 @@ export function DocumentSearch({
                             </td>
 
                             {/* Coluna de Ações: Botão Direto de Visualizar + Três Pontinhos */}
-                            <td className="sticky right-0 bg-[#0B1020] group-hover:bg-[#0E1528] p-3 text-right whitespace-nowrap z-10 border-l border-white/10 shadow-[-12px_0_16px_-4px_rgba(0,0,0,0.6)] w-20 min-w-[80px] max-w-[80px]">
+                            <td className="sticky right-0 bg-white group-hover:bg-slate-50 dark:bg-[#0B1020] dark:group-hover:bg-[#0E1528] p-3 text-right whitespace-nowrap z-10 border-l border-slate-200 dark:border-white/10 shadow-[-8px_0_12px_-4px_rgba(15,23,42,0.08)] dark:shadow-[-12px_0_16px_-4px_rgba(0,0,0,0.6)] w-20 min-w-[80px] max-w-[80px]">
                               <div className="flex items-center justify-end gap-1.5" data-menu-acoes>
                                 {/* Botão de Visualização Rápida */}
                                 <button
@@ -3746,12 +3746,12 @@ export function DocumentSearch({
                                   aria-label={`Visualizar ${file.name}`}
                                   className={`h-8 w-8 inline-flex items-center justify-center rounded-lg border transition disabled:opacity-50 ${
                                     jaLido
-                                      ? 'border-cyan-500/50 bg-cyan-950/70 text-cyan-300 hover:bg-cyan-900/80 shadow-sm'
-                                      : 'border-slate-700/80 bg-slate-800/80 text-slate-300 hover:bg-slate-700 hover:text-white'
+                                      ? 'border-cyan-300 bg-cyan-50 text-cyan-700 hover:bg-cyan-100 dark:border-cyan-500/50 dark:bg-cyan-950/70 dark:text-cyan-300 dark:hover:bg-cyan-900/80 shadow-sm'
+                                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-600/80 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white'
                                   }`}
                                 >
                                   {emProcessamento && processandoAcao?.tipo === 'leitura' ? (
-                                    <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                                    <Loader2 className="h-4 w-4 animate-spin text-cyan-600 dark:text-cyan-400" />
                                   ) : (
                                     <Eye className="h-4 w-4" />
                                   )}
@@ -3767,8 +3767,8 @@ export function DocumentSearch({
                                     aria-expanded={menuAbertoKey === fileKey}
                                     className={`h-8 w-8 inline-flex items-center justify-center rounded-lg border transition ${
                                       menuAbertoKey === fileKey
-                                        ? 'border-cyan-500 bg-cyan-950 text-cyan-200 shadow'
-                                        : 'border-slate-700/80 bg-slate-800/80 text-slate-400 hover:bg-slate-700 hover:text-slate-100'
+                                        ? 'border-cyan-500 bg-cyan-50 text-cyan-800 shadow-xs dark:bg-cyan-950 dark:text-cyan-200 dark:shadow'
+                                        : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-600/80 dark:bg-slate-800/80 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100'
                                     }`}
                                   >
                                     <MoreVertical className="h-4 w-4" />
@@ -3799,9 +3799,9 @@ export function DocumentSearch({
 
                   const conteudoMenu = (
                     <>
-                      <div className="flex items-start justify-between gap-2 px-2.5 py-1.5 border-b border-slate-800 mb-1.5 text-left">
+                      <div className="flex items-start justify-between gap-2 px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 mb-1.5 text-left">
                         <p
-                          className={`font-mono text-[11px] sm:text-[10px] text-slate-300 sm:text-slate-400 ${
+                          className={`font-mono text-[11px] sm:text-[10px] text-slate-600 dark:text-slate-300 sm:dark:text-slate-400 ${
                             menuPos.mobile ? 'break-words leading-snug flex-1' : 'truncate max-w-[250px]'
                           }`}
                           title={file.name}
@@ -3813,7 +3813,7 @@ export function DocumentSearch({
                             type="button"
                             onClick={() => setMenuAbertoKey(null)}
                             aria-label="Fechar menu"
-                            className="shrink-0 rounded-md px-2 py-0.5 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-white"
+                            className="shrink-0 rounded-md px-2 py-0.5 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
                           >
                             ✕
                           </button>
@@ -3830,14 +3830,14 @@ export function DocumentSearch({
                               setMenuAbertoKey(null);
                               extrairPeticao(file);
                             }}
-                            className="flex w-full items-center gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2.5 sm:py-2 text-left transition hover:bg-amber-500/20 hover:text-white"
+                            className="flex w-full items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2.5 sm:py-2 text-left text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/20 dark:hover:text-white"
                           >
-                            <Zap className="h-4 w-4 text-amber-400 shrink-0 fill-amber-400/20" />
+                            <Zap className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 fill-amber-400/20" />
                             <div className="flex-1">
-                              <span className="font-semibold text-amber-100">
+                              <span className="font-semibold text-amber-900 dark:text-amber-100">
                                 {jaExtraido ? 'Abrir Formulário de Manifestação' : 'Preencher Formulário de Manifestação'}
                               </span>
-                              <span className="block text-[10px] text-amber-200/60 font-normal">
+                              <span className="block text-[10px] text-amber-800/75 dark:text-amber-200/60 font-normal">
                                 {jaExtraido ? 'Já preenchido • abre o formulário salvo' : 'Extrai os dados da petição e abre o formulário'}
                               </span>
                             </div>
@@ -3850,16 +3850,16 @@ export function DocumentSearch({
                                 setMenuAbertoKey(null);
                                 extrairPeticao(file, true);
                               }}
-                              className="mt-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-800 hover:text-white"
+                              className="mt-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
                             >
-                              <RotateCw className="h-4 w-4 text-amber-400/70 shrink-0" />
+                              <RotateCw className="h-4 w-4 text-amber-600/80 dark:text-amber-400/70 shrink-0" />
                               <div className="flex-1">
                                 <span>Reprocessar formulário</span>
                                 <span className="block text-[10px] text-slate-500 font-normal">Descarta o preenchimento salvo e relê o arquivo</span>
                               </div>
                             </button>
                           )}
-                          <div className="my-1 border-t border-slate-800" />
+                          <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
                         </>
                       )}
 
@@ -3871,12 +3871,12 @@ export function DocumentSearch({
                           setMenuAbertoKey(null);
                           visualizarDocumento(file);
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-800 hover:text-white"
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
                       >
-                        <Eye className="h-4 w-4 text-cyan-400 shrink-0" />
+                        <Eye className="h-4 w-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
                         <div className="flex-1">
                           <span className="font-medium">Visualizar documento</span>
-                          {jaLido && <span className="block text-[10px] text-emerald-400 font-normal">Pronto em cache</span>}
+                          {jaLido && <span className="block text-[10px] text-emerald-700 dark:text-emerald-400 font-normal">Pronto em cache</span>}
                         </div>
                       </button>
 
@@ -3888,9 +3888,9 @@ export function DocumentSearch({
                           setMenuAbertoKey(null);
                           visualizarDocumento(file, true);
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-800 hover:text-white"
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
                       >
-                        <RotateCw className="h-4 w-4 text-slate-400 shrink-0" />
+                        <RotateCw className="h-4 w-4 text-slate-500 dark:text-slate-400 shrink-0" />
                         <div className="flex-1">
                           <span>Recarregar do disco</span>
                           <span className="block text-[10px] text-slate-500 font-normal">Descartar cache e reler do servidor</span>
@@ -3911,9 +3911,9 @@ export function DocumentSearch({
                               await visualizarDocumento(file);
                             }
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-slate-800 hover:text-white"
+                          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
                         >
-                          <MonitorUp className="h-4 w-4 text-cyan-300 shrink-0" />
+                          <MonitorUp className="h-4 w-4 text-cyan-600 dark:text-cyan-300 shrink-0" />
                           <div className="flex-1">
                             <span>Abrir em outro monitor</span>
                             <span className="block text-[10px] text-slate-500 font-normal">Janela própria para conferência lado a lado</span>
@@ -3924,7 +3924,7 @@ export function DocumentSearch({
                       {/* Ações Específicas para Processos / PDFs */}
                       {isPdf && (
                         <>
-                          <div className="my-1 border-t border-slate-800" />
+                          <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
 
                           {/* Auditar Assinaturas Eletrônicas PAdES */}
                           <button
@@ -3934,9 +3934,9 @@ export function DocumentSearch({
                               setMenuAbertoKey(null);
                               analisarAssinaturas(file, jaAuditado);
                             }}
-                            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-800 hover:text-white"
+                            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
                           >
-                            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+                            <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             <div className="flex-1">
                               <span className="font-medium">{jaAuditado ? 'Re-auditar Assinaturas' : 'Auditar Assinaturas (PAdES)'}</span>
                               <span className="block text-[10px] text-slate-500 font-normal">
@@ -3947,7 +3947,7 @@ export function DocumentSearch({
                         </>
                       )}
 
-                      <div className="my-1 border-t border-slate-800" />
+                      <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
 
                       {/* Copiar Caminho */}
                       <button
@@ -3957,16 +3957,16 @@ export function DocumentSearch({
                           copiarCaminho(file);
                           setTimeout(() => setMenuAbertoKey(null), 800);
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-800 hover:text-white"
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 sm:py-1.5 text-left transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
                       >
                         {pathFoiCopiado ? (
                           <>
-                            <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                            <span className="font-semibold text-emerald-300">Caminho copiado!</span>
+                            <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-300">Caminho copiado!</span>
                           </>
                         ) : (
                           <>
-                            <Copy className="h-4 w-4 text-slate-400 shrink-0" />
+                            <Copy className="h-4 w-4 text-slate-500 dark:text-slate-400 shrink-0" />
                             <span>Copiar caminho no cartório</span>
                           </>
                         )}
@@ -3977,7 +3977,7 @@ export function DocumentSearch({
                   if (menuPos.mobile) {
                     return createPortal(
                       <div
-                        className="fixed inset-0 z-[300] flex items-end justify-center bg-black/70 backdrop-blur-xs p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                        className="fixed inset-0 z-[300] flex items-end justify-center bg-black/50 dark:bg-black/70 backdrop-blur-xs p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                         onClick={() => setMenuAbertoKey(null)}
                       >
                         <div
@@ -3985,7 +3985,7 @@ export function DocumentSearch({
                           data-menu-acoes
                           onClick={e => e.stopPropagation()}
                           style={{ maxHeight: menuPos.maxHeight }}
-                          className="w-full max-w-md overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-2 text-xs text-slate-200 shadow-2xl animate-in slide-in-from-bottom-4 duration-150"
+                          className="w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 text-xs text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-2xl animate-in slide-in-from-bottom-4 duration-150"
                         >
                           {conteudoMenu}
                         </div>
@@ -3999,7 +3999,7 @@ export function DocumentSearch({
                       role="menu"
                       data-menu-acoes
                       style={{ position: 'fixed', top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right, maxHeight: menuPos.maxHeight }}
-                      className="z-[300] w-72 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-1.5 text-xs text-slate-200 shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+                      className="z-[300] w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 text-xs text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-2xl animate-in fade-in zoom-in-95 duration-150"
                     >
                       {conteudoMenu}
                     </div>,

@@ -36,9 +36,9 @@ export default async function VisualizadorPage({
   } catch (error) {
     if (!(error instanceof DocumentAccessError)) throw error;
     return (
-      <main className="p-8 text-white bg-[#070A12] min-h-screen">
-        <h1 className="text-xl font-bold text-cyan-400">Visualizador de Documentos</h1>
-        <p className="mt-3 text-sm text-slate-300">{error.message}</p>
+      <main className="p-8 text-slate-900 bg-slate-50 dark:text-white dark:bg-[#070A12] min-h-screen">
+        <h1 className="text-xl font-bold text-cyan-700 dark:text-cyan-400">Visualizador de Documentos</h1>
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{error.message}</p>
       </main>
     );
   }
@@ -63,7 +63,7 @@ export default async function VisualizadorPage({
   };
 
   return (
-    <div className="h-full w-full bg-[#070A12] text-white overflow-hidden flex flex-col font-sans">
+    <div className="h-full w-full bg-slate-50 text-slate-900 dark:bg-[#070A12] dark:text-white overflow-hidden flex flex-col font-sans">
       <h1 className="sr-only">Visualizador de Documentos</h1>
       <VisualizadorDedicado
         initialMatricula={initialMatricula}

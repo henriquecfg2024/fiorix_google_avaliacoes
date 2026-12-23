@@ -78,7 +78,7 @@ export async function GestaoDocumentalAbas({ ativa }: { ativa: AbaGestaoDocument
   }
 
   return (
-    <nav aria-label="Submenus da Gestão Documental" className="flex items-center rounded-lg border border-white/15 bg-slate-900/80 p-0.5 text-xs font-semibold">
+    <nav aria-label="Submenus da Gestão Documental" className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-semibold dark:border-white/15 dark:bg-slate-900/80">
       {abasVisiveis.map(({ id, href, rotulo }) => {
         const Icone = ICONE_POR_ABA.get(id) ?? FileText;
         return (
@@ -88,8 +88,8 @@ export async function GestaoDocumentalAbas({ ativa }: { ativa: AbaGestaoDocument
             aria-current={ativa === id ? 'page' : undefined}
             className={
               ativa === id
-                ? 'flex items-center gap-1.5 px-3 py-1 bg-cyan-600/90 text-white shadow-sm transition rounded-md font-bold'
-                : 'flex items-center gap-1.5 px-3 py-1 text-slate-400 hover:text-white transition rounded-md'
+                ? 'flex items-center gap-1.5 px-3 py-1 bg-cyan-600 text-white shadow-sm transition rounded-md font-bold dark:bg-cyan-600/90'
+                : 'flex items-center gap-1.5 px-3 py-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition rounded-md dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white'
             }
           >
             <Icone className="h-3.5 w-3.5" />

@@ -415,9 +415,9 @@ function DestacarTrechoSeguro({ texto, termosBruto }: { texto: string; termosBru
 }
 
 const INPUT_CLASS =
-  'w-full rounded-lg border border-slate-700/80 bg-[#0A0F1D] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/70 focus:outline-none focus:ring-1 focus:ring-amber-400/40 transition-colors';
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-600/80 dark:bg-[#0A0F1D] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400/70 dark:focus:ring-amber-400/40 transition-colors';
 
-const LABEL_CLASS = 'block text-[11px] font-medium text-slate-300 mb-1';
+const LABEL_CLASS = 'block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1';
 
 export function PesquisaRegistralClient({
   initialMatricula,
@@ -875,10 +875,10 @@ export function PesquisaRegistralClient({
   return (
     <div className="space-y-5">
       {/* Barra superior de Abas + Ações */}
-      <div className="rounded-2xl border border-slate-800/90 bg-[#0D1322]/90 backdrop-blur-md p-4 shadow-xl">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800/90 dark:bg-[#0D1322]/90 dark:backdrop-blur-md dark:shadow-xl">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           {/* Abas Imóvel / Propriedade */}
-          <div className="inline-flex rounded-xl border border-slate-800 bg-[#070A12] p-1">
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-[#070A12]">
             <button
               type="button"
               onClick={() => {
@@ -888,7 +888,7 @@ export function PesquisaRegistralClient({
               className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all ${
                 abaAtiva === 'imovel'
                   ? 'bg-amber-500 text-slate-950 shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                  : 'text-slate-700 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
               <Building2 className="h-4 w-4" />
@@ -903,7 +903,7 @@ export function PesquisaRegistralClient({
               className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all ${
                 abaAtiva === 'propriedade'
                   ? 'bg-amber-500 text-slate-950 shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                  : 'text-slate-700 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
               <Users className="h-4 w-4" />
@@ -916,10 +916,10 @@ export function PesquisaRegistralClient({
             <div
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
                 connectorStatus === 'online'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
                   : connectorStatus === 'carregando'
-                    ? 'border-slate-700 bg-slate-800/60 text-slate-300'
-                    : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                    ? 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-300'
+                    : 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300'
               }`}
             >
               <Database className="h-3.5 w-3.5" />
@@ -936,7 +936,7 @@ export function PesquisaRegistralClient({
             <button
               type="button"
               onClick={limparFiltros}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/60 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-100 hover:text-slate-900 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Limpar</span>
@@ -947,7 +947,7 @@ export function PesquisaRegistralClient({
               onClick={() => void executarPesquisa(true)}
               disabled={pesquisando}
               title="Ignorar cache de 30s e consultar bases ao vivo"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/60 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-50 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${pesquisando ? 'animate-spin' : ''}`} />
               <span>Atualizar</span>
@@ -975,7 +975,7 @@ export function PesquisaRegistralClient({
             e.preventDefault();
             void executarPesquisa(false);
           }}
-          className="mt-5 pt-5 border-t border-slate-800/80 space-y-4"
+          className="mt-5 pt-5 border-t border-slate-200 dark:border-slate-800/80 space-y-4"
         >
           {abaAtiva === 'imovel' ? (
             <>
@@ -983,17 +983,17 @@ export function PesquisaRegistralClient({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
                 <div className="lg:col-span-3">
                   <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="pr-contribuinte" className="text-[11px] font-medium text-slate-300">
+                    <label htmlFor="pr-contribuinte" className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                       Contribuinte (SQL/IPTU)
                     </label>
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={filtrosImovel.maiorArea}
                         onChange={e =>
                           setFiltrosImovel(prev => ({ ...prev, maiorArea: e.target.checked }))
                         }
-                        className="rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-400"
+                        className="rounded border-slate-300 bg-white accent-amber-500 dark:border-slate-600 dark:bg-slate-900 text-amber-500 focus:ring-amber-400"
                       />
                       <span>Maior área</span>
                     </label>
@@ -1309,12 +1309,12 @@ export function PesquisaRegistralClient({
                 <button
                   type="button"
                   onClick={() => setAvancadoAberto(prev => !prev)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0A0F1D] px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-700 hover:text-white transition-colors"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:border-amber-400 hover:bg-amber-50/70 hover:text-slate-900 dark:border-slate-600/80 dark:bg-[#0A0F1D] dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white transition-colors"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   <span>Campos avançados (Setor/Quadra/Lote, Confrontantes, Rural & Descrição OCR)</span>
                   {qtdCamposAvancadosPreenchidos > 0 && (
-                    <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                       {qtdCamposAvancadosPreenchidos} preenchido(s)
                     </span>
                   )}
@@ -1326,7 +1326,7 @@ export function PesquisaRegistralClient({
                 </button>
 
                 {avancadoAberto && (
-                  <div className="mt-3 rounded-xl border border-slate-800/90 bg-[#080C18] p-4 space-y-3">
+                  <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3 dark:border-slate-800/90 dark:bg-[#080C18]">
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                       <div>
                         <label htmlFor="pr-cidade" className={LABEL_CLASS}>
@@ -1569,7 +1569,7 @@ export function PesquisaRegistralClient({
             <>
               {/* Aba Propriedade */}
               <div className="flex flex-wrap items-center gap-3 pb-1">
-                <label className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0A0F1D] px-3 py-1.5 text-xs text-slate-200 cursor-pointer hover:border-amber-500/40">
+                <label className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 cursor-pointer hover:border-amber-400 dark:border-slate-600/80 dark:bg-[#0A0F1D] dark:text-slate-200 dark:hover:border-amber-500/40">
                   <input
                     type="checkbox"
                     checked={filtrosPropriedade.somenteContraditorioIndisponibilidade}
@@ -1579,9 +1579,9 @@ export function PesquisaRegistralClient({
                         somenteContraditorioIndisponibilidade: e.target.checked,
                       }))
                     }
-                    className="rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-400"
+                    className="rounded border-slate-300 bg-white accent-amber-500 dark:border-slate-600 dark:bg-slate-900 text-amber-500 focus:ring-amber-400"
                   />
-                  <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
+                  <ShieldAlert className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                   <span>Somente Contraditório ou Indisponibilidade</span>
                 </label>
               </div>
@@ -1781,7 +1781,7 @@ export function PesquisaRegistralClient({
               </div>
 
               {/* Linha 3: Radios + Checkboxes WebRI de correspondência de nome */}
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-slate-800/80 bg-[#080C18] px-3.5 py-2.5 text-xs text-slate-300">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-800/80 dark:bg-[#080C18] dark:text-slate-300">
                 <div className="flex flex-wrap items-center gap-4">
                   {MODOS_NOME.map(m => (
                     <label key={m.valor} className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -1793,14 +1793,14 @@ export function PesquisaRegistralClient({
                         onChange={() =>
                           setFiltrosPropriedade(prev => ({ ...prev, modoNome: m.valor }))
                         }
-                        className="border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-400"
+                        className="border-slate-300 bg-white accent-amber-500 dark:border-slate-600 dark:bg-slate-900 text-amber-500 focus:ring-amber-400"
                       />
                       <span>{m.label}</span>
                     </label>
                   ))}
                 </div>
 
-                <div className="h-4 w-px bg-slate-800 hidden sm:block" />
+                <div className="h-4 w-px bg-slate-300 dark:bg-slate-800 hidden sm:block" />
 
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -1812,7 +1812,7 @@ export function PesquisaRegistralClient({
                         aplicarSubstituicao: e.target.checked,
                       }))
                     }
-                    className="rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-400"
+                    className="rounded border-slate-300 bg-white accent-amber-500 dark:border-slate-600 dark:bg-slate-900 text-amber-500 focus:ring-amber-400"
                   />
                   <span>Aplicar substituição</span>
                 </label>
@@ -1827,7 +1827,7 @@ export function PesquisaRegistralClient({
                         nomeMaisDocumento: e.target.checked,
                       }))
                     }
-                    className="rounded border-slate-600 bg-slate-900 text-amber-500 focus:ring-amber-400"
+                    className="rounded border-slate-300 bg-white accent-amber-500 dark:border-slate-600 dark:bg-slate-900 text-amber-500 focus:ring-amber-400"
                   />
                   <span>Nome+Documento</span>
                 </label>
@@ -1842,8 +1842,8 @@ export function PesquisaRegistralClient({
         </form>
 
         {erroPesquisa && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <span>{erroPesquisa}</span>
           </div>
         )}
@@ -1851,14 +1851,14 @@ export function PesquisaRegistralClient({
 
       {/* Área de Resultados */}
       {resultado && (
-        <div className="rounded-2xl border border-slate-800/90 bg-[#0D1322]/90 backdrop-blur-md p-4 shadow-xl space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-4 dark:border-slate-800/90 dark:bg-[#0D1322]/90 dark:backdrop-blur-md dark:shadow-xl">
           {/* Cabeçalho do Resultado + Filtros Rápidos */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5 text-sm font-bold text-white mr-1">
-                <FileSearch className="h-4 w-4 text-amber-400" />
+              <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white mr-1">
+                <FileSearch className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                 <span>{resultado.total} resultado(s)</span>
-                <span className="text-xs font-normal text-slate-400">
+                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
                   em {resultado.duracaoMs} ms
                 </span>
               </div>
@@ -1868,8 +1868,8 @@ export function PesquisaRegistralClient({
                 onClick={() => setFiltroOrigemResultado('todos')}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   filtroOrigemResultado === 'todos'
-                    ? 'bg-slate-200 text-slate-950'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-slate-900 text-white dark:bg-slate-200 dark:text-slate-950'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                 }`}
               >
                 Todos ({resultado.itens.length})
@@ -1880,8 +1880,8 @@ export function PesquisaRegistralClient({
                 onClick={() => setFiltroOrigemResultado('ambos')}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   filtroOrigemResultado === 'ambos'
-                    ? 'bg-emerald-400 text-slate-950'
-                    : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                    ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:border-transparent dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25'
                 }`}
               >
                 WEBRI + SiplanIA ({resultado.contadores.ambos})
@@ -1892,8 +1892,8 @@ export function PesquisaRegistralClient({
                 onClick={() => setFiltroOrigemResultado('webri')}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   filtroOrigemResultado === 'webri'
-                    ? 'bg-sky-400 text-slate-950'
-                    : 'bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+                    ? 'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950'
+                    : 'bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 dark:border-transparent dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25'
                 }`}
               >
                 WEBRI ({resultado.contadores.webri})
@@ -1904,8 +1904,8 @@ export function PesquisaRegistralClient({
                 onClick={() => setFiltroOrigemResultado('siplania')}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   filtroOrigemResultado === 'siplania'
-                    ? 'bg-amber-400 text-slate-950'
-                    : 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                    ? 'bg-amber-500 text-slate-950 dark:bg-amber-400 dark:text-slate-950'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 dark:border-transparent dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25'
                 }`}
               >
                 SiplanIA OCR ({resultado.contadores.siplania})
@@ -1920,7 +1920,7 @@ export function PesquisaRegistralClient({
                   value={filtroTextoResultado}
                   onChange={e => setFiltroTextoResultado(e.target.value)}
                   placeholder="Filtrar nos resultados..."
-                  className="w-full rounded-lg border border-slate-700/80 bg-[#0A0F1D] pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/70 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-slate-600/80 dark:bg-[#0A0F1D] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-amber-400/70"
                 />
               </div>
 
@@ -1928,7 +1928,7 @@ export function PesquisaRegistralClient({
                 <button
                   type="button"
                   onClick={() => setAvisoPermissaoExpandido(prev => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20"
                 >
                   <Info className="h-3.5 w-3.5" />
                   <span>Detalhes WEBRI SQL</span>
@@ -1938,13 +1938,13 @@ export function PesquisaRegistralClient({
           </div>
 
           {avisoPermissaoExpandido && resultado.avisoPermissaoWebri && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100/90">
-              <p className="font-semibold text-amber-300">
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100/90">
+              <p className="font-semibold text-amber-800 dark:text-amber-300">
                 Modo Híbrido Ativo — Tabelas auxiliares de logradouro/pessoas no SQL WEBRI aguardando GRANT SELECT
               </p>
-              <p className="mt-1 text-slate-200/90">
+              <p className="mt-1 text-slate-700 dark:text-slate-200/90">
                 A consulta já enriqueceu Contribuinte, Unidade, Matrícula e Contraditório/Indisponibilidade no WEBRI e pesquisou todo o acervo OCR no SiplanIA. Para habilitar também a busca SQL direta em logradouros e CPFs sem OCR no WEBRI, execute o script somente leitura{' '}
-                <code className="rounded bg-slate-900 px-1 py-0.5 text-amber-300">
+                <code className="rounded bg-amber-100 px-1 py-0.5 text-amber-900 dark:bg-slate-900 dark:text-amber-300">
                   sql/grant_select_pesquisa_registral_webri.sql
                 </code>{' '}
                 no SRVSQL.
@@ -1953,20 +1953,20 @@ export function PesquisaRegistralClient({
           )}
 
           {resultado.erroDiagnostico && (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
               Diagnóstico: {resultado.erroDiagnostico}
             </div>
           )}
 
           {/* Tabela Unificada */}
           {itensFiltrados.length === 0 ? (
-            <div className="rounded-xl border border-slate-800 bg-[#0A0F1D] p-8 text-center text-xs text-slate-400">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-xs text-slate-600 dark:border-slate-800 dark:bg-[#0A0F1D] dark:text-slate-400">
               Nenhum registro encontrado para os critérios informados.
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-800/90">
-              <table className="min-w-full divide-y divide-slate-800/80 text-left text-xs">
-                <thead className="bg-[#080C18] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/90">
+              <table className="min-w-full divide-y divide-slate-200 text-left text-xs dark:divide-slate-800/80">
+                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:bg-[#080C18] dark:text-slate-400">
                   <tr>
                     <th className="px-3 py-2.5">Origem</th>
                     <th className="px-3 py-2.5">Sessão / Livro</th>
@@ -1976,7 +1976,7 @@ export function PesquisaRegistralClient({
                     <th className="px-3 py-2.5 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70 bg-[#0B101E]">
+                <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800/70 dark:bg-[#0B101E]">
                   {itensFiltrados.map((item, idx) => {
                     const numLivro = item.numeroLivro && item.numeroLivro > 0 ? item.numeroLivro : null;
                     const sessaoImagemDireta = item.sessao === 'LV2' || item.sessao === 'LV3';
@@ -1998,20 +1998,20 @@ export function PesquisaRegistralClient({
                       : null;
 
                     return (
-                      <tr key={`${item.id}-${idx}`} className="align-top hover:bg-slate-800/35 transition-colors">
+                      <tr key={`${item.id}-${idx}`} className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/35 transition-colors">
                         {/* Origem */}
                         <td className="px-3 py-3 whitespace-nowrap">
                           {item.origem === 'ambos' ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 border border-emerald-500/30">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30">
                               <CheckCircle2 className="h-3 w-3" />
                               Ambos
                             </span>
                           ) : item.origem === 'webri' ? (
-                            <span className="inline-flex items-center rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300 border border-sky-500/30">
+                            <span className="inline-flex items-center rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 border border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30">
                               WEBRI
                             </span>
                           ) : (
-                            <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 border border-amber-500/30">
+                            <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
                               OCR
                             </span>
                           )}
@@ -2020,18 +2020,18 @@ export function PesquisaRegistralClient({
                         {/* Sessão / Livro */}
                         <td className="px-3 py-3 whitespace-nowrap space-y-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                            <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:border-transparent dark:bg-slate-800 dark:text-amber-300">
                               {item.sessao || item.livroRotulo}
                             </span>
-                            <span className="font-mono text-sm font-bold text-white">
+                            <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
                               {numLivro ? numLivro.toLocaleString('pt-BR') : 'S/Vínculo'}
                             </span>
                             {item.complementoLivro && (
-                              <span className="text-[11px] text-slate-400">{item.complementoLivro}</span>
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400">{item.complementoLivro}</span>
                             )}
                           </div>
                           {item.matriculaOrigemCitada && item.matriculaOrigemCitada > 0 && (
-                            <div className="text-[11px] text-sky-300/90">
+                            <div className="text-[11px] text-sky-700 dark:text-sky-300/90">
                               Origem: Mat. {item.matriculaOrigemCitada.toLocaleString('pt-BR')}
                             </div>
                           )}
@@ -2040,12 +2040,12 @@ export function PesquisaRegistralClient({
                         {/* Ato / Contraditório */}
                         <td className="px-3 py-3 space-y-1">
                           {item.contraditorioIndisponibilidade === 'livre' ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-transparent dark:bg-emerald-500/10 dark:text-emerald-300">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
                               Livre
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-300 border border-rose-500/30">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30">
                               <ShieldAlert className="h-3 w-3" />
                               {item.contraditorioIndisponibilidade === 'indisponivel'
                                 ? 'Indisponível'
@@ -2053,47 +2053,47 @@ export function PesquisaRegistralClient({
                             </span>
                           )}
                           {item.atoResumo && (
-                            <div className="text-[11px] text-slate-300">{item.atoResumo}</div>
+                            <div className="text-[11px] text-slate-700 dark:text-slate-300">{item.atoResumo}</div>
                           )}
                           {item.contraditorioDetalhe && (
-                            <div className="text-[11px] text-rose-200/90">{item.contraditorioDetalhe}</div>
+                            <div className="text-[11px] text-rose-700 dark:text-rose-200/90">{item.contraditorioDetalhe}</div>
                           )}
                         </td>
 
                         {/* Características / Imóvel */}
                         <td className="px-3 py-3 space-y-1 max-w-[260px]">
                           {item.contribuinte && (
-                            <div className="font-mono text-xs font-semibold text-amber-200">
+                            <div className="font-mono text-xs font-semibold text-amber-800 dark:text-amber-200">
                               SQL: {item.contribuinte}
                             </div>
                           )}
-                          <div className="text-[11px] text-slate-200">
+                          <div className="text-[11px] text-slate-800 dark:text-slate-200">
                             {[item.tipoImovel, item.unidade ? `Unid. ${item.unidade}` : null]
                               .filter(Boolean)
                               .join(' • ')}
                           </div>
                           {item.subdistrito && (
-                            <div className="text-[11px] text-slate-400">{item.subdistrito}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">{item.subdistrito}</div>
                           )}
                           {item.caracteristicasResumo && !item.contribuinte && (
-                            <div className="text-[11px] text-slate-300">{item.caracteristicasResumo}</div>
+                            <div className="text-[11px] text-slate-700 dark:text-slate-300">{item.caracteristicasResumo}</div>
                           )}
                         </td>
 
                         {/* Localização / Partes / Trecho OCR */}
                         <td className="px-3 py-3 space-y-1.5 max-w-[440px]">
                           {(item.participanteNome || item.participanteDocumento) && (
-                            <div className="rounded-lg bg-slate-800/60 px-2.5 py-1 text-[11px] text-slate-200">
-                              <span className="font-semibold text-white">
+                            <div className="rounded-lg bg-slate-100 border border-slate-200 px-2.5 py-1 text-[11px] text-slate-800 dark:border-transparent dark:bg-slate-800/60 dark:text-slate-200">
+                              <span className="font-semibold text-slate-900 dark:text-white">
                                 {item.participanteNome || 'Parte não informada'}
                               </span>
                               {item.participanteDocumento && (
-                                <span className="ml-2 font-mono text-sky-300">
+                                <span className="ml-2 font-mono text-sky-700 dark:text-sky-300">
                                   {item.participanteDocumento}
                                 </span>
                               )}
                               {item.participanteQualificacao && (
-                                <span className="ml-2 text-slate-400">
+                                <span className="ml-2 text-slate-500 dark:text-slate-400">
                                   ({item.participanteQualificacao})
                                 </span>
                               )}
@@ -2101,20 +2101,20 @@ export function PesquisaRegistralClient({
                           )}
 
                           {item.localizacaoResumo && (
-                            <div className="text-[11px] text-slate-200 leading-relaxed">
+                            <div className="text-[11px] text-slate-800 dark:text-slate-200 leading-relaxed">
                               {item.localizacaoResumo}
                             </div>
                           )}
 
                           {item.confrontantesResumo && (
-                            <div className="text-[11px] text-slate-400">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
                               Confrontantes: {item.confrontantesResumo}
                             </div>
                           )}
 
                           {item.trechoOcr && (
-                            <div className="rounded-lg border border-amber-500/20 bg-[#070A12] p-2 text-[11px] leading-relaxed text-slate-200">
-                              <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-amber-300/90">
+                            <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-2 text-[11px] leading-relaxed text-slate-800 dark:border-amber-500/20 dark:bg-[#070A12] dark:text-slate-200">
+                              <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-amber-800 dark:text-amber-300/90">
                                 <span className="font-semibold uppercase tracking-wider">
                                   Trecho OCR {rotuloFicha ? `• Ficha ${rotuloFicha}` : ''}
                                   {paginaAlvo ? ` (Pág. ${paginaAlvo}${item.qtdPaginasOcr ? `/${item.qtdPaginasOcr}` : ''})` : ''}
@@ -2153,7 +2153,7 @@ export function PesquisaRegistralClient({
                                     })
                                   }
                                   title="Abrir matrícula no Visualizador do 2º Monitor"
-                                  className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25 transition-colors"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25 transition-colors"
                                 >
                                   <Monitor className="h-3.5 w-3.5" />
                                   <span>2º Monitor</span>
@@ -2164,18 +2164,18 @@ export function PesquisaRegistralClient({
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   title="Abrir matrícula em nova guia"
-                                  className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800/70 p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white transition-colors"
+                                  className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white transition-colors"
                                 >
                                   <ExternalLink className="h-3.5 w-3.5" />
                                 </a>
                               </div>
                             </div>
                           ) : numLivro ? (
-                            <span className="inline-block rounded-lg border border-slate-700/80 bg-slate-800/60 px-2.5 py-1 text-[11px] font-medium text-slate-300">
+                            <span className="inline-block rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-slate-600/80 dark:bg-slate-800/60 dark:text-slate-300">
                               Livro {item.sessao || item.livroRotulo} (acervo físico)
                             </span>
                           ) : (
-                            <span className="inline-block rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-1 text-[11px] text-slate-500">
+                            <span className="inline-block rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-500">
                               Sem imagem vinculada
                             </span>
                           )}

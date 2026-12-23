@@ -24,8 +24,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (pathname?.includes('visualizador')) {
     return (
       <div
-        data-theme-surface="dark-locked"
-        className="h-dvh w-screen overflow-hidden bg-[#070A12] flex flex-col"
+        data-fiorix-shell="dashboard"
+        className="h-dvh w-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-[#070A12] dark:text-white flex flex-col"
       >
         <VisitorAccessBanner variant="compact" />
         <div className="flex-1 min-h-0 overflow-hidden">{children}</div>
