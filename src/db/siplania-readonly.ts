@@ -38,7 +38,7 @@ const OCR_CACHE_TTL_MS = 5 * 60_000;
 const OCR_CACHE_MAX_ENTRIES = 80;
 const FTS_CACHE_TTL_MS = 60_000;
 const FTS_CACHE_MAX_ENTRIES = 200;
-const CONNECT_COOLDOWN_MS = 15_000;
+const CONNECT_COOLDOWN_MS = 60_000;
 
 interface OcrDbCacheEntry {
   expiresAt: number;
@@ -79,15 +79,54 @@ export function resetSiplaniaReadOnlyForTests(): void {
 }
 
 function isNetworkOrTransientConnectError(err: unknown): boolean {
-  const msg = String((err as any)?.code || (err as any)?.message || err || '').toUpperCase();
+  const rec = err as { code?: unknown; message?: unknown } | null;
+  const msg = `${String(rec?.code ?? '')} ${String(rec?.message ?? err ?? '')}`.toUpperCase();
   return (
     msg.includes('ECONNREFUSED') ||
+    msg.includes('ECONNRESET') ||
     msg.includes('ETIMEDOUT') ||
     msg.includes('EHOSTUNREACH') ||
     msg.includes('ENETUNREACH') ||
+    msg.includes('ENOTFOUND') ||
     msg.includes('57P03') ||
+    msg.includes('53300') ||
+    msg.includes('CONNECTION TERMINATED') ||
+    msg.includes('CANNOT CONNECT') ||
     msg.includes('TIMEOUT')
   );
+}
+
+/**
+ * Abre o Circuit Breaker do SRVSIPLANIA (cooldown de 60 s) quando ocorrer falha de rede/conexão
+ * em qualquer query (não apenas em `new Pool()`), evitando travamentos em cascata de 2,8 s por chamada.
+ */
+export function registrarFalhaConexaoSiplanIa(err: unknown): boolean {
+  if (!isNetworkOrTransientConnectError(err)) return false;
+  connectCooldownUntil = Date.now() + CONNECT_COOLDOWN_MS;
+  if (sharedPool) {
+    const oldPool = sharedPool;
+    sharedPool = null;
+    sharedPoolKey = '';
+    void oldPool.end().catch(() => {});
+  }
+  return true;
+}
+
+export function isSiplanIaCircuitOpen(nowMs = Date.now()): boolean {
+  return nowMs < connectCooldownUntil;
+}
+
+export function getSiplanIaCircuitStatus(nowMs = Date.now()): {
+  open: boolean;
+  cooldownRemainingMs: number;
+  cooldownUntilIso: string | null;
+} {
+  const remaining = Math.max(0, connectCooldownUntil - nowMs);
+  return {
+    open: remaining > 0,
+    cooldownRemainingMs: remaining,
+    cooldownUntilIso: remaining > 0 ? new Date(connectCooldownUntil).toISOString() : null,
+  };
 }
 
 function sanitizePgErrorText(err: unknown): string {
@@ -168,9 +207,7 @@ export async function getSiplaniaReadOnlyPool(): Promise<Pool | null> {
       sharedPoolKey = key;
       return pool;
     } catch (err) {
-      if (isNetworkOrTransientConnectError(err)) {
-        connectCooldownUntil = Date.now() + CONNECT_COOLDOWN_MS;
-      }
+      registrarFalhaConexaoSiplanIa(err);
       sharedPool = null;
       return null;
     } finally {
@@ -388,9 +425,7 @@ export async function consultarPaginasOcrMatriculaSiplanIaReadOnly(params: {
     storeCachedOcrPages(num, qtdPaginasBanco, pages);
     return { qtdPaginasBanco, pages };
   } catch (err) {
-    if (isNetworkOrTransientConnectError(err)) {
-      connectCooldownUntil = Date.now() + CONNECT_COOLDOWN_MS;
-    }
+    registrarFalhaConexaoSiplanIa(err);
     return null;
   }
 }
@@ -629,9 +664,7 @@ export async function pesquisarMatriculasTextoSiplanIaReadOnly(
     setCachedFts(cacheKey, numeros);
     return numeros;
   } catch (err) {
-    if (isNetworkOrTransientConnectError(err)) {
-      connectCooldownUntil = Date.now() + CONNECT_COOLDOWN_MS;
-    }
+    registrarFalhaConexaoSiplanIa(err);
     return [];
   }
 }
@@ -939,9 +972,7 @@ export async function pesquisarMatriculasComTrechoSiplanIaReadOnly(
     setCachedRichFts(cacheKey, finalMatches);
     return finalMatches;
   } catch (err) {
-    if (isNetworkOrTransientConnectError(err)) {
-      connectCooldownUntil = Date.now() + CONNECT_COOLDOWN_MS;
-    }
+    registrarFalhaConexaoSiplanIa(err);
     return [];
   }
 }
@@ -1046,9 +1077,7 @@ export async function consultarSnippetsMatriculasSiplanIaReadOnly(
       }
     }
   } catch (err) {
-    if (isNetworkOrTransientConnectError(err)) {
-      connectCooldownUntil = Date.now() + CONNECT_COOLDOWN_MS;
-    }
+    registrarFalhaConexaoSiplanIa(err);
   }
 
   return out;
@@ -1188,9 +1217,7 @@ export async function coletarTelemetriaPostgresSiplanIaReadOnly(): Promise<Sipla
       postgresSqlError: null,
     };
   } catch (err) {
-    if (isNetworkOrTransientConnectError(err)) {
-      connectCooldownUntil = Date.now() + CONNECT_COOLDOWN_MS;
-    }
+    registrarFalhaConexaoSiplanIa(err);
     return emptyTelemetry(sanitizePgErrorText(err));
   }
 }

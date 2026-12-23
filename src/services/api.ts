@@ -462,3 +462,21 @@ export async function sendInfraBriefingSample(sample: Record<string, unknown>): 
     return false;
   }
 }
+
+export async function postLv2OcrBackupAction(
+  payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const backupUrl = env.FIORIX_API_URL.replace(/\/connector\/sync\/?$/, '/connector/lv2-ocr-backup');
+  if (backupUrl === env.FIORIX_API_URL) {
+    throw new Error('URL de backup OCR LV2 inválida.');
+  }
+  const res = await postWithFallback(
+    backupUrl,
+    {
+      connectorId: env.CONNECTOR_ID,
+      ...payload,
+    },
+    { timeout: 30000 },
+  );
+  return (res?.data && typeof res.data === 'object' ? res.data : {}) as Record<string, unknown>;
+}

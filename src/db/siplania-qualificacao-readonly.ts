@@ -9,6 +9,7 @@ import {
 import {
   getSiplaniaReadOnlyPool,
   parseSiplaniaOcrPosicoesJson,
+  registrarFalhaConexaoSiplanIa,
   type SiplaniaOcrWordTuple,
 } from './siplania-readonly.js';
 
@@ -949,37 +950,43 @@ export async function listarFilaProcessosSiplanIaReadOnly(
   const limitIdx = values.length;
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 
-  const res = await pool.query(
-    `
-    SELECT
-      p.id,
-      p.webri_identificador,
-      p.protocolo_local,
-      p.numero_protocolo_externo,
-      p.natureza_siplan_ri_descricao,
-      p.robo_status,
-      p.robo_atualizado_em,
-      p.data_base_protocolo,
-      p.data_limite_validade,
-      p.data_limite_tem_pendencia,
-      p.encerrado_em,
-      (p.resumo_escritura_json IS NOT NULL AND length(p.resumo_escritura_json) > 2) AS tem_resumo_escritura,
-      COALESCE(
-        (
-          SELECT array_agg(rpm.numero_matricula ORDER BY rpm.ordem NULLS LAST, rpm.id)
-          FROM public.recepcao_processo_matriculas rpm
-          WHERE rpm.recepcao_processo_id = p.id
-            AND rpm.numero_matricula IS NOT NULL
-        ),
-        ARRAY[]::text[]
-      ) AS matriculas
-    FROM public.recepcao_processos p
-    ${whereSql}
-    ORDER BY p.id DESC
-    LIMIT $${limitIdx}
-    `,
-    values
-  );
+  let res: { rows: Record<string, unknown>[] };
+  try {
+    res = await pool.query(
+      `
+      SELECT
+        p.id,
+        p.webri_identificador,
+        p.protocolo_local,
+        p.numero_protocolo_externo,
+        p.natureza_siplan_ri_descricao,
+        p.robo_status,
+        p.robo_atualizado_em,
+        p.data_base_protocolo,
+        p.data_limite_validade,
+        p.data_limite_tem_pendencia,
+        p.encerrado_em,
+        (p.resumo_escritura_json IS NOT NULL AND length(p.resumo_escritura_json) > 2) AS tem_resumo_escritura,
+        COALESCE(
+          (
+            SELECT array_agg(rpm.numero_matricula ORDER BY rpm.ordem NULLS LAST, rpm.id)
+            FROM public.recepcao_processo_matriculas rpm
+            WHERE rpm.recepcao_processo_id = p.id
+              AND rpm.numero_matricula IS NOT NULL
+          ),
+          ARRAY[]::text[]
+        ) AS matriculas
+      FROM public.recepcao_processos p
+      ${whereSql}
+      ORDER BY p.id DESC
+      LIMIT $${limitIdx}
+      `,
+      values
+    );
+  } catch (err) {
+    registrarFalhaConexaoSiplanIa(err);
+    throw err;
+  }
 
   const items = res.rows
     .map(mapProcessoFilaRow)
@@ -1167,49 +1174,54 @@ export async function consultarDossieQualificacaoSiplanIaReadOnly(
   if (!pool) return null;
 
   let procRow: Record<string, unknown> | undefined;
-  if (typeof params.recepcaoProcessoId === 'number' && Number.isFinite(params.recepcaoProcessoId) && params.recepcaoProcessoId > 0) {
-    const r = await pool.query(
-      `
-      SELECT
-        id, webri_identificador, protocolo_local, numero_protocolo_externo,
-        natureza_siplan_ri_descricao, robo_status, robo_atualizado_em,
-        data_base_protocolo, data_limite_validade, data_limite_tem_pendencia,
-        encerrado_em, resumo_escritura_json, verificacoes_robo_json,
-        resumo_escritura_extraido_em
-      FROM public.recepcao_processos
-      WHERE id = $1
-      LIMIT 1
-      `,
-      [Math.trunc(params.recepcaoProcessoId)]
-    );
-    procRow = r.rows[0];
-  } else if (params.numeroProtocolo && params.numeroProtocolo.trim()) {
-    const rawProt = params.numeroProtocolo.trim();
-    const digits = rawProt.replace(/\D/g, '');
-    const values: unknown[] = [rawProt];
-    let cond = 'numero_protocolo_externo = $1';
-    if (digits && Number(digits) > 0 && Number(digits) <= 2_147_483_647) {
-      values.push(Number(digits));
-      cond = '(numero_protocolo_externo = $1 OR protocolo_local = $2)';
+  try {
+    if (typeof params.recepcaoProcessoId === 'number' && Number.isFinite(params.recepcaoProcessoId) && params.recepcaoProcessoId > 0) {
+      const r = await pool.query(
+        `
+        SELECT
+          id, webri_identificador, protocolo_local, numero_protocolo_externo,
+          natureza_siplan_ri_descricao, robo_status, robo_atualizado_em,
+          data_base_protocolo, data_limite_validade, data_limite_tem_pendencia,
+          encerrado_em, resumo_escritura_json, verificacoes_robo_json,
+          resumo_escritura_extraido_em
+        FROM public.recepcao_processos
+        WHERE id = $1
+        LIMIT 1
+        `,
+        [Math.trunc(params.recepcaoProcessoId)]
+      );
+      procRow = r.rows[0];
+    } else if (params.numeroProtocolo && params.numeroProtocolo.trim()) {
+      const rawProt = params.numeroProtocolo.trim();
+      const digits = rawProt.replace(/\D/g, '');
+      const values: unknown[] = [rawProt];
+      let cond = 'numero_protocolo_externo = $1';
+      if (digits && Number(digits) > 0 && Number(digits) <= 2_147_483_647) {
+        values.push(Number(digits));
+        cond = '(numero_protocolo_externo = $1 OR protocolo_local = $2)';
+      }
+      const r = await pool.query(
+        `
+        SELECT
+          id, webri_identificador, protocolo_local, numero_protocolo_externo,
+          natureza_siplan_ri_descricao, robo_status, robo_atualizado_em,
+          data_base_protocolo, data_limite_validade, data_limite_tem_pendencia,
+          encerrado_em, resumo_escritura_json, verificacoes_robo_json,
+          resumo_escritura_extraido_em
+        FROM public.recepcao_processos
+        WHERE ${cond}
+        ORDER BY id DESC
+        LIMIT 1
+        `,
+        values
+      );
+      procRow = r.rows[0];
+    } else {
+      return null;
     }
-    const r = await pool.query(
-      `
-      SELECT
-        id, webri_identificador, protocolo_local, numero_protocolo_externo,
-        natureza_siplan_ri_descricao, robo_status, robo_atualizado_em,
-        data_base_protocolo, data_limite_validade, data_limite_tem_pendencia,
-        encerrado_em, resumo_escritura_json, verificacoes_robo_json,
-        resumo_escritura_extraido_em
-      FROM public.recepcao_processos
-      WHERE ${cond}
-      ORDER BY id DESC
-      LIMIT 1
-      `,
-      values
-    );
-    procRow = r.rows[0];
-  } else {
-    return null;
+  } catch (err) {
+    registrarFalhaConexaoSiplanIa(err);
+    throw err;
   }
 
   if (!procRow) return null;

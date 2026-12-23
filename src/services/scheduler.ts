@@ -32,6 +32,7 @@ import { sendSyncBatch, sendHeartbeat, resetApiClient } from './api.js';
 import { getDocumentWorkerTelemetry } from './document-worker.js';
 import { collectAndSendSrvsqlPerformance } from './srvsql-telemetry.js';
 import { collectAndSendInfraBriefing } from './infra-briefing-telemetry.js';
+import { executarSyncNoturnoLv2OcrBackup } from './lv2-ocr-backup-sync.js';
 import {
   DEFAULT_MAX_CHUNK_BYTES,
   isPayloadTooLargeError,
@@ -178,6 +179,7 @@ export class Scheduler {
   private lastMorningReconnectOk: boolean | null = null;
   private lastMorningPingDate: string | null = null;
   private lastMorningBriefingDate: string | null = null;
+  private lastLv2OcrBackupDate: string | null = null;
   private startupCatchupScheduledCount = 0;
   private lastCpuUsage = process.cpuUsage();
   private lastCpuSampleTimeMs = Date.now();
@@ -870,6 +872,22 @@ export class Scheduler {
       logger.info(`[INFRA_BRIEFING] Disparando coleta oficial do Briefing Matinal às 07:15:05 (${sp.dateStr}).`);
       collectAndSendInfraBriefing('SCHEDULED_0715', this.db).catch((briefErr) => {
         logger.warn(`[INFRA_BRIEFING] Falha na coleta matinal das 07:15: ${briefErr?.message || briefErr}`);
+      });
+    }
+
+    // 2b-ii. Backup noturno incremental de OCR LV2 -> Supabase Storage privado (02:30:10 BRT, US$ 0,00/mês)
+    if (
+      sp.hour === 2 &&
+      sp.minute === 30 &&
+      sp.second === 10 &&
+      this.lastLv2OcrBackupDate !== sp.dateStr &&
+      process.env.LV2_OCR_BACKUP_ENABLED !== 'false' &&
+      runtimeDirective.shouldRunSqlSync()
+    ) {
+      this.lastLv2OcrBackupDate = sp.dateStr;
+      logger.info(`[LV2_OCR_BACKUP] Disparando sync noturno de redundância OCR LV2 (${sp.dateStr} 02:30 BRT).`);
+      executarSyncNoturnoLv2OcrBackup().catch((bkErr) => {
+        logger.warn(`[LV2_OCR_BACKUP] Falha no sync noturno: ${bkErr?.message || bkErr}`);
       });
     }
 
