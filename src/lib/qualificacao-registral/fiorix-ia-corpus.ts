@@ -110,6 +110,8 @@ export interface FiorixIaEstatisticasDTO {
   arquivosDevolucaoProcessados?: number;
   arquivosDevolucaoTotal?: number;
   ultimaIngestaoStatus?: string | null;
+  totalAtosPadraoOuroWebri?: number;
+  negociosPadraoOuroCobertos?: number;
 }
 
 export interface AcervoNotaDevolutivaHitDTO {

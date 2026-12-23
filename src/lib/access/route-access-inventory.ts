@@ -310,6 +310,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/qualificacao-registral/redigir-atos/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Motor Redator Multi-Ato Pré-WebRI (200 prompts mestres 7º RI + Linter + RTF).' }),
   'app/api/qualificacao-registral/exportar-rtf/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Exportação .rtf (Arial 11pt justificado) exclusivamente do Bloco Externo para Editor WebRI.' }),
   'app/api/qualificacao-registral/redigir-nota-devolutiva/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Redator de Nota Devolutiva 7º RI (Fase 3) integrado ao acervo real anonimizado W:\\DEVOLUCAO e busca de precedentes.' }),
+  'app/api/qualificacao-registral/assertividade-webri/route.ts': api('PENDING_CATALOG', 'HIGH', { suggestedModuleId: 'cartorio_virtual.gestao', note: 'Assertividade real FIORIX × Editor WebRI e consulta à Biblioteca Padrão Ouro 2024–2026 anonimizada (Fase B).' }),
 
   'app/api/aprenda-mais/agenda-resumo/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Resumo de normativas publicadas do departamento do usuário para card e resumo da Agenda Inteligente.' }),
   'app/api/aprenda-mais/assistente/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'aprenda_mais.hub', note: 'Tira-dúvidas determinístico via FAQ e taxEngine7RI com rate-limit e mascaramento PII.' }),

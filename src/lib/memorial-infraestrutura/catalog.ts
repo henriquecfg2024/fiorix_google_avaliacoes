@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.54 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.55 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -123,6 +123,38 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-23-fase-b-biblioteca-padrao-ouro-webri-v2655',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Fase B (OTA v2.6.55): Aprendizado Contínuo com Atos Reais do Editor WebRI, Biblioteca Padrão Ouro (2024–2026) e Assertividade FIORIX × WebRI',
+    implementedAt: '2026-12-23',
+    connectorVersion: 'v2.6.55',
+    summarySimple:
+      'Concluímos a Fase B aproveitando o acesso somente leitura já liberado em tblWRIVersoesExtratos, tblWRITextos e tblWRITextosBasicos no SRVSQL\WEBRI (zero novos GRANTs). Agora a aba Atos/Aprovação exibe automaticamente o texto final digitado no Editor WebRI (eliminando copiar/colar), o Redator Multi-Ato consulta 242 exemplos reais anonimizados Padrão Ouro (2024–2026) de 65 negócios jurídicos do 7º RI com score médio alto (ex.: 95/100 em Venda e Compra) e o Painel do Oficial mede a assertividade real comparando a minuta gerada pelo FIORIX com o ato efetivamente registrado no WebRI.',
+    problemBefore:
+      'O FIORIX não lia o texto final (TextoPuro_NVARCHAR) nem o negócio jurídico (tblWRIAtosNegocios/tblWRINegocios/tblWRITipoAtos) do Editor WebRI, exigindo copiar/colar manual quando o SiplanIA gerava template vazio. Além disso, não existia biblioteca minerada de atos reais 2024–2026 do 7º RI nem medição objetiva de aderência FIORIX × WebRI.',
+    solutionApplied:
+      '1) Release OTA v2.6.55 do fiorix-connector (SHA-256: 411aea7fcbea70b6246cbd9e89ea09d92d1f4877b6fced5bdf604592636be4a0 · 6.459 KB / 1.287 KB gzip · commit 972d2e16): enriquecida a Query 5 em webri-contraditorio-readonly.ts com TextoPuro_NVARCHAR (até 24.000 chars) e OUTER APPLY de negócio/tipo de ato (atosEditorWebri), além do novo job em lote qualificacao_atos_webri_lote (até 50 protocolos por chamada, 100% READ UNCOMMITTED + NOLOCK + LOCK_TIMEOUT 2000). 2) Motor puro LGPD e comparador atos-webri-padrao-ouro-engine.ts (anonimização determinística + trava fail-closed contemPiiResiduo + classificador WebRI -> 200 Prompts Mestres priorizando cancelamentos + comparador lexical/estrutural de 5 pilares do 7º RI). 3) Tabelas enxutas fiorix_ia.ia_ato_padrao_ouro_webri e fiorix_ia.ia_assertividade_ato_webri com RLS estrito (deny anon/authenticated). 4) Mineração real read-only via scripts/minerar-padrao-ouro-webri.ts: 242 atos reais (2024–2026), 65 negócios, 46 prompts cobertos, 5.100 substituições LGPD, 0 PII rejeitado, apenas 1.056 KB no Postgres (US$ 0,00/mês). 5) Integrado ao Redator Multi-Ato (redator-atos-server.ts), API /api/qualificacao-registral/assertividade-webri (inventariada), aba Atos/Aprovação (MesaQualificacaoClient.tsx), Painel do Oficial (PainelOficialClient.tsx) e KPI na Base Jurídica IA.',
+    metricBefore:
+      'Sem leitura do texto final do Editor WebRI · Sem exemplos reais 2024–2026 minerados · Sem medição automática de aderência da redação FIORIX × WebRI',
+    metricAfter:
+      'Query 5 ao vivo (652756): 194 ms (R. 06 Venda e Compra, 771 chars) · Lote 3 protos (652756/651235/652613): 28 ms · Biblioteca Padrão Ouro: 242 atos / 65 negócios / 46 prompts / 1.056 KB (~1 MB, US$ 0,00/mês) · 5.100 máscaras LGPD · Amostra Venda e Compra linter 95/100',
+    impactBadge: 'OTA v2.6.55 · 242 Atos Padrão Ouro · 0 PII · US$ 0,00/mês',
+    technicalDetails:
+      'Validação ao vivo em 23/12/2026 (zero novos GRANTs em SRVSQL\WEBRI): tblWRIAtosNegocios, tblWRINegocios, tblWRITipoAtos e tblWRIVersoesExtratos acessadas com READ UNCOMMITTED, LOCK_TIMEOUT 2000 e WITH (NOLOCK). Mineração executada em 36,5 s (65 negócios analisados, 242 atos gravados, 5.100 substituições LGPD, piiRejeitados=0, tamanho total 1.056 KB). Trava RLS sem FORCE aplicada em ambas as tabelas fiorix_ia.',
+    commandsSnippet: `# Mineração read-only LGPD da Biblioteca Padrão Ouro (2024–2026):
+npx tsx scripts/minerar-padrao-ouro-webri.ts --truncate
+# Resultado: negocios=65 · atos=242 · prompts=46 · substituicoesLGPD=5100 · piiRejeitados=0 · 1056 KB · 36.5s
+# Release OTA: fiorix-connector v2.6.55 (SHA-256: 411aea7fcbea70b6246cbd9e89ea09d92d1f4877b6fced5bdf604592636be4a0)`,
+    rollbackPlan:
+      'Reverter target_version para v2.6.54 em /sistema/operacoes e reverter o commit em fiorix. As tabelas fiorix_ia.ia_ato_padrao_ouro_webri e ia_assertividade_ato_webri são 100% isoladas e não afetam SRVSQL, SRVFILES ou SRVSIPLANIA.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-23T13:39:00.000Z',
+  },
   {
     id: 'imp-2026-12-23-fase-a-observabilidade-dr-backup-lv2-smoke-test',
     source: 'OFICIAL_CODIGO',

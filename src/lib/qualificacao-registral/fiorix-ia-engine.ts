@@ -1029,6 +1029,19 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
   let arquivosDevolucaoProcessados = 0;
   let arquivosDevolucaoTotal = 0;
   let ultimaIngestaoStatus: string | null = null;
+  let totalAtosPadraoOuroWebri = 0;
+  let negociosPadraoOuroCobertos = 0;
+
+  try {
+    const ouroRows = await prisma.$queryRaw<Array<{ total: number; negocios: number }>>`
+      SELECT COUNT(*)::int AS total, COUNT(DISTINCT negocio_id)::int AS negocios
+      FROM fiorix_ia.ia_ato_padrao_ouro_webri;
+    `;
+    totalAtosPadraoOuroWebri = ouroRows[0]?.total ?? 0;
+    negociosPadraoOuroCobertos = ouroRows[0]?.negocios ?? 0;
+  } catch {
+    // Tabela Fase B ainda não criada em algum ambiente isolado
+  }
 
   try {
     const [promptStats, acervoStats, runStats] = await Promise.all([
@@ -1085,6 +1098,8 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
     arquivosDevolucaoProcessados,
     arquivosDevolucaoTotal,
     ultimaIngestaoStatus,
+    totalAtosPadraoOuroWebri,
+    negociosPadraoOuroCobertos,
   };
 }
 

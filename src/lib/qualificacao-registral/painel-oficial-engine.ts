@@ -8,6 +8,7 @@
 
 import { buildCsvUtf8Bom, sanitizeCsvCell } from '@/lib/aprenda-mais/csv';
 import type { PainelAssertividadeDTO } from '@/lib/qualificacao-registral/assertividade-engine';
+import type { PainelAssertividadeRedacaoWebriDTO } from '@/lib/qualificacao-registral/atos-webri-padrao-ouro-engine';
 import {
   FATORES_EXIGENCIA_META,
   STATUS_CANONICOS_QUALIFICACAO,
@@ -120,6 +121,7 @@ export interface PainelOficialPayloadDTO {
   qualificadoresDisponiveis: string[];
   avisosDegradacao: string[];
   assertividade?: PainelAssertividadeDTO;
+  assertividadeRedacaoWebri?: PainelAssertividadeRedacaoWebriDTO | null;
 }
 
 export const PAINEL_OFICIAL_PERIODOS: readonly { value: PainelOficialPeriodo; label: string }[] = [

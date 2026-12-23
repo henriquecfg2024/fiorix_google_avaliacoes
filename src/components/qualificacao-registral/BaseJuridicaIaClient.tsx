@@ -353,7 +353,7 @@ export function BaseJuridicaIaClient({
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-white/10 dark:bg-[#0B1020]">
           <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
             Normas Vigentes
@@ -398,6 +398,19 @@ export function BaseJuridicaIaClient({
             </span>
             <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
               {stats.llmConfigurado ? 'LLM ativo' : 'FTS fechado'}
+            </span>
+          </div>
+        </div>
+        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 dark:border-emerald-500/25 dark:bg-emerald-500/10">
+          <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+            Padrão Ouro WebRI (2024–2026)
+          </div>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-2xl font-bold tabular-nums text-emerald-800 dark:text-emerald-200">
+              {stats.totalAtosPadraoOuroWebri ?? 0}
+            </span>
+            <span className="text-[10.5px] text-emerald-700/80 dark:text-emerald-300/80">
+              {stats.negociosPadraoOuroCobertos ?? 0} negócios · 0 PII
             </span>
           </div>
         </div>

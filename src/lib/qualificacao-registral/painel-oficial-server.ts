@@ -3,6 +3,7 @@ import {
   calcularPainelAssertividade,
   type AssertividadeEntradaComparacao,
 } from '@/lib/qualificacao-registral/assertividade-engine';
+import { carregarResumoAssertividadeRedacaoWebri } from '@/lib/qualificacao-registral/atos-webri-padrao-ouro-server';
 import {
   FATORES_EXIGENCIA_META,
   normalizarChecklist,
@@ -133,7 +134,7 @@ export async function carregarPainelOficial(params: {
     statusCuradoria: string;
   }> = [];
 
-  const [dossiesRes, anotacoesRes, modelosRes, iaRes] = await Promise.all([
+  const [dossiesRes, anotacoesRes, modelosRes, iaRes, assertividadeRedacaoWebri] = await Promise.all([
     prisma.fiorixQualificacaoDossie
       .findMany({
         where: {
@@ -200,6 +201,7 @@ export async function carregarPainelOficial(params: {
         throw err;
       }),
     contarConsultasBaseIa(params.tenantId, inicioPeriodo),
+    carregarResumoAssertividadeRedacaoWebri(params.tenantId).catch(() => null),
   ]);
 
   dossieRows = dossiesRes;
@@ -474,5 +476,6 @@ export async function carregarPainelOficial(params: {
     ),
     avisosDegradacao,
     assertividade,
+    assertividadeRedacaoWebri,
   };
 }

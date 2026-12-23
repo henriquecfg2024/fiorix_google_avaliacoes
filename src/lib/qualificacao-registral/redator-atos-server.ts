@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { prisma } from '@/lib/prisma';
+import {
+  buscarExemplosPadraoOuro7Ri,
+  registrarMinutasGeradasParaAssertividade,
+} from './atos-webri-padrao-ouro-server';
 import type {
   QualificacaoContraditorioWebriDTO,
   QualificacaoDossieDTO,
@@ -84,6 +88,22 @@ async function redigirUmAto(params: {
     promptRec = null;
   }
 
+  // Fase B: Referências reais anonimizadas Padrão Ouro 7º RI (2024–2026) do Editor WebRI
+  const exemplosPadraoOuro = await buscarExemplosPadraoOuro7Ri({
+    promptSlug: promptRec?.slug ?? ato.promptSlugPreferido ?? null,
+    termo: ato.nomeNegocio,
+    limite: 2,
+  }).catch(() => []);
+  const blocoPadraoOuroTexto =
+    exemplosPadraoOuro.length > 0
+      ? exemplosPadraoOuro
+          .map(
+            (ex, idx) =>
+              `REFERÊNCIA REAL PADRÃO OURO ${idx + 1} (${ex.negocioNome}, ${ex.anoAto}, anonimizada — APENAS ESTILO, NUNCA COPIE DADOS):\n${ex.textoAnonimizado.slice(0, 1100)}`,
+          )
+          .join('\n\n')
+      : '';
+
   let textoMinuta = '';
   let modeloLlm = 'deterministico-esqueleto';
 
@@ -116,7 +136,7 @@ ${blocosBaseResumo ? `BLOCOS BASE DO 7º RI:\n${blocosBaseResumo}\n` : ''}
 PROMPT MESTRE DO ATO (${promptRec?.slug || ato.nomeNegocio}):
 ${promptMestreTexto}`;
 
-    const userPrompt = `${exemplosTexto ? `${exemplosTexto}\n\n` : ''}CONTEXTO FACTUAL DO PROTOCOLO E MATRÍCULA:\n${contextoTexto}\n\nRedija agora apenas o ato ${ato.codigoPrevisto} (${ato.nomeNegocio}):`;
+    const userPrompt = `${exemplosTexto ? `${exemplosTexto}\n\n` : ''}${blocoPadraoOuroTexto ? `${blocoPadraoOuroTexto}\n\n` : ''}CONTEXTO FACTUAL DO PROTOCOLO E MATRÍCULA:\n${contextoTexto}\n\nRedija agora apenas o ato ${ato.codigoPrevisto} (${ato.nomeNegocio}):`;
 
     const modelOrder =
       preferenciaModelo === 'RAPIDO'
@@ -277,13 +297,24 @@ export async function gerarMinutasMultiAto7Ri(params: {
   const duracaoMs = Date.now() - startedAt;
   const geradoEm = new Date().toISOString();
 
+  const protoRef =
+    params.dossie.processo.numeroProtocoloExterno ||
+    (params.dossie.processo.protocoloLocal
+      ? String(params.dossie.processo.protocoloLocal)
+      : String(params.dossie.processo.id));
+
+  // Fase B: Registra as minutas geradas para futura comparação automática FIORIX × WebRI
+  if (atosGerados.length > 0) {
+    await registrarMinutasGeradasParaAssertividade({
+      tenantId: params.tenantId,
+      recepcaoProcessoId: Number(params.dossie.processo.id) || null,
+      numeroProtocolo: protoRef,
+      atosGerados,
+    }).catch(() => {});
+  }
+
   // Trilha de auditoria não bloqueante
   try {
-    const protoRef =
-      params.dossie.processo.numeroProtocoloExterno ||
-      (params.dossie.processo.protocoloLocal
-        ? String(params.dossie.processo.protocoloLocal)
-        : String(params.dossie.processo.id));
     await prisma.$executeRaw`
       INSERT INTO fiorix_ia.ia_consulta_auditoria (
         id, tenant_id, usuario_id, usuario_nome, protocolo_ref,

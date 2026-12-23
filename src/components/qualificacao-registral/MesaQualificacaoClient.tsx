@@ -102,8 +102,10 @@ import type {
   QualificacaoPaginaOcrDTO,
   QualificacaoProcessoFilaDTO,
   QualificacaoRoboFalhaDTO,
+  QualificacaoWebriAtoEditorDTO,
   QualificacaoWebriWorkflowResumoFilaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
+import type { ComparacaoMinutaWebriDTO } from '@/lib/qualificacao-registral/atos-webri-padrao-ouro-engine';
 import {
   diagnosticarVvrDoProtocolo,
   PMSP_VVR_CONSULTA_URL,
@@ -500,6 +502,9 @@ export function MesaQualificacaoClient({
     >
   >({});
   const [exportingRtfKey, setExportingRtfKey] = useState<string | null>(null);
+  const [comparacoesWebriPorAtoId, setComparacoesWebriPorAtoId] = useState<Record<number, ComparacaoMinutaWebriDTO>>({});
+  const [comparandoWebriAtoId, setComparandoWebriAtoId] = useState<number | null>(null);
+  const [copiedWebriAtoId, setCopiedWebriAtoId] = useState<number | null>(null);
 
   // Dossiê persistido FIORIX (histórico protegido, Checklist, Nota Devolutiva e Aprovação Nominal)
   const [dossieFiorix, setDossieFiorix] = useState<DossieFiorixCompletoDTO | null>(null);
@@ -7501,6 +7506,221 @@ export function MesaQualificacaoClient({
                               ))}
                           </div>
                         )}
+
+                        {/* Fase B: Texto Oficial do Editor WebRI (SRVSQL\WEBRI ao vivo · 100% Read-Only) */}
+                        {(() => {
+                          const atosWebri = (contraditorioWebri?.protocoloAtual?.atosEditorWebri ?? []).filter(
+                            (aw) => Boolean(aw.textoPuro && aw.textoPuro.trim().length > 0),
+                          );
+                          if (atosWebri.length === 0) return null;
+                          const protoAtualStr = String(
+                            contraditorioWebri?.protocoloAtual?.protocolo ??
+                              dossie.processo.numeroProtocoloExterno ??
+                              dossie.processo.protocoloLocal ??
+                              '',
+                          ).replace(/\D+/g, '');
+                          const findMatchingDossieAto = (aw: QualificacaoWebriAtoEditorDTO) => {
+                            const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+                            const cod = norm(aw.codigoAto);
+                            return (
+                              dossie.atos.find((a) => {
+                                const m = formatAtoMetadata(a);
+                                return norm(m.codigoAto) === cod || String(m.matriculaNumero || '') === String(aw.matricula);
+                              }) ??
+                              dossie.atos.find((a) => isTemplateIncompletoSiplania(a.ultimaVersaoTexto || a.notaRegistroTexto || '')) ??
+                              dossie.atos[0] ??
+                              null
+                            );
+                          };
+                          const findMinutaFiorixParaComparar = (aw: QualificacaoWebriAtoEditorDTO) => {
+                            const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+                            const cod = norm(aw.codigoAto);
+                            const gen = atosGeradosFiorix.find((g) => norm(g.codigoPrevisto) === cod) ?? atosGeradosFiorix[0] ?? null;
+                            if (gen) {
+                              return {
+                                texto: gen.textoMinuta,
+                                promptSlug: gen.promptSlugUtilizado,
+                                modeloLlm: gen.modeloLlm,
+                                linterScore: gen.linter?.score ?? null,
+                                tipoAto: gen.tipoAto,
+                              };
+                            }
+                            const alvoDossieAto = findMatchingDossieAto(aw);
+                            const editado = alvoDossieAto ? atoTextoEditado[alvoDossieAto.id] : undefined;
+                            if (editado && editado.trim().length >= 30) {
+                              return { texto: editado.trim(), promptSlug: null, modeloLlm: 'manual', linterScore: null, tipoAto: null };
+                            }
+                            if (dossieFiorix?.minutaTexto && dossieFiorix.minutaTexto.trim().length >= 30) {
+                              return { texto: dossieFiorix.minutaTexto.trim(), promptSlug: null, modeloLlm: 'dossie_fiorix', linterScore: null, tipoAto: null };
+                            }
+                            return null;
+                          };
+                          const handleCompararWebri = async (aw: QualificacaoWebriAtoEditorDTO) => {
+                            const base = findMinutaFiorixParaComparar(aw);
+                            if (!base) {
+                              showFiorixFeedback('err', 'Gere ou edite uma minuta FIORIX antes de comparar com o texto oficial do WebRI.');
+                              return;
+                            }
+                            setComparandoWebriAtoId(aw.atoId);
+                            try {
+                              const res = await fetch('/api/qualificacao-registral/assertividade-webri', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  action: 'comparar_protocolo',
+                                  recepcaoProcessoId: dossie.processo.id,
+                                  numeroProtocolo: protoAtualStr || String(dossie.processo.id),
+                                  matricula: String(aw.matricula),
+                                  codigoAto: aw.codigoAto,
+                                  tipoAto: base.tipoAto,
+                                  negocioNome: aw.negocioNome,
+                                  promptSlug: base.promptSlug,
+                                  modeloLlm: base.modeloLlm,
+                                  linterScoreFiorix: base.linterScore,
+                                  textoFiorix: base.texto,
+                                  webriAto: aw,
+                                }),
+                              });
+                              const body = await res.json().catch(() => ({}));
+                              if (!res.ok || !body?.ok || !body?.comparacao) {
+                                showFiorixFeedback('err', body?.error || 'Não foi possível comparar a minuta com o WebRI.');
+                                return;
+                              }
+                              setComparacoesWebriPorAtoId((prev) => ({
+                                ...prev,
+                                [aw.atoId]: body.comparacao as ComparacaoMinutaWebriDTO,
+                              }));
+                              showFiorixFeedback('ok', `Comparação ${aw.codigoAto} salva: Similaridade ${body.comparacao.similaridadeGeralPct}% · Estrutura ${body.comparacao.aderenciaEstruturalPct}%.`);
+                            } catch {
+                              showFiorixFeedback('err', 'Erro de rede ao comparar FIORIX × WebRI.');
+                            } finally {
+                              setComparandoWebriAtoId(null);
+                            }
+                          };
+                          return (
+                            <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <div className="text-xs font-bold text-emerald-950 dark:text-emerald-100">
+                                    Texto Oficial do Editor WebRI (SRVSQL ao vivo)
+                                  </div>
+                                  <div className="text-[10.5px] text-emerald-800/80 dark:text-emerald-200/80">
+                                    {atosWebri.length} ato(s) lido(s) diretamente de tblWRIVersoesExtratos (100% somente leitura · sem copiar/colar).
+                                  </div>
+                                </div>
+                              </div>
+                              {atosWebri.map((aw) => {
+                                const targetAto = findMatchingDossieAto(aw);
+                                const cmp = comparacoesWebriPorAtoId[aw.atoId];
+                                const isCopiedW = copiedWebriAtoId === aw.atoId;
+                                return (
+                                  <div
+                                    key={aw.atoId}
+                                    className="space-y-2 rounded-xl border border-emerald-200/90 bg-white p-3 dark:border-emerald-500/25 dark:bg-[#0B1020]"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="rounded-md bg-emerald-700 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                                          {aw.codigoAto}
+                                        </span>
+                                        {aw.negocioNome && (
+                                          <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                                            {aw.negocioNome}
+                                          </span>
+                                        )}
+                                        <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                                          Mat. {aw.matricula} · v{aw.versao ?? 1}
+                                        </span>
+                                        <span
+                                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                            aw.statusRegistro === 'REGISTRADO'
+                                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                              : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                                          }`}
+                                        >
+                                          {aw.statusRegistro === 'REGISTRADO' ? 'Registrado' : 'Minuta S/Registro'}
+                                        </span>
+                                        {aw.conferido && (
+                                          <span className="rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">
+                                            Conferido
+                                          </span>
+                                        )}
+                                        {aw.verificado && (
+                                          <span className="rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300">
+                                            Verificado
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            void copiarTextoSeguro(aw.textoPuro || '');
+                                            setCopiedWebriAtoId(aw.atoId);
+                                            setTimeout(() => setCopiedWebriAtoId((cur) => (cur === aw.atoId ? null : cur)), 2000);
+                                          }}
+                                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                                        >
+                                          {isCopiedW ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                                          <span>{isCopiedW ? 'Copiado!' : 'Copiar texto WebRI'}</span>
+                                        </button>
+                                        {targetAto && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setAtoTextoEditado((prev) => ({
+                                                ...prev,
+                                                [targetAto.id]: aw.textoPuro || '',
+                                              }));
+                                              showFiorixFeedback('ok', `Texto oficial ${aw.codigoAto} do Editor WebRI aplicado ao ato selecionado.`);
+                                            }}
+                                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[10.5px] font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                          >
+                                            <span>Aplicar no Ato</span>
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          disabled={comparandoWebriAtoId === aw.atoId}
+                                          onClick={() => void handleCompararWebri(aw)}
+                                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-[10.5px] font-semibold text-violet-800 hover:bg-violet-600 hover:text-white disabled:opacity-50 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-200"
+                                        >
+                                          {comparandoWebriAtoId === aw.atoId ? (
+                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                          ) : (
+                                            <Sparkles className="h-3 w-3" />
+                                          )}
+                                          <span>Comparar FIORIX × WebRI</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                    <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-serif text-[12px] leading-relaxed text-slate-900 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-100">
+                                      {aw.textoPuro}
+                                    </pre>
+                                    {cmp && (
+                                      <div className="space-y-1 rounded-lg border border-violet-200 bg-violet-50/70 p-2 text-[10.5px] text-violet-950 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-100">
+                                        <div className="flex flex-wrap items-center gap-2 font-semibold">
+                                          <span>Similaridade: {cmp.similaridadeGeralPct}%</span>
+                                          <span>·</span>
+                                          <span>Estrutura 7º RI: {cmp.aderenciaEstruturalPct}%</span>
+                                          <span>·</span>
+                                          <span>{cmp.classificacaoLabel}</span>
+                                        </div>
+                                        {cmp.diferencasDetectadas.length > 0 && (
+                                          <div className="text-amber-800 dark:text-amber-200">
+                                            {cmp.diferencasDetectadas.map((d, idx) => (
+                                              <div key={idx}>• {d}</div>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
 
                         {dossie.atos.length === 0 ? (
                           <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">

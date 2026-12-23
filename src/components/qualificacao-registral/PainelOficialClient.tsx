@@ -51,6 +51,7 @@ import {
   type PainelOficialPeriodo,
 } from '@/lib/qualificacao-registral/painel-oficial-engine';
 import type { DivergenciaCalibracaoDTO } from '@/lib/qualificacao-registral/assertividade-engine';
+import type { PainelAssertividadeRedacaoWebriDTO } from '@/lib/qualificacao-registral/atos-webri-padrao-ouro-engine';
 
 interface PainelOficialClientProps {
   painelInicial: PainelOficialPayloadDTO;
@@ -134,6 +135,48 @@ export function PainelOficialClient({
   const [erroEntendimento, setErroEntendimento] = useState<string | null>(null);
   const [entendimentosSalvos, setEntendimentosSalvos] = useState<Record<number, true>>({});
   const [feedbackAssertividade, setFeedbackAssertividade] = useState<string | null>(null);
+  const [redacaoWebriOverride, setRedacaoWebriOverride] =
+    useState<PainelAssertividadeRedacaoWebriDTO | null>(null);
+  const [sincronizandoWebriLote, setSincronizandoWebriLote] = useState(false);
+  const [feedbackWebriLote, setFeedbackWebriLote] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  const sincronizarAssertividadeWebri = useCallback(async () => {
+    if (sincronizandoWebriLote) return;
+    setSincronizandoWebriLote(true);
+    setFeedbackWebriLote(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/assertividade-webri', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sincronizar_lote_webri', limite: 40 }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.ok) {
+        setFeedbackWebriLote({
+          kind: 'err',
+          text: body?.error || 'Não foi possível sincronizar atos do Editor WebRI.',
+        });
+        return;
+      }
+      if (body.painel) {
+        setRedacaoWebriOverride(body.painel as PainelAssertividadeRedacaoWebriDTO);
+      }
+      setFeedbackWebriLote({
+        kind: 'ok',
+        text: `Sincronização concluída: ${body.protocolosVerificados ?? 0} protocolo(s) verificado(s), ${body.comparacoesAtualizadas ?? 0} comparação(ões) FIORIX × WebRI atualizada(s).`,
+      });
+    } catch {
+      setFeedbackWebriLote({
+        kind: 'err',
+        text: 'Erro de rede ao sincronizar com o Editor WebRI.',
+      });
+    } finally {
+      setSincronizandoWebriLote(false);
+    }
+  }, [sincronizandoWebriLote]);
 
   const abrirModalEntendimento = useCallback((div: DivergenciaCalibracaoDTO) => {
     setEntendimentoAlvo(div);
@@ -1284,6 +1327,182 @@ export function PainelOficialClient({
                           </div>
                         </div>
                       )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Assertividade de Redação (FIORIX × Editor WebRI) & Biblioteca Padrão Ouro (Fase B) */}
+            {(() => {
+              const rw = redacaoWebriOverride ?? painel.assertividadeRedacaoWebri ?? null;
+              if (!rw) return null;
+              return (
+                <div className="rounded-2xl border border-violet-200 bg-white p-5 shadow-sm lg:col-span-2 dark:border-violet-500/25 dark:bg-[#111827]">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+                        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                          Assertividade de Redação (FIORIX × Editor WebRI) &amp; Biblioteca Padrão Ouro
+                        </h2>
+                        <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                          100% Read-Only · Anonimizado LGPD
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        Calibração contínua do Redator Multi-Ato com os atos reais registrados em 2024–2026 no Editor WebRI (<code>tblWRIVersoesExtratos</code>).
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={sincronizandoWebriLote}
+                      onClick={() => void sincronizarAssertividadeWebri()}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-violet-300 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-800 transition hover:bg-violet-600 hover:text-white disabled:opacity-50 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-200"
+                    >
+                      {sincronizandoWebriLote ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      <span>{sincronizandoWebriLote ? 'Comparando...' : 'Sincronizar com WebRI'}</span>
+                    </button>
+                  </div>
+
+                  {feedbackWebriLote && (
+                    <div
+                      className={`mt-3 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium ${
+                        feedbackWebriLote.kind === 'ok'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                          : 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200'
+                      }`}
+                    >
+                      <span>{feedbackWebriLote.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackWebriLote(null)}
+                        className="cursor-pointer rounded p-0.5 hover:opacity-80"
+                        aria-label="Fechar aviso"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        Similaridade Média
+                      </p>
+                      <p className="mt-1 font-mono text-2xl font-bold text-violet-700 dark:text-violet-300">
+                        {rw.redacao.similaridadeMediaPct !== null ? `${rw.redacao.similaridadeMediaPct}%` : '—'}
+                      </p>
+                      <p className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                        {rw.redacao.altaAderenciaCount} alta aderência
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        Aderência Estrutural 7º RI
+                      </p>
+                      <p className="mt-1 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-300">
+                        {rw.redacao.aderenciaEstruturalMediaPct !== null
+                          ? `${rw.redacao.aderenciaEstruturalMediaPct}%`
+                          : '—'}
+                      </p>
+                      <p className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                        5 pilares formais do ato
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        Comparados / Fila
+                      </p>
+                      <p className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
+                        {rw.redacao.totalComparados}
+                      </p>
+                      <p className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                        {rw.redacao.aguardandoWebri} aguardando WebRI
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3.5 dark:border-emerald-500/25 dark:bg-emerald-500/10">
+                      <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                        Biblioteca Padrão Ouro
+                      </p>
+                      <p className="mt-1 font-mono text-2xl font-bold text-emerald-800 dark:text-emerald-200">
+                        {rw.biblioteca.totalAtos}
+                      </p>
+                      <p className="mt-0.5 text-[10.5px] text-emerald-700/80 dark:text-emerald-300/80">
+                        {rw.biblioteca.negociosCobertos} negócios · {rw.biblioteca.promptsCobertos} prompts
+                      </p>
+                    </div>
+                  </div>
+
+                  {rw.redacao.comparacoesRecentes.length > 0 && (
+                    <div className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 dark:border-white/10 dark:bg-white/[0.02]">
+                      <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                        Comparações Recentes (FIORIX × WebRI)
+                      </h3>
+                      <div className="space-y-1.5">
+                        {rw.redacao.comparacoesRecentes.slice(0, 6).map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0B1020]"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                {item.numeroProtocolo} · {item.codigoAto}
+                              </span>
+                              {item.negocioNome && (
+                                <span className="ml-2 text-slate-600 dark:text-slate-300">
+                                  {item.negocioNome}
+                                </span>
+                              )}
+                              {item.promptSlug && (
+                                <span className="ml-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                  {item.promptSlug}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {item.status === 'COMPARADO' ? (
+                                <>
+                                  <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-violet-800 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-200">
+                                    Sim {item.similaridadeGeralPct ?? 0}%
+                                  </span>
+                                  <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                    Est {item.aderenciaEstruturalPct ?? 0}%
+                                  </span>
+                                  {item.classificacaoLabel && (
+                                    <span className="text-[10.5px] font-medium text-slate-600 dark:text-slate-300">
+                                      {item.classificacaoLabel}
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                                  Aguardando WebRI
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {rw.biblioteca.topNegocios.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {rw.biblioteca.topNegocios.slice(0, 10).map((neg) => (
+                        <span
+                          key={`${neg.negocioId}-${neg.tipoAto}`}
+                          title={neg.promptSlug ? `Prompt: ${neg.promptSlug} · Linter médio: ${neg.linterMedio}/100` : `Linter médio: ${neg.linterMedio}/100`}
+                          className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"
+                        >
+                          <strong>{neg.tipoAto}</strong> {neg.negocioNome}{' '}
+                          <span className="font-mono text-[10px] text-slate-500">({neg.quantidade})</span>
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>

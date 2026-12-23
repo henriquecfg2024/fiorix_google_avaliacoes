@@ -286,6 +286,29 @@ export interface QualificacaoWebriWorkflowResumoFilaDTO {
 
 export type SemaforoContraditorioWebri = 'VERDE' | 'AMARELO' | 'VERMELHO';
 
+export interface QualificacaoWebriAtoEditorDTO {
+  atoId: number;
+  matricula: number;
+  seqAto: number;
+  compleAto: string | null;
+  tipoAtoPrefix: string | null;
+  codigoAto: string;
+  negocioId: number | null;
+  negocioNome: string | null;
+  codigoSrei: string | null;
+  statusRegistro: 'MINUTA_SEM_REGISTRO' | 'REGISTRADO';
+  dataAto: string | null;
+  dataDigitacao: string | null;
+  dataVersao: string | null;
+  versao: number | null;
+  impresso: boolean;
+  valorAtoTotal: number;
+  conferido: boolean;
+  verificado: boolean;
+  registradoUsuario: boolean;
+  textoPuro: string | null;
+}
+
 export interface QualificacaoContraditorioWebriProtocoloDTO {
   protocolo: number;
   numPrenotacao: number | null;
@@ -294,6 +317,7 @@ export interface QualificacaoContraditorioWebriProtocoloDTO {
   faseOperacionalWebri?: FaseOperacionalProtocoloWebri;
   financeiro?: QualificacaoWebriFinanceiroProtocoloDTO;
   minutasEmDigitacao?: QualificacaoWebriMinutaProtocoloDTO[];
+  atosEditorWebri?: QualificacaoWebriAtoEditorDTO[];
   tipoPrenotacao: number | null;
   tipoPrenotacaoDesc: string | null;
   nuncaExpira: boolean;
@@ -405,7 +429,8 @@ async function executarJobQualificacaoViaConnector<T>(params: {
     | 'qualificacao_fila'
     | 'qualificacao_dossie'
     | 'qualificacao_documento_ocr'
-    | 'qualificacao_contraditorio_webri';
+    | 'qualificacao_contraditorio_webri'
+    | 'qualificacao_atos_webri_lote';
   payload: Record<string, unknown>;
   maxWaitMs?: number;
   pollIntervalMs?: number;
@@ -611,6 +636,27 @@ export function consultarContraditorioWebriViaConnector(params: {
       matriculas: params.matriculas,
       siplaniaRoboAtualizadoEm: params.siplaniaRoboAtualizadoEm ?? null,
       ultimosAtosSiplania: params.ultimosAtosSiplania ?? {},
+    },
+  });
+}
+
+export function consultarAtosEditorWebriLoteViaConnector(params: {
+  tenantId: string;
+  userId: string;
+  protocolos: Array<number | string>;
+}) {
+  return executarJobQualificacaoViaConnector<{
+    ok?: boolean;
+    atosPorProtocolo?: Record<string, QualificacaoWebriAtoEditorDTO[]>;
+    coletadoEm?: string;
+  }>({
+    tenantId: params.tenantId,
+    userId: params.userId,
+    type: 'qualificacao_atos_webri_lote',
+    maxWaitMs: 20_000,
+    pollIntervalMs: 300,
+    payload: {
+      protocolos: params.protocolos.slice(0, 50),
     },
   });
 }
