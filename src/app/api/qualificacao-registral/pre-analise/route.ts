@@ -26,6 +26,7 @@ const porProtocoloSchema = z.object({
   recepcaoProcessoId: z.number().int().positive(),
   incluirWebri: z.boolean().optional().default(true),
   usarLlm: z.boolean().optional().default(false),
+  permitirPreRobo: z.boolean().optional().default(true),
 });
 
 const preAnaliseSchema = z.object({
@@ -138,6 +139,7 @@ export async function POST(req: NextRequest) {
         recepcaoProcessoId: parsedProto.data.recepcaoProcessoId,
         incluirWebri: parsedProto.data.incluirWebri,
         usarLlm: parsedProto.data.usarLlm,
+        permitirPreRobo: parsedProto.data.permitirPreRobo,
       });
       if (!outcome.ok) {
         return NextResponse.json(
@@ -146,7 +148,12 @@ export async function POST(req: NextRequest) {
         );
       }
       return NextResponse.json(
-        { ok: true, analise: outcome.analise, resumo: outcome.resumo },
+        {
+          ok: true,
+          analise: outcome.analise,
+          resumo: outcome.resumo,
+          usadoPreRobo: outcome.usadoPreRobo,
+        },
         { headers: { 'Cache-Control': 'no-store' } },
       );
     } catch (err) {

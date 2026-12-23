@@ -94,6 +94,8 @@ import {
   atualizarStatusReexameItem,
   avaliarResumoReexame,
   formatarEventoReexameParaTrilha,
+  type ResultadoReexameAssistidoDTO,
+  type SugestaoReexameItemDTO,
 } from '@/lib/qualificacao-registral/reexame-engine';
 import type {
   QualificacaoContraditorioWebriDTO,
@@ -586,6 +588,12 @@ export function MesaQualificacaoClient({
   const [extraindoPreRobo, setExtraindoPreRobo] = useState(false);
   const [erroPreRobo, setErroPreRobo] = useState<string | null>(null);
   const [resumoPreRoboAtual, setResumoPreRoboAtual] = useState<ResumoPreRoboMetadataDTO | null>(null);
+
+  // Fase E — Reexame Assistido Automático (SRVFILES · Bloco Interno)
+  const [analisandoReexame, setAnalisandoReexame] = useState(false);
+  const [erroReexameAssistido, setErroReexameAssistido] = useState<string | null>(null);
+  const [resultadoReexameAssistido, setResultadoReexameAssistido] =
+    useState<ResultadoReexameAssistidoDTO | null>(null);
 
   // Gate Humano Nominal
   const [gateKenConfirmado, setGateKenConfirmado] = useState(false);
@@ -1435,6 +1443,8 @@ export function MesaQualificacaoClient({
       setErroPreAnalise(null);
       setErroPreRobo(null);
       setResumoPreRoboAtual(null);
+      setErroReexameAssistido(null);
+      setResultadoReexameAssistido(null);
       setNotaIaResultado(null);
       setErroNotaIa(null);
       setAcervoNotaHits([]);
@@ -2448,10 +2458,34 @@ export function MesaQualificacaoClient({
     [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso, webriWorkflowPorProtocolo],
   );
 
+  const candidatosTriagemPreRobo = useMemo(
+    () =>
+      selecionarCandidatosTriagemLote({
+        fila,
+        dossiesPorProcesso,
+        preQualPorProcesso,
+        webriWorkflowPorProtocolo,
+        ocultarCertidoes,
+        reprocessarTodos: false,
+        incluirPreRoboAguardando: true,
+        maxItens: 15,
+      }),
+    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso, webriWorkflowPorProtocolo],
+  );
+
+  const candidatosSomentePreRoboCount = useMemo(() => {
+    const concluidosSet = new Set(candidatosTriagem.map((c) => c.id));
+    return candidatosTriagemPreRobo.filter((c) => !concluidosSet.has(c.id)).length;
+  }, [candidatosTriagem, candidatosTriagemPreRobo]);
+
   const executarTriagemLote = useCallback(
-    async (reprocessarTodos = false) => {
+    async (reprocessarTodos = false, incluirPreRoboAguardando = false) => {
       if (triagemLoteAtiva) return;
-      const lista = reprocessarTodos ? candidatosReanalise : candidatosTriagem;
+      const lista = incluirPreRoboAguardando
+        ? candidatosTriagemPreRobo
+        : reprocessarTodos
+          ? candidatosReanalise
+          : candidatosTriagem;
       if (lista.length === 0) {
         showFiorixFeedback(
           'ok',
@@ -2472,6 +2506,7 @@ export function MesaQualificacaoClient({
 
       let concluidos = 0;
       let falhas = 0;
+      let viaPreRobo = 0;
 
       try {
         for (let i = 0; i < lista.length; i += 1) {
@@ -2497,6 +2532,7 @@ export function MesaQualificacaoClient({
                 recepcaoProcessoId: item.id,
                 incluirWebri: true,
                 usarLlm: false,
+                permitirPreRobo: true,
               }),
             });
             const body = await res.json().catch(() => null);
@@ -2507,6 +2543,7 @@ export function MesaQualificacaoClient({
                 [resumo.recepcaoProcessoId]: resumo,
               }));
               concluidos += 1;
+              if (body.usadoPreRobo) viaPreRobo += 1;
             } else {
               falhas += 1;
             }
@@ -2522,21 +2559,93 @@ export function MesaQualificacaoClient({
         const interrompida = triagemAbortRef.current;
         setTriagemLoteAtiva(false);
         setTriagemProgresso(null);
+        const sufixoPreRobo = viaPreRobo > 0 ? ` (${viaPreRobo} via Pré-Robô SRVFILES)` : '';
         if (interrompida) {
           showFiorixFeedback(
             'ok',
-            `Pré-qualificação pausada: ${concluidos} protocolo(s) analisado(s)${falhas > 0 ? `, ${falhas} falha(s)` : ''}.`,
+            `Pré-qualificação pausada: ${concluidos} protocolo(s) analisado(s)${sufixoPreRobo}${falhas > 0 ? `, ${falhas} falha(s)` : ''}.`,
           );
         } else {
           showFiorixFeedback(
             falhas > 0 && concluidos === 0 ? 'err' : 'ok',
-            `Pré-qualificação concluída: ${concluidos} protocolo(s) analisado(s)${falhas > 0 ? `, ${falhas} falha(s)` : ''}. Revise e valide os resultados no Estúdio.`,
+            `Pré-qualificação concluída: ${concluidos} protocolo(s) analisado(s)${sufixoPreRobo}${falhas > 0 ? `, ${falhas} falha(s)` : ''}. Revise e valide os resultados no Estúdio.`,
           );
         }
       }
     },
-    [candidatosReanalise, candidatosTriagem, showFiorixFeedback, triagemLoteAtiva],
+    [
+      candidatosReanalise,
+      candidatosTriagem,
+      candidatosTriagemPreRobo,
+      showFiorixFeedback,
+      triagemLoteAtiva,
+    ],
   );
+
+  const executarReexameAssistido = useCallback(async () => {
+    if (!dossie || exigenciasDraft.length === 0 || analisandoReexame) return;
+    setAnalisandoReexame(true);
+    setErroReexameAssistido(null);
+    try {
+      const proto = String(
+        dossie.processo.numeroProtocoloExterno ||
+          dossie.processo.protocoloLocal ||
+          dossie.processo.id,
+      );
+      const res = await fetch('/api/qualificacao-registral/reexame-assistido', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recepcaoProcessoId: dossie.processo.id,
+          numeroProtocolo: proto,
+          exigencias: exigenciasDraft,
+          documentos: dossie.documentos.map((d) => ({
+            nomeArquivo: d.nomeArquivo,
+            caminhoArquivo: d.caminhoArquivo,
+            isTitulo: d.isTitulo,
+            entrada: d.entrada,
+          })),
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok || !body?.resultado) {
+        setErroReexameAssistido(
+          body?.error || 'Não foi possível analisar os documentos de reentrada no SRVFILES.',
+        );
+        return;
+      }
+      setResultadoReexameAssistido(body.resultado as ResultadoReexameAssistidoDTO);
+    } catch {
+      setErroReexameAssistido('Erro de comunicação ao executar Reexame Assistido.');
+    } finally {
+      setAnalisandoReexame(false);
+    }
+  }, [analisandoReexame, dossie, exigenciasDraft]);
+
+  const aplicarSugestaoReexameItem = useCallback((sug: SugestaoReexameItemDTO) => {
+    setExigenciasDraft((prev) =>
+      atualizarStatusReexameItem(prev, sug.exigenciaId, 'ATENDIDA', sug.justificativaInterna),
+    );
+  }, []);
+
+  const aplicarTodasSugestoesProvaveis = useCallback(() => {
+    if (!resultadoReexameAssistido) return;
+    const provaveis = resultadoReexameAssistido.sugestoes.filter(
+      (s) => s.statusSugerido === 'CUMPRIDA_PROVAVEL',
+    );
+    if (provaveis.length === 0) return;
+    setExigenciasDraft((prev) => {
+      let next = prev;
+      for (const s of provaveis) {
+        next = atualizarStatusReexameItem(next, s.exigenciaId, 'ATENDIDA', s.justificativaInterna);
+      }
+      return next;
+    });
+    showFiorixFeedback(
+      'ok',
+      `${provaveis.length} exigência(s) marcada(s) como Atendida (observação restrita ao Bloco Interno).`,
+    );
+  }, [resultadoReexameAssistido, showFiorixFeedback]);
 
   useEffect(() => {
     return () => {
@@ -3104,20 +3213,34 @@ export function MesaQualificacaoClient({
                     </span>
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={candidatosReanalise.length === 0 || connectorOnline === false}
-                    onClick={() => void executarTriagemLote(candidatosTriagem.length === 0)}
-                    title="Analisa automaticamente os protocolos concluídos pelo robô SiplanIA (somente leitura) para facilitar a validação final do escrevente autorizado."
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    <span>
-                      {candidatosTriagem.length > 0
-                        ? `Pré-Qualificar Concluídos (${candidatosTriagem.length})`
-                        : 'Reanalisar Concluídos'}
-                    </span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {candidatosSomentePreRoboCount > 0 && (
+                      <button
+                        type="button"
+                        disabled={connectorOnline === false}
+                        onClick={() => void executarTriagemLote(false, true)}
+                        title="Inclui protocolos em Aguardando robô / Contingência extraindo PDF direto do SRVFILES + Backup OCR LV2 (custo zero de IA, somente leitura)."
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800 shadow-sm transition hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/30"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>Pré-Qualificar Pré-Robô ({candidatosTriagemPreRobo.length})</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={candidatosReanalise.length === 0 || connectorOnline === false}
+                      onClick={() => void executarTriagemLote(candidatosTriagem.length === 0, false)}
+                      title="Analisa automaticamente os protocolos concluídos pelo robô SiplanIA (somente leitura) para facilitar a validação final do escrevente autorizado."
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>
+                        {candidatosTriagem.length > 0
+                          ? `Pré-Qualificar Concluídos (${candidatosTriagem.length})`
+                          : 'Reanalisar Concluídos'}
+                      </span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -9152,8 +9275,66 @@ export function MesaQualificacaoClient({
                         {/* Lista de Exigências com Controle de Reexame (2ª Entrada) */}
                         {exigenciasDraft.length > 0 && (
                           <div className="space-y-1.5">
+                            {/* Fase E — Reexame Assistido (SRVFILES · Bloco Interno) */}
+                            <div className="space-y-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 p-2 text-[10.5px] dark:border-indigo-500/25 dark:bg-indigo-500/10">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="font-bold text-indigo-950 dark:text-indigo-200">
+                                  Reexame Assistido · SRVFILES
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {resultadoReexameAssistido &&
+                                    resultadoReexameAssistido.resumoContagem.cumpridasProvaveis > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={aplicarTodasSugestoesProvaveis}
+                                        className="cursor-pointer rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-700"
+                                      >
+                                        Aplicar prováveis (
+                                        {resultadoReexameAssistido.resumoContagem.cumpridasProvaveis})
+                                      </button>
+                                    )}
+                                  <button
+                                    type="button"
+                                    disabled={analisandoReexame}
+                                    onClick={() => void executarReexameAssistido()}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                                  >
+                                    {analisandoReexame ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      <Sparkles className="h-3 w-3" />
+                                    )}
+                                    <span>
+                                      {analisandoReexame
+                                        ? 'Verificando...'
+                                        : 'Analisar Reexame (SRVFILES)'}
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+                              {resultadoReexameAssistido && (
+                                <div className="text-[10px] text-indigo-900/90 dark:text-indigo-200/90">
+                                  {resultadoReexameAssistido.documentosAnalisados} doc(s) analisado(s) ·{' '}
+                                  {resultadoReexameAssistido.resumoContagem.cumpridasProvaveis} provável(is) ·{' '}
+                                  {resultadoReexameAssistido.resumoContagem.parciaisConferir} conferir ·{' '}
+                                  {resultadoReexameAssistido.resumoContagem.pendentesSemEvidencia} sem evidência
+                                  {resultadoReexameAssistido.avisos.length > 0
+                                    ? ` · ${resultadoReexameAssistido.avisos[0]}`
+                                    : ''}
+                                </div>
+                              )}
+                              {erroReexameAssistido && (
+                                <div className="text-[10px] font-medium text-rose-700 dark:text-rose-300">
+                                  {erroReexameAssistido}
+                                </div>
+                              )}
+                            </div>
+
                             {exigenciasDraft.map((ex) => {
                               const stReexame: StatusReexameExigencia = ex.statusReexame ?? 'PENDENTE';
+                              const sugReexame = resultadoReexameAssistido?.sugestoes.find(
+                                (s) => s.exigenciaId === ex.id,
+                              );
                               return (
                                 <div
                                   key={ex.id}
@@ -9166,11 +9347,31 @@ export function MesaQualificacaoClient({
                                   }`}
                                 >
                                   <div className="flex items-start justify-between gap-1.5">
-                                    <span
-                                      className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${FATORES_EXIGENCIA_META[ex.fator].badgeClass}`}
-                                    >
-                                      {FATORES_EXIGENCIA_META[ex.fator].label}
-                                    </span>
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      <span
+                                        className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${FATORES_EXIGENCIA_META[ex.fator].badgeClass}`}
+                                      >
+                                        {FATORES_EXIGENCIA_META[ex.fator].label}
+                                      </span>
+                                      {sugReexame && (
+                                        <span
+                                          title={sugReexame.justificativaInterna}
+                                          className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${
+                                            sugReexame.statusSugerido === 'CUMPRIDA_PROVAVEL'
+                                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                              : sugReexame.statusSugerido === 'PARCIAL_CONFERIR'
+                                                ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                                : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                          }`}
+                                        >
+                                          {sugReexame.statusSugerido === 'CUMPRIDA_PROVAVEL'
+                                            ? `Cumprida provável ${sugReexame.confiancaPct}%`
+                                            : sugReexame.statusSugerido === 'PARCIAL_CONFERIR'
+                                              ? `Conferir ${sugReexame.confiancaPct}%`
+                                              : 'Sem evidência'}
+                                        </span>
+                                      )}
+                                    </div>
                                     <button
                                       type="button"
                                       title="Remover exigência"
@@ -9184,6 +9385,21 @@ export function MesaQualificacaoClient({
                                       <Trash2 className="h-3 w-3" />
                                     </button>
                                   </div>
+                                  {sugReexame && (
+                                    <div className="flex flex-wrap items-center justify-between gap-1 rounded border border-slate-200/80 bg-slate-50/80 px-1.5 py-1 text-[10px] text-slate-700 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
+                                      <span className="min-w-0 flex-1">{sugReexame.justificativaInterna}</span>
+                                      {sugReexame.statusSugerido === 'CUMPRIDA_PROVAVEL' &&
+                                        stReexame === 'PENDENTE' && (
+                                          <button
+                                            type="button"
+                                            onClick={() => aplicarSugestaoReexameItem(sugReexame)}
+                                            className="shrink-0 cursor-pointer rounded bg-emerald-600 px-1.5 py-0.5 text-[9.5px] font-semibold text-white hover:bg-emerald-700"
+                                          >
+                                            Marcar Atendida
+                                          </button>
+                                        )}
+                                    </div>
+                                  )}
                                   <div
                                     className={`font-semibold ${
                                       stReexame === 'DISPENSADA'

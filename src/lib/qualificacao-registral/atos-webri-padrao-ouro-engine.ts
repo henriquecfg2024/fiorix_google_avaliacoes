@@ -64,6 +64,18 @@ export interface AssertividadeAtoWebriItemDTO {
   atualizadoEm: string;
 }
 
+export interface PromptCalibracaoPrioridadeDTO {
+  promptSlug: string;
+  negocioExemplo: string | null;
+  totalComparados: number;
+  similaridadeMediaPct: number;
+  aderenciaEstruturalMediaPct: number;
+  taxaEdicaoMediaPct: number;
+  prioridadeAjuste: 'ALTA' | 'MEDIA' | 'OTIMA';
+  principaisDiferencas: string[];
+  sugestaoCalibracao: string;
+}
+
 export interface PainelAssertividadeRedacaoWebriDTO {
   biblioteca: {
     totalAtos: number;
@@ -91,6 +103,7 @@ export interface PainelAssertividadeRedacaoWebriDTO {
       similaridadeMediaPct: number;
       aderenciaEstruturalMediaPct: number;
     }>;
+    promptsParaCalibracao?: PromptCalibracaoPrioridadeDTO[];
     comparacoesRecentes: AssertividadeAtoWebriItemDTO[];
   };
 }
@@ -578,4 +591,123 @@ export function compararMinutaFiorixComWebri(params: {
     elementosPreservados,
     diferencasDetectadas,
   };
+}
+
+function sugerirAjusteParaPrompt(
+  principaisDiferencas: string[],
+  prioridade: 'ALTA' | 'MEDIA' | 'OTIMA',
+): string {
+  const joined = principaisDiferencas.join(' ').toLowerCase();
+  if (joined.includes('não informado') || joined.includes('nao informado')) {
+    return 'Reforçar extração Pré-Robô de qualificação/valores no prompt e conferir se os anexos fiscais foram lidos.';
+  }
+  if (joined.includes('cabeçalho') || joined.includes('cabecalho') || joined.includes('prenot')) {
+    return 'Padronizar cabeçalho oficial do 7º RI (tipo do ato, data por extenso e número da prenotação).';
+  }
+  if (joined.includes('mais extensa') || joined.includes('mais curta')) {
+    return 'Calibrar concisão do prompt usando os exemplos reais Padrão Ouro (2024–2026) deste negócio.';
+  }
+  if (joined.includes('valor') || joined.includes('condi')) {
+    return 'Ajustar seção de preço/garantia e condições financeiras conforme o estilo registrado no Editor WebRI.';
+  }
+  if (prioridade === 'ALTA') {
+    return 'Revisar o prompt mestre deste negócio e comparar diretamente com as 2 melhores amostras Padrão Ouro.';
+  }
+  if (prioridade === 'MEDIA') {
+    return 'Avaliar ajustes pontuais de redação/fecho para reduzir retrabalho manual dos escreventes.';
+  }
+  return 'Prompt bem calibrado em relação às minutas efetivamente registradas no Editor WebRI.';
+}
+
+/**
+ * Ranqueia os prompts do Redator Multi-Ato onde os escreventes mais editam no Editor WebRI,
+ * apontando prioridade objetiva (`ALTA` | `MEDIA` | `OTIMA`) e sugestão de calibração.
+ */
+export function ranquearPromptsParaCalibracao7Ri(
+  comparacoes: ReadonlyArray<{
+    promptSlug?: string | null;
+    negocioNome?: string | null;
+    similaridadeGeralPct: number;
+    aderenciaEstruturalPct: number;
+    diferencasDetectadas?: ReadonlyArray<string>;
+  }>,
+  limite = 10,
+): PromptCalibracaoPrioridadeDTO[] {
+  const grouped = new Map<
+    string,
+    {
+      negocioExemplo: string | null;
+      total: number;
+      somaSim: number;
+      somaEst: number;
+      diffFreq: Map<string, number>;
+    }
+  >();
+
+  for (const item of comparacoes) {
+    const slug = (item.promptSlug || '').trim() || 'nao-classificado';
+    let acc = grouped.get(slug);
+    if (!acc) {
+      acc = {
+        negocioExemplo: item.negocioNome?.trim() || null,
+        total: 0,
+        somaSim: 0,
+        somaEst: 0,
+        diffFreq: new Map<string, number>(),
+      };
+      grouped.set(slug, acc);
+    }
+    if (!acc.negocioExemplo && item.negocioNome?.trim()) {
+      acc.negocioExemplo = item.negocioNome.trim();
+    }
+    acc.total += 1;
+    acc.somaSim += Math.max(0, Math.min(100, Number(item.similaridadeGeralPct) || 0));
+    acc.somaEst += Math.max(0, Math.min(100, Number(item.aderenciaEstruturalPct) || 0));
+    for (const d of item.diferencasDetectadas ?? []) {
+      const clean = String(d || '').trim().slice(0, 140);
+      if (!clean) continue;
+      acc.diffFreq.set(clean, (acc.diffFreq.get(clean) ?? 0) + 1);
+    }
+  }
+
+  const out: PromptCalibracaoPrioridadeDTO[] = [];
+  for (const [promptSlug, acc] of grouped.entries()) {
+    const sim = Math.round(acc.somaSim / Math.max(1, acc.total));
+    const est = Math.round(acc.somaEst / Math.max(1, acc.total));
+    const taxaEdicaoMediaPct = Math.max(0, Math.min(100, 100 - sim));
+    const prioridadeAjuste: 'ALTA' | 'MEDIA' | 'OTIMA' =
+      sim < 70 || est < 75 ? 'ALTA' : sim < 85 || est < 90 ? 'MEDIA' : 'OTIMA';
+
+    const principaisDiferencas = Array.from(acc.diffFreq.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+      .slice(0, 3)
+      .map(([texto]) => texto);
+
+    out.push({
+      promptSlug,
+      negocioExemplo: acc.negocioExemplo,
+      totalComparados: acc.total,
+      similaridadeMediaPct: sim,
+      aderenciaEstruturalMediaPct: est,
+      taxaEdicaoMediaPct,
+      prioridadeAjuste,
+      principaisDiferencas,
+      sugestaoCalibracao: sugerirAjusteParaPrompt(principaisDiferencas, prioridadeAjuste),
+    });
+  }
+
+  const rankPrio: Record<'ALTA' | 'MEDIA' | 'OTIMA', number> = {
+    ALTA: 0,
+    MEDIA: 1,
+    OTIMA: 2,
+  };
+
+  return out
+    .sort(
+      (a, b) =>
+        rankPrio[a.prioridadeAjuste] - rankPrio[b.prioridadeAjuste] ||
+        a.similaridadeMediaPct - b.similaridadeMediaPct ||
+        b.totalComparados - a.totalComparados,
+    )
+    .slice(0, Math.max(1, Math.min(30, limite)));
 }

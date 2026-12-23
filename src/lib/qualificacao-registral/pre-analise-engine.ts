@@ -3196,6 +3196,7 @@ export function selecionarCandidatosTriagemLote(params: {
   webriWorkflowPorProtocolo?: Readonly<Record<string, { faseCodigo?: string | null } | undefined>>;
   ocultarCertidoes?: boolean;
   reprocessarTodos?: boolean;
+  incluirPreRoboAguardando?: boolean;
   maxItens?: number;
 }): QualificacaoProcessoFilaDTO[] {
   const maxItens = Math.max(1, Math.min(50, params.maxItens ?? 25));
@@ -3205,7 +3206,11 @@ export function selecionarCandidatosTriagemLote(params: {
     const bucket = classifyRoboStatusBucket(item.roboStatus);
     const podeContingencia =
       bucket === 'erro' && avaliarContingenciaErroRoboSiplanIa(item).elegivel;
-    if (bucket !== 'concluido' && !podeContingencia) continue;
+    const podePreRobo =
+      Boolean(params.incluirPreRoboAguardando) &&
+      (bucket === 'aguardando' ||
+        String(item.roboStatus || '').toLowerCase().includes('contingencia'));
+    if (bucket !== 'concluido' && !podeContingencia && !podePreRobo) continue;
     if (
       params.ocultarCertidoes &&
       /^certid[aã]o\b/i.test((item.naturezaDescricao || '').trim())

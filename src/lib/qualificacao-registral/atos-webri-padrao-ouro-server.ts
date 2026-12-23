@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import {
   anonimizarTextoAtoWebri7Ri,
   compararMinutaFiorixComWebri,
+  ranquearPromptsParaCalibracao7Ri,
   type AssertividadeAtoWebriItemDTO,
   type AtoPadraoOuroWebriDTO,
   type ClassificacaoAderenciaWebri,
@@ -523,12 +524,14 @@ export async function carregarResumoAssertividadeRedacaoWebri(
       aderenciaEstruturalMediaPct: null,
       altaAderenciaCount: 0,
       porPrompt: [],
+      promptsParaCalibracao: [],
       comparacoesRecentes: [],
     },
   };
 
   try {
-    const [bibStatsRows, topNegRows, redStatsRows, porPromptRows, recentRows] = await Promise.all([
+    const [bibStatsRows, topNegRows, redStatsRows, porPromptRows, recentRows, calibRows] =
+      await Promise.all([
       prisma.$queryRawUnsafe<
         Array<{ total_atos: number; negocios: number; prompts: number }>
       >(
@@ -631,6 +634,23 @@ export async function carregarResumoAssertividadeRedacaoWebri(
          LIMIT 15`,
         tenantId,
       ),
+      prisma.$queryRawUnsafe<
+        Array<{
+          prompt_slug: string | null;
+          negocio_nome: string | null;
+          similaridade_geral_pct: number | null;
+          aderencia_estrutural_pct: number | null;
+          diferencas_detectadas_json: unknown;
+        }>
+      >(
+        `SELECT prompt_slug, negocio_nome, similaridade_geral_pct,
+                aderencia_estrutural_pct, diferencas_detectadas_json
+         FROM fiorix_ia.ia_assertividade_ato_webri
+         WHERE tenant_id = $1 AND status = 'COMPARADO'
+         ORDER BY atualizado_em DESC
+         LIMIT 200`,
+        tenantId,
+      ),
     ]);
 
     const bs = bibStatsRows[0];
@@ -694,6 +714,17 @@ export async function carregarResumoAssertividadeRedacaoWebri(
           similaridadeMediaPct: Number(p.sim_media ?? 0),
           aderenciaEstruturalMediaPct: Number(p.est_media ?? 0),
         })),
+        promptsParaCalibracao: ranquearPromptsParaCalibracao7Ri(
+          calibRows.map((c) => ({
+            promptSlug: c.prompt_slug,
+            negocioNome: c.negocio_nome,
+            similaridadeGeralPct: Number(c.similaridade_geral_pct ?? 0),
+            aderenciaEstruturalPct: Number(c.aderencia_estrutural_pct ?? 0),
+            diferencasDetectadas: Array.isArray(c.diferencas_detectadas_json)
+              ? c.diferencas_detectadas_json.map(String)
+              : [],
+          })),
+        ),
         comparacoesRecentes,
       },
     };

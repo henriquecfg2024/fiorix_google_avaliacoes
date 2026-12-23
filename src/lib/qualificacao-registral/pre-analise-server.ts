@@ -656,12 +656,14 @@ export async function executarPreQualificacaoPorProtocolo(params: {
   recepcaoProcessoId: number;
   incluirWebri?: boolean;
   usarLlm?: boolean;
+  permitirPreRobo?: boolean;
 }): Promise<
   | {
       ok: true;
       statusHttp: 200;
       analise: PreAnaliseResultadoDTO;
       resumo: PreQualificacaoFilaResumoDTO;
+      usadoPreRobo: boolean;
     }
   | {
       ok: false;
@@ -684,7 +686,8 @@ export async function executarPreQualificacaoPorProtocolo(params: {
   }
 
   let dossie = dossieRes.data.dossie;
-  if (precisaExtracaoPreRobo(dossie)) {
+  let usadoPreRobo = false;
+  if (params.permitirPreRobo !== false && precisaExtracaoPreRobo(dossie)) {
     const enr = await enriquecerDossiePreRoboInstantaneo({
       tenantId: params.tenantId,
       userId: params.userId,
@@ -693,6 +696,7 @@ export async function executarPreQualificacaoPorProtocolo(params: {
     }).catch(() => null);
     if (enr?.aplicado) {
       dossie = enr.dossieEnriquecido;
+      usadoPreRobo = true;
     }
   }
   let contraditorioWebri: QualificacaoContraditorioWebriDTO | null = null;
@@ -771,5 +775,6 @@ export async function executarPreQualificacaoPorProtocolo(params: {
     statusHttp: 200,
     analise,
     resumo,
+    usadoPreRobo,
   };
 }

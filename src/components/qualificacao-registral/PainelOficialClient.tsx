@@ -1491,6 +1491,106 @@ export function PainelOficialClient({
                     </div>
                   )}
 
+                  {/* Fase E — Calibração Contínua de Prompts (FIORIX × WebRI) */}
+                  <div className="mt-4 space-y-2 rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 dark:border-indigo-500/25 dark:bg-indigo-500/[0.06]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                          Calibração Contínua de Prompts (Onde os Escreventes Mais Editam)
+                        </h3>
+                        <p className="text-[10.5px] text-slate-600 dark:text-slate-400">
+                          Priorização automática para refinar prompts com base na distância entre a minuta FIORIX e o ato registrado no WebRI.
+                        </p>
+                      </div>
+                      <Link
+                        href="/qualificacao-registral/base-ia"
+                        className="text-[11px] font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                      >
+                        Abrir Base Jurídica IA →
+                      </Link>
+                    </div>
+
+                    {(rw.redacao.promptsParaCalibracao?.length ?? 0) > 0 ? (
+                      <div className="space-y-2">
+                        {rw.redacao.promptsParaCalibracao!.slice(0, 8).map((p) => {
+                          const badgeCls =
+                            p.prioridadeAjuste === 'ALTA'
+                              ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200'
+                              : p.prioridadeAjuste === 'MEDIA'
+                                ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200';
+                          const badgeLabel =
+                            p.prioridadeAjuste === 'ALTA'
+                              ? 'Ajuste Prioritário'
+                              : p.prioridadeAjuste === 'MEDIA'
+                                ? 'Atenção'
+                                : 'Calibrado';
+                          const barCls =
+                            p.prioridadeAjuste === 'ALTA'
+                              ? 'bg-rose-500'
+                              : p.prioridadeAjuste === 'MEDIA'
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-500';
+                          return (
+                            <div
+                              key={p.promptSlug}
+                              className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-white/10 dark:bg-[#0B1020]"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                    {p.promptSlug}
+                                  </span>
+                                  {p.negocioExemplo && (
+                                    <span className="ml-2 text-[11px] text-slate-600 dark:text-slate-300">
+                                      {p.negocioExemplo}
+                                    </span>
+                                  )}
+                                  <span className="ml-2 text-[10px] text-slate-500 dark:text-slate-400">
+                                    ({p.totalComparados} comp.)
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeCls}`}>
+                                    {badgeLabel}
+                                  </span>
+                                  <span className="font-mono text-[10.5px] font-semibold text-slate-700 dark:text-slate-300">
+                                    Edição {p.taxaEdicaoMediaPct}% · Sim {p.similaridadeMediaPct}% · Est {p.aderenciaEstruturalMediaPct}%
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                                <div
+                                  className={`h-full rounded-full ${barCls}`}
+                                  style={{ width: `${Math.max(6, Math.min(100, p.similaridadeMediaPct))}%` }}
+                                />
+                              </div>
+                              {p.principaisDiferencas.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {p.principaisDiferencas.map((diff) => (
+                                    <span
+                                      key={diff}
+                                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                                    >
+                                      {diff}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                                {p.sugestaoCalibracao}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-dashed border-indigo-300 bg-white/80 px-3 py-2 text-[11px] text-slate-600 dark:border-indigo-500/30 dark:bg-[#0B1020]/60 dark:text-slate-300">
+                        Nenhuma comparação concluída ainda. Assim que minutas geradas pelo FIORIX forem registradas no WebRI, clique em <strong>Sincronizar com WebRI</strong> para ranquear automaticamente quais prompts precisam de ajuste fino.
+                      </div>
+                    )}
+                  </div>
+
                   {rw.biblioteca.topNegocios.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-1.5">
                       {rw.biblioteca.topNegocios.slice(0, 10).map((neg) => (
