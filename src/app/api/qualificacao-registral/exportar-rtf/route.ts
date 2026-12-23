@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { isSameOriginRequest } from '@/lib/documental/origin';
 import {
   buildEventHash,
+  findOrReconcileDossieFiorix,
   sanitizeNomeUsuario,
   sha256Hex,
 } from '@/lib/qualificacao-registral/dossie-server';
@@ -58,16 +59,11 @@ export async function POST(req: Request) {
     }
 
     const data = parsed.data;
-    const dossie = await prisma.fiorixQualificacaoDossie
-      .findUnique({
-        where: {
-          tenantId_recepcaoProcessoId: {
-            tenantId: ctx.tenantId,
-            recepcaoProcessoId: data.recepcaoProcessoId,
-          },
-        },
-      })
-      .catch(() => null);
+    const dossie = await findOrReconcileDossieFiorix({
+      tenantId: ctx.tenantId,
+      recepcaoProcessoId: data.recepcaoProcessoId,
+      numeroProtocolo: data.numeroProtocolo,
+    }).catch(() => null);
 
     const numeroProtocolo =
       dossie?.numeroProtocolo || data.numeroProtocolo || String(data.recepcaoProcessoId);

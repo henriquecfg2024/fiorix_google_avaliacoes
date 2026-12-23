@@ -235,7 +235,8 @@ const dbLatencyStore = new Map<string, LatencyHistory>();
 function evaluatePostgresStatus(latencyMs: number, tenantId: string): {
   status: 'operational' | 'degraded' | 'offline';
   reason: string;
-} {  const now = Date.now();
+} {
+  const now = Date.now();
 
   let status: 'operational' | 'degraded' | 'offline' = 'operational';
   let reason = 'Conexão ativa e normal';
@@ -518,8 +519,8 @@ function buildSqliteFailureSummary(params: {
     const resolutionStatus: ConnectorSqliteFailureItem['resolutionStatus'] = isResolved
       ? 'RESOLVED'
       : isQuarantined
-      ? 'QUARANTINED'
-      : 'RETRYING';
+        ? 'QUARANTINED'
+        : 'RETRYING';
 
     const resolvedAt = isResolved
       ? entry.resolvedAt ?? (completedMatch ? completedMatch.receivedAt.toISOString() : now.toISOString())
@@ -529,8 +530,8 @@ function buildSqliteFailureSummary(params: {
       resolutionStatus === 'RESOLVED'
         ? 'Lote reprocessado e ingerido com sucesso · Fila SQLite WAL zerada (0 erros)'
         : resolutionStatus === 'QUARANTINED'
-        ? 'Lote retido em quarentena no SQLite WAL local — requer inspeção'
-        : 'Retentativa automática com backoff no SQLite WAL · Dados preservados localmente';
+          ? 'Lote retido em quarentena no SQLite WAL local — requer inspeção'
+          : 'Retentativa automática com backoff no SQLite WAL · Dados preservados localmente';
 
     const lastError = sanitizeSyncBatchError(entry.rawError);
     items.push({
@@ -835,14 +836,14 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     isIncremental: boolean;
     expectedIntervalSeconds: number;
   }> = [
-    { key: 'bi', module: 'Módulo BI', procedureSql: 'dbo.pr_Fiorix_BI_Incremental_v2', syncMode: 'incremental', isIncremental: true, expectedIntervalSeconds: 3600 },
-    { key: 'produtividade', module: 'Produtividade', procedureSql: 'dbo.pr_Fiorix_BI_Produtividade_Incremental', syncMode: 'incremental', isIncremental: true, expectedIntervalSeconds: 3600 },
-    { key: 'metas', module: 'Metas', procedureSql: 'dbo.pr_Fiorix_BI_METAS', syncMode: 'incremental', isIncremental: true, expectedIntervalSeconds: 3600 },
-    { key: 'tarefas', module: 'Tarefas', procedureSql: 'dbo.pr_Fiorix_BI_TAREFAS_Incremental_v2', syncMode: 'incremental', isIncremental: true, expectedIntervalSeconds: 3600 },
-    { key: 'retornos', module: 'Retornos', procedureSql: 'dbo.pr_Fiorix_BI_Retornos', syncMode: 'cursor', isIncremental: true, expectedIntervalSeconds: 3600 },
-    { key: 'impressoes', module: 'Impressões', procedureSql: 'dbo.pr_Fiorix_BI_Impressoes', syncMode: 'cursor', isIncremental: true, expectedIntervalSeconds: 3600 },
-    { key: 'safras', module: 'Safras & Prenotações', procedureSql: 'dbo.pr_Fiorix_BI_Safras_Prenotacoes', syncMode: 'full', isIncremental: false, expectedIntervalSeconds: 3600 },
-  ];
+      { key: 'bi', module: 'Módulo BI', procedureSql: 'dbo.pr_Fiorix_BI_Incremental_v2', syncMode: 'incremental', isIncremental: true, expectedIntervalSeconds: 3600 },
+      { key: 'produtividade', module: 'Produtividade', procedureSql: 'dbo.pr_Fiorix_BI_Produtividade_Incremental', syncMode: 'incremental', isIncremental: true, expectedIntervalSeconds: 3600 },
+      { key: 'metas', module: 'Metas', procedureSql: 'dbo.pr_Fiorix_BI_METAS', syncMode: 'incremental', isIncremental: true, expectedIntervalSeconds: 3600 },
+      { key: 'tarefas', module: 'Tarefas', procedureSql: 'dbo.pr_Fiorix_BI_TAREFAS_Incremental_v2', syncMode: 'incremental', isIncremental: true, expectedIntervalSeconds: 3600 },
+      { key: 'retornos', module: 'Retornos', procedureSql: 'dbo.pr_Fiorix_BI_Retornos', syncMode: 'cursor', isIncremental: true, expectedIntervalSeconds: 3600 },
+      { key: 'impressoes', module: 'Impressões', procedureSql: 'dbo.pr_Fiorix_BI_Impressoes', syncMode: 'cursor', isIncremental: true, expectedIntervalSeconds: 3600 },
+      { key: 'safras', module: 'Safras & Prenotações', procedureSql: 'dbo.pr_Fiorix_BI_Safras_Prenotacoes', syncMode: 'full', isIncremental: false, expectedIntervalSeconds: 3600 },
+    ];
 
   // ─────────────────────────────────────────────────────────────────────────────
   // FASE 1 (PARALELA): PostgreSQL ping, Conectores, Lotes Recentes 24h e Integrações
@@ -976,6 +977,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     failoverMode: 'MANUAL',
     autoFailoverTimeoutSec: 180,
     rollingUpdateState: null,
+    siplaniaContingencyMode: 'AUTO',
   };
   if (dbRespondeu) {
     haNodes = await listTenantConnectorNodes(tenantId).catch(() => []);
@@ -989,17 +991,17 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
 
   const targetConnector = primaryHaNode
     ? activeConnectors.find((c) => c.id === primaryHaNode.connectorId) ?? {
-        id: primaryHaNode.connectorId,
-        name: primaryHaNode.name,
-        status: primaryHaNode.status,
-        version: primaryHaNode.version,
-        enabled: primaryHaNode.enabled,
-        lastSeenAt: primaryHaNode.lastSeenAt,
-        createdAt: primaryHaNode.createdAt,
-      }
+      id: primaryHaNode.connectorId,
+      name: primaryHaNode.name,
+      status: primaryHaNode.status,
+      version: primaryHaNode.version,
+      enabled: primaryHaNode.enabled,
+      lastSeenAt: primaryHaNode.lastSeenAt,
+      createdAt: primaryHaNode.createdAt,
+    }
     : activeConnectors.length === 1
-    ? activeConnectors[0]
-    : null;
+      ? activeConnectors[0]
+      : null;
 
   const { isBusinessHours: isOfficeOpen } = checkBusinessHoursState(now);
   const isAllPausedByOperator = Boolean(primaryHaNode && primaryHaNode.operationalState === 'PAUSED');
@@ -1167,18 +1169,18 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
   const [sourceStatuses, latestTelemetry, documentalDbStats, ...missingBatchesResults] = await Promise.all([
     targetConnector
       ? prisma.connectorSourceStatus.findMany({
-          where: { tenantId, connectorId: targetConnector.id },
-          orderBy: { lastSuccessAt: 'desc' },
-          select: {
-            source: true,
-            status: true,
-            lastSyncAt: true,
-            lastSuccessAt: true,
-            lastErrorAt: true,
-            recordsLastSync: true,
-            lastError: true,
-          },
-        }).catch(() => [])
+        where: { tenantId, connectorId: targetConnector.id },
+        orderBy: { lastSuccessAt: 'desc' },
+        select: {
+          source: true,
+          status: true,
+          lastSyncAt: true,
+          lastSuccessAt: true,
+          lastErrorAt: true,
+          recordsLastSync: true,
+          lastError: true,
+        },
+      }).catch(() => [])
       : Promise.resolve([]),
     targetConnector
       ? getLatestConnectorTelemetry(tenantId, targetConnector.id).catch(() => null)
@@ -1272,8 +1274,8 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     const batchDate = lastCompletedBatch?.receivedAt
       ? new Date(lastCompletedBatch.receivedAt)
       : lastBatch?.receivedAt
-      ? new Date(lastBatch.receivedAt)
-      : null;
+        ? new Date(lastBatch.receivedAt)
+        : null;
     const statusDate = statusEntry?.lastSuccessAt ? new Date(statusEntry.lastSuccessAt) : null;
     const extDate = extSource?.lastSuccessAt ? new Date(extSource.lastSuccessAt) : null;
 
@@ -1307,8 +1309,8 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
         statusNote: activeFailedCount > 0
           ? `${activeFailedCount} lote(s) em retry na fila SQLite WAL · ${lastFailedError || 'Aguardando reprocessamento'}`
           : cfg.key === 'safras' && isConnectorOnline
-          ? 'Monitoramento ativado — aguardando próximo ciclo de 60 min'
-          : 'Aguardando primeira sincronização ou integração de telemetria',
+            ? 'Monitoramento ativado — aguardando próximo ciclo de 60 min'
+            : 'Aguardando primeira sincronização ou integração de telemetria',
       });
       continue;
     }
@@ -1407,10 +1409,10 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     const nextExpectedAt = !isWorkHours
       ? `${formattedNextTime} (Próx. expediente)`
       : isNextDay
-      ? (nextExpectedSp.dayOfWeek === 1 && nowSp.dayOfWeek === 6
+        ? (nextExpectedSp.dayOfWeek === 1 && nowSp.dayOfWeek === 6
           ? `${formattedNextTime} (Segunda)`
           : `${formattedNextTime} (Amanhã)`)
-      : formattedNextTime;
+        : formattedNextTime;
 
     incrementalModules.push({
       module: cfg.module,
@@ -1502,8 +1504,8 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
           row.root_id && fileBase
             ? `[${String(row.root_id).toUpperCase()}] ${fileBase}`
             : row.query
-            ? `Consulta "${String(row.query).slice(0, 64)}"`
-            : formatDocJobTypeLabel(jobType);
+              ? `Consulta "${String(row.query).slice(0, 64)}"`
+              : formatDocJobTypeLabel(jobType);
         const rawErr =
           row.result && typeof row.result === 'object' && typeof (row.result as { error?: string }).error === 'string'
             ? (row.result as { error?: string }).error
@@ -1668,30 +1670,30 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
   const liveRootsRaw: Array<Record<string, unknown>> = Array.isArray(liveDoc?.searchEngine?.roots) ? liveDoc.searchEngine.roots : [];
   const smbRoots: ConnectorSmbRootTelemetry[] = liveRootsRaw.length > 0
     ? liveRootsRaw.map((r: Record<string, unknown>) => {
-        const fallbackMeta = defaultSmbCatalog.find((d) => d.id === String(r.id || '').toLowerCase());
-        return {
-          id: String(r.id || fallbackMeta?.id || 'root'),
-          label: fallbackMeta?.label || String(r.id || 'Compartilhamento SMB'),
-          uncOrDrivePath: String(r.path || fallbackMeta?.uncOrDrivePath || ''),
-          exists: typeof r.exists === 'boolean' ? r.exists : null,
-          accessible: typeof r.accessible === 'boolean' ? r.accessible : null,
-          latencyMs: typeof r.latencyMs === 'number' ? r.latencyMs : null,
-          indexedFilesCount: typeof r.indexedFilesCount === 'number' ? r.indexedFilesCount : null,
-          error: typeof r.error === 'string' ? r.error : null,
-          provenance: 'live',
-        };
-      })
+      const fallbackMeta = defaultSmbCatalog.find((d) => d.id === String(r.id || '').toLowerCase());
+      return {
+        id: String(r.id || fallbackMeta?.id || 'root'),
+        label: fallbackMeta?.label || String(r.id || 'Compartilhamento SMB'),
+        uncOrDrivePath: String(r.path || fallbackMeta?.uncOrDrivePath || ''),
+        exists: typeof r.exists === 'boolean' ? r.exists : null,
+        accessible: typeof r.accessible === 'boolean' ? r.accessible : null,
+        latencyMs: typeof r.latencyMs === 'number' ? r.latencyMs : null,
+        indexedFilesCount: typeof r.indexedFilesCount === 'number' ? r.indexedFilesCount : null,
+        error: typeof r.error === 'string' ? r.error : null,
+        provenance: 'live',
+      };
+    })
     : defaultSmbCatalog.map((d) => ({
-        id: d.id,
-        label: d.label,
-        uncOrDrivePath: d.uncOrDrivePath,
-        exists: isConnectorOnline && dbCompleted24h > 0 ? true : null,
-        accessible: isConnectorOnline && dbCompleted24h > 0 ? true : null,
-        latencyMs: null,
-        indexedFilesCount: null,
-        error: null,
-        provenance: 'calculated',
-      }));
+      id: d.id,
+      label: d.label,
+      uncOrDrivePath: d.uncOrDrivePath,
+      exists: isConnectorOnline && dbCompleted24h > 0 ? true : null,
+      accessible: isConnectorOnline && dbCompleted24h > 0 ? true : null,
+      latencyMs: null,
+      indexedFilesCount: null,
+      error: null,
+      provenance: 'calculated',
+    }));
 
   const liveCache = liveDoc?.searchEngine?.indexCache ?? null;
   const liveFileServer = liveDoc?.fileServer ?? null;
@@ -1892,14 +1894,14 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
       lastSignalAt: isAmbiguous
         ? 'Configuração ambígua'
         : (isConnectorOnline
-            ? (heartbeatAgoSeconds !== null ? `${heartbeatAgoSeconds}s atrás` : 'Ativo')
-            : (!isOfficeOpen ? 'Pausado (fora do expediente)' : (heartbeatAgoSeconds !== null ? `${heartbeatAgoSeconds}s atrás` : 'Sem sinal'))),
+          ? (heartbeatAgoSeconds !== null ? `${heartbeatAgoSeconds}s atrás` : 'Ativo')
+          : (!isOfficeOpen ? 'Pausado (fora do expediente)' : (heartbeatAgoSeconds !== null ? `${heartbeatAgoSeconds}s atrás` : 'Sem sinal'))),
       provenance: 'live',
       details: isAmbiguous
         ? 'Múltiplos conectores detectados'
         : (!isOfficeOpen && !isConnectorOnline
-            ? 'Serviço em repouso programado (Expediente: Seg–Sáb 07h–19h)'
-            : 'Serviço Windows no servidor do cartório'),
+          ? 'Serviço em repouso programado (Expediente: Seg–Sáb 07h–19h)'
+          : 'Serviço Windows no servidor do cartório'),
     },
     {
       id: 'webri-sql',
@@ -1910,8 +1912,8 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
       latencyMs: subsystems.sqliteAndResilience.governance.sqlLatencyMs,
       lastSignalAt: isConnectorOnline
         ? (subsystems.sqliteAndResilience.governance.sqlLatencyMs !== null
-            ? `${subsystems.sqliteAndResilience.governance.sqlLatencyMs} ms · 7 procs`
-            : 'Sinal via conector · 7 procs')
+          ? `${subsystems.sqliteAndResilience.governance.sqlLatencyMs} ms · 7 procs`
+          : 'Sinal via conector · 7 procs')
         : (!isOfficeOpen ? 'Pausado (fora do expediente)' : 'Não disponível'),
       provenance: liveDatabase ? 'live' : (isConnectorOnline ? 'calculated' : 'unavailable'),
       details: !isOfficeOpen && !isConnectorOnline
@@ -2006,7 +2008,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
         'Tempo sem sinal': `${Math.round(heartbeatAgoSeconds / 60)} min`,
         'Servidor': 'Servidor do Cartório (Windows Service)',
       },
-    }).catch(() => {});
+    }).catch(() => { });
   }
 
   const connectorCapabilities: string[] = Array.isArray(rawDetails?.capabilities)
@@ -2022,8 +2024,8 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     windowsService: isConnectorOnline
       ? 'Em execução'
       : (isAmbiguous
-          ? 'Configuração ambígua'
-          : (!isOfficeOpen ? 'Standby / Repouso (Fora do expediente)' : 'Não detectado')),
+        ? 'Configuração ambígua'
+        : (!isOfficeOpen ? 'Standby / Repouso (Fora do expediente)' : 'Não detectado')),
     uptimeFormatted,
     heartbeatAgoSeconds,
     cpuPercent: latestTelemetry?.cpuPercent ?? (typeof liveRuntime?.cpuPercent === 'number' ? liveRuntime.cpuPercent : null),
@@ -2055,12 +2057,12 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     note: isAmbiguous
       ? 'Atenção: Existem múltiplos conectores ativos configurados para este tenant. Contate o suporte técnico.'
       : isAllPausedByOperator
-      ? 'Servidor pausado manualmente (Modo Manutenção / Parada Operacional).'
-      : connectorStatus === 'STANDBY'
-      ? 'Fora do horário de expediente SQL (07h às 19h - Seg a Sáb). O Worker de Gestão Documental permanece pronto 24/7 quando o servidor local está ligado.'
-      : activeConnectors.length === 0
-      ? 'Nenhum conector ativo registrado para este tenant.'
-      : undefined,
+        ? 'Servidor pausado manualmente (Modo Manutenção / Parada Operacional).'
+        : connectorStatus === 'STANDBY'
+          ? 'Fora do horário de expediente SQL (07h às 19h - Seg a Sáb). O Worker de Gestão Documental permanece pronto 24/7 quando o servidor local está ligado.'
+          : activeConnectors.length === 0
+            ? 'Nenhum conector ativo registrado para este tenant.'
+            : undefined,
   };
 
   // Síntese completa do Cluster Multi-Nó HA (ACTIVE / STANDBY / PAUSED)
@@ -2091,30 +2093,30 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
       const extraSmbRoots: ConnectorSmbRootTelemetry[] =
         extraRootsRaw.length > 0
           ? extraRootsRaw.map((r: Record<string, unknown>) => {
-              const fallbackMeta = defaultSmbCatalog.find((d) => d.id === String(r.id || '').toLowerCase());
-              return {
-                id: String(r.id || fallbackMeta?.id || 'root'),
-                label: fallbackMeta?.label || String(r.id || 'Compartilhamento SMB'),
-                uncOrDrivePath: String(r.path || fallbackMeta?.uncOrDrivePath || ''),
-                exists: typeof r.exists === 'boolean' ? r.exists : null,
-                accessible: typeof r.accessible === 'boolean' ? r.accessible : null,
-                latencyMs: typeof r.latencyMs === 'number' ? r.latencyMs : null,
-                indexedFilesCount: typeof r.indexedFilesCount === 'number' ? r.indexedFilesCount : null,
-                error: typeof r.error === 'string' ? r.error : null,
-                provenance: 'live',
-              };
-            })
+            const fallbackMeta = defaultSmbCatalog.find((d) => d.id === String(r.id || '').toLowerCase());
+            return {
+              id: String(r.id || fallbackMeta?.id || 'root'),
+              label: fallbackMeta?.label || String(r.id || 'Compartilhamento SMB'),
+              uncOrDrivePath: String(r.path || fallbackMeta?.uncOrDrivePath || ''),
+              exists: typeof r.exists === 'boolean' ? r.exists : null,
+              accessible: typeof r.accessible === 'boolean' ? r.accessible : null,
+              latencyMs: typeof r.latencyMs === 'number' ? r.latencyMs : null,
+              indexedFilesCount: typeof r.indexedFilesCount === 'number' ? r.indexedFilesCount : null,
+              error: typeof r.error === 'string' ? r.error : null,
+              provenance: 'live',
+            };
+          })
           : defaultSmbCatalog.map((d) => ({
-              id: d.id,
-              label: d.label,
-              uncOrDrivePath: d.uncOrDrivePath,
-              exists: null,
-              accessible: null,
-              latencyMs: null,
-              indexedFilesCount: null,
-              error: null,
-              provenance: 'calculated',
-            }));
+            id: d.id,
+            label: d.label,
+            uncOrDrivePath: d.uncOrDrivePath,
+            exists: null,
+            accessible: null,
+            latencyMs: null,
+            indexedFilesCount: null,
+            error: null,
+            provenance: 'calculated',
+          }));
 
       const extraUptimeSec =
         extraTel?.uptimeSeconds ?? (typeof extraRuntime?.uptimeSeconds === 'number' ? extraRuntime.uptimeSeconds : null);
@@ -2156,27 +2158,27 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
             typeof extraDoc?.disabledReason === 'string'
               ? extraDoc.disabledReason
               : node.operationalState === 'STANDBY'
-              ? 'Hot-Standby (pronto para assumir)'
-              : node.operationalState === 'PAUSED'
-              ? 'Pausado pelo operador'
-              : null,
+                ? 'Hot-Standby (pronto para assumir)'
+                : node.operationalState === 'PAUSED'
+                  ? 'Pausado pelo operador'
+                  : null,
           pollIntervalLabel:
             node.operationalState === 'ACTIVE' ? '100 ms ativo · 450 ms repouso' : 'Standby passivo (20s)',
           lastPollAt: extraDoc?.lastPollAt
             ? new Date(extraDoc.lastPollAt).toLocaleTimeString('pt-BR', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                timeZone: 'America/Sao_Paulo',
-              })
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              timeZone: 'America/Sao_Paulo',
+            })
             : null,
           lastJobAt: extraDoc?.lastJobAt
             ? new Date(extraDoc.lastJobAt).toLocaleTimeString('pt-BR', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                timeZone: 'America/Sao_Paulo',
-              })
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              timeZone: 'America/Sao_Paulo',
+            })
             : null,
           lastError: typeof extraDoc?.lastError === 'string' ? extraDoc.lastError : null,
           activeQueueCount: 0,
@@ -2217,11 +2219,11 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
           ttlMs: Number(extraDoc?.searchEngine?.indexCache?.ttlMs ?? 45000),
           lastBuiltAt: extraDoc?.searchEngine?.indexCache?.lastBuiltAt
             ? new Date(extraDoc.searchEngine.indexCache.lastBuiltAt).toLocaleTimeString('pt-BR', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                timeZone: 'America/Sao_Paulo',
-              })
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              timeZone: 'America/Sao_Paulo',
+            })
             : null,
           provenance: extraDoc?.searchEngine?.indexCache ? 'live' : 'calculated',
         },
@@ -2231,16 +2233,16 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
               typeof extraDoc?.fileServer?.active === 'boolean'
                 ? extraDoc.fileServer.active
                 : nodeIsOnline
-                ? true
-                : null,
+                  ? true
+                  : null,
             protocol:
               extraDoc?.fileServer?.protocol === 'HTTPS'
                 ? 'HTTPS'
                 : extraDoc?.fileServer?.protocol === 'HTTP'
-                ? 'HTTP'
-                : nodeIsOnline
-                ? 'HTTP'
-                : 'N/A',
+                  ? 'HTTP'
+                  : nodeIsOnline
+                    ? 'HTTP'
+                    : 'N/A',
             port: typeof extraDoc?.fileServer?.port === 'number' ? extraDoc.fileServer.port : 8765,
             publicUrl:
               typeof extraDoc?.fileServer?.publicUrl === 'string'
@@ -2332,18 +2334,18 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
         status: !nodeIsOnline
           ? 'OFFLINE'
           : node.operationalState === 'ACTIVE'
-          ? extraQuarantined > 0
-            ? 'DEGRADED'
-            : 'ONLINE'
-          : 'STANDBY',
+            ? extraQuarantined > 0
+              ? 'DEGRADED'
+              : 'ONLINE'
+            : 'STANDBY',
         environment: 'Produção',
         server: extraHost ? `${extraHost} (Windows Service)` : `${node.name} (Windows Service)`,
         windowsService: nodeIsOnline
           ? node.operationalState === 'PAUSED'
             ? 'Pausado / Manutenção'
             : node.operationalState === 'STANDBY'
-            ? 'Em execução (Hot-Standby)'
-            : 'Em execução'
+              ? 'Em execução (Hot-Standby)'
+              : 'Em execução'
           : 'Sem sinal recente',
         uptimeFormatted: extraUptimeFmt,
         heartbeatAgoSeconds: nodeHbAgo,
@@ -2354,8 +2356,8 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
           typeof extraDetails?.heapMb === 'number'
             ? extraDetails.heapMb
             : typeof extraRuntime?.heapUsedMb === 'number'
-            ? extraRuntime.heapUsedMb
-            : null,
+              ? extraRuntime.heapUsedMb
+              : null,
         threads: null,
         handles: null,
         pendingQueue: extraPending,
@@ -2383,8 +2385,8 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
           node.operationalState === 'STANDBY'
             ? 'Servidor em Hot-Standby pronto para assumir sincronização SQL e Gestão Documental em 1 clique.'
             : node.operationalState === 'PAUSED'
-            ? 'Servidor pausado manualmente para manutenção ou parada operacional.'
-            : undefined,
+              ? 'Servidor pausado manualmente para manutenção ou parada operacional.'
+              : undefined,
       };
     }
 
@@ -2419,6 +2421,7 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
     nodes: clusterNodes,
     failoverMode: haSettings.failoverMode,
     autoFailoverTimeoutSec: haSettings.autoFailoverTimeoutSec,
+    siplaniaContingencyMode: haSettings.siplaniaContingencyMode,
     latestReleaseVersion: releaseManifest?.version ?? null,
     latestReleasePublishedAt: releaseManifest?.publishedAt ?? null,
     rollingUpdate: haSettings.rollingUpdateState ?? null,
@@ -2541,16 +2544,16 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
   const combinedIncidents = [...subsystemIncidents, ...realIncidents, ...integrationIncidents];
   const combinedAlerts = isAmbiguous
     ? [
-        {
-          id: 'alt-ambiguous',
-          severity: 'CRITICAL' as const,
-          title: 'Configuração ambígua detectada',
-          detail: `Foram encontrados ${activeConnectors.length} conectores ativos no cadastro do cartório.`,
-          timeAgo: 'agora',
-        },
-        ...subsystemAlerts,
-        ...integrationAlerts,
-      ]
+      {
+        id: 'alt-ambiguous',
+        severity: 'CRITICAL' as const,
+        title: 'Configuração ambígua detectada',
+        detail: `Foram encontrados ${activeConnectors.length} conectores ativos no cadastro do cartório.`,
+        timeAgo: 'agora',
+      },
+      ...subsystemAlerts,
+      ...integrationAlerts,
+    ]
     : [...subsystemAlerts, ...integrationAlerts];
 
   return {
@@ -2574,11 +2577,11 @@ async function computeOperationsHealth(tenantId: string): Promise<OperationsHeal
       avgBatchDurationMs: calculatedAvgBatchDuration,
       measurement: healthMeasurement
         ? {
-            windowHours: healthMeasurement.windowHours,
-            totalChecks: healthMeasurement.totalChecks,
-            successfulChecks: healthMeasurement.successfulChecks,
-            since: healthMeasurement.since,
-          }
+          windowHours: healthMeasurement.windowHours,
+          totalChecks: healthMeasurement.totalChecks,
+          successfulChecks: healthMeasurement.successfulChecks,
+          since: healthMeasurement.since,
+        }
         : null,
       failures: healthFailures,
       provenance: 'calculated',

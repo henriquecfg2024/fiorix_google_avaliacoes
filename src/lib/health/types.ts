@@ -265,6 +265,7 @@ export interface ConnectorClusterInfo {
   nodes: ConnectorClusterNodeSummary[];
   failoverMode: 'MANUAL' | 'AUTO';
   autoFailoverTimeoutSec: number;
+  siplaniaContingencyMode?: 'AUTO' | 'WEBRI_ONLY';
   latestReleaseVersion: string | null;
   latestReleasePublishedAt: string | null;
   rollingUpdate: {

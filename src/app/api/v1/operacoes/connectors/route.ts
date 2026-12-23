@@ -12,6 +12,7 @@ import {
   resumeConnector,
   updateConnectorNodeConfig,
   setTenantFailoverSettings,
+  setTenantSiplaniaContingencyMode,
   createEnrollmentToken,
   triggerConnectorUpdate,
   startRollingUpdate,
@@ -65,6 +66,10 @@ const actionSchema = z.discriminatedUnion('action', [
     action: z.literal('set_failover_mode'),
     failoverMode: z.enum(['MANUAL', 'AUTO']),
     autoFailoverTimeoutSec: z.number().int().min(60).max(3600).optional().default(180),
+  }),
+  z.object({
+    action: z.literal('set_siplania_mode'),
+    siplaniaContingencyMode: z.enum(['AUTO', 'WEBRI_ONLY']),
   }),
   z.object({
     action: z.literal('create_enrollment'),
@@ -188,6 +193,16 @@ export async function POST(req: NextRequest) {
         user.tenantId,
         data.failoverMode,
         data.autoFailoverTimeoutSec,
+        user,
+      );
+      invalidateOperationsHealthCache(user.tenantId);
+      return NextResponse.json({ ok: true, settings });
+    }
+
+    if (data.action === 'set_siplania_mode') {
+      const settings = await setTenantSiplaniaContingencyMode(
+        user.tenantId,
+        data.siplaniaContingencyMode,
         user,
       );
       invalidateOperationsHealthCache(user.tenantId);

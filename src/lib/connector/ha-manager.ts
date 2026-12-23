@@ -32,6 +32,7 @@ function hasRawSqlSupport(): boolean {
 export type OperationalState = 'ACTIVE' | 'STANDBY' | 'PAUSED';
 export type ConnectorRole = 'PRIMARY' | 'SECONDARY';
 export type FailoverMode = 'MANUAL' | 'AUTO';
+export type SiplaniaContingencyMode = 'AUTO' | 'WEBRI_ONLY';
 
 /**
  * Compara versões SemVer de conectores (ex.: `v2.6.7` vs `v2.6.12`) numericamente.
@@ -135,6 +136,7 @@ export interface TenantConnectorSettings {
   failoverMode: FailoverMode;
   autoFailoverTimeoutSec: number;
   rollingUpdateState: RollingUpdateState | null;
+  siplaniaContingencyMode: SiplaniaContingencyMode;
 }
 
 export interface ConnectorDirectivePayload {
@@ -333,6 +335,12 @@ export async function ensureConnectorHaSchema(): Promise<void> {
           'fiorix_tenant_sync_checkpoints',
         ])
       ) {
+        await prisma
+          .$executeRawUnsafe(
+            `ALTER TABLE public.fiorix_tenant_connector_settings
+             ADD COLUMN IF NOT EXISTS siplania_contingency_mode TEXT NOT NULL DEFAULT 'AUTO';`,
+          )
+          .catch(() => {});
         schemaInitialized = true;
         return;
       }
@@ -372,6 +380,7 @@ export async function ensureConnectorHaSchema(): Promise<void> {
           failover_mode TEXT NOT NULL DEFAULT 'MANUAL',
           auto_failover_timeout_sec INT NOT NULL DEFAULT 180,
           rolling_update_state JSONB,
+          siplania_contingency_mode TEXT NOT NULL DEFAULT 'AUTO',
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `);
@@ -624,7 +633,7 @@ export async function getTenantConnectorSettings(tenantId: string): Promise<Tena
   await ensureConnectorHaSchema();
 
   const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
-    `SELECT tenant_id, failover_mode, auto_failover_timeout_sec, rolling_update_state
+    `SELECT tenant_id, failover_mode, auto_failover_timeout_sec, rolling_update_state, siplania_contingency_mode
      FROM public.fiorix_tenant_connector_settings
      WHERE tenant_id = $1`,
     tenantId,
@@ -636,6 +645,7 @@ export async function getTenantConnectorSettings(tenantId: string): Promise<Tena
       failoverMode: 'MANUAL',
       autoFailoverTimeoutSec: 180,
       rollingUpdateState: null,
+      siplaniaContingencyMode: 'AUTO',
     };
   }
 
@@ -648,7 +658,37 @@ export async function getTenantConnectorSettings(tenantId: string): Promise<Tena
       r.rolling_update_state && typeof r.rolling_update_state === 'object'
         ? (r.rolling_update_state as RollingUpdateState)
         : null,
+    siplaniaContingencyMode: r.siplania_contingency_mode === 'WEBRI_ONLY' ? 'WEBRI_ONLY' : 'AUTO',
   };
+}
+
+export async function setTenantSiplaniaContingencyMode(
+  tenantId: string,
+  siplaniaContingencyMode: SiplaniaContingencyMode,
+  actor?: AuthenticatedUser | null,
+): Promise<TenantConnectorSettings> {
+  await ensureConnectorHaSchema();
+
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.fiorix_tenant_connector_settings (tenant_id, siplania_contingency_mode, updated_at)
+     VALUES ($1, $2, NOW())
+     ON CONFLICT (tenant_id) DO UPDATE SET
+       siplania_contingency_mode = EXCLUDED.siplania_contingency_mode,
+       updated_at = NOW()`,
+    tenantId,
+    siplaniaContingencyMode,
+  );
+
+  await recordAuditLog({
+    modulo: 'OPERACOES_CONNECTOR',
+    acao: 'ALTERACAO',
+    registroId: tenantId,
+    registroDescricao: `Modo SiplanIA alterado para ${siplaniaContingencyMode}`,
+    detalhes: { siplaniaContingencyMode },
+    userOverride: actor ?? null,
+  });
+
+  return getTenantConnectorSettings(tenantId);
 }
 
 export async function setTenantFailoverSettings(

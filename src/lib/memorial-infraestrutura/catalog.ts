@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.53 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.54 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -123,6 +123,38 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-23-mesa-contingencia-zero-parada-webri-srvfiles-v2654',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSIPLANIA',
+    category: 'ALTA_DISPONIBILIDADE',
+    status: 'ATIVO',
+    title:
+      'OTA v2.6.54: Mesa de Qualificação Zero-Parada (Modo Contingência WebRI + SRVFILES + Backup OCR) e Chave Manual MASTER',
+    implementedAt: '2026-12-23',
+    connectorVersion: 'v2.6.54',
+    summarySimple:
+      'Concluímos a Entrega 2 de prevenção contra desastres no SRVSIPLANIA (10.0.0.6). Agora, mesmo que o SRVSIPLANIA fique fora do ar por dias ou semanas (ou quando o administrador ativar a chave "Contingência WebRI" em /sistema/operacoes), a Mesa de Qualificação Registral continua operando em menos de 40 ms usando diretamente SRVSQL\\WEBRI, os PDFs e imagens .KEN originais do SRVFILES e o backup compactado do Supabase Storage (US$ 0,00/mês). Todos os dossiês passam a se reconciliar automaticamente pelo número do protocolo.',
+    problemBefore:
+      'Em uma queda prolongada do SRVSIPLANIA, qualificacao_fila e qualificacao_dossie paravam completamente (tela vazia), mesmo com SRVSQL\\WEBRI, SRVFILES e Supabase 100% saudáveis. Além disso, os dossiês eram buscados apenas pelo recepcao_processos.id interno do PostgreSQL do SiplanIA, dificultando continuidade se o servidor fosse reinstalado do zero.',
+    solutionApplied:
+      '1) Criado fiorix-connector/src/db/webri-contingencia-readonly.ts (IDs sintéticos 1_000_000_000 + protocolo, fila e dossiê 100% Read-Only em SRVSQL\\WEBRI com WITH (NOLOCK) + varredura segura de PDFs originais em SRVFILES\\TITULOS-VISUALIZA e TITULOS_ONLINE + leitura de minutas em tblWRIVersoesExtratos + busca reversa por matrícula). 2) Failover automático (Circuit Breaker) e manual (siplaniaMode: AUTO | WEBRI_ONLY) integrado em document-worker.ts. 3) Chave manual instantânea em /sistema/operacoes (fiorix_tenant_connector_settings.siplania_contingency_mode, auditada). 4) Reconciliação automática de dossiês por numeroProtocolo (findOrReconcileDossieFiorix) em dossie-fiorix, anotacoes, gate, exportar-docx, exportar-rtf e fila. 5) Enriquecimento de titulares/ônus/filiações em /api/qualificacao-registral/dossie via Backup Storage Opção 1 (fiorix-lv2-ocr-backup) e banner âmbar de Modo Contingência na MesaQualificacaoClient.tsx. 6) Publicada release OTA v2.6.54 (SHA-256: 0e17162d31bb54430611e8a934ed75b395086b2f1af1311e64bb234ab96c5d27 · 6.453 KB / 1.286 KB gzip).',
+    metricBefore:
+      'SRVSIPLANIA offline -> Mesa de Qualificação 100% indisponível (0 protocolos, nenhum dossiê abre)',
+    metricAfter:
+      'SRVSIPLANIA offline (validação ao vivo): Fila 40 protocolos em 39 ms · Busca por Mat. 42212 em 30 ms ([652771]) · Dossiê 652771 em 30 ms (Mat. 42212 + 9 PDFs + TRASLADO principal + 4 atos) · US$ 0,00/mês extras',
+    impactBadge: 'Zero-Parada · 30–39 ms · OTA v2.6.54',
+    technicalDetails:
+      'Validação ao vivo read-only em 23/12/2026 sem tocar no SRVSIPLANIA: listarFilaContingenciaWebriReadOnly(40) = 39 ms (top1=654417); busca por 42212 = 30 ms (["652771"]); consultarDossieContingenciaWebriReadOnly(652771) = 30 ms (id=1000652771, mats=["42212(webri_contingencia)"], qtdDocs=9, docPrincipal="TRASLADO_P_56389682.pdf", qtdAtos=4).',
+    commandsSnippet: `-- Alteração idempotente de coluna no Supabase FIORIX (aplicada via ensureConnectorHaSchema):
+ALTER TABLE public.fiorix_tenant_connector_settings
+  ADD COLUMN IF NOT EXISTS siplania_contingency_mode TEXT NOT NULL DEFAULT 'AUTO';
+-- Zero alterações ou novos GRANTs em SRVSQL, SRVFILES ou SRVSIPLANIA.`,
+    rollbackPlan:
+      'Alternar Modo SiplanIA para "SiplanIA Auto" em /sistema/operacoes ou reverter target_version para v2.6.53; zero alterações estruturais em SRVSQL/SRVFILES/SRVSIPLANIA.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-23T13:01:00.000Z',
+  },
   {
     id: 'imp-2026-12-23-srvsiplania-backup-lv2-storage-circuit-breaker-v2653',
     source: 'OFICIAL_CODIGO',

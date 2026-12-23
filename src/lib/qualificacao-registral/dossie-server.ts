@@ -4,6 +4,7 @@ import type {
   FiorixQualificacaoDossie,
   FiorixQualificacaoExportacao,
 } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import {
   normalizarChecklist,
   normalizarExigencias,
@@ -16,6 +17,80 @@ import {
 } from '@/lib/qualificacao-registral/dossie-workspace';
 
 export const CONCORRENCIA_JANELA_MS = 30 * 60 * 1000;
+export const CONTINGENCIA_PROCESSO_ID_OFFSET = 1_000_000_000;
+
+export function isContingenciaProcessoId(id: number | null | undefined): boolean {
+  if (typeof id !== 'number' || !Number.isFinite(id)) return false;
+  const t = Math.trunc(id);
+  return t > CONTINGENCIA_PROCESSO_ID_OFFSET && t < 2_000_000_000;
+}
+
+export function extractProtocoloFromContingenciaId(
+  id: number | null | undefined,
+): string | null {
+  if (!isContingenciaProcessoId(id)) return null;
+  return String(Math.trunc(id!) - CONTINGENCIA_PROCESSO_ID_OFFSET);
+}
+
+export function normalizarProtocoloChave(raw: string | number | null | undefined): string | null {
+  if (raw === null || raw === undefined) return null;
+  const digits = String(raw).replace(/\D+/g, '');
+  if (!digits) return null;
+  const n = Number.parseInt(digits, 10);
+  return Number.isInteger(n) && n > 0 && n < 1_000_000_000 ? String(n) : null;
+}
+
+/**
+ * Localiza o dossiê FIORIX priorizando `recepcaoProcessoId` e reconciliando automaticamente
+ * por `numeroProtocolo` (chave imutável do WebRI) quando o protocolo foi aberto em Modo Contingência
+ * ou quando o banco do SRVSIPLANIA foi recriado com novos IDs.
+ */
+export async function findOrReconcileDossieFiorix(params: {
+  tenantId: string;
+  recepcaoProcessoId: number;
+  numeroProtocolo?: string | null;
+}): Promise<FiorixQualificacaoDossie | null> {
+  const byId = await prisma.fiorixQualificacaoDossie.findUnique({
+    where: {
+      tenantId_recepcaoProcessoId: {
+        tenantId: params.tenantId,
+        recepcaoProcessoId: params.recepcaoProcessoId,
+      },
+    },
+  });
+  if (byId) return byId;
+
+  const protoChave =
+    normalizarProtocoloChave(params.numeroProtocolo) ??
+    extractProtocoloFromContingenciaId(params.recepcaoProcessoId);
+  if (!protoChave) return null;
+
+  const byProto = await prisma.fiorixQualificacaoDossie.findFirst({
+    where: {
+      tenantId: params.tenantId,
+      numeroProtocolo: protoChave,
+    },
+    orderBy: { updatedAt: 'desc' },
+  });
+  if (!byProto) return null;
+
+  // Se o dossiê foi criado em contingência e agora recebemos um ID real do SiplanIA, reconcilia automaticamente
+  if (
+    isContingenciaProcessoId(byProto.recepcaoProcessoId) &&
+    !isContingenciaProcessoId(params.recepcaoProcessoId)
+  ) {
+    try {
+      return await prisma.fiorixQualificacaoDossie.update({
+        where: { id: byProto.id },
+        data: { recepcaoProcessoId: params.recepcaoProcessoId },
+      });
+    } catch {
+      return byProto;
+    }
+  }
+
+  return byProto;
+}
 
 export function sha256Hex(content: string | Uint8Array): string {
   return createHash('sha256').update(content).digest('hex');

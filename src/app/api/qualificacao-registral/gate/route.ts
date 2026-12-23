@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { isSameOriginRequest } from '@/lib/documental/origin';
 import {
   buildEventHash,
+  findOrReconcileDossieFiorix,
   sanitizeNomeUsuario,
   serializeAnotacao,
   serializeDossieCompleto,
@@ -46,13 +47,9 @@ export async function POST(req: Request) {
     }
 
     const data = parsed.data;
-    const dossie = await prisma.fiorixQualificacaoDossie.findUnique({
-      where: {
-        tenantId_recepcaoProcessoId: {
-          tenantId: ctx.tenantId,
-          recepcaoProcessoId: data.recepcaoProcessoId,
-        },
-      },
+    const dossie = await findOrReconcileDossieFiorix({
+      tenantId: ctx.tenantId,
+      recepcaoProcessoId: data.recepcaoProcessoId,
     });
 
     if (!dossie) {

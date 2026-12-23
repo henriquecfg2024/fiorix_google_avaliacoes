@@ -99,6 +99,7 @@ export function ConnectorClusterSection({
 
   const nodes = cluster?.nodes ?? [];
   const failoverMode = cluster?.failoverMode ?? 'MANUAL';
+  const siplaniaMode = cluster?.siplaniaContingencyMode ?? 'AUTO';
   const latestVersion = cluster?.latestReleaseVersion ?? null;
   const rollingUpdate = cluster?.rollingUpdate ?? null;
 
@@ -230,6 +231,37 @@ export function ConnectorClusterSection({
       );
     } catch (err: unknown) {
       toast.error('Falha ao alterar modo de failover', { description: err instanceof Error ? err.message : 'Erro inesperado.' });
+    }
+  }
+
+  async function handleSiplaniaModeChange(nextMode: 'AUTO' | 'WEBRI_ONLY') {
+    if (nextMode === siplaniaMode) return;
+    if (nextMode === 'WEBRI_ONLY') {
+      const ok = window.confirm(
+        'Ativar Modo Contingência (WebRI + SRVFILES + Backup OCR) para toda a Mesa de Qualificação?\n\nUse durante manutenção ou queda do SRVSIPLANIA. Você pode voltar para Automático a qualquer momento.',
+      );
+      if (!ok) return;
+    }
+    try {
+      await postConnectorAction(
+        { action: 'set_siplania_mode', siplaniaContingencyMode: nextMode },
+        `siplania:${nextMode}`,
+      );
+      toast.success(
+        nextMode === 'WEBRI_ONLY'
+          ? 'Contingência WebRI + SRVFILES ativada'
+          : 'Modo SiplanIA Automático restaurado',
+        {
+          description:
+            nextMode === 'WEBRI_ONLY'
+              ? 'A Mesa de Qualificação agora lê fila e dossiês direto do WebRI e SRVFILES (zero dependência do SRVSIPLANIA).'
+              : 'A Mesa volta a usar o SRVSIPLANIA normalmente, com fallback automático se ficar indisponível.',
+        },
+      );
+    } catch (err: unknown) {
+      toast.error('Falha ao alterar modo SiplanIA', {
+        description: err instanceof Error ? err.message : 'Erro inesperado.',
+      });
     }
   }
 
@@ -458,6 +490,40 @@ export function ConnectorClusterSection({
               title="Promove automaticamente o Hot-Standby se o servidor Ativo ficar sem sinal por 3 minutos"
             >
               Auto-Failover (3m)
+            </button>
+          </div>
+
+          {/* Seletor de Contingência do SRVSIPLANIA (Entrega 2) */}
+          <div
+            className="inline-flex items-center rounded-lg bg-[#060911] p-1 border border-slate-800 text-[11px]"
+            role="group"
+            aria-label="Modo SiplanIA"
+          >
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => handleSiplaniaModeChange('AUTO')}
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
+                siplaniaMode === 'AUTO'
+                  ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30'
+                  : 'text-slate-400 hover:text-white border border-transparent'
+              }`}
+              title="Usa o SRVSIPLANIA normalmente e entra em contingência automaticamente se ele cair"
+            >
+              SiplanIA Auto
+            </button>
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => handleSiplaniaModeChange('WEBRI_ONLY')}
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
+                siplaniaMode === 'WEBRI_ONLY'
+                  ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
+                  : 'text-slate-400 hover:text-white border border-transparent'
+              }`}
+              title="Força a Mesa de Qualificação a operar apenas com SRVSQL\\WEBRI + SRVFILES + Backup OCR"
+            >
+              Contingência WebRI
             </button>
           </div>
 

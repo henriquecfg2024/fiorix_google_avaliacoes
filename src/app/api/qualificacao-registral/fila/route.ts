@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getTenantConnectorSettings } from '@/lib/connector/ha-manager';
 import {
   buscarFilaQualificacaoViaConnector,
   type QualificacaoWebriTarefaWorkflowDTO,
@@ -31,6 +32,10 @@ export async function GET(req: Request) {
     const roboStatus = url.searchParams.get('roboStatus')?.trim() || null;
     const searchProtocolo = url.searchParams.get('searchProtocolo')?.trim() || null;
 
+    const haSettings = await getTenantConnectorSettings(ctx.tenantId).catch(() => null);
+    const siplaniaMode: 'AUTO' | 'WEBRI_ONLY' =
+      haSettings?.siplaniaContingencyMode === 'WEBRI_ONLY' ? 'WEBRI_ONLY' : 'AUTO';
+
     const [filaRes, normas] = await Promise.all([
       buscarFilaQualificacaoViaConnector({
         tenantId: ctx.tenantId,
@@ -40,6 +45,7 @@ export async function GET(req: Request) {
         apenasAbertos,
         roboStatus,
         searchProtocolo,
+        siplaniaMode,
       }),
       listarNormasRadarQualificacao(),
     ]);
@@ -66,12 +72,16 @@ export async function GET(req: Request) {
             .filter((n) => n > 0),
         ),
       );
+      const protoStrs = protoInts.map(String);
       const [rows, grouped, preQualMap, tarefaRows] = await Promise.all([
-        ids.length > 0
+        ids.length > 0 || protoStrs.length > 0
           ? prisma.fiorixQualificacaoDossie.findMany({
               where: {
                 tenantId: ctx.tenantId,
-                recepcaoProcessoId: { in: ids },
+                OR: [
+                  ...(ids.length > 0 ? [{ recepcaoProcessoId: { in: ids } }] : []),
+                  ...(protoStrs.length > 0 ? [{ numeroProtocolo: { in: protoStrs } }] : []),
+                ],
               },
             })
           : Promise.resolve([]),
@@ -107,8 +117,21 @@ export async function GET(req: Request) {
               .catch(() => [])
           : Promise.resolve([]),
       ]);
+      const rowByProto = new Map<string, (typeof rows)[number]>();
       for (const row of rows) {
         dossiesPorProcesso[row.recepcaoProcessoId] = serializeDossieResumoFila(row);
+        if (row.numeroProtocolo) {
+          rowByProto.set(String(row.numeroProtocolo).replace(/\D+/g, ''), row);
+        }
+      }
+      // Reconcilia dossiês na fila mesmo quando o ID for sintético (Modo Contingência)
+      for (const item of filaItems) {
+        if (dossiesPorProcesso[item.id]) continue;
+        const pKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(/\D+/g, '');
+        const matched = pKey ? rowByProto.get(pKey) : undefined;
+        if (matched) {
+          dossiesPorProcesso[item.id] = serializeDossieResumoFila(matched);
+        }
       }
       for (const g of grouped) {
         resumoDossiesTenant[g.statusCanonico] = g._count._all;
@@ -176,6 +199,10 @@ export async function GET(req: Request) {
         ok: filaRes.ok,
         connectorOnline: filaRes.ok,
         connectorId: filaRes.connectorId,
+        modoContingencia: Boolean(filaRes.data?.modoContingencia),
+        origemFila: filaRes.data?.origemFila ?? 'SIPLANIA',
+        motivoContingencia: filaRes.data?.motivoContingencia ?? null,
+        siplaniaContingencyMode: siplaniaMode,
         fila: filaItems,
         dossiesPorProcesso,
         resumoDossiesTenant,

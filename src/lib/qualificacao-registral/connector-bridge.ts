@@ -514,10 +514,14 @@ export function buscarFilaQualificacaoViaConnector(params: {
   apenasAbertos?: boolean;
   roboStatus?: string | null;
   searchProtocolo?: string | null;
+  siplaniaMode?: 'AUTO' | 'WEBRI_ONLY';
 }) {
   return executarJobQualificacaoViaConnector<{
     ok: boolean;
     items: QualificacaoProcessoFilaDTO[];
+    modoContingencia?: boolean;
+    origemFila?: string;
+    motivoContingencia?: string | null;
     coletadoEm: string;
   }>({
     tenantId: params.tenantId,
@@ -529,6 +533,7 @@ export function buscarFilaQualificacaoViaConnector(params: {
       apenasAbertos: Boolean(params.apenasAbertos),
       roboStatus: params.roboStatus ?? null,
       searchProtocolo: params.searchProtocolo ?? null,
+      siplaniaMode: params.siplaniaMode ?? 'AUTO',
     },
   });
 }
@@ -538,10 +543,14 @@ export function buscarDossieQualificacaoViaConnector(params: {
   userId: string;
   recepcaoProcessoId?: number;
   numeroProtocolo?: string;
+  siplaniaMode?: 'AUTO' | 'WEBRI_ONLY';
 }) {
   return executarJobQualificacaoViaConnector<{
     ok: boolean;
     dossie: QualificacaoDossieDTO | null;
+    modoContingencia?: boolean;
+    origemDossie?: string;
+    motivoContingencia?: string | null;
     coletadoEm: string;
   }>({
     tenantId: params.tenantId,
@@ -550,6 +559,7 @@ export function buscarDossieQualificacaoViaConnector(params: {
     payload: {
       recepcaoProcessoId: params.recepcaoProcessoId,
       numeroProtocolo: params.numeroProtocolo,
+      siplaniaMode: params.siplaniaMode ?? 'AUTO',
     },
   });
 }

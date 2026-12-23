@@ -394,6 +394,8 @@ export function MesaQualificacaoClient({
   const [hasMoreRemote, setHasMoreRemote] = useState(false);
   const [connectorOnline, setConnectorOnline] = useState<boolean | null>(null);
   const [avisoFila, setAvisoFila] = useState<string | null>(null);
+  const [modoContingencia, setModoContingencia] = useState(false);
+  const [motivoContingencia, setMotivoContingencia] = useState<string | null>(null);
   const [coletadoEm, setColetadoEm] = useState<string | null>(null);
   const [apenasAbertos, setApenasAbertos] = useState(true);
   const [searchProtocolo, setSearchProtocolo] = useState('');
@@ -1005,6 +1007,8 @@ export function MesaQualificacaoClient({
       }
       const items = Array.isArray(body.fila) ? (body.fila as QualificacaoProcessoFilaDTO[]) : [];
       setConnectorOnline(Boolean(body.connectorOnline));
+      setModoContingencia(Boolean(body.modoContingencia));
+      setMotivoContingencia(body.motivoContingencia ? String(body.motivoContingencia) : null);
       setFila(items);
       if (body.dossiesPorProcesso && typeof body.dossiesPorProcesso === 'object') {
         setDossiesPorProcesso(body.dossiesPorProcesso as Record<number, DossieFiorixResumoFilaDTO>);
@@ -1294,7 +1298,7 @@ export function MesaQualificacaoClient({
   const deepLinkHandledRef = useRef(false);
 
   const abrirDossiePorId = useCallback(
-    async (recepcaoProcessoId: number) => {
+    async (recepcaoProcessoId: number, protocoloHint?: string | null) => {
       docAbortRef.current?.abort();
       kenAbortRef.current?.abort();
       revokeDocBlobUrl();
@@ -1401,7 +1405,7 @@ export function MesaQualificacaoClient({
       }
 
       const fiorixPromise = fetch(
-        `/api/qualificacao-registral/dossie-fiorix?recepcaoProcessoId=${recepcaoProcessoId}`,
+        `/api/qualificacao-registral/dossie-fiorix?recepcaoProcessoId=${recepcaoProcessoId}${protocoloHint ? `&numeroProtocolo=${encodeURIComponent(protocoloHint)}` : ''}`,
         { cache: 'no-store' },
       )
         .then(async (r) => {
@@ -1420,7 +1424,7 @@ export function MesaQualificacaoClient({
 
       try {
         const res = await fetch(
-          `/api/qualificacao-registral/dossie?recepcaoProcessoId=${recepcaoProcessoId}`,
+          `/api/qualificacao-registral/dossie?recepcaoProcessoId=${recepcaoProcessoId}${protocoloHint ? `&protocolo=${encodeURIComponent(protocoloHint)}` : ''}`,
           { cache: 'no-store' },
         );
         const body = await res.json();
@@ -1429,6 +1433,10 @@ export function MesaQualificacaoClient({
           return;
         }
         const loaded = body.dossie as QualificacaoDossieDTO;
+        if (typeof body.modoContingencia === 'boolean') {
+          setModoContingencia(body.modoContingencia);
+          setMotivoContingencia(body.motivoContingencia ? String(body.motivoContingencia) : null);
+        }
         setDossie(loaded);
         void revalidarContraditorioWebri(loaded);
         if (loaded.documentos.length > 0) {
@@ -1449,7 +1457,8 @@ export function MesaQualificacaoClient({
   );
 
   const abrirDossie = useCallback(
-    (item: QualificacaoProcessoFilaDTO) => abrirDossiePorId(item.id),
+    (item: QualificacaoProcessoFilaDTO) =>
+      abrirDossiePorId(item.id, item.numeroProtocoloExterno || (item.protocoloLocal ? String(item.protocoloLocal) : null)),
     [abrirDossiePorId],
   );
 
@@ -2788,6 +2797,18 @@ export function MesaQualificacaoClient({
       </div>
 
       {/* Honest status banner */}
+      {modoContingencia && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              <strong>Modo Contingência ativo (WebRI + SRVFILES + Backup OCR):</strong>{' '}
+              {motivoContingencia || 'SRVSIPLANIA temporariamente indisponível.'} Fila, PDFs originais, imagens .KEN, contraditório ao vivo, redação IA e homologação continuam 100% operacionais.
+            </span>
+          </div>
+        </div>
+      )}
+
       {avisoFila && (
         <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

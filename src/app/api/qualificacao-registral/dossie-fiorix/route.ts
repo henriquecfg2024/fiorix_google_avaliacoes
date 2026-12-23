@@ -6,6 +6,7 @@ import { isSameOriginRequest } from '@/lib/documental/origin';
 import {
   buildEventHash,
   evaluateConcorrencia,
+  findOrReconcileDossieFiorix,
   sanitizeNomeUsuario,
   serializeAnotacao,
   serializeDossieCompleto,
@@ -94,7 +95,9 @@ function parseOptionalDate(raw: string | null | undefined): Date | null {
 export async function GET(req: Request) {
   try {
     const ctx = await requireQualificacaoAccess();
-    const rawId = Number(new URL(req.url).searchParams.get('recepcaoProcessoId'));
+    const url = new URL(req.url);
+    const rawId = Number(url.searchParams.get('recepcaoProcessoId'));
+    const numeroProtocolo = url.searchParams.get('numeroProtocolo')?.trim() || null;
     if (!Number.isInteger(rawId) || rawId <= 0) {
       return NextResponse.json(
         { ok: false, error: 'Parâmetro recepcaoProcessoId inválido.' },
@@ -102,18 +105,20 @@ export async function GET(req: Request) {
       );
     }
 
-    const dossie = await prisma.fiorixQualificacaoDossie.findUnique({
-      where: {
-        tenantId_recepcaoProcessoId: {
-          tenantId: ctx.tenantId,
-          recepcaoProcessoId: rawId,
-        },
-      },
-      include: {
-        anotacoes: { orderBy: { createdAt: 'asc' }, take: 200 },
-        exportacoes: { orderBy: { createdAt: 'desc' }, take: 30 },
-      },
+    const base = await findOrReconcileDossieFiorix({
+      tenantId: ctx.tenantId,
+      recepcaoProcessoId: rawId,
+      numeroProtocolo,
     });
+    const dossie = base
+      ? await prisma.fiorixQualificacaoDossie.findUnique({
+          where: { id: base.id },
+          include: {
+            anotacoes: { orderBy: { createdAt: 'asc' }, take: 200 },
+            exportacoes: { orderBy: { createdAt: 'desc' }, take: 30 },
+          },
+        })
+      : null;
 
     if (!dossie) {
       return NextResponse.json({
@@ -165,13 +170,10 @@ export async function POST(req: Request) {
     const userNome = sanitizeNomeUsuario(ctx.user);
     const now = new Date();
 
-    const existing = await prisma.fiorixQualificacaoDossie.findUnique({
-      where: {
-        tenantId_recepcaoProcessoId: {
-          tenantId: ctx.tenantId,
-          recepcaoProcessoId: data.recepcaoProcessoId,
-        },
-      },
+    const existing = await findOrReconcileDossieFiorix({
+      tenantId: ctx.tenantId,
+      recepcaoProcessoId: data.recepcaoProcessoId,
+      numeroProtocolo: data.numeroProtocolo,
     });
 
     const conc = existing
@@ -315,13 +317,9 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const existing = await prisma.fiorixQualificacaoDossie.findUnique({
-      where: {
-        tenantId_recepcaoProcessoId: {
-          tenantId: ctx.tenantId,
-          recepcaoProcessoId: data.recepcaoProcessoId,
-        },
-      },
+    const existing = await findOrReconcileDossieFiorix({
+      tenantId: ctx.tenantId,
+      recepcaoProcessoId: data.recepcaoProcessoId,
     });
 
     if (!existing) {
