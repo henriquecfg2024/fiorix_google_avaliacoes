@@ -7,6 +7,7 @@ import { inferirFatorExigencia } from './modelos-nota-engine';
 import {
   CORPUS_CANONICO_7RI,
   TIPO_NORMA_LABELS,
+  TOTAL_DISPOSITIVOS_CANONICOS_7RI,
   combinarRankingRrf,
   formatarVectorSqlLiteral,
   inferirEsferaPorTipoNorma,
@@ -149,10 +150,18 @@ export async function gerarEmbedding768(
  * Idempotente e seguro para múltiplas chamadas.
  */
 export async function garantirSeedBaseFiorixIa(): Promise<void> {
-  const countRows = await prisma.$queryRaw<Array<{ total: number }>>`
-    SELECT COUNT(*)::int AS total FROM fiorix_ia.ia_norma;
-  `;
-  if ((countRows[0]?.total ?? 0) >= CORPUS_CANONICO_7RI.length) {
+  const [normaRows, chunkRows] = await Promise.all([
+    prisma.$queryRaw<Array<{ total: number }>>`
+      SELECT COUNT(*)::int AS total FROM fiorix_ia.ia_norma WHERE id LIKE 'seed-%';
+    `,
+    prisma.$queryRaw<Array<{ total: number }>>`
+      SELECT COUNT(*)::int AS total FROM fiorix_ia.ia_norma_dispositivo_chunk WHERE norma_id LIKE 'seed-%';
+    `,
+  ]);
+  if (
+    (normaRows[0]?.total ?? 0) >= CORPUS_CANONICO_7RI.length &&
+    (chunkRows[0]?.total ?? 0) >= TOTAL_DISPOSITIVOS_CANONICOS_7RI
+  ) {
     return;
   }
 
@@ -511,7 +520,7 @@ export async function sincronizarEIndexarFiorixIa(opts?: {
       avisoSemChave =
         'Nenhuma chave GEMINI_API_KEY ou OPENAI_API_KEY configurada neste ambiente. A busca híbrida opera em modo FTS Determinístico (PostgreSQL tsvector) até a configuração da chave.';
     } else {
-      const limit = Math.max(1, Math.min(80, opts?.limiteEmbeddings ?? 25));
+      const limit = Math.max(1, Math.min(100, opts?.limiteEmbeddings ?? 60));
       const pendentes = await prisma.$queryRaw<
         Array<{
           id: string;
@@ -526,22 +535,32 @@ export async function sincronizarEIndexarFiorixIa(opts?: {
         INNER JOIN fiorix_ia.ia_norma n ON n.id = c.norma_id
         WHERE c.embedding IS NULL
           AND c.status IN ('VIGENTE', 'A_VALIDAR')
-        ORDER BY CASE WHEN c.status = 'VIGENTE' THEN 0 ELSE 1 END ASC, c.atualizado_em DESC
+        ORDER BY
+          CASE WHEN c.status = 'VIGENTE' THEN 0 ELSE 1 END ASC,
+          CASE WHEN c.norma_id LIKE 'seed-%' THEN 0 ELSE 1 END ASC,
+          c.atualizado_em DESC
         LIMIT ${limit};
       `;
 
       if (pendentes.length > 0 && providerConfig === 'GEMINI') {
-        const textos = pendentes.map(
-          (p) => `${p.identificacao} ${p.codigo_dispositivo}\n${p.texto_integral}\n${p.resumo_pratico || ''}`,
-        );
-        const batchRes = await gerarEmbeddingsLoteGemini768(textos);
-        if (batchRes.quotaExceeded) {
-          avisoCota =
-            'Cota temporária do Gemini atingida; as normas do Radar foram sincronizadas e os vetores pendentes poderão ser gerados quando a cota renovar.';
-        } else if (batchRes.vectors.length === pendentes.length) {
+        const SUB_BATCH = 20;
+        for (let idx = 0; idx < pendentes.length; idx += SUB_BATCH) {
+          const slice = pendentes.slice(idx, idx + SUB_BATCH);
+          const textos = slice.map(
+            (p) => `${p.identificacao} ${p.codigo_dispositivo}\n${p.texto_integral}\n${p.resumo_pratico || ''}`,
+          );
+          const batchRes = await gerarEmbeddingsLoteGemini768(textos);
+          if (batchRes.quotaExceeded) {
+            avisoCota =
+              'Cota temporária do Gemini atingida; as normas do Radar foram sincronizadas e os vetores pendentes poderão ser gerados quando a cota renovar.';
+            break;
+          }
+          if (batchRes.vectors.length !== slice.length) {
+            break;
+          }
           providerEmbedding = batchRes.provider;
-          const values = pendentes.map((p, idx) =>
-            Prisma.sql`(${p.id}, ${formatarVectorSqlLiteral(batchRes.vectors[idx]!, EXPECTED_EMBEDDING_DIM)}::extensions.vector)`,
+          const values = slice.map((p, i) =>
+            Prisma.sql`(${p.id}, ${formatarVectorSqlLiteral(batchRes.vectors[i]!, EXPECTED_EMBEDDING_DIM)}::extensions.vector)`,
           );
           await prisma.$executeRaw`
             UPDATE fiorix_ia.ia_norma_dispositivo_chunk AS t
@@ -550,7 +569,10 @@ export async function sincronizarEIndexarFiorixIa(opts?: {
             FROM (VALUES ${Prisma.join(values)}) AS v(id, vec)
             WHERE t.id = v.id;
           `;
-          embeddingsGerados = pendentes.length;
+          embeddingsGerados += slice.length;
+          if (idx + SUB_BATCH < pendentes.length) {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+          }
         }
       } else if (pendentes.length > 0) {
         for (const p of pendentes.slice(0, 20)) {
@@ -671,44 +693,6 @@ export async function buscarBaseVetorialHibrida(params: {
     LIMIT 15;
   `;
 
-  // Fallback lexical por tokens para siglas/números curtos (ex.: "ITN 003", "CIB", "CNIB", "195")
-  const mergedFts = [...ftsRows];
-  if (mergedFts.length < 4) {
-    const tokens = extractFallbackTokens(params.consulta);
-    if (tokens.length > 0) {
-      const patterns = tokens.map((t) => `%${t}%`);
-      const ilikeConds = patterns.map(
-        (pat) => Prisma.sql`(
-          LOWER(c.codigo_dispositivo) LIKE ${pat}
-          OR LOWER(c.texto_integral) LIKE ${pat}
-          OR LOWER(COALESCE(c.resumo_pratico, '')) LIKE ${pat}
-          OR LOWER(n.identificacao) LIKE ${pat}
-        )`,
-      );
-      const existingIds = new Set(mergedFts.map((r) => r.id));
-      const fallbackRows = await prisma.$queryRaw<RawChunkRow[]>`
-        SELECT
-          c.id, c.norma_id, n.identificacao, n.titulo AS titulo_norma, n.tipo_norma,
-          c.status, c.codigo_dispositivo, c.caminho_hierarquico,
-          c.texto_integral, c.resumo_pratico, n.url_oficial,
-          0.1::float AS score
-        FROM fiorix_ia.ia_norma_dispositivo_chunk c
-        INNER JOIN fiorix_ia.ia_norma n ON n.id = c.norma_id
-        WHERE ${statusFilter}
-          AND ${tipoFilter}
-          AND (${Prisma.join(ilikeConds, ' OR ')})
-        ORDER BY CASE WHEN c.status = 'VIGENTE' THEN 0 ELSE 1 END ASC
-        LIMIT 12;
-      `;
-      for (const r of fallbackRows) {
-        if (!existingIds.has(r.id)) {
-          mergedFts.push(r);
-          existingIds.add(r.id);
-        }
-      }
-    }
-  }
-
   // 2) Busca Vetorial pgvector HNSW (somente se houver embeddings e chave configurada)
   let vectorRows: RawChunkRow[] = [];
   let modoBusca: 'HIBRIDO_PGVECTOR_RRF' | 'FTS_DETERMINISTICO' = 'FTS_DETERMINISTICO';
@@ -738,6 +722,53 @@ export async function buscarBaseVetorialHibrida(params: {
       `;
       if (vectorRows.length > 0) {
         modoBusca = 'HIBRIDO_PGVECTOR_RRF';
+      }
+    }
+  }
+
+  // Fallback lexical por tokens apenas quando o ranking principal (FTS + pgvector) tiver poucos itens,
+  // evitando que matches genéricos (ex.: "lei", "registro") poluam o topo do RRF semântico.
+  const mergedFts = [...ftsRows];
+  if (mergedFts.length < 4 && vectorRows.length < 4) {
+    const tokens = extractFallbackTokens(params.consulta);
+    if (tokens.length > 0) {
+      const patterns = tokens.map((t) => `%${t}%`);
+      const ilikeConds = patterns.map(
+        (pat) => Prisma.sql`(
+          LOWER(c.codigo_dispositivo) LIKE ${pat}
+          OR LOWER(c.texto_integral) LIKE ${pat}
+          OR LOWER(COALESCE(c.resumo_pratico, '')) LIKE ${pat}
+          OR LOWER(n.identificacao) LIKE ${pat}
+        )`,
+      );
+      const scoreExprs = patterns.map(
+        (pat) => Prisma.sql`CASE WHEN (
+          LOWER(c.codigo_dispositivo) LIKE ${pat}
+          OR LOWER(c.texto_integral) LIKE ${pat}
+          OR LOWER(COALESCE(c.resumo_pratico, '')) LIKE ${pat}
+          OR LOWER(n.identificacao) LIKE ${pat}
+        ) THEN 1 ELSE 0 END`,
+      );
+      const existingIds = new Set(mergedFts.map((r) => r.id));
+      const fallbackRows = await prisma.$queryRaw<RawChunkRow[]>`
+        SELECT
+          c.id, c.norma_id, n.identificacao, n.titulo AS titulo_norma, n.tipo_norma,
+          c.status, c.codigo_dispositivo, c.caminho_hierarquico,
+          c.texto_integral, c.resumo_pratico, n.url_oficial,
+          ((${Prisma.join(scoreExprs, ' + ')})::float / ${tokens.length}) AS score
+        FROM fiorix_ia.ia_norma_dispositivo_chunk c
+        INNER JOIN fiorix_ia.ia_norma n ON n.id = c.norma_id
+        WHERE ${statusFilter}
+          AND ${tipoFilter}
+          AND (${Prisma.join(ilikeConds, ' OR ')})
+        ORDER BY score DESC, CASE WHEN c.status = 'VIGENTE' THEN 0 ELSE 1 END ASC
+        LIMIT 12;
+      `;
+      for (const r of fallbackRows) {
+        if (!existingIds.has(r.id)) {
+          mergedFts.push(r);
+          existingIds.add(r.id);
+        }
       }
     }
   }
@@ -1026,6 +1057,11 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
   let totalTesesAcervoDevolucao = 0;
   let tesesAcervo20252026 = 0;
   let tesesAcervoComEmbedding = 0;
+  let tesesAcervo20252026ComEmbedding = 0;
+  let tesesAcervo20252026Recorrentes = 0;
+  let tesesAcervo20252026RecorrentesComEmbedding = 0;
+  let tesesAcervo20252026TopFreq3 = 0;
+  let tesesAcervo20252026TopFreq3ComEmbedding = 0;
   let arquivosDevolucaoProcessados = 0;
   let arquivosDevolucaoTotal = 0;
   let ultimaIngestaoStatus: string | null = null;
@@ -1049,11 +1085,27 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
         SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_emb
         FROM fiorix_ia.ia_prompt_ato_7ri;
       `,
-      prisma.$queryRaw<Array<{ total: number; atuais: number; com_emb: number }>>`
+      prisma.$queryRaw<
+        Array<{
+          total: number;
+          atuais: number;
+          com_emb: number;
+          atuais_com_emb: number;
+          atuais_freq2: number;
+          atuais_freq2_com_emb: number;
+          atuais_freq3: number;
+          atuais_freq3_com_emb: number;
+        }>
+      >`
         SELECT
           COUNT(*)::int AS total,
           COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026')::int AS atuais,
-          COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_emb
+          COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_emb,
+          COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND embedding IS NOT NULL)::int AS atuais_com_emb,
+          COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND frequencia_total >= 2)::int AS atuais_freq2,
+          COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND frequencia_total >= 2 AND embedding IS NOT NULL)::int AS atuais_freq2_com_emb,
+          COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND frequencia_total >= 3)::int AS atuais_freq3,
+          COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND frequencia_total >= 3 AND embedding IS NOT NULL)::int AS atuais_freq3_com_emb
         FROM fiorix_ia.ia_nota_devolutiva_acervo;
       `,
       prisma.$queryRaw<
@@ -1071,6 +1123,11 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
     totalTesesAcervoDevolucao = acervoStats[0]?.total ?? 0;
     tesesAcervo20252026 = acervoStats[0]?.atuais ?? 0;
     tesesAcervoComEmbedding = acervoStats[0]?.com_emb ?? 0;
+    tesesAcervo20252026ComEmbedding = acervoStats[0]?.atuais_com_emb ?? 0;
+    tesesAcervo20252026Recorrentes = acervoStats[0]?.atuais_freq2 ?? 0;
+    tesesAcervo20252026RecorrentesComEmbedding = acervoStats[0]?.atuais_freq2_com_emb ?? 0;
+    tesesAcervo20252026TopFreq3 = acervoStats[0]?.atuais_freq3 ?? 0;
+    tesesAcervo20252026TopFreq3ComEmbedding = acervoStats[0]?.atuais_freq3_com_emb ?? 0;
     arquivosDevolucaoProcessados = runStats[0]?.arquivos_processados ?? 0;
     arquivosDevolucaoTotal = runStats[0]?.arquivos_total ?? 0;
     ultimaIngestaoStatus = runStats[0]?.status ?? null;
@@ -1095,6 +1152,11 @@ export async function obterEstatisticasFiorixIa(): Promise<FiorixIaEstatisticasD
     totalTesesAcervoDevolucao,
     tesesAcervo20252026,
     tesesAcervoComEmbedding,
+    tesesAcervo20252026ComEmbedding,
+    tesesAcervo20252026Recorrentes,
+    tesesAcervo20252026RecorrentesComEmbedding,
+    tesesAcervo20252026TopFreq3,
+    tesesAcervo20252026TopFreq3ComEmbedding,
     arquivosDevolucaoProcessados,
     arquivosDevolucaoTotal,
     ultimaIngestaoStatus,

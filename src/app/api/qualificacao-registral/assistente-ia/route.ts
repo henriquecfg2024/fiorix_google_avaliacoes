@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
 
       const sync = await sincronizarEIndexarFiorixIa({
         gerarEmbeddings: true,
-        limiteEmbeddings: 25,
+        limiteEmbeddings: 60,
       });
       const [stats, normas] = await Promise.all([
         obterEstatisticasFiorixIa(),

@@ -182,7 +182,8 @@ async function getDbSizeMb(
 async function main() {
   const args = process.argv.slice(2);
   const limitRaw = args.find((a) => a.startsWith('--limit='))?.slice('--limit='.length);
-  const limit = Math.max(0, Number.parseInt(limitRaw ?? '5000', 10) || 5000);
+  const limitParsed = limitRaw !== undefined ? Number.parseInt(limitRaw, 10) : 5000;
+  const limit = Number.isFinite(limitParsed) ? Math.max(0, limitParsed) : 5000;
   const batchRaw = args.find((a) => a.startsWith('--batch-size='))?.slice('--batch-size='.length);
   const batchSize = Math.max(1, Math.min(100, Number.parseInt(batchRaw ?? '25', 10) || 25));
   const scopeRaw = args.find((a) => a.startsWith('--scope='))?.slice('--scope='.length);
@@ -192,11 +193,18 @@ async function main() {
   const maxDbMb = Math.max(500, Number.parseInt(maxDbMbRaw ?? '5500', 10) || 5500);
   const delayRaw = args.find((a) => a.startsWith('--delay-ms='))?.slice('--delay-ms='.length);
   const delayMs = Math.max(0, Number.parseInt(delayRaw ?? '6500', 10) || 6500);
+  const minFreqRaw = args.find((a) => a.startsWith('--min-freq='))?.slice('--min-freq='.length);
+  const minFreq = Math.max(1, Number.parseInt(minFreqRaw ?? '1', 10) || 1);
   const includePrompts = args.includes('--include-prompts');
+  const includeNormas = args.includes('--include-normas');
 
   const apiKey = getGeminiKey();
   const { prisma } = await import('../src/lib/prisma');
+  const { garantirSeedBaseFiorixIa } = await import(
+    '../src/lib/qualificacao-registral/fiorix-ia-engine'
+  );
   const startedAt = Date.now();
+  let normasVetorizadasAgora = 0;
   let promptsVetorizadosAgora = 0;
   let tesesVetorizadasAgora = 0;
   let pausadoPorDisco = false;
@@ -204,11 +212,71 @@ async function main() {
 
   try {
     console.log(
-      `[embed-acervo] Iniciando (model=${MODEL}, scope=${scope}, limit=${limit}, batchSize=${batchSize}, includePrompts=${includePrompts}, maxDbMb=${maxDbMb}, delayMs=${delayMs})`,
+      `[embed-acervo] Iniciando (model=${MODEL}, scope=${scope}, minFreq=${minFreq}, limit=${limit}, batchSize=${batchSize}, includeNormas=${includeNormas}, includePrompts=${includePrompts}, maxDbMb=${maxDbMb}, delayMs=${delayMs})`,
     );
 
+    // 0) Completa seed canônico + dispositivos em `ia_norma_dispositivo_chunk`
+    if (includeNormas) {
+      await garantirSeedBaseFiorixIa();
+      const normasPendentes = await prisma.$queryRaw<
+        Array<{
+          id: string;
+          identificacao: string;
+          codigo_dispositivo: string;
+          texto_integral: string;
+          resumo_pratico: string | null;
+        }>
+      >`
+        SELECT c.id, n.identificacao, c.codigo_dispositivo, c.texto_integral, c.resumo_pratico
+        FROM fiorix_ia.ia_norma_dispositivo_chunk c
+        INNER JOIN fiorix_ia.ia_norma n ON n.id = c.norma_id
+        WHERE c.embedding IS NULL
+          AND c.status IN ('VIGENTE', 'A_VALIDAR')
+        ORDER BY
+          CASE WHEN c.status = 'VIGENTE' THEN 0 ELSE 1 END ASC,
+          CASE WHEN c.norma_id LIKE 'seed-%' THEN 0 ELSE 1 END ASC,
+          n.identificacao ASC,
+          c.codigo_dispositivo ASC;
+      `;
+
+      console.log(`[embed-normas] Dispositivos sem embedding: ${normasPendentes.length}`);
+      for (let i = 0; i < normasPendentes.length; i += batchSize) {
+        const chunk = normasPendentes.slice(i, i + batchSize);
+        const texts = chunk.map(
+          (p) =>
+            `${p.identificacao} | ${p.codigo_dispositivo}\n${p.texto_integral}${p.resumo_pratico ? `\nPrática: ${p.resumo_pratico}` : ''}`,
+        );
+        let vectors: number[][];
+        try {
+          vectors = await batchEmbedGemini768(texts, apiKey, 1600);
+        } catch (err) {
+          if (err instanceof DailyQuotaExhaustedError) {
+            console.warn(`[embed-normas] ${err.message} Pausando com segurança.`);
+            pausadoPorCotaDiaria = true;
+            break;
+          }
+          throw err;
+        }
+        const values = chunk.map((p, idx) =>
+          Prisma.sql`(${p.id}, ${formatVectorLiteral(vectors[idx]!) }::extensions.vector)`,
+        );
+        await prisma.$executeRaw`
+          UPDATE fiorix_ia.ia_norma_dispositivo_chunk AS t
+          SET embedding = v.vec,
+              atualizado_em = now()
+          FROM (VALUES ${Prisma.join(values)}) AS v(id, vec)
+          WHERE t.id = v.id;
+        `;
+        normasVetorizadasAgora += chunk.length;
+        console.log(`[embed-normas] ok=${normasVetorizadasAgora}/${normasPendentes.length}`);
+        if (delayMs > 0 && i + batchSize < normasPendentes.length) {
+          await sleep(delayMs);
+        }
+      }
+    }
+
     // 1) Completa prompts em `ia_prompt_ato_7ri`
-    if (includePrompts) {
+    if (includePrompts && !pausadoPorCotaDiaria) {
       const promptsPendentes = await prisma.$queryRaw<
         Array<{
           id: string;
@@ -235,7 +303,17 @@ async function main() {
         const texts = chunk.map(
           (p) => `${p.tipo_ato} | ${p.nome_modelo} | ${p.negocio_juridico}\n${p.prompt_snippet}`,
         );
-        const vectors = await batchEmbedGemini768(texts, apiKey, 1600);
+        let vectors: number[][];
+        try {
+          vectors = await batchEmbedGemini768(texts, apiKey, 1600);
+        } catch (err) {
+          if (err instanceof DailyQuotaExhaustedError) {
+            console.warn(`[embed-prompts] ${err.message} Pausando com segurança.`);
+            pausadoPorCotaDiaria = true;
+            break;
+          }
+          throw err;
+        }
         const values = chunk.map((p, idx) =>
           Prisma.sql`(${p.id}, ${formatVectorLiteral(vectors[idx]!)}::extensions.vector)`,
         );
@@ -258,13 +336,14 @@ async function main() {
     }
 
     // 2) Vetoriza as principais teses de `ia_nota_devolutiva_acervo`
-    if (limit > 0) {
+    if (limit > 0 && !pausadoPorCotaDiaria) {
       const scopeWhere =
         scope === 'atuais'
           ? Prisma.sql`status_vigencia_acervo = 'ATUAL_2025_2026'`
           : scope === 'recentes'
             ? Prisma.sql`status_vigencia_acervo IN ('ATUAL_2025_2026', 'RECENTE_2022_2024')`
             : Prisma.sql`TRUE`;
+      const freqWhere = minFreq > 1 ? Prisma.sql`AND frequencia_total >= ${minFreq}` : Prisma.empty;
 
       const candidatos = await prisma.$queryRaw<
         Array<{
@@ -285,6 +364,7 @@ async function main() {
           normas_citadas
         FROM fiorix_ia.ia_nota_devolutiva_acervo
         WHERE ${scopeWhere}
+          ${freqWhere}
           AND embedding IS NULL
         ORDER BY
           ocorrencias_2025_2026 DESC,
@@ -324,18 +404,32 @@ async function main() {
           Prisma.sql`(${r.id}, ${formatVectorLiteral(vectors[idx]!)}::extensions.vector)`,
         );
 
-        await prisma.$executeRaw`
-          UPDATE fiorix_ia.ia_nota_devolutiva_acervo AS t
-          SET embedding = v.vec,
-              atualizado_em = now()
-          FROM (VALUES ${Prisma.join(values)}) AS v(id, vec)
-          WHERE t.id = v.id;
-        `;
+        const executeUpdate = () =>
+          prisma.$executeRaw`
+            UPDATE fiorix_ia.ia_nota_devolutiva_acervo AS t
+            SET embedding = v.vec,
+                atualizado_em = now()
+            FROM (VALUES ${Prisma.join(values)}) AS v(id, vec)
+            WHERE t.id = v.id;
+          `;
+        try {
+          await executeUpdate();
+        } catch (dbErr) {
+          console.warn(
+            `[embed-acervo] reconectando ao pooler após erro transitório: ${dbErr instanceof Error ? dbErr.message.slice(0, 120) : String(dbErr)}`,
+          );
+          await sleep(1500);
+          await executeUpdate();
+        }
 
         tesesVetorizadasAgora += chunk.length;
         const loteNum = loteIdx + 1;
         if (loteNum % 10 === 0 || loteNum === totalLotes) {
-          ultimoDbMb = await getDbSizeMb(prisma);
+          try {
+            ultimoDbMb = await getDbSizeMb(prisma);
+          } catch {
+            // Ignora falha transitória na leitura do tamanho do banco
+          }
           console.log(
             `[embed-acervo] lote=${loteNum}/${totalLotes} | ok=${tesesVetorizadasAgora}/${candidatos.length} | dbMb=${ultimoDbMb}`,
           );
@@ -363,6 +457,10 @@ async function main() {
         total: number;
         atuais: number;
         atuais_com_emb: number;
+        atuais_freq3: number;
+        atuais_freq3_com_emb: number;
+        atuais_freq2: number;
+        atuais_freq2_com_emb: number;
         total_com_emb: number;
         acervo_mb: number;
         db_mb: number;
@@ -372,10 +470,25 @@ async function main() {
         COUNT(*)::int AS total,
         COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026')::int AS atuais,
         COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND embedding IS NOT NULL)::int AS atuais_com_emb,
+        COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND frequencia_total >= 3)::int AS atuais_freq3,
+        COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND frequencia_total >= 3 AND embedding IS NOT NULL)::int AS atuais_freq3_com_emb,
+        COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND frequencia_total >= 2)::int AS atuais_freq2,
+        COUNT(*) FILTER (WHERE status_vigencia_acervo = 'ATUAL_2025_2026' AND frequencia_total >= 2 AND embedding IS NOT NULL)::int AS atuais_freq2_com_emb,
         COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS total_com_emb,
         ROUND((pg_total_relation_size('fiorix_ia.ia_nota_devolutiva_acervo')::numeric / 1048576), 1)::float AS acervo_mb,
         ROUND((pg_database_size(current_database())::numeric / 1048576), 1)::float AS db_mb
       FROM fiorix_ia.ia_nota_devolutiva_acervo;
+    `;
+
+    const totaisNormasRows = await prisma.$queryRaw<
+      Array<{ total: number; ativos: number; com_emb: number; ativos_com_emb: number }>
+    >`
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE status IN ('VIGENTE', 'A_VALIDAR'))::int AS ativos,
+        COUNT(*) FILTER (WHERE embedding IS NOT NULL)::int AS com_emb,
+        COUNT(*) FILTER (WHERE status IN ('VIGENTE', 'A_VALIDAR') AND embedding IS NOT NULL)::int AS ativos_com_emb
+      FROM fiorix_ia.ia_norma_dispositivo_chunk;
     `;
 
     const totaisPromptsRows = await prisma.$queryRaw<
@@ -389,6 +502,7 @@ async function main() {
 
     const duracaoSegundos = Number(((Date.now() - startedAt) / 1000).toFixed(1));
     const a = totaisAcervoRows[0];
+    const n = totaisNormasRows[0];
     const p = totaisPromptsRows[0];
 
     console.log(
@@ -398,12 +512,23 @@ async function main() {
           pausadoPorDisco,
           pausadoPorCotaDiaria,
           model: MODEL,
+          normasVetorizadasAgora,
           promptsVetorizadosAgora,
           tesesVetorizadasAgora,
+          totaisNormas: {
+            total: n?.total ?? 0,
+            ativos: n?.ativos ?? 0,
+            comEmb: n?.com_emb ?? 0,
+            ativosComEmb: n?.ativos_com_emb ?? 0,
+          },
           totaisAcervo: {
             total: a?.total ?? 0,
             atuais: a?.atuais ?? 0,
             atuaisComEmb: a?.atuais_com_emb ?? 0,
+            atuaisFreqGe3: a?.atuais_freq3 ?? 0,
+            atuaisFreqGe3ComEmb: a?.atuais_freq3_com_emb ?? 0,
+            atuaisFreqGe2: a?.atuais_freq2 ?? 0,
+            atuaisFreqGe2ComEmb: a?.atuais_freq2_com_emb ?? 0,
             totalComEmb: a?.total_com_emb ?? 0,
           },
           totaisPrompts: {

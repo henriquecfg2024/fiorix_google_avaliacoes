@@ -270,12 +270,13 @@ export function BaseJuridicaIaClient({
         normasSincronizadas?: number;
         embeddingsGerados?: number;
         avisoSemChave?: string | null;
+        avisoCota?: string | null;
       };
       setFeedback({
         kind: 'ok',
         text: `Sincronização concluída: ${sync.normasSincronizadas ?? 0} norma(s) do Radar atualizada(s), ${sync.embeddingsGerados ?? 0} embedding(s) gerado(s).${
           sync.avisoSemChave ? ` (${sync.avisoSemChave})` : ''
-        }`,
+        }${sync.avisoCota ? ` (${sync.avisoCota})` : ''}`,
       });
     } catch {
       setFeedback({ kind: 'err', text: 'Erro de rede ao sincronizar fiorix_ia.' });
@@ -384,8 +385,18 @@ export function BaseJuridicaIaClient({
               {stats.chunksComEmbedding}/{stats.totalChunks}
             </span>
             <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
-              {stats.pgvectorInstalado ? 'pgvector ativo' : 'inativo'}
+              {stats.pgvectorInstalado
+                ? `${stats.totalChunks > 0 ? Math.round((stats.chunksComEmbedding / stats.totalChunks) * 100) : 0}% · pgvector`
+                : 'inativo'}
             </span>
+          </div>
+          <div className="mt-1 text-[10.5px] text-slate-500 dark:text-slate-400">
+            Prompts {stats.promptsComEmbedding ?? 0}/{stats.totalPrompts7Ri ?? 0} · Teses 25–26:{' '}
+            {stats.tesesAcervo20252026ComEmbedding ?? stats.tesesAcervoComEmbedding ?? 0}
+            {typeof stats.tesesAcervo20252026TopFreq3 === 'number' &&
+            stats.tesesAcervo20252026TopFreq3 > 0
+              ? ` (top ${stats.tesesAcervo20252026TopFreq3ComEmbedding ?? 0}/${stats.tesesAcervo20252026TopFreq3})`
+              : ''}
           </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-white/10 dark:bg-[#0B1020]">

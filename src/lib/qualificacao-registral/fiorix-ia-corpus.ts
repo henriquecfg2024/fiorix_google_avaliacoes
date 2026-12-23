@@ -107,6 +107,11 @@ export interface FiorixIaEstatisticasDTO {
   totalTesesAcervoDevolucao?: number;
   tesesAcervo20252026?: number;
   tesesAcervoComEmbedding?: number;
+  tesesAcervo20252026ComEmbedding?: number;
+  tesesAcervo20252026Recorrentes?: number;
+  tesesAcervo20252026RecorrentesComEmbedding?: number;
+  tesesAcervo20252026TopFreq3?: number;
+  tesesAcervo20252026TopFreq3ComEmbedding?: number;
   arquivosDevolucaoProcessados?: number;
   arquivosDevolucaoTotal?: number;
   ultimaIngestaoStatus?: string | null;
@@ -252,6 +257,78 @@ export const CORPUS_CANONICO_7RI: readonly CorpusNormaSeed[] = [
         resumoPratico:
           'Conferir recolhimento quitado ou reconhecimento formal de isenção/imunidade de ITBI-SP/ITCMD antes da homologação.',
       },
+      {
+        codigoDispositivo: 'Art. 167, I e II',
+        caminhoHierarquico: 'Título V > Rol de Registros e Averbações',
+        textoIntegral:
+          'No Registro de Imóveis, além da matrícula, serão feitos os registros (inciso I) dos atos constitutivos, translativos ou declaratórios de direitos reais e constrições previstas em lei, e as averbações (inciso II) das alterações subjetivas, objetivas, cancelamentos e demais ocorrências que modifiquem o registro ou as pessoas nele interessadas.',
+        resumoPratico:
+          'Classificar rigorosamente cada ato como Registro (R.) ou Averbação (Av.), observando a sequência cronológica e o código LNA-SREI.',
+      },
+      {
+        codigoDispositivo: 'Art. 169',
+        caminhoHierarquico: 'Título V > Territorialidade e Circunscrição',
+        textoIntegral:
+          'Todos os atos enumerados no art. 167 são obrigatórios e efetuar-se-ão no cartório da situação do imóvel, salvo as averbações que serão efetuadas na matrícula ou à margem do registro a que se referirem, ainda que o imóvel tenha passado a pertencer a outra circunscrição.',
+        resumoPratico:
+          'Confirmar se o imóvel pertence à circunscrição do 7º Oficial de Registro de Imóveis de São Paulo antes de prosseguir com a abertura ou lavratura.',
+      },
+      {
+        codigoDispositivo: 'Art. 213',
+        caminhoHierarquico: 'Título V > Retificação Administrativa de Registro',
+        textoIntegral:
+          'O oficial retificará o registro ou a averbação de ofício ou a requerimento do interessado, nos casos de omissão ou erro evidente (inciso I), ou mediante procedimento com planta, memorial descritivo, ART/RRT e anuência dos confrontantes quando houver inserção ou alteração de medida perimetral de que resulte alteração de área (inciso II).',
+        resumoPratico:
+          'Na retificação bilateral (inciso II), conferir assinatura dos proprietários/confrontantes, ART/RRT quitada e inexistência de invasão de área pública ou matrícula vizinha.',
+      },
+      {
+        codigoDispositivo: 'Art. 216-A',
+        caminhoHierarquico: 'Título V > Usucapião Extrajudicial',
+        textoIntegral:
+          'Sem prejuízo da via jurisdicional, é admitido o pedido de reconhecimento extrajudicial de usucapião perante o cartório do registro de imóveis da comarca em que estiver situado o imóvel usucapiendo, instruído com ata notarial, planta e memorial descritivo, certidões negativas dos distribuidores e justo título ou prova da posse.',
+        resumoPratico:
+          'Conferir requisitos formais, anuências dos titulares e confrontantes, manifestação dos entes públicos e publicação de editais.',
+      },
+      {
+        codigoDispositivo: 'Art. 216-B',
+        caminhoHierarquico: 'Título V > Adjudicação Compulsória Extrajudicial',
+        textoIntegral:
+          'Sem prejuízo da via jurisdicional, a adjudicação compulsória de imóvel objeto de promessa de venda ou de cessão poderá ser efetivada extrajudicialmente no serviço de registro de imóveis da situação do imóvel, mediante ata notarial, prova do inadimplemento da obrigação de outorgar o título, quitação do preço e comprovação do ITBI.',
+        resumoPratico:
+          'Validar cadeia de cessões (continuidade), prova cabal da quitação integral do preço, notificação do promitente vendedor e recolhimento do ITBI.',
+      },
+      {
+        codigoDispositivo: 'Art. 222',
+        caminhoHierarquico: 'Título V > Menção ao Registro Anterior',
+        textoIntegral:
+          'Em todas as escrituras e em todos os atos relativos a imóveis, bem como nas cartas de sentença e formais de partilha, o tabelião ou escrivão deve fazer referência à matrícula ou ao registro anterior, seu número e cartório.',
+        resumoPratico:
+          'Conferir se o título menciona corretamente o número da matrícula/transcrição anterior do 7º RI-SP e eventuais alterações de circunscrição.',
+      },
+      {
+        codigoDispositivo: 'Art. 235',
+        caminhoHierarquico: 'Título V > Unificação e Fusão de Matrículas',
+        textoIntegral:
+          'Podem ser unificados, com abertura de matrícula única, dois ou mais imóveis constantes de transcrições anteriores ou matrículas diversas, desde que contíguos e pertencentes ao mesmo proprietário (ou em condomínio na mesma proporção), observando-se as restrições urbanísticas e gravames incidentes.',
+        resumoPratico:
+          'Conferir contiguidade, identidade subjetiva exata dos titulares e quitações/anuências de credores caso haja ônus em apenas uma das matrículas.',
+      },
+      {
+        codigoDispositivo: 'Art. 246',
+        caminhoHierarquico: 'Título V > Averbações Obrigatórias e Sub-rogatórias',
+        textoIntegral:
+          'Além dos casos expressamente indicados no inciso II do caput do art. 167, serão averbadas na matrícula as sub-rogações e outras ocorrências que, por qualquer modo, alterem o registro ou repercutam nos direitos relativos ao imóvel, tais como alteração de nome, estado civil, casamento, divórcio, óbito, construção, demolição e atualização de logradouro.',
+        resumoPratico:
+          'Exigir certidões atualizadas (casamento, óbito, dados cadastrais PMSP, Habite-se/CND) para averbações prévias necessárias à continuidade e especialidade.',
+      },
+      {
+        codigoDispositivo: 'Art. 250',
+        caminhoHierarquico: 'Título V > Cancelamento de Registro ou Averbação',
+        textoIntegral:
+          'Far-se-á o cancelamento em cumprimento de decisão judicial transitada em julgado, a requerimento unânime das partes que tenham participado do ato registrado (se capazes, com firmas reconhecidas) ou a requerimento do interessado instruído com documento hábil.',
+        resumoPratico:
+          'Exigir documento hábil autêntico (termo de quitação com poderes comprovados, ofício/mandado judicial de baixa ou requerimento com firma reconhecida/assinatura qualificada).',
+      },
     ],
   },
   {
@@ -314,6 +391,30 @@ export const CORPUS_CANONICO_7RI: readonly CorpusNormaSeed[] = [
         resumoPratico:
           'Validar regime de bens (inclusive pacto antenupcial registrado) e assinatura/anuência do cônjuge quando exigida.',
       },
+      {
+        codigoDispositivo: 'Art. 108',
+        caminhoHierarquico: 'Parte Geral > Forma dos Negócios Imobiliários',
+        textoIntegral:
+          'Não dispondo a lei em contrário, a escritura pública é essencial à validade dos negócios jurídicos que visem à constituição, transferência, modificação ou renúncia de direitos reais sobre imóveis de valor superior a trinta vezes o maior salário mínimo vigente no País.',
+        resumoPratico:
+          'Aceitar instrumento particular acima de 30 salários mínimos apenas quando houver autorização legal expressa (SFH, SFI/Lei 9.514/97, PMCMV, alienação fiduciária).',
+      },
+      {
+        codigoDispositivo: 'Arts. 1.640 e 1.653',
+        caminhoHierarquico: 'Direito de Família > Regime de Bens e Pacto Antenupcial',
+        textoIntegral:
+          'Não havendo convenção, ou sendo ela nula ou ineficaz, vigorará quanto aos bens entre os cônjuges o regime da comunhão parcial. É nulo o pacto antenupcial se não for feito por escritura pública, e ineficaz se não lhe seguir o casamento, produzindo efeitos perante terceiros mediante registro no Livro 3-Auxiliar.',
+        resumoPratico:
+          'Nos regimes convencionais (separação total, comunhão universal ou participação final nos aquestos) após a Lei 6.515/1977, exigir registro prévio do pacto antenupcial no Livro 3-Auxiliar do domicílio conjugal.',
+      },
+      {
+        codigoDispositivo: 'Arts. 1.784 e 1.793',
+        caminhoHierarquico: 'Direito das Sucessões > Saisine e Cessão de Direitos Hereditários',
+        textoIntegral:
+          'Aberta a sucessão, a herança transmite-se, desde logo, aos herdeiros legítimos e testamentários. O direito à sucessão aberta, bem como o quinhão de que disponha o co-herdeiro, pode ser objeto de cessão por escritura pública, vedada a cessão de bem singular sem autorização judicial.',
+        resumoPratico:
+          'Exigir escritura pública para cessão de direitos hereditários e verificar recolhimento do ITCMD causa mortis e eventual imposto inter vivos na partilha desigual.',
+      },
     ],
   },
   {
@@ -345,6 +446,54 @@ export const CORPUS_CANONICO_7RI: readonly CorpusNormaSeed[] = [
         resumoPratico:
           'Utilizar exclusivamente o Bloco Externo da aba `Nota Dev.` para exportação `.docx`, sem vazar notas internas.',
       },
+      {
+        codigoDispositivo: 'Cap. XX — Especialidade Objetiva e Subjetiva',
+        caminhoHierarquico: 'Tomo II > Capítulo XX > Princípios da Especialidade',
+        textoIntegral:
+          'O título deve reproduzir com exatidão a descrição tabular do imóvel (medidas, confrontações, área e contribuinte municipal/SQL), admitindo-se dispensa apenas quando identificável de modo inequívoco segundo as normas vigentes, e conter a qualificação completa das partes e cônjuges.',
+        resumoPratico:
+          'Divergências de grafia, CPF, RG, estado civil, regime de bens, área ou número do contribuinte IPTU exigem conferência documental ou averbação prévia.',
+      },
+      {
+        codigoDispositivo: 'Cap. XX — Continuidade e Disponibilidade',
+        caminhoHierarquico: 'Tomo II > Capítulo XX > Cadeia Dominial',
+        textoIntegral:
+          'Para a prática de ato translativo ou constitutivo de ônus, o alienante/devedor deve figurar na matrícula como titular da fração ideal exatamente transmitida ou onerada, vedada a alienação de parte maior do que a detida ou sem prévio registro do título aquisitivo anterior.',
+        resumoPratico:
+          'Somar sempre os percentuais transmitidos contra as frações registradas em nome de cada transmitente no Livro 2.',
+      },
+      {
+        codigoDispositivo: 'Cap. XX — Indisponibilidade de Bens e CNIB',
+        caminhoHierarquico: 'Tomo II > Capítulo XX > Constrições e CNIB',
+        textoIntegral:
+          'A pesquisa na Central Nacional de Indisponibilidade de Bens (CNIB) deve preceder os atos de disposição e oneração imobiliária, devendo eventual indisponibilidade ativa impedir o registro da alienação voluntária até sua baixa formal, ressalvadas hipóteses legais específicas.',
+        resumoPratico:
+          'Separar indisponibilidades ativas de averbações já canceladas/baixadas e registrar a consulta CNIB atualizada antes da homologação.',
+      },
+      {
+        codigoDispositivo: 'Cap. XX — Construção, Habite-se e CND/INSS',
+        caminhoHierarquico: 'Tomo II > Capítulo XX > Averbações Edilícias',
+        textoIntegral:
+          'A averbação de edificação, reforma, ampliação ou demolição instruir-se-á com requerimento do interessado, documento municipal comprobatório (Habite-se/auto de conclusão) e Certidão Negativa de Débitos Previdenciários (CND/INSS ou declaração legal de dispensa nos limites da lei).',
+        resumoPratico:
+          'Conferir metragem exata entre o Habite-se, a planta/quadro de áreas e a CND da Receita Federal (CNO/SERO), além da validade da certidão.',
+      },
+      {
+        codigoDispositivo: 'Cap. XX — Inventário, Partilha e ITCMD',
+        caminhoHierarquico: 'Tomo II > Capítulo XX > Sucessão e Fiscalização',
+        textoIntegral:
+          'Nas escrituras públicas e formais de partilha, conferir certidão de óbito, qualificação do meeiro e herdeiros, frações ideais atribuídas a cada beneficiário (soma exata de 100% da fração partilhada), declaração e quitação do ITCMD (ou reconhecimento de isenção) e certidão negativa de testamento quando cabível.',
+        resumoPratico:
+          'Se houver cessão gratuita ou reposição onerosa desigual entre herdeiros, fiscalizar também o ITCMD doação ou o ITBI municipal sobre a torna.',
+      },
+      {
+        codigoDispositivo: 'Cap. XX — Reexame e Prazo de Prenotação',
+        caminhoHierarquico: 'Tomo II > Capítulo XX > Reapresentação',
+        textoIntegral:
+          'No reexame de título devolvido, o escrevente verificará o cumprimento integral das exigências anteriores dentro do prazo de validade da prenotação, evitando formular novas exigências que já poderiam ter sido apontadas na primeira análise, salvo fato superveniente ou erro grave.',
+        resumoPratico:
+          'Na aba `Nota Dev.` em modo reexame, validar item a item como Cumprido, Parcial ou Pendente antes de emitir nova nota ou aptidão.',
+      },
     ],
   },
   {
@@ -368,6 +517,38 @@ export const CORPUS_CANONICO_7RI: readonly CorpusNormaSeed[] = [
         resumoPratico:
           'A confirmação de CNIB em tempo real permanece obrigatória antes da homologação final no WebRI.',
       },
+      {
+        codigoDispositivo: 'CNN — CNM e Matrícula Eletrônica',
+        caminhoHierarquico: 'Livro II > Código Nacional de Matrícula',
+        textoIntegral:
+          'O Código Nacional de Matrícula (CNM) identifica univocamente cada matrícula imobiliária no território nacional, devendo constar das certidões e comunicações eletrônicas expedidas via SAEC/ONR.',
+        resumoPratico:
+          'Validar o CNM calculado para o CNS 124594 (7º RI-SP) ao conferir certidões e relatórios do SREI.',
+      },
+      {
+        codigoDispositivo: 'CNN — SREI, SAEC e Assinaturas Eletrônicas',
+        caminhoHierarquico: 'Livro II > Assinaturas e Documentos Digitais',
+        textoIntegral:
+          'Os títulos eletrônicos apresentados pelo SAEC/ONR devem observar os padrões de assinatura eletrônica qualificada (ICP-Brasil) ou avançada admitidos em lei e regulamentação do CNJ, com verificação da cadeia de certificação e integridade do arquivo.',
+        resumoPratico:
+          'Confirmar autenticidade digital de PDFs notariais (e-Notariado / DocAutentico), contratos bancários e termos de quitação antes da lavratura.',
+      },
+      {
+        codigoDispositivo: 'CNN — Usucapião Extrajudicial',
+        caminhoHierarquico: 'Livro II > Procedimentos Extrajudiciais > Usucapião',
+        textoIntegral:
+          'Disciplina em âmbito nacional a tramitação do procedimento extrajudicial de usucapião (art. 216-A da LRP), detalhando requisitos da ata notarial, dispensa de firmas em planta quando já certificada, notificações e editais eletrônicos.',
+        resumoPratico:
+          'Usar como checklist nacional complementar ao Cap. XX das NSCGJ-SP na qualificação de usucapião extrajudicial.',
+      },
+      {
+        codigoDispositivo: 'CNN — Adjudicação Compulsória Extrajudicial',
+        caminhoHierarquico: 'Livro II > Procedimentos Extrajudiciais > Adjudicação',
+        textoIntegral:
+          'Regulamenta o procedimento extrajudicial de adjudicação compulsória (art. 216-B da LRP), incluindo requisitos da ata notarial, prova do pagamento e notificações ao requerido no registro de imóveis.',
+        resumoPratico:
+          'Conferir a cadeia contratual completa, a notificação válida e a quitação tributária antes de registrar a adjudicação.',
+      },
     ],
   },
   {
@@ -390,6 +571,22 @@ export const CORPUS_CANONICO_7RI: readonly CorpusNormaSeed[] = [
           'Exige-se consulta atualizada de indisponibilidades e constrições eletrônicas (CNIB e Constrijud) antes da efetivação de atos de disposição ou oneração. Conferir vigência e eventuais alterações no portal oficial do CNJ.',
         resumoPratico:
           'Mesmo com o semáforo `VERDE` do `SRVSQL\\WEBRI`, o escrevente deve confirmar CNIB e Constrijud antes da aprovação final.',
+      },
+      {
+        codigoDispositivo: 'Diretriz Constrijud — Consulta por CPF/CNPJ e Matrícula',
+        caminhoHierarquico: 'Constrições Eletrônicas > Abrangência da Pesquisa',
+        textoIntegral:
+          'A verificação de ordens judiciais de indisponibilidade e bloqueio abrange todos os alienantes, outorgantes e devedores envolvidos no ato (CPF/CNPJ), bem como eventuais registros diretamente vinculados ao número da matrícula.',
+        resumoPratico:
+          'Nunca restringir a conferência apenas ao primeiro transmitente; pesquisar todos os titulares e cônjuges comunicantes.',
+      },
+      {
+        codigoDispositivo: 'Indisponibilidade vs. Garantia Real e Arrematação',
+        caminhoHierarquico: 'Constrições Eletrônicas > Exceções e Efeitos',
+        textoIntegral:
+          'Os efeitos da indisponibilidade de bens sobre alienações forçadas (arrematação judicial, adjudicação ou consolidação fiduciária) e sobre garantias reais anteriores exigem exame rigoroso da ordem judicial e da jurisprudência administrativa vigente (CNJ/CSM-SP).',
+        resumoPratico:
+          'Sinalizar sempre para revisão do Oficial/Substituto quando coexistir indisponibilidade ativa com arrematação ou execução fiduciária.',
       },
     ],
   },
@@ -509,7 +706,90 @@ export const CORPUS_CANONICO_7RI: readonly CorpusNormaSeed[] = [
       },
     ],
   },
+  {
+    id: 'seed-lei-9514-1997',
+    tipoNorma: 'LEI_FEDERAL',
+    esfera: 'FEDERAL',
+    identificacao: 'Lei nº 9.514/1997',
+    titulo: 'Sistema de Financiamento Imobiliário (SFI) e Alienação Fiduciária de Imóvel',
+    orgaoEmissor: 'Congresso Nacional',
+    status: 'VIGENTE',
+    vigenciaInicio: '1997-11-21',
+    urlOficial: 'https://www.planalto.gov.br/ccivil_03/leis/l9514.htm',
+    resumoExecutivo:
+      'Disciplina constituição, cancelamento por termo de quitação, intimação, purgação da mora e consolidação da propriedade fiduciária em garantia imobiliária.',
+    dispositivos: [
+      {
+        codigoDispositivo: 'Arts. 22 a 24',
+        caminhoHierarquico: 'Alienação Fiduciária > Constituição e Requisitos',
+        textoIntegral:
+          'A alienação fiduciária de coisa imóvel constitui-se mediante registro no competente Registro de Imóveis do contrato que lhe serve de título, o qual conterá obrigatoriamente o valor da dívida e estimação, prazo e condições de reposição, taxa de juros/encargos, cláusula de constituição da propriedade fiduciária, descrição do imóvel, indicação do valor para leilão e demais requisitos do art. 24.',
+        resumoPratico:
+          'Verificar todos os requisitos obrigatórios do art. 24 (inclusive valor para fins de leilão e forma de cálculo da dívida) e se o credor/fiduciante estão plenamente qualificados.',
+      },
+      {
+        codigoDispositivo: 'Art. 25',
+        caminhoHierarquico: 'Alienação Fiduciária > Quitação e Cancelamento',
+        textoIntegral:
+          'Com o pagamento da dívida e seus encargos, resolve-se a propriedade fiduciária do imóvel. No prazo de trinta dias a contar da liquidação, o fiduciário fornecerá o termo de quitação, à vista do qual o oficial do registro efetuará o cancelamento do registro da propriedade fiduciária.',
+        resumoPratico:
+          'Exigir termo de quitação original/eletrônico assinado por representante com poderes expressos comprovados (procuração/atos societários e firma reconhecida ou ICP-Brasil) antes de averbar a extinção.',
+      },
+      {
+        codigoDispositivo: 'Arts. 26 e 27',
+        caminhoHierarquico: 'Alienação Fiduciária > Mora, Consolidação e Leilões',
+        textoIntegral:
+          'Vencida e não paga a dívida, o fiduciante será intimado a requerimento do fiduciário, pelo oficial do registro de imóveis, a satisfazer a prestação em 15 dias. Decorrido o prazo sem purgação da mora, o oficial averbará a consolidação da propriedade em nome do fiduciário mediante comprovação do ITBI, seguindo-se a realização dos leilões públicos (art. 27).',
+        resumoPratico:
+          'Conferir planilha de débitos, validade da intimação (inclusive por edital após esgotadas tentativas), decurso do prazo legal e guia de ITBI recolhida para consolidação.',
+      },
+    ],
+  },
+  {
+    id: 'seed-lei-4591-1964',
+    tipoNorma: 'LEI_FEDERAL',
+    esfera: 'FEDERAL',
+    identificacao: 'Lei nº 4.591/1964',
+    titulo: 'Condomínio em Edificações e Incorporações Imobiliárias',
+    orgaoEmissor: 'Congresso Nacional',
+    status: 'VIGENTE',
+    vigenciaInicio: '1964-12-21',
+    urlOficial: 'https://www.planalto.gov.br/ccivil_03/leis/l4591.htm',
+    resumoExecutivo:
+      'Regula o registro de incorporação imobiliária, patrimônio de afetação, instituição, especificação e convenção de condomínio edilício.',
+    dispositivos: [
+      {
+        codigoDispositivo: 'Art. 32',
+        caminhoHierarquico: 'Incorporações Imobiliárias > Memorial de Incorporação',
+        textoIntegral:
+          'O incorporador somente poderá alienar ou onerar as frações ideais vinculadas às futuras unidades autônomas após arquivar no Registro de Imóveis competente o memorial de incorporação instruído com título de propriedade, certidões negativas fiscais e forenses, histórico vintenário, projeto aprovado, quadros da NBR 12.721 e minuta da futura convenção.',
+        resumoPratico:
+          'Conferir integridade da documentação do art. 32, prazos de validade das certidões (180 dias quando aplicável), enquadramento NBR 12.721 e soma exata das frações ideais (100%).',
+      },
+      {
+        codigoDispositivo: 'Instituição, Especificação e Convenção de Condomínio',
+        caminhoHierarquico: 'Condomínio Edilício > Registro e Convenção',
+        textoIntegral:
+          'A instituição e especificação de condomínio discriminam e individualizam cada unidade autônoma com sua fração ideal do terreno e partes comuns, sendo registradas no Livro 2; a convenção de condomínio é registrada no Livro 3-Auxiliar, observada a aprovação mínima dos titulares.',
+        resumoPratico:
+          'Validar correspondência exata das unidades com o Habite-se/planta aprovada, quitação da CND/INSS da obra e registro concomitante da convenção no Livro 3-Auxiliar.',
+      },
+      {
+        codigoDispositivo: 'Arts. 31-A a 31-F',
+        caminhoHierarquico: 'Incorporações Imobiliárias > Patrimônio de Afetação',
+        textoIntegral:
+          'A critério do incorporador, a incorporação poderá ser submetida ao regime da afetação, pelo qual o terreno e as acessões objeto da incorporação se mantêm apartados do patrimônio geral do incorporador, constituindo patrimônio de afetação averbado na matrícula do imóvel.',
+        resumoPratico:
+          'Exigir termo de constituição firmado pelo incorporador (e titulares do terreno, se distintos) com indicação clara da incorporação registrada para averbação na matrícula.',
+      },
+    ],
+  },
 ] as const;
+
+export const TOTAL_DISPOSITIVOS_CANONICOS_7RI: number = CORPUS_CANONICO_7RI.reduce(
+  (acc, norma) => acc + norma.dispositivos.length,
+  0,
+);
 
 export function mapearStatusRadarParaIa(statusRadar: string): StatusNormaFiorixIa {
   const s = String(statusRadar || '').toUpperCase().trim();
