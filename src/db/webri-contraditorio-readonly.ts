@@ -84,6 +84,19 @@ export interface WebriAtoEditorDTO {
   textoPuro: string | null;
 }
 
+export interface WebriNotaDevolutivaDTO {
+  versaoId: number;
+  andamentoId: number;
+  versao: number;
+  numeroDevolucao: number | null;
+  dataDevolucao: string | null;
+  impresso: boolean;
+  conferido: boolean;
+  verificado: boolean;
+  devolvidoUsuario: boolean;
+  textoPuro: string | null;
+}
+
 export interface WebriFinanceiroProtocoloDTO {
   valorTotalDeposito: number;
   valorCredito: number;
@@ -125,6 +138,8 @@ export interface WebriContraditorioProtocoloDTO {
   financeiro: WebriFinanceiroProtocoloDTO;
   minutasEmDigitacao: WebriMinutaProtocoloDTO[];
   atosEditorWebri?: WebriAtoEditorDTO[];
+  notasDevolutivasWebri?: WebriNotaDevolutivaDTO[];
+  notasDevolutivasWebriPermissaoPendente?: boolean;
   tipoPrenotacao: number | null;
   tipoPrenotacaoDesc: string | null;
   nuncaExpira: boolean;
@@ -934,6 +949,86 @@ ORDER BY r.PK_Num_Livro ASC, a.PK_SeqAto ASC, a.PK_Id ASC;`,
         };
       } catch (err) {
         avisosDegradacao.push(sanitizeDegradacaoError('Consulta de minutas do protocolo', err));
+      }
+    }
+
+    // Query 6 — Notas Devolutivas emitidas no WebRI (tblWRIAndamentos + tblWRIVersoesDevolucao)
+    // Degrada silenciosamente em erro SQL 229 (SELECT pendente) sem poluir avisosDegradacao.
+    if (protocoloAtualDto) {
+      try {
+        const notaRows = await queryable.query(
+          `${SQL_HEADER}
+SELECT TOP (10)
+  a.PK_ID AS andamentoId,
+  a.Data AS dataAndamento,
+  vd.PK_Id AS versaoId,
+  vd.Versao AS versao,
+  vd.Numero_Devolucao AS numeroDevolucao,
+  vd.Impresso AS impresso,
+  vd.FK_tblWRIUsuarios_Verifica AS usuarioVerifica,
+  vd.FK_tblWRIUsuarios_Confere AS usuarioConfere,
+  vd.FK_tblWRIUsuarios_Devolve AS usuarioDevolve,
+  LEFT(CAST(vd.TextoPuro AS NVARCHAR(MAX)), 24000) AS textoPuro,
+  LEFT(CAST(vd.TextoCompletoHTML AS NVARCHAR(MAX)), 32000) AS textoCompletoHtml,
+  LEFT(CAST(vd.Texto AS NVARCHAR(MAX)), 24000) AS texto
+FROM dbo.tblWRIAndamentos a WITH (NOLOCK)
+INNER JOIN dbo.tblWRIVersoesDevolucao vd WITH (NOLOCK)
+  ON vd.FK_tblWRIAndamentos_Id = a.PK_ID
+WHERE a.FK_tblWRIRecepcaoFlagRecepcao = 1
+  AND a.FK_tblWRIRecepcaoRecepcao = @Proto
+ORDER BY vd.Versao DESC, vd.PK_Id DESC;`,
+          { Proto: { type: 'int', value: protocoloAtual } },
+        );
+
+        const seenVersoes = new Set<number>();
+        const notasDevolutivasWebri: WebriNotaDevolutivaDTO[] = [];
+        for (const row of notaRows) {
+          const versaoId = toOptInt(row.versaoId);
+          const andamentoId = toOptInt(row.andamentoId);
+          if (versaoId === null || andamentoId === null || seenVersoes.has(versaoId)) continue;
+          seenVersoes.add(versaoId);
+          const textoLimpo = extrairTextoLimpoNotaDevolutivaWebri({
+            textoPuro: toOptString(row.textoPuro),
+            textoCompletoHtml: toOptString(row.textoCompletoHtml),
+            texto: toOptString(row.texto),
+          });
+          if (!textoLimpo) continue;
+          notasDevolutivasWebri.push({
+            versaoId,
+            andamentoId,
+            versao: toOptInt(row.versao) ?? 1,
+            numeroDevolucao: toOptInt(row.numeroDevolucao),
+            dataDevolucao: sanitizeWebriDateTimeBrt(row.dataAndamento),
+            impresso: toBool(row.impresso),
+            conferido: toOptInt(row.usuarioConfere) !== null,
+            verificado: toOptInt(row.usuarioVerifica) !== null,
+            devolvidoUsuario: toOptInt(row.usuarioDevolve) !== null,
+            textoPuro: textoLimpo.slice(0, 24000),
+          });
+        }
+
+        protocoloAtualDto = {
+          ...protocoloAtualDto,
+          notasDevolutivasWebri,
+          notasDevolutivasWebriPermissaoPendente: false,
+        };
+      } catch (err) {
+        const sqlNumber = (err as { number?: number; originalError?: { info?: { number?: number } } })?.number
+          ?? (err as { originalError?: { info?: { number?: number } } })?.originalError?.info?.number;
+        const msg = err instanceof Error ? err.message : String(err ?? '');
+        const isPermDenied =
+          sqlNumber === 229 || /permission was denied|select permission/i.test(msg);
+        if (isPermDenied) {
+          protocoloAtualDto = {
+            ...protocoloAtualDto,
+            notasDevolutivasWebri: [],
+            notasDevolutivasWebriPermissaoPendente: true,
+          };
+        } else {
+          avisosDegradacao.push(
+            sanitizeDegradacaoError('Consulta de notas devolutivas do protocolo', err),
+          );
+        }
       }
     }
 
@@ -1944,6 +2039,142 @@ function mapRowToAtoEditorDto(
     registradoUsuario: toOptInt(row.usuarioRegistra) !== null,
     textoPuro: rawTexto ? rawTexto.slice(0, 24000) : null,
   };
+}
+
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  ordm: 'º',
+  ordf: 'ª',
+  sect: '§',
+  deg: '°',
+  ldquo: '“',
+  rdquo: '”',
+  lsquo: '‘',
+  rsquo: '’',
+  ndash: '–',
+  mdash: '—',
+  aacute: 'á',
+  agrave: 'à',
+  acirc: 'â',
+  atilde: 'ã',
+  auml: 'ä',
+  eacute: 'é',
+  egrave: 'è',
+  ecirc: 'ê',
+  euml: 'ë',
+  iacute: 'í',
+  igrave: 'ì',
+  icirc: 'î',
+  iuml: 'ï',
+  oacute: 'ó',
+  ograve: 'ò',
+  ocirc: 'ô',
+  otilde: 'õ',
+  ouml: 'ö',
+  uacute: 'ú',
+  ugrave: 'ù',
+  ucirc: 'û',
+  uuml: 'ü',
+  ccedil: 'ç',
+  Aacute: 'Á',
+  Agrave: 'À',
+  Acirc: 'Â',
+  Atilde: 'Ã',
+  Auml: 'Ä',
+  Eacute: 'É',
+  Egrave: 'È',
+  Ecirc: 'Ê',
+  Euml: 'Ë',
+  Iacute: 'Í',
+  Igrave: 'Ì',
+  Icirc: 'Î',
+  Iuml: 'Ï',
+  Oacute: 'Ó',
+  Ograve: 'Ò',
+  Ocirc: 'Ô',
+  Otilde: 'Õ',
+  Ouml: 'Ö',
+  Uacute: 'Ú',
+  Ugrave: 'Ù',
+  Ucirc: 'Û',
+  Uuml: 'Ü',
+  Ccedil: 'Ç',
+};
+
+function decodeBasicHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&([a-zA-Z]+);/g, (m, name: string) => NAMED_HTML_ENTITIES[name] ?? m)
+    .replace(/&#(\d+);/g, (_m, dec: string) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : '';
+    });
+}
+
+function stripMarkupPreserveLines(raw: string): string {
+  let text = raw
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|tr|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, '');
+
+  // Fallback simples para conteúdo RTF caso TextoPuro e HTML estejam vazios
+  if (/^\s*\{\\rtf/i.test(raw)) {
+    text = raw
+      .replace(/\\par[d]?\b/gi, '\n')
+      .replace(/\\line\b/gi, '\n')
+      .replace(/\\'([0-9a-f]{2})/gi, (_m, hex: string) => {
+        const code = Number.parseInt(hex, 16);
+        return Number.isFinite(code) ? Buffer.from([code]).toString('latin1') : '';
+      })
+      .replace(/\{\\(?:fonttbl|colortbl|stylesheet|info|header|footer|listtable|\*)[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/gi, '')
+      .replace(/\\[a-z]+-?\d*\s?/gi, '')
+      .replace(/[{}]/g, '');
+  }
+
+  return decodeBasicHtmlEntities(text)
+    .replace(/\r\n/g, '\n')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Extrai o texto limpo da Nota Devolutiva do WebRI priorizando `TextoPuro`,
+ * com fallback para `TextoCompletoHTML` e `Texto` (HTML ou RTF).
+ */
+export function extrairTextoLimpoNotaDevolutivaWebri(row: {
+  textoPuro?: string | null;
+  textoCompletoHtml?: string | null;
+  texto?: string | null;
+}): string | null {
+  const puro = (row.textoPuro ?? '').replace(/\r\n/g, '\n').replace(/\u00a0/g, ' ').trim();
+  if (puro.length >= 10) return puro;
+
+  const html = (row.textoCompletoHtml ?? '').trim();
+  if (html) {
+    const clean = stripMarkupPreserveLines(html);
+    if (clean.length >= 10) return clean;
+  }
+
+  const rawTexto = (row.texto ?? '').trim();
+  if (rawTexto) {
+    const clean = stripMarkupPreserveLines(rawTexto);
+    if (clean.length >= 10) return clean;
+  }
+
+  return null;
 }
 
 /**

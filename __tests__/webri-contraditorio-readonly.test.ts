@@ -3,6 +3,7 @@ import {
   consultarAtosEditorWebriLoteReadOnly,
   consultarContraditorioAoVivoWebriReadOnly,
   consultarSituacaoLoteWebriReadOnly,
+  extrairTextoLimpoNotaDevolutivaWebri,
   sanitizeWebriDateOnly,
   sanitizeWebriDateTimeBrt,
   type WebriContraditorioQueryable,
@@ -136,8 +137,8 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
     expect(out.protocoloAtual?.dtExpiraReentrada).toBeNull();
     expect(out.matriculas[0]?.novoAtoAposSiplania).toBe(false);
 
-    // Auditoria estrita read-only em TODAS as queries geradas (Queries 1, 5, 2, 3, 4)
-    expect(sqlLog.length).toBe(5);
+    // Auditoria estrita read-only em TODAS as queries geradas (Queries 1, 5, 6, 2, 3, 4)
+    expect(sqlLog.length).toBe(6);
     for (const q of sqlLog) {
       expect(q).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
       expect(q).toContain('SET LOCK_TIMEOUT 2000;');
@@ -802,5 +803,74 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
     expect(grouped['652756'][0]?.codigoAto).toBe('R. 06');
     expect(grouped['651235']).toHaveLength(1);
     expect(grouped['651235'][0]?.statusRegistro).toBe('REGISTRADO');
+  });
+
+  it('extrai texto limpo da Nota Devolutiva (TextoPuro, HTML e RTF) e trata SQL 229 silenciosamente na Query 6', async () => {
+    expect(
+      extrairTextoLimpoNotaDevolutivaWebri({
+        textoPuro: '1. Apresentar certidão municipal de numeração predial.',
+        textoCompletoHtml: '<p>ignorado</p>',
+      }),
+    ).toBe('1. Apresentar certidão municipal de numeração predial.');
+
+    expect(
+      extrairTextoLimpoNotaDevolutivaWebri({
+        textoPuro: '',
+        textoCompletoHtml: '<p>1. Apresentar <strong>certid&atilde;o</strong>&nbsp;municipal.</p><br/><p>Lei n&#186; 6.015/1973.</p>',
+      }),
+    ).toContain('certidão municipal.');
+
+    expect(
+      extrairTextoLimpoNotaDevolutivaWebri({
+        textoPuro: null,
+        textoCompletoHtml: null,
+        texto: "{\\rtf1\\ansi Apresentar certid\\'e3o municipal.\\par Lei 6.015/1973.}",
+      }),
+    ).toContain('certidão municipal.');
+
+    // Query 6 com erro SQL 229: degrada silenciosamente sem poluir avisosDegradacao
+    const sqlLog229: string[] = [];
+    const queryable229: WebriContraditorioQueryable = {
+      async query(sqlText) {
+        sqlLog229.push(sqlText);
+        if (sqlText.includes('FROM dbo.tblWRIRecepcao rec WITH (NOLOCK)')) {
+          return [
+            {
+              PK_FlagRecepcao: 1,
+              PK_Recepcao: 653480,
+              NumPrenotacao: 653480,
+              FlagRetirada: 'S',
+              FlagCancelamento: ' ',
+              FlagCancelPedPArte: 'N',
+              FlagExpiraPrn: ' ',
+              TipoPrenotacao: 1,
+              DtExpiraPrn: new Date('2027-01-15T00:00:00.000Z'),
+              DtDevolucao: new Date('2026-12-21T00:00:00.000Z'),
+              QtdAtos: 0,
+            },
+          ];
+        }
+        if (sqlText.includes('FROM dbo.tblWRIAndamentos a WITH (NOLOCK)')) {
+          const permErr = new Error(
+            "The SELECT permission was denied on the object 'tblWRIVersoesDevolucao', database 'WEBRI', schema 'dbo'.",
+          ) as Error & { number: number };
+          permErr.number = 229;
+          throw permErr;
+        }
+        return [];
+      },
+    };
+
+    const res229 = await consultarContraditorioAoVivoWebriReadOnly(
+      { numeroProtocolo: 653480, matriculas: [36915] },
+      { queryable: queryable229, now: FIXED_NOW },
+    );
+    expect(res229.protocoloAtual?.notasDevolutivasWebri).toEqual([]);
+    expect(res229.protocoloAtual?.notasDevolutivasWebriPermissaoPendente).toBe(true);
+    expect(res229.avisosDegradacao).toHaveLength(0);
+    const q6Sql = sqlLog229.find((s) => s.includes('tblWRIVersoesDevolucao'));
+    expect(q6Sql).toBeDefined();
+    expect(q6Sql).toContain('WITH (NOLOCK)');
+    expect(q6Sql).toContain('SET LOCK_TIMEOUT 2000;');
   });
 });
