@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.52 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.53 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -74,7 +74,7 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
     mode: '100% Somente Leitura',
     protection: 'default_transaction_read_only=on · statement_timeout=10000 ms',
     notes:
-      'Leitura estritamente Read-Only via pg_read_all_data + pg_read_all_stats (default_transaction_read_only=on, statement_timeout=10000 ms, sem escrita). Além de public.matricula e public.matricula_pagina (índice GIN LIMIT 250), o adaptador siplania-qualificacao-readonly.ts lê de forma indexada e sem colunas base64_* as tabelas de pré-qualificação do robô (recepcao_processos, recepcao_documentos, pagina_documento_ocr, contraditorio_gravacao_webri, historico_exames/perguntas, ato_processo*, titularidade/indisponibilidade/filiacao_matricula_json, exame_matricula_referencia, vvr_resultados, enriquecimento compacto JSONB de public.matriculajson -> AnaliseMatricula.Proprietarios para recuperar CPF/CNPJ completos dos titulares sem bounding boxes e, apenas quando robo_status indicar erro/falha, robo_falha_processamento e robo_processo_etapa). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6; a telemetria de SO usa exclusivamente Zabbix Agent 2 passivo (TCP 10050) restrito ao IP do SRVFILES (10.0.0.40).',
+      'Leitura estritamente Read-Only via pg_read_all_data + pg_read_all_stats (default_transaction_read_only=on, statement_timeout=10000 ms, sem escrita). Circuit Breaker real de 60 s em siplania-readonly.ts (OTA v2.6.53) abre imediatamente em erros de rede/conexão/53300 evitando travamentos de 2,8 s por chamada. Além de public.matricula e public.matricula_pagina (índice GIN LIMIT 250), o adaptador siplania-qualificacao-readonly.ts lê de forma indexada e sem colunas base64_* as tabelas de pré-qualificação do robô (recepcao_processos, recepcao_documentos, pagina_documento_ocr, contraditorio_gravacao_webri, historico_exames/perguntas, ato_processo*, titularidade/indisponibilidade/filiacao_matricula_json, exame_matricula_referencia, vvr_resultados, enriquecimento compacto JSONB de public.matriculajson -> AnaliseMatricula.Proprietarios para recuperar CPF/CNPJ completos dos titulares sem bounding boxes e, apenas quando robo_status indicar erro/falha, robo_falha_processamento e robo_processo_etapa). Backup noturno incremental (02:30 BRT, janela segura 21:00–06:40) exporta apenas texto puro + Gêmeo Digital (sem ocr_posicoes_json nem texto_corrido) em blocos JSONL gzip v1 para o bucket privado fiorix-lv2-ocr-backup no Supabase Storage (Opção 1 · US$ 0,00/mês, pronta para migração futura à Opção 2). Portas WMI/WinRM permanecem fechadas no firewall de 10.0.0.6; a telemetria de SO usa exclusivamente Zabbix Agent 2 passivo (TCP 10050) restrito ao IP do SRVFILES (10.0.0.40).',
   },
   {
     id: 'gov-srvfiles-connector',
@@ -123,6 +123,42 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-23-srvsiplania-backup-lv2-storage-circuit-breaker-v2653',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSIPLANIA',
+    category: 'ALTA_DISPONIBILIDADE',
+    status: 'ATIVO',
+    title:
+      'OTA v2.6.53: Circuit Breaker Real (60 s) + Redundância Noturna OCR LV2 no Supabase Storage Privado (Opção 1 · US$ 0,00/mês)',
+    implementedAt: '2026-12-23',
+    connectorVersion: 'v2.6.53',
+    summarySimple:
+      'Implementamos a primeira entrega de prevenção contra desastres no SRVSIPLANIA (10.0.0.6). Agora o FIORIX (1) desvia em menos de 1 ms quando o SRVSIPLANIA cair graças ao Circuit Breaker real de 60 segundos, (2) copia todas as madrugadas (02:30 BRT, fora do expediente) o texto OCR puro e o Gêmeo Digital das 270 mil matrículas do Livro 2 em blocos compactados para um bucket privado do Supabase Storage sem custo adicional (US$ 0,00/mês), e (3) já deixa toda a estrutura pronta para ativar busca full-text no Postgres (Opção 2) no futuro sem retrabalho.',
+    problemBefore:
+      'O banco SRVSIPLANIA\\SiplanIA (20 GB, sendo 14 GB em matricula_pagina e 4,27 GB em matricula) não possuía cópia redundante externa dos textos OCR legíveis pelo FIORIX. Além disso, o cooldown de erro em siplania-readonly.ts só abria dentro do catch de new Pool(), fazendo cada chamada travar 2,8 s repetidamente em uma queda real do servidor PostgreSQL.',
+    solutionApplied:
+      '1) Circuit Breaker real (60 s) em fiorix-connector/src/db/siplania-readonly.ts (registrarFalhaConexaoSiplanIa, isSiplanIaCircuitOpen, getSiplanIaCircuitStatus) acionado em todas as queries (incluindo siplania-qualificacao-readonly.ts) para erros de rede/53300/timeout. 2) Exportador read-only lv2-ocr-backup-exporter.ts (blocos de 1.000 matrículas em JSONL gzip v1, sem ocr_posicoes_json nem texto_corrido) + sincronizador noturno lv2-ocr-backup-sync.ts agendado às 02:30:10 BRT no scheduler.ts (janela segura 21:00–06:40 BRT, pausa de 500 ms entre blocos, retomada idempotente via manifesto). 3) Camada SaaS fiorix: bucket privado fiorix-lv2-ocr-backup (lv2-ocr-backup-storage.ts com LRU de 12 blocos), provider unificado lv2-ocr-provider.ts (storage_v1 hoje -> postgres_v2 futuro), rota M2M /api/v1/connector/lv2-ocr-backup (MACHINE_TOKEN) registrada no inventário de segurança. 4) Artefatos prontos (NÃO aplicados) para migração futura à Opção 2: prisma/optional-migrations/opcao2-lv2-ocr-postgres-fts.sql e scripts/migrate-lv2-ocr-storage-to-postgres.mjs. 5) Publicada release OTA v2.6.53 (SHA-256: 848471e8f8f3108430f2c1de536c29995fbf5564d744d0925fac42360194b072 · 6.435 KB / 1.282 KB gzip).',
+    metricBefore:
+      '0% de redundância externa do OCR LV2 · Cooldown inefetivo em erros de query (2,8 s/chamada em queda) · Sem contrato canônico para migração futura',
+    metricAfter:
+      'Bloco real 00042000 (1.000 mats / 3.905 págs): 15,11 MB bruto -> 2,67 MB gzip (taxa 0,177 · -82,3%) em 840 ms · Projeção total (~271 blocos): ~725 MB (~0,7% dos 100 GB inclusos no Pro = US$ 0,00/mês) · Circuit Breaker 60 s ativo',
+    impactBadge: 'US$ 0,00/mês · OTA v2.6.53 · -82,3% gzip',
+    technicalDetails:
+      'Medição real read-only via scripts/run-lv2-ocr-backup-now.ts --dry-run --only-block=42000 em 23/12/2026: count=1000, paginas=3905, bytesRaw=15842289, bytesGzip=2804323, ratio=0.177, sha256=878dec12c8366e7bc4d0dcf74767628d00877cd00b6fa6129e61fb59600df4e5, duracaoMs=840. O contrato JSONL v1 contém numeroMatricula, qtdPaginas, updatedAt, sha256, textoCompleto, paginas[], titulares[], indisponibilidades[] e filiacoes[]. Carga inicial estimada em ~6–8 min na madrugada; sync diário incremental em ~5–20 s.',
+    commandsSnippet: `# Medição read-only de 1 bloco (sem upload):
+npx tsx scripts/run-lv2-ocr-backup-now.ts --dry-run --only-block=42000
+# Carga inicial supervisionada (fora do expediente, 21:00–06:40 BRT):
+# npx tsx scripts/run-lv2-ocr-backup-now.ts --max-blocks=271
+# Migração futura opcional para Opção 2 (SOMENTE quando necessário):
+# 1) Aplicar prisma/optional-migrations/opcao2-lv2-ocr-postgres-fts.sql
+# 2) node scripts/migrate-lv2-ocr-storage-to-postgres.mjs <TENANT_ID>
+# 3) LV2_OCR_CONTINGENCY_MODE=postgres_v2`,
+    rollbackPlan:
+      'Definir LV2_OCR_BACKUP_ENABLED=false no ambiente do conector (interrompe imediatamente o job noturno) ou reverter target_version para v2.6.52 em /sistema/operacoes; zero alterações foram feitas nas tabelas do SRVSIPLANIA ou no Disk Postgres do Supabase.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-23T12:46:00.000Z',
+  },
   {
     id: 'imp-2026-12-22-srvsql-descoberta-universal-matriculas-v2652',
     source: 'OFICIAL_CODIGO',

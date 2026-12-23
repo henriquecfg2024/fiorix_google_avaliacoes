@@ -243,6 +243,7 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/sync-reviews/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'google.avaliacoes', catalogGap: true, note: 'Catálogo não referencia esta API.' }),
   'app/api/trajetoria/[protocolo]/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'prazos.rastreio' }),
   'app/api/v1/connector/documentos/route.ts': api('MACHINE_TOKEN', 'CRITICAL', { note: 'Canal M2M autenticado via Bearer secret do conector.' }),
+  'app/api/v1/connector/lv2-ocr-backup/route.ts': api('MACHINE_TOKEN', 'HIGH', { note: 'Canal M2M autenticado para backup noturno read-only de OCR LV2 no Supabase Storage privado (Opção 1).' }),
   'app/api/v1/connector/enroll/route.ts': api('MACHINE_TOKEN', 'CRITICAL', { note: 'Enrollment único via token SHA-256 com rate-limit por IP.' }),
   'app/api/v1/connector/install.ps1/route.ts': api('PUBLIC_AUTH', 'HIGH', { note: 'Script bootstrap de instalação do conector; exige token de enrollment no passo seguinte.' }),
   'app/api/v1/connector/release/route.ts': api('MACHINE_TOKEN', 'HIGH', { note: 'Download autenticado de artefato de atualização do conector.' }),
