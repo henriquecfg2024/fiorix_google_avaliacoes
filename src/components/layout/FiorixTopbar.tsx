@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { handleSignOut } from "@/app/actions/auth";
 import { filterNavigationByRole, Role } from "@/lib/navigation/permissions";
+import { groupNavMenuItems } from "@/components/fiorix/navigation";
 import { getHomeRouteForRole } from "@/lib/permissions";
 import {
   clearClientSessionCaches,
@@ -337,49 +338,96 @@ export function FiorixTopbar() {
                         </div>
                       </AccordionTrigger>
                       <AccordionContent className="pt-1 pb-2 pl-6 pr-4 space-y-1">
-                        {group.items.map((item: typeof group.items[number] & { isNew?: boolean; badge?: string }) => {
-                          const active = isActive(item.href);
-                          const ItemIcon = item.icon;
-                          const resolvedBadge =
-                            (item.badgeKey ? navigationStats[item.badgeKey] : undefined) || item.badge;
-                          return (
-                            <Link
-                              key={item.href}
-                              href={item.href}
-                              onClick={() => { handleNavClick(item.href); setIsMobileMenuOpen(false); }}
-                              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
-                                navigatingTo === item.href
-                                  ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30"
-                                  : active
-                                  ? "bg-slate-100 text-slate-900 border border-slate-200 dark:bg-white/[0.08] dark:text-white dark:border-transparent"
-                                  : isNavigating
-                                  ? "text-slate-400 dark:text-white/30 pointer-events-none"
-                                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-white/60 dark:hover:bg-white/[0.04] dark:hover:text-white"
-                              }`}
-                            >
-                              {navigatingTo === item.href ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />
-                              ) : (
-                                <ItemIcon className="w-3.5 h-3.5 opacity-75" />
-                              )}
-                              <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
-                                <span className="truncate">{item.label}</span>
-                                {item.isNew && (
-                                  <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
-                                    NOVO
-                                  </span>
+                        {groupNavMenuItems(group.items).map((entry, entryIdx, allEntries) => {
+                          const prevWasSubgroup = entryIdx > 0 && allEntries[entryIdx - 1]?.kind === "subgroup";
+                          const renderMobileLink = (
+                            item: typeof group.items[number] & { isNew?: boolean; badge?: string }
+                          ) => {
+                            const active = isActive(item.href);
+                            const ItemIcon = item.icon;
+                            const resolvedBadge =
+                              (item.badgeKey ? navigationStats[item.badgeKey] : undefined) || item.badge;
+                            return (
+                              <Link
+                                key={item.href}
+                                href={item.href}
+                                onClick={() => { handleNavClick(item.href); setIsMobileMenuOpen(false); }}
+                                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                                  navigatingTo === item.href
+                                    ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30"
+                                    : active
+                                    ? "bg-slate-100 text-slate-900 border border-slate-200 dark:bg-white/[0.08] dark:text-white dark:border-transparent"
+                                    : isNavigating
+                                    ? "text-slate-400 dark:text-white/30 pointer-events-none"
+                                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-white/60 dark:hover:bg-white/[0.04] dark:hover:text-white"
+                                }`}
+                              >
+                                {navigatingTo === item.href ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />
+                                ) : (
+                                  <ItemIcon className="w-3.5 h-3.5 opacity-75" />
                                 )}
-                                {!item.isNew && Boolean(resolvedBadge) && (
-                                  <span
-                                    className={`px-1.5 py-0.2 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0 ${badgeColorClass(
-                                      item.badgeVariant
-                                    )}`}
+                                <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                                  <span className="truncate">{item.label}</span>
+                                  {item.isNew && (
+                                    <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
+                                      NOVO
+                                    </span>
+                                  )}
+                                  {!item.isNew && Boolean(resolvedBadge) && (
+                                    <span
+                                      className={`px-1.5 py-0.2 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0 ${badgeColorClass(
+                                        item.badgeVariant
+                                      )}`}
+                                    >
+                                      {resolvedBadge}
+                                    </span>
+                                  )}
+                                </div>
+                              </Link>
+                            );
+                          };
+
+                          if (entry.kind === "subgroup") {
+                            const SubIcon = entry.icon;
+                            const isSubActive = entry.items.some((subItem) => isActive(subItem.href));
+                            return (
+                              <Accordion
+                                key={entry.id}
+                                defaultValue={isSubActive ? [entry.id] : []}
+                              >
+                                <AccordionItem value={entry.id} className="border-none">
+                                  <AccordionTrigger
+                                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wide text-left leading-tight hover:no-underline transition-colors [&_[data-slot=accordion-trigger-icon]]:size-3.5 ${
+                                      isSubActive
+                                        ? "bg-indigo-50/70 text-indigo-800 dark:bg-white/[0.06] dark:text-white"
+                                        : "text-slate-700 dark:text-white/80 hover:bg-slate-100 dark:hover:bg-white/[0.04]"
+                                    }`}
                                   >
-                                    {resolvedBadge}
-                                  </span>
-                                )}
-                              </div>
-                            </Link>
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <SubIcon className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                                      <span className="truncate">{entry.label}</span>
+                                    </span>
+                                  </AccordionTrigger>
+                                  <AccordionContent className="pt-1 pb-1 ml-2 pl-2.5 border-l border-slate-200 dark:border-white/10 space-y-1">
+                                    {entry.items.map((subItem) => renderMobileLink(subItem))}
+                                  </AccordionContent>
+                                </AccordionItem>
+                              </Accordion>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={entry.item.id}
+                              className={
+                                prevWasSubgroup
+                                  ? "mt-1.5 pt-1.5 border-t border-slate-200 dark:border-white/10"
+                                  : undefined
+                              }
+                            >
+                              {renderMobileLink(entry.item)}
+                            </div>
                           );
                         })}
                       </AccordionContent>

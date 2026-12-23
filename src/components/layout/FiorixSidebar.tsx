@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Building2, ChevronLeft, Home, Loader2, LogOut, Search } from "lucide-react";
 import { filterNavigationByRole, Role } from "@/lib/navigation/permissions";
+import { groupNavMenuItems } from "@/components/fiorix/navigation";
 import { getHomeRouteForRole } from "@/lib/permissions";
 import { handleSignOut } from "@/app/actions/auth";
 import {
@@ -605,48 +606,73 @@ export function FiorixSidebar() {
                     <div className="px-3 py-1.5 mb-1 border-b border-slate-200 text-xs font-bold text-slate-500 dark:border-white/5 dark:text-white/50 uppercase tracking-wider">
                       {group.label}
                     </div>
-                    {group.items.map((item: typeof group.items[number] & { isNew?: boolean; badge?: string }) => {
-                      const resolvedHref = item.href;
-                      const active = isActive(resolvedHref);
-                      const ItemIcon = item.icon;
-                      return (
-                        <Link
-                          key={item.href}
-                          href={resolvedHref}
-                          className="block"
-                          onClick={() => {
-                            if (item.href === '/minha-it' && typeof window !== 'undefined') {
-                              window.dispatchEvent(new CustomEvent('fiorix-minha-it-open'));
-                            }
-                          }}
-                        >
-                          <div
-                            className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
-                              active
-                                ? "bg-slate-100 text-slate-900 dark:bg-white/[0.08] dark:text-white"
-                                : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-white/70 dark:hover:bg-white/[0.04] dark:hover:text-white"
-                            }`}
+                    {groupNavMenuItems(group.items).map((entry, entryIdx, allEntries) => {
+                      const prevWasSubgroup = entryIdx > 0 && allEntries[entryIdx - 1]?.kind === "subgroup";
+                      const renderPopoverLink = (
+                        item: typeof group.items[number] & { isNew?: boolean; badge?: string }
+                      ) => {
+                        const resolvedHref = item.href;
+                        const active = isActive(resolvedHref);
+                        const ItemIcon = item.icon;
+                        return (
+                          <Link
+                            key={item.href}
+                            href={resolvedHref}
+                            className="block"
+                            onClick={() => {
+                              if (item.href === '/minha-it' && typeof window !== 'undefined') {
+                                window.dispatchEvent(new CustomEvent('fiorix-minha-it-open'));
+                              }
+                            }}
                           >
-                            <ItemIcon className="w-4 h-4 opacity-75" />
-                            <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
-                              <span className="truncate">{item.label}</span>
-                              {item.isNew && (
-                                <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
-                                  NOVO
-                                </span>
-                              )}
-                              {!item.isNew && ((item.badgeKey && navigationStats[item.badgeKey]) || item.badge) && (
-                                <span
-                                  className={`px-1.5 py-0.2 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0 ${badgeColorClass(
-                                    item.badgeVariant
-                                  )}`}
-                                >
-                                  {(item.badgeKey && navigationStats[item.badgeKey]) || item.badge}
-                                </span>
-                              )}
+                            <div
+                              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                                active
+                                  ? "bg-slate-100 text-slate-900 dark:bg-white/[0.08] dark:text-white"
+                                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-white/70 dark:hover:bg-white/[0.04] dark:hover:text-white"
+                              }`}
+                            >
+                              <ItemIcon className="w-4 h-4 opacity-75" />
+                              <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                                <span className="truncate">{item.label}</span>
+                                {item.isNew && (
+                                  <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
+                                    NOVO
+                                  </span>
+                                )}
+                                {!item.isNew && ((item.badgeKey && navigationStats[item.badgeKey]) || item.badge) && (
+                                  <span
+                                    className={`px-1.5 py-0.2 text-[8px] font-black rounded-md uppercase tracking-wide leading-none shrink-0 ${badgeColorClass(
+                                      item.badgeVariant
+                                    )}`}
+                                  >
+                                    {(item.badgeKey && navigationStats[item.badgeKey]) || item.badge}
+                                  </span>
+                                )}
+                              </div>
                             </div>
+                          </Link>
+                        );
+                      };
+
+                      if (entry.kind === "subgroup") {
+                        return (
+                          <div key={entry.id} className="space-y-0.5">
+                            <div className="px-3 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              {entry.label}
+                            </div>
+                            {entry.items.map((subItem) => renderPopoverLink(subItem))}
                           </div>
-                        </Link>
+                        );
+                      }
+
+                      return (
+                        <React.Fragment key={entry.item.id}>
+                          {prevWasSubgroup && (
+                            <div className="my-1 border-t border-slate-200 dark:border-white/10" />
+                          )}
+                          {renderPopoverLink(entry.item)}
+                        </React.Fragment>
                       );
                     })}
                   </PopoverContent>
@@ -692,57 +718,104 @@ export function FiorixSidebar() {
                     <span className="truncate">{group.label}</span>
                   </AccordionTrigger>
                   <AccordionContent className="pt-1 pb-1 space-y-1">
-                    {group.items.map((item: typeof group.items[number] & { isNew?: boolean; badge?: string }) => {
-                      const resolvedHref = item.href;
-                      const active = isActive(resolvedHref);
-                      const ItemIcon = item.icon;
-                      return (
-                        <Link
-                          key={item.href}
-                          href={resolvedHref}
-                          className="block"
-                          onClick={() => {
-                            handleNavClick(resolvedHref);
-                            if (item.href === '/minha-it' && typeof window !== 'undefined') {
-                              window.dispatchEvent(new CustomEvent('fiorix-minha-it-open'));
-                            }
-                          }}
-                        >
-                          <div
-                            className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold transition-all duration-200 ${
-                              navigatingTo === resolvedHref
-                                ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30"
-                                : active
-                                ? "bg-slate-100 dark:bg-white/[0.08] text-slate-900 dark:text-white border border-slate-200 dark:border-white/5 shadow-sm"
-                                : isNavigating
-                                ? "text-slate-400 dark:text-white/30 pointer-events-none border border-transparent"
-                                : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white border border-transparent"
-                            }`}
+                    {groupNavMenuItems(group.items).map((entry, entryIdx, allEntries) => {
+                      const prevWasSubgroup = entryIdx > 0 && allEntries[entryIdx - 1]?.kind === "subgroup";
+                      const renderSidebarLink = (
+                        item: typeof group.items[number] & { isNew?: boolean; badge?: string }
+                      ) => {
+                        const resolvedHref = item.href;
+                        const active = isActive(resolvedHref);
+                        const ItemIcon = item.icon;
+                        return (
+                          <Link
+                            key={item.href}
+                            href={resolvedHref}
+                            className="block"
+                            onClick={() => {
+                              handleNavClick(resolvedHref);
+                              if (item.href === '/minha-it' && typeof window !== 'undefined') {
+                                window.dispatchEvent(new CustomEvent('fiorix-minha-it-open'));
+                              }
+                            }}
                           >
-                            {navigatingTo === resolvedHref ? (
-                              <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400 shrink-0" />
-                            ) : (
-                              <ItemIcon className="w-4 h-4 opacity-80 shrink-0" />
-                            )}
-                            <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
-                              <span className="truncate">{item.label}</span>
-                              {item.isNew && (
-                                <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[9.5px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
-                                  NOVO
-                                </span>
+                            <div
+                              className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold transition-all duration-200 ${
+                                navigatingTo === resolvedHref
+                                  ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30"
+                                  : active
+                                  ? "bg-slate-100 dark:bg-white/[0.08] text-slate-900 dark:text-white border border-slate-200 dark:border-white/5 shadow-sm"
+                                  : isNavigating
+                                  ? "text-slate-400 dark:text-white/30 pointer-events-none border border-transparent"
+                                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white border border-transparent"
+                              }`}
+                            >
+                              {navigatingTo === resolvedHref ? (
+                                <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400 shrink-0" />
+                              ) : (
+                                <ItemIcon className="w-4 h-4 opacity-80 shrink-0" />
                               )}
-                              {!item.isNew && ((item.badgeKey && navigationStats[item.badgeKey]) || item.badge) && (
-                                <span
-                                  className={`px-1.5 py-0.5 text-[9.5px] font-black rounded-md uppercase tracking-wide leading-none shrink-0 ${badgeColorClass(
-                                    item.badgeVariant
-                                  )}`}
-                                >
-                                  {(item.badgeKey && navigationStats[item.badgeKey]) || item.badge}
-                                </span>
-                              )}
+                              <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                                <span className="truncate">{item.label}</span>
+                                {item.isNew && (
+                                  <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[9.5px] font-black rounded-md uppercase tracking-wide leading-none shrink-0">
+                                    NOVO
+                                  </span>
+                                )}
+                                {!item.isNew && ((item.badgeKey && navigationStats[item.badgeKey]) || item.badge) && (
+                                  <span
+                                    className={`px-1.5 py-0.5 text-[9.5px] font-black rounded-md uppercase tracking-wide leading-none shrink-0 ${badgeColorClass(
+                                      item.badgeVariant
+                                    )}`}
+                                  >
+                                    {(item.badgeKey && navigationStats[item.badgeKey]) || item.badge}
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        </Link>
+                          </Link>
+                        );
+                      };
+
+                      if (entry.kind === "subgroup") {
+                        const SubIcon = entry.icon;
+                        const isSubActive = entry.items.some((subItem) => isActive(subItem.href));
+                        return (
+                          <Accordion
+                            key={entry.id}
+                            defaultValue={isSubActive ? [entry.id] : []}
+                          >
+                            <AccordionItem value={entry.id} className="border-none">
+                              <AccordionTrigger
+                                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wide text-left leading-tight hover:no-underline transition-colors [&_[data-slot=accordion-trigger-icon]]:size-3.5 ${
+                                  isSubActive
+                                    ? "bg-indigo-50/70 text-indigo-800 dark:bg-white/[0.06] dark:text-white [&_[data-slot=accordion-trigger-icon]]:text-indigo-600 dark:[&_[data-slot=accordion-trigger-icon]]:text-white/80"
+                                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white [&_[data-slot=accordion-trigger-icon]]:text-slate-500 dark:[&_[data-slot=accordion-trigger-icon]]:text-white/60"
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                  <SubIcon className="w-4 h-4 opacity-80 shrink-0" />
+                                  <span className="truncate">{entry.label}</span>
+                                </span>
+                              </AccordionTrigger>
+                              <AccordionContent className="pt-1 pb-1 ml-2.5 pl-2.5 border-l border-slate-200 dark:border-white/10 space-y-1">
+                                {entry.items.map((subItem) => renderSidebarLink(subItem))}
+                              </AccordionContent>
+                            </AccordionItem>
+                          </Accordion>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={entry.item.id}
+                          className={
+                            prevWasSubgroup
+                              ? "mt-1.5 pt-1.5 border-t border-slate-200/80 dark:border-white/[0.06]"
+                              : undefined
+                          }
+                        >
+                          {renderSidebarLink(entry.item)}
+                        </div>
                       );
                     })}
                   </AccordionContent>

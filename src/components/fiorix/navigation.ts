@@ -95,6 +95,36 @@ export interface NavMenuItem {
   badgeKey?: string;
   badgeVariant?: "amber" | "destructive" | "default";
   isMasterOnly?: boolean;
+  subGroupId?: string;
+  subGroupLabel?: string;
+  subGroupIcon?: LucideIcon;
+}
+
+export type NavMenuEntry =
+  | { kind: "item"; item: NavMenuItem }
+  | { kind: "subgroup"; id: string; label: string; icon: LucideIcon; items: NavMenuItem[] };
+
+export function groupNavMenuItems(items: readonly NavMenuItem[]): NavMenuEntry[] {
+  const entries: NavMenuEntry[] = [];
+  for (const item of items) {
+    if (item.subGroupId && item.subGroupLabel) {
+      const last = entries[entries.length - 1];
+      if (last && last.kind === "subgroup" && last.id === item.subGroupId) {
+        last.items.push(item);
+      } else {
+        entries.push({
+          kind: "subgroup",
+          id: item.subGroupId,
+          label: item.subGroupLabel,
+          icon: item.subGroupIcon || item.icon,
+          items: [item],
+        });
+      }
+    } else {
+      entries.push({ kind: "item", item });
+    }
+  }
+  return entries;
 }
 
 export interface NavMenuGroup {
@@ -129,6 +159,13 @@ function mapCatalogItemToMenuItem(item: NavCatalogItem): NavMenuItem {
     ...(item.badgeKey ? { badgeKey: item.badgeKey } : {}),
     ...(item.badgeVariant ? { badgeVariant: item.badgeVariant } : {}),
     ...(item.isMasterOnly ? { isMasterOnly: true } : {}),
+    ...(item.subGroupId && item.subGroupLabel
+      ? {
+          subGroupId: item.subGroupId,
+          subGroupLabel: item.subGroupLabel,
+          subGroupIcon: resolveNavIcon(item.subGroupIconName),
+        }
+      : {}),
   };
 }
 

@@ -71,6 +71,10 @@ export interface NavCatalogItem {
   badgeVariant?: 'amber' | 'destructive' | 'default';
   /** Itens virtuais de capacidade (ex.: âncora #) exibidos apenas na árvore de permissões */
   isCapabilityOnly?: boolean;
+  /** Subgrupo visual/recolhível opcional dentro do grupo pai na barra lateral */
+  subGroupId?: string;
+  subGroupLabel?: string;
+  subGroupIconName?: NavIconName;
   /** Sinônimos e termos extras para busca global (Ctrl+K) e Chat IA */
   keywords?: string[];
   /** Roles mínimos exigidos no servidor pelo código legado (guardas estruturais) */
