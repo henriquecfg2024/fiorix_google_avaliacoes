@@ -150,8 +150,10 @@ import {
   type DocumentoOriginalCarregado,
 } from '@/lib/qualificacao-registral/document-viewer-bridge';
 import {
+  buildFilaQueryParams,
   classifyRoboStatusBucket,
   getDefaultSortDirection,
+  shouldShowPreQualFilterBar,
   sortFilaQualificacao,
   type FilaSortKey,
   type FilaSortState,
@@ -1088,11 +1090,12 @@ export function MesaQualificacaoClient({
     setLoadingFila(true);
     setAvisoFila(null);
     try {
-      const qs = new URLSearchParams();
-      qs.set('limit', '40');
-      if (apenasAbertos) qs.set('apenasAbertos', '1');
       const term = (protFilter ?? searchProtocolo).trim();
-      if (term) qs.set('searchProtocolo', term);
+      const qs = buildFilaQueryParams({
+        limit: 40,
+        apenasAbertos,
+        searchProtocolo: term,
+      });
 
       const res = await fetch(`/api/qualificacao-registral/fila?${qs.toString()}`, {
         cache: 'no-store',
@@ -1120,6 +1123,12 @@ export function MesaQualificacaoClient({
         setWebriWorkflowPorProtocolo(
           body.webriWorkflowPorProtocolo as Record<string, QualificacaoWebriWorkflowResumoFilaDTO>,
         );
+      }
+      if (term) {
+        setAbaOperacional('todos');
+        setStatusFilter('todos');
+        setFiltroPreQual('todos');
+        setOcultarCertidoes(false);
       }
       setRemoteSearchTerm(term);
       setCurrentPage(1);
@@ -2725,6 +2734,14 @@ export function MesaQualificacaoClient({
     Boolean(searchProtocolo.trim()) ||
     Boolean(remoteSearchTerm.trim());
 
+  const limparFiltrosLocaisFila = useCallback(() => {
+    setAbaOperacional('todos');
+    setStatusFilter('todos');
+    setFiltroPreQual('todos');
+    setOcultarCertidoes(false);
+    setCurrentPage(1);
+  }, []);
+
   const limparFiltrosFila = useCallback(() => {
     setAbaOperacional('todos');
     setStatusFilter('todos');
@@ -3268,7 +3285,7 @@ export function MesaQualificacaoClient({
               </div>
             )}
 
-            {preQualStats.totalAnalisados > 0 && (
+            {shouldShowPreQualFilterBar(preQualStats.totalAnalisados, filtroPreQual) && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span className="mr-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   Pré-Qualificação:
@@ -3444,6 +3461,19 @@ export function MesaQualificacaoClient({
                 <>
                   <p>Nenhum protocolo entre os {fila.length} carregados corresponde aos filtros atuais.</p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    {remoteSearchTerm.trim() &&
+                      (abaOperacional !== 'todos' ||
+                        statusFilter !== 'todos' ||
+                        filtroPreQual !== 'todos' ||
+                        ocultarCertidoes) && (
+                        <button
+                          type="button"
+                          onClick={limparFiltrosLocaisFila}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                        >
+                          <span>Mostrar protocolo encontrado</span>
+                        </button>
+                      )}
                     {searchProtocolo.trim() &&
                       searchProtocolo.trim().toLowerCase() !== remoteSearchTerm.trim().toLowerCase() && (
                         <button

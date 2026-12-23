@@ -136,3 +136,39 @@ export function sortFilaQualificacao<T extends SortableFilaItem>(
     return b.id - a.id;
   });
 }
+
+/**
+ * Monta os parâmetros de consulta para `/api/qualificacao-registral/fila`.
+ * Na busca direta por número/matrícula (`searchProtocolo`), omite `apenasAbertos=1`
+ * para localizar o protocolo mesmo que esteja encerrado ou devolvido.
+ */
+export function buildFilaQueryParams(params: {
+  limit: number;
+  apenasAbertos: boolean;
+  searchProtocolo?: string | null;
+  cursorId?: number | null;
+}): URLSearchParams {
+  const qs = new URLSearchParams();
+  qs.set('limit', String(params.limit));
+  const term = (params.searchProtocolo ?? '').trim();
+  if (term) {
+    qs.set('searchProtocolo', term);
+  } else if (params.apenasAbertos) {
+    qs.set('apenasAbertos', '1');
+  }
+  if (typeof params.cursorId === 'number' && Number.isInteger(params.cursorId) && params.cursorId > 0) {
+    qs.set('cursorId', String(params.cursorId));
+  }
+  return qs;
+}
+
+/**
+ * Garante que a barra de filtros de Pré-Qualificação permaneça visível sempre que
+ * houver um filtro ativo, evitando que protocolos fiquem ocultos por estado invisível.
+ */
+export function shouldShowPreQualFilterBar(
+  totalAnalisados: number,
+  filtroPreQual: string,
+): boolean {
+  return totalAnalisados > 0 || filtroPreQual !== 'todos';
+}
