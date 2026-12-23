@@ -27,6 +27,8 @@ import {
   type PreAnaliseResultadoDTO,
   type PreQualificacaoFilaResumoDTO,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
+import { precisaExtracaoPreRobo } from '@/lib/qualificacao-registral/pre-robo-extrator-engine';
+import { enriquecerDossiePreRoboInstantaneo } from '@/lib/qualificacao-registral/pre-robo-extrator-server';
 
 const FATORES_VALIDOS = new Set<FatorExigenciaNota>([
   'DISPONIBILIDADE',
@@ -681,7 +683,18 @@ export async function executarPreQualificacaoPorProtocolo(params: {
     };
   }
 
-  const dossie = dossieRes.data.dossie;
+  let dossie = dossieRes.data.dossie;
+  if (precisaExtracaoPreRobo(dossie)) {
+    const enr = await enriquecerDossiePreRoboInstantaneo({
+      tenantId: params.tenantId,
+      userId: params.userId,
+      dossie,
+      usarLlm: Boolean(params.usarLlm),
+    }).catch(() => null);
+    if (enr?.aplicado) {
+      dossie = enr.dossieEnriquecido;
+    }
+  }
   let contraditorioWebri: QualificacaoContraditorioWebriDTO | null = null;
   const protoRaw =
     dossie.processo.numeroProtocoloExterno ||

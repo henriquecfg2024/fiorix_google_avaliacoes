@@ -107,6 +107,11 @@ import type {
 } from '@/lib/qualificacao-registral/connector-bridge';
 import type { ComparacaoMinutaWebriDTO } from '@/lib/qualificacao-registral/atos-webri-padrao-ouro-engine';
 import {
+  extrairMetadadosPreRoboDoResumo,
+  precisaExtracaoPreRobo,
+  type ResumoPreRoboMetadataDTO,
+} from '@/lib/qualificacao-registral/pre-robo-extrator-engine';
+import {
   diagnosticarVvrDoProtocolo,
   PMSP_VVR_CONSULTA_URL,
 } from '@/lib/qualificacao-registral/vvr-diagnostico';
@@ -577,6 +582,11 @@ export function MesaQualificacaoClient({
   const [erroPreAnalise, setErroPreAnalise] = useState<string | null>(null);
   const [salvandoParecerPreAnalise, setSalvandoParecerPreAnalise] = useState(false);
 
+  // Fase C — Qualificação Instantânea Pré-Robô (SRVFILES + Backup OCR LV2)
+  const [extraindoPreRobo, setExtraindoPreRobo] = useState(false);
+  const [erroPreRobo, setErroPreRobo] = useState<string | null>(null);
+  const [resumoPreRoboAtual, setResumoPreRoboAtual] = useState<ResumoPreRoboMetadataDTO | null>(null);
+
   // Gate Humano Nominal
   const [gateKenConfirmado, setGateKenConfirmado] = useState(false);
   const [gateJustificativa, setGateJustificativa] = useState('');
@@ -781,6 +791,12 @@ export function MesaQualificacaoClient({
         setErroPreAnalise(body?.error || 'Não foi possível concluir a análise Título × Matrícula.');
         return;
       }
+      if (body.dossieEnriquecido && typeof body.dossieEnriquecido === 'object') {
+        setDossie(body.dossieEnriquecido as QualificacaoDossieDTO);
+      }
+      if (body.resumoPreRobo && typeof body.resumoPreRobo === 'object') {
+        setResumoPreRoboAtual(body.resumoPreRobo as ResumoPreRoboMetadataDTO);
+      }
       setPreAnalise(body.analise as PreAnaliseResultadoDTO);
       if (body.resumo && typeof body.resumo === 'object') {
         const resumo = body.resumo as PreQualificacaoFilaResumoDTO;
@@ -795,6 +811,75 @@ export function MesaQualificacaoClient({
       setLoadingPreAnalise(false);
     }
   }, [contraditorioWebri, dossie, loadingPreAnalise]);
+
+  const executarQualificacaoPreRobo = useCallback(
+    async (forcarReextracao = false) => {
+      if (!dossie || extraindoPreRobo) return;
+      setExtraindoPreRobo(true);
+      setErroPreRobo(null);
+      try {
+        const res = await fetch('/api/qualificacao-registral/extrair-pre-robo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: dossie.processo.id,
+            numeroProtocolo:
+              dossie.processo.numeroProtocoloExterno ||
+              (dossie.processo.protocoloLocal ? String(dossie.processo.protocoloLocal) : null),
+            forcarReextracao,
+            usarLlm: true,
+            executarPreAnaliseApos: true,
+            contraditorioWebri,
+            dossieSnapshot: dossie,
+          }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body?.ok) {
+          setErroPreRobo(body?.error || 'Não foi possível extrair os dados Pré-Robô do SRVFILES.');
+          return;
+        }
+        if (body.resumoPreRobo && typeof body.resumoPreRobo === 'object') {
+          setResumoPreRoboAtual(body.resumoPreRobo as ResumoPreRoboMetadataDTO);
+        }
+        if (body.dossieEnriquecido && typeof body.dossieEnriquecido === 'object') {
+          const enr = body.dossieEnriquecido as QualificacaoDossieDTO;
+          setDossie(enr);
+          if (!selectedMatriculaNum && enr.matriculas.length > 0 && enr.matriculas[0].numeroMatricula) {
+            setSelectedMatriculaNum(enr.matriculas[0].numeroMatricula);
+          }
+        }
+        if (body.preAnalise && typeof body.preAnalise === 'object') {
+          setPreAnalise(body.preAnalise as PreAnaliseResultadoDTO);
+        }
+        if (body.preAnaliseResumo && typeof body.preAnaliseResumo === 'object') {
+          const resumo = body.preAnaliseResumo as PreQualificacaoFilaResumoDTO;
+          setPreQualPorProcesso((prev) => ({
+            ...prev,
+            [resumo.recepcaoProcessoId]: resumo,
+          }));
+        }
+        if (body.aplicado) {
+          showFiorixFeedback(
+            'ok',
+            body.avisoPreAnalise
+              ? String(body.avisoPreAnalise)
+              : 'Qualificação instantânea Pré-Robô concluída (SRVFILES + Backup OCR LV2).',
+          );
+          setCopilotTab('validacao');
+        } else {
+          const aviso = Array.isArray(body.resumoPreRobo?.avisos) && body.resumoPreRobo.avisos[0]
+            ? String(body.resumoPreRobo.avisos[0])
+            : 'Nenhum texto adicional encontrado no SRVFILES para este protocolo.';
+          setErroPreRobo(aviso);
+        }
+      } catch {
+        setErroPreRobo('Erro de comunicação ao executar extração instantânea Pré-Robô.');
+      } finally {
+        setExtraindoPreRobo(false);
+      }
+    },
+    [contraditorioWebri, dossie, extraindoPreRobo, selectedMatriculaNum, showFiorixFeedback],
+  );
 
   const aplicarExigenciasPreAnalise = useCallback(() => {
     if (!dossie || !preAnalise || preAnalise.exigenciasSugeridas.length === 0) return;
@@ -1348,6 +1433,8 @@ export function MesaQualificacaoClient({
       setNoteRetificaId(null);
       setPreAnalise(null);
       setErroPreAnalise(null);
+      setErroPreRobo(null);
+      setResumoPreRoboAtual(null);
       setNotaIaResultado(null);
       setErroNotaIa(null);
       setAcervoNotaHits([]);
@@ -2618,6 +2705,18 @@ export function MesaQualificacaoClient({
       dossie
         ? extrairExtratoContraditorio(dossie.processo.resumoEscrituraJson, dossie.atos)
         : null,
+    [dossie],
+  );
+
+  const metadadosPreRoboAtivo = useMemo(
+    () =>
+      resumoPreRoboAtual ??
+      extrairMetadadosPreRoboDoResumo(dossie?.processo.resumoEscrituraJson),
+    [resumoPreRoboAtual, dossie?.processo.resumoEscrituraJson],
+  );
+
+  const mostrarBannerPreRobo = useMemo(
+    () => Boolean(dossie && precisaExtracaoPreRobo(dossie)),
     [dossie],
   );
 
@@ -4090,6 +4189,76 @@ export function MesaQualificacaoClient({
                   </div>
                 );
               })()}
+
+              {/* Fase C — Banner 1-clique Pré-Robô (zero espera do SRVSIPLANIA) */}
+              {mostrarBannerPreRobo && (
+                <div className="flex flex-col gap-2.5 rounded-2xl border border-indigo-300 bg-indigo-50/90 px-4 py-3 text-xs text-indigo-950 dark:border-indigo-500/35 dark:bg-indigo-500/10 dark:text-indigo-100">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-400/60 bg-white/80 px-2 py-0.5 text-[10.5px] font-bold text-indigo-900 dark:border-indigo-400/40 dark:bg-indigo-500/20 dark:text-indigo-200">
+                          Qualificação Instantânea · Pré-Robô
+                        </span>
+                        <span className="font-bold">
+                          Sem resumo do robô SiplanIA ainda? Qualifique direto pelo SRVFILES.
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-snug opacity-90">
+                        Lê o PDF/DOCX original em modo somente leitura no <strong>SRVFILES</strong> (zero espera e zero escrita em <code>.KEN</code>), cruza com o <strong>Backup OCR LV2</strong> e já executa a Pré-Análise Título × Matrícula.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={extraindoPreRobo}
+                      onClick={() => void executarQualificacaoPreRobo(false)}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-[11.5px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      {extraindoPreRobo ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {extraindoPreRobo
+                          ? 'Extraindo do SRVFILES...'
+                          : 'Qualificar Agora (Pré-Robô · SRVFILES)'}
+                      </span>
+                    </button>
+                  </div>
+                  {erroPreRobo && (
+                    <div className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-[11px] font-medium text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                      {erroPreRobo}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!mostrarBannerPreRobo && metadadosPreRoboAtivo && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/80 bg-emerald-50/80 px-3.5 py-2 text-[11px] text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/60 bg-white/80 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/20 dark:text-emerald-200">
+                      Pré-Robô · SRVFILES + Backup OCR
+                    </span>
+                    <span>
+                      {metadadosPreRoboAtivo.documentosLidos} doc(s) · {metadadosPreRoboAtivo.paginasLidas} pág(s) · {metadadosPreRoboAtivo.matriculasBackupLidas} matrícula(s) backup · {(metadadosPreRoboAtivo.duracaoMs / 1000).toFixed(1)}s
+                      {metadadosPreRoboAtivo.modeloLlm ? ` · ${metadadosPreRoboAtivo.modeloLlm}` : ' · Determinístico'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={extraindoPreRobo}
+                    onClick={() => void executarQualificacaoPreRobo(true)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-emerald-400/70 bg-white/90 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-500/40 dark:bg-white/10 dark:text-emerald-100 dark:hover:bg-white/15"
+                  >
+                    {extraindoPreRobo ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3 w-3" />
+                    )}
+                    <span>Reextrair</span>
+                  </button>
+                </div>
+              )}
 
               {/* Barra de contexto do Estúdio */}
               <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-[#0B1020]">

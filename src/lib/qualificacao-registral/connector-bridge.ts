@@ -430,7 +430,8 @@ async function executarJobQualificacaoViaConnector<T>(params: {
     | 'qualificacao_dossie'
     | 'qualificacao_documento_ocr'
     | 'qualificacao_contraditorio_webri'
-    | 'qualificacao_atos_webri_lote';
+    | 'qualificacao_atos_webri_lote'
+    | 'qualificacao_extrair_titulo_srvfiles';
   payload: Record<string, unknown>;
   maxWaitMs?: number;
   pollIntervalMs?: number;
@@ -657,6 +658,62 @@ export function consultarAtosEditorWebriLoteViaConnector(params: {
     pollIntervalMs: 300,
     payload: {
       protocolos: params.protocolos.slice(0, 50),
+    },
+  });
+}
+
+export interface DocumentoTextoExtraidoSrvfilesDTO {
+  nomeArquivo: string;
+  caminhoArquivo: string;
+  isTitulo: boolean;
+  tamanhoBytes: number;
+  paginasLidas: number;
+  totalPaginasArquivo: number;
+  totalCharsOriginal: number;
+  truncado: boolean;
+  metodoExtracao: 'pdf_native_unpdf' | 'pdf_multimodal_base64' | 'docx_raw' | 'erro';
+  texto: string;
+  paginas: Array<{ numeroPagina: number; texto: string }>;
+  pdfBase64Fallback?: string | null;
+  erro?: string | null;
+}
+
+export interface ResultadoExtracaoTituloSrvfilesDTO {
+  ok: boolean;
+  numeroProtocolo: number | null;
+  documentos: DocumentoTextoExtraidoSrvfilesDTO[];
+  totalCharsExtraidos: number;
+  duracaoMs: number;
+  coletadoEm: string;
+}
+
+export function extrairTextoTituloSrvfilesViaConnector(params: {
+  tenantId: string;
+  userId: string;
+  numeroProtocolo?: number | string | null;
+  caminhosPreferenciais?: Array<{
+    nomeArquivo?: string | null;
+    caminhoArquivo?: string | null;
+    isTitulo?: boolean;
+  }>;
+  maxDocs?: number;
+  maxPaginasPrincipal?: number;
+  maxPaginasAnexo?: number;
+  maxCharsPorDoc?: number;
+}) {
+  return executarJobQualificacaoViaConnector<ResultadoExtracaoTituloSrvfilesDTO>({
+    tenantId: params.tenantId,
+    userId: params.userId,
+    type: 'qualificacao_extrair_titulo_srvfiles',
+    maxWaitMs: 30_000,
+    pollIntervalMs: 300,
+    payload: {
+      numeroProtocolo: params.numeroProtocolo ?? null,
+      caminhosPreferenciais: (params.caminhosPreferenciais ?? []).slice(0, 12),
+      maxDocs: params.maxDocs ?? 3,
+      maxPaginasPrincipal: params.maxPaginasPrincipal ?? 15,
+      maxPaginasAnexo: params.maxPaginasAnexo ?? 4,
+      maxCharsPorDoc: params.maxCharsPorDoc ?? 24_000,
     },
   });
 }

@@ -622,10 +622,27 @@ export function montarContextoFactualRedacao7Ri(params: {
         `- Mat. ${v.matricula || '?'} | SQL: ${v.numeroContribuinte || 'N/I'} | VVR: ${v.valorVenalReferencia || 'N/I'}${v.endereco ? ` | Endereço: ${v.endereco}` : ''}`,
     );
 
+  const resumoObj =
+    dossie.processo.resumoEscrituraJson &&
+    typeof dossie.processo.resumoEscrituraJson === 'object' &&
+    !Array.isArray(dossie.processo.resumoEscrituraJson)
+      ? (dossie.processo.resumoEscrituraJson as Record<string, unknown>)
+      : null;
+  const textoTituloPreRobo =
+    typeof resumoObj?._textoTituloTrecho === 'string' && resumoObj._textoTituloTrecho.trim()
+      ? resumoObj._textoTituloTrecho.trim().slice(0, 5500)
+      : '';
+  const textoMatriculasBackup =
+    typeof resumoObj?._textoMatriculasBackup === 'string' && resumoObj._textoMatriculasBackup.trim()
+      ? resumoObj._textoMatriculasBackup.trim().slice(0, 3500)
+      : '';
+
   const resumoBruto = dossie.processo.resumoEscrituraJson
     ? typeof dossie.processo.resumoEscrituraJson === 'string'
       ? dossie.processo.resumoEscrituraJson
-      : JSON.stringify(dossie.processo.resumoEscrituraJson)
+      : JSON.stringify(dossie.processo.resumoEscrituraJson, (k, v) =>
+          k === '_textoTituloTrecho' || k === '_textoMatriculasBackup' ? undefined : v,
+        )
     : '';
   const resumoLimitado = resumoBruto.slice(0, 4200);
 
@@ -656,6 +673,12 @@ export function montarContextoFactualRedacao7Ri(params: {
     '',
     'RESUMO ESTRUTURADO DO TÍTULO (FONTE FACTUAL):',
     resumoLimitado || '(resumo do título indisponível — sinalize dados faltantes com [NÃO INFORMADO: ...])',
+    ...(textoTituloPreRobo
+      ? ['', 'TRECHO DIRETO DO TÍTULO EXTRAÍDO DO SRVFILES (PRÉ-ROBÔ):', textoTituloPreRobo]
+      : []),
+    ...(textoMatriculasBackup
+      ? ['', 'OCR DA MATRÍCULA EM BACKUP LV2 (CONTINGÊNCIA):', textoMatriculasBackup]
+      : []),
   ].join('\n');
 
   return {

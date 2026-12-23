@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.55 (NSSM + SQLite WAL + LAN :8765) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.56 (NSSM + SQLite WAL + LAN :8765 + unpdf nativo) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -123,6 +123,39 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-23-fase-c-pre-robo-srvfiles-unpdf-v2656',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVFILES',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'Fase C (OTA v2.6.56): Qualificação & Redação IA Instantânea "Pré-Robô" (Extração Nativa PDF/DOCX no SRVFILES + Backup OCR LV2)',
+    implementedAt: '2026-12-23',
+    connectorVersion: 'v2.6.56',
+    summarySimple:
+      'Eliminamos a espera pelo robô horário do SiplanIA: protocolos recém-prenotados (em "Aguardando robô") ou abertos em Modo Contingência agora podem ser qualificados e redigidos instantaneamente direto pelo botão "Qualificar Agora (Pré-Robô · SRVFILES)". O FIORIX lê o texto nativo dos PDFs/DOCX direto no SRVFILES em menos de 1 segundo (zero binário externo, zero toque no SRVSIPLANIA), cruza automaticamente com o Backup OCR LV2 (fiorix-lv2-ocr-backup) e alimenta a Pré-Análise Título × Matrícula, o Redator Multi-Ato e o Redator de Nota Devolutiva — tudo a custo adicional US$ 0,00/mês.',
+    problemBefore:
+      'Protocolos recém-prenotados ou em contingência abriam sem resumoEscrituraJson (resumo estruturado do título), deixando a Pré-Análise vazia, o Redator Multi-Ato sem fatos do título e a Nota Devolutiva sem contexto até a rodada horária do robô no SRVSIPLANIA. Além disso, o extrator antigo de PDF do Connector dependia de fiorix-gd-cli.exe (ausente em algumas estações) e WinRT OCR cobria apenas imagens (.KEN/.TIF/.PNG/.JPG).',
+    solutionApplied:
+      '1) Release OTA v2.6.56 do fiorix-connector (SHA-256: 36d321e676f04a3a5a62af18b0be7f788a45fec0dc4163b61957b6a71ec33597 · 8.478 KB / 1.775 KB gzip · commit edceb200): adicionada dependência pura unpdf (zero binários nativos, zero chunks) e novo serviço qualificacao-extrair-titulo-srvfiles.ts (job qualificacao_extrair_titulo_srvfiles, anti-traversal NTFS, até 3 docs, 15 págs do título principal + 4 págs por anexo, cap 18 MB / 24.000 chars preservando extremos) com Tier 2 multimodal base64 (somente título principal escaneado <= 5 MB e < 100 chars úteis). Também atualizado pdfTextFallbackResolver em document-worker.ts para usar unpdf nativo. 2) Motor puro Browser+Server pre-robo-extrator-engine.ts: gera exatamente o schema canônico esperado por partes-extrato-parser.ts, Motor v7 e Redatores IA, além de extrair titulares/ônus ativos vs. baixados direto do texto OCR de Backup LV2 quando titulares[] vier vazio do Gêmeo Digital (ex.: Mat. 42212). 3) Orquestrador pre-robo-extrator-server.ts (paralelo SRVFILES + Backup Storage v1 + 2ª rodada para matrículas recém-descobertas + refinamento opcional Gemini 2.5-Flash JSON estrito com validação Zod e fallback determinístico silencioso; base64 multimodal nunca é persistido). 4) Jobs qualificacao_atos_webri_lote e qualificacao_extrair_titulo_srvfiles preservados sem normalização de busca e com TTL efêmero de 2 minutos em DocumentSearchRequest (store.ts + contracts.ts). 5) Nova API /api/qualificacao-registral/extrair-pre-robo (inventariada), auto-enriquecimento transparente em pre-analise, pre-analise-server, redigir-atos, redigir-nota-devolutiva, contexto textual em redator-atos-engine.ts e banner 1-clique + badge Pré-Robô em MesaQualificacaoClient.tsx.',
+    metricBefore:
+      'Protocolos em "Aguardando robô" ou Contingência sem resumoEscrituraJson (espera de até 60 min pelo robô SiplanIA) · Extração PDF dependente de binário externo ausente',
+    metricAfter:
+      'Teste ao vivo prot. 652771 + Mat. 42212 (100% read-only, zero toque no SRVSIPLANIA): 1.111 ms ponta a ponta (SRVFILES 783 ms · 3 docs · 10 págs · 25.662 chars nativos via unpdf + Backup Storage v1 3 págs / 3.645 chars · 1 titular extraído do OCR mesmo com origem=0 · negócio "Inventário e Partilha" · IPTU 029.023.0048-4 · R$ 371.768,00) · Custo adicional Supabase: US$ 0,00/mês',
+    impactBadge: 'OTA v2.6.56 · Pré-Robô 1,1 s · unpdf Nativo · US$ 0,00/mês',
+    technicalDetails:
+      'Arquivos principais: fiorix-connector/src/services/qualificacao-extrair-titulo-srvfiles.ts, fiorix/src/lib/qualificacao-registral/pre-robo-extrator-engine.ts, pre-robo-extrator-server.ts, src/app/api/qualificacao-registral/extrair-pre-robo/route.ts. Bundle único validado (dist/index.js 8.28 MB, zero code-splitting). TTL de 2 minutos em DocumentSearchRequest impede acúmulo de payloads no PostgreSQL do Supabase. Resultados base64 de Tier 2 (PDF escaneado <= 5 MB) são descartados imediatamente após a chamada Gemini e jamais gravados em resumoEscrituraJson ou logs.',
+    commandsSnippet: `# Validação read-only ponta a ponta (652771 + Mat. 42212):
+# SRVFILES unpdf: 783 ms · 3 docs · 10 págs · 25.662 chars
+# Backup LV2 v1:  3 págs · 3.645 chars · titularesOrigem=0 -> extraidosOcr=1
+# Total paralelo: 1.111 ms (US$ 0,00/mês)
+# Release OTA: fiorix-connector v2.6.56 (SHA-256: 36d321e676f04a3a5a62af18b0be7f788a45fec0dc4163b61957b6a71ec33597)`,
+    rollbackPlan:
+      'Reverter target_version para v2.6.55 em /sistema/operacoes e reverter o commit em fiorix. Nenhuma migração destrutiva, nenhuma escrita em .KEN, SRVFILES, SRVSQL ou SRVSIPLANIA foi realizada.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-23T14:15:00.000Z',
+  },
   {
     id: 'imp-2026-12-23-fase-b-biblioteca-padrao-ouro-webri-v2655',
     source: 'OFICIAL_CODIGO',

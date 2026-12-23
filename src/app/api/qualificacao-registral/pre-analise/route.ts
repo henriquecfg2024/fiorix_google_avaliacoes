@@ -16,6 +16,8 @@ import {
   executarPreAnaliseAssistida,
   executarPreQualificacaoPorProtocolo,
 } from '@/lib/qualificacao-registral/pre-analise-server';
+import { precisaExtracaoPreRobo } from '@/lib/qualificacao-registral/pre-robo-extrator-engine';
+import { enriquecerDossiePreRoboInstantaneo } from '@/lib/qualificacao-registral/pre-robo-extrator-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -166,7 +168,22 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const dossie = parsed.data.dossie as unknown as QualificacaoDossieDTO;
+    let dossie = parsed.data.dossie as unknown as QualificacaoDossieDTO;
+    let resumoPreRobo = null;
+    let dossieEnriquecido: QualificacaoDossieDTO | undefined;
+    if (precisaExtracaoPreRobo(dossie)) {
+      const enr = await enriquecerDossiePreRoboInstantaneo({
+        tenantId: ctx.tenantId,
+        userId: ctx.user.id,
+        dossie,
+        usarLlm: true,
+      }).catch(() => null);
+      if (enr?.aplicado) {
+        dossie = enr.dossieEnriquecido;
+        dossieEnriquecido = enr.dossieEnriquecido;
+        resumoPreRobo = enr.resumoPreRobo;
+      }
+    }
     const contraditorioWebri =
       (parsed.data.contraditorioWebri as unknown as QualificacaoContraditorioWebriDTO | null) ??
       null;
@@ -192,7 +209,13 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json(
-      { ok: true, analise, resumo },
+      {
+        ok: true,
+        analise,
+        resumo,
+        ...(dossieEnriquecido ? { dossieEnriquecido } : {}),
+        ...(resumoPreRobo ? { resumoPreRobo } : {}),
+      },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (err) {

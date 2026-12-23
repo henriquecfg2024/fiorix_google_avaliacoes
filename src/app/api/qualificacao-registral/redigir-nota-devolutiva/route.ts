@@ -19,6 +19,8 @@ import {
   buscarPrecedentesAcervoNota7Ri,
   redigirNotaDevolutiva7Ri,
 } from '@/lib/qualificacao-registral/redator-nota-devolutiva-server';
+import { precisaExtracaoPreRobo } from '@/lib/qualificacao-registral/pre-robo-extrator-engine';
+import { enriquecerDossiePreRoboInstantaneo } from '@/lib/qualificacao-registral/pre-robo-extrator-server';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -137,6 +139,20 @@ export async function POST(req: Request) {
       dossie = outcome.data.dossie;
     }
 
+    let resumoPreRobo = null;
+    if (precisaExtracaoPreRobo(dossie)) {
+      const enr = await enriquecerDossiePreRoboInstantaneo({
+        tenantId: ctx.tenantId,
+        userId: ctx.user.id,
+        dossie,
+        usarLlm: true,
+      }).catch(() => null);
+      if (enr?.aplicado) {
+        dossie = enr.dossieEnriquecido;
+        resumoPreRobo = enr.resumoPreRobo;
+      }
+    }
+
     const exigencias = normalizarExigencias(data.exigencias);
 
     const resultado = await redigirNotaDevolutiva7Ri({
@@ -152,7 +168,10 @@ export async function POST(req: Request) {
       instrucaoAdicional: data.instrucaoAdicional ?? null,
     });
 
-    return NextResponse.json({ ok: true, ...resultado }, { status: 200 });
+    return NextResponse.json(
+      { ok: true, ...resultado, ...(resumoPreRobo ? { resumoPreRobo } : {}) },
+      { status: 200 },
+    );
   } catch (err) {
     if (err instanceof QualificacaoAccessError) {
       return NextResponse.json({ ok: false, error: err.message }, { status: err.status });

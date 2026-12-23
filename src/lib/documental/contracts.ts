@@ -203,6 +203,18 @@ export const qualificacaoContraditorioWebriInput = z.object({
   query: z.string().min(2).max(4000),
 }).strict();
 
+export const qualificacaoAtosWebriLoteInput = z.object({
+  connectorId: connectorIdSchema,
+  type: z.literal('qualificacao_atos_webri_lote'),
+  query: z.string().min(2).max(4000),
+}).strict();
+
+export const qualificacaoExtrairTituloSrvfilesInput = z.object({
+  connectorId: connectorIdSchema,
+  type: z.literal('qualificacao_extrair_titulo_srvfiles'),
+  query: z.string().min(2).max(8000),
+}).strict();
+
 export const documentJobInput = z.union([
   searchInput,
   extractPetitionInput,
