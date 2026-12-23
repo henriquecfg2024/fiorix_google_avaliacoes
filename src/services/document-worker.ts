@@ -36,6 +36,12 @@ import {
 } from './document-search.js';
 import { iniciarServidorArquivosLocal, type EstatisticasServidorArquivos, type ServidorArquivosLocal } from './document-file-server.js';
 import {
+  extractPdfPagesTextNative,
+  extrairTextosTituloSrvfilesReadOnly,
+  resolveTituloPathOnSrvfiles,
+  type ExtrairTextosTituloSrvfilesParams,
+} from './qualificacao-extrair-titulo-srvfiles.js';
+import {
   executarPesquisaRegistralHibridaReadOnly,
   listarCatalogosPesquisaRegistralReadOnly,
   type InputPesquisaRegistral,
@@ -1043,31 +1049,14 @@ export function startDocumentWorker(): () => void {
                 caminhoArquivo: string | null;
                 nomeArquivo: string | null;
               }): Promise<string[]> => {
-                const rawPath = String(doc.caminhoArquivo || '').trim().replace(/\//g, '\\');
-                if (!rawPath || rawPath.includes('\0')) return [];
-                const regras: Array<{ regex: RegExp; rootId: string }> = [
-                  { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\titulos-visualiza\\(.+)$/i, rootId: 'titulos_visualiza' },
-                  { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\titulos_online\\(.+)$/i, rootId: 'titulos_online' },
-                  { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\(.+)$/i, rootId: 'imagens' },
-                ];
-                for (const regra of regras) {
-                  const match = regra.regex.exec(rawPath);
-                  if (!match) continue;
-                  const rel = match[1].replace(/^\\+|\\+$/g, '');
-                  if (!rel || rel.includes('..') || rel.includes(':')) return [];
-                  const absPath = await resolveAuthorizedFile(activeRoots, regra.rootId, rel);
-                  const st = await fs.stat(absPath);
-                  if (!st.isFile() || st.size > 15 * 1024 * 1024) return [];
-                  const ocrPayload = await extractDocumentOcrPages(absPath, {
-                    pageStart: 1,
-                    pageEnd: 12,
-                    maxPages: 12,
-                  });
-                  return (ocrPayload.pages ?? [])
-                    .map((p) => (p.words ?? []).map((w) => String(w[0] || '')).join(' ').trim())
-                    .filter(Boolean);
-                }
-                return [];
+                const resolved = await resolveTituloPathOnSrvfiles(doc.caminhoArquivo, activeRoots);
+                if (!resolved) return [];
+                const st = await fs.stat(resolved.absPath);
+                if (!st.isFile() || st.size > 15 * 1024 * 1024) return [];
+                if (!/\.pdf$/i.test(resolved.absPath)) return [];
+                const nativeRes = await extractPdfPagesTextNative(resolved.absPath, 12).catch(() => null);
+                if (!nativeRes) return [];
+                return nativeRes.pages.map((p) => p.texto).filter(Boolean);
               };
 
               try {
@@ -1152,6 +1141,24 @@ export function startDocumentWorker(): () => void {
             const protocolos = Array.isArray(payload.protocolos) ? payload.protocolos : [];
             const atosPorProtocolo = await consultarAtosEditorWebriLoteReadOnly(protocolos);
             result = { ok: true, atosPorProtocolo, coletadoEm: new Date().toISOString() };
+          } else if (job.type === 'qualificacao_extrair_titulo_srvfiles') {
+            let payload: ExtrairTextosTituloSrvfilesParams = {};
+            try {
+              payload = JSON.parse(job.query || '{}') as ExtrairTextosTituloSrvfilesParams;
+            } catch {
+              throw new Error('Parâmetros inválidos para extração de título no SRVFILES.');
+            }
+            const hasProt =
+              payload.numeroProtocolo !== null &&
+              payload.numeroProtocolo !== undefined &&
+              String(payload.numeroProtocolo).replace(/\D+/g, '').length > 0;
+            const hasPaths =
+              Array.isArray(payload.caminhosPreferenciais) &&
+              payload.caminhosPreferenciais.length > 0;
+            if (!hasProt && !hasPaths) {
+              throw new Error('Informe numeroProtocolo ou caminhosPreferenciais para extrair o título no SRVFILES.');
+            }
+            result = await extrairTextosTituloSrvfilesReadOnly(payload, activeRoots);
           } else {
             result = await searchDocuments(activeRoots, job.query || '');
           }
