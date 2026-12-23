@@ -47,7 +47,19 @@ import {
   consultarDossieQualificacaoSiplanIaReadOnly,
   consultarPaginasOcrDocumentoSiplanIaReadOnly,
   listarFilaProcessosSiplanIaReadOnly,
+  type SiplanIaProcessoFilaItem,
+  type SiplanIaDossieCompleto,
 } from '../db/siplania-qualificacao-readonly.js';
+import {
+  getSiplaniaReadOnlyPool,
+  isSiplanIaCircuitOpen,
+  registrarFalhaConexaoSiplanIa,
+} from '../db/siplania-readonly.js';
+import {
+  consultarDossieContingenciaWebriReadOnly,
+  extractProtocoloFromContingenciaId,
+  listarFilaContingenciaWebriReadOnly,
+} from '../db/webri-contingencia-readonly.js';
 import {
   conciliarMatriculasProtocolo,
   normalizarNumeroMatriculaLv2,
@@ -877,38 +889,76 @@ export function startDocumentWorker(): () => void {
               apenasAbertos?: boolean;
               roboStatus?: string | null;
               searchProtocolo?: string | null;
+              siplaniaMode?: 'AUTO' | 'WEBRI_ONLY';
             } = {};
             try {
               payload = JSON.parse(job.query || '{}') as typeof payload;
             } catch {
               throw new Error('Parâmetros inválidos para consulta da fila de Qualificação Registral.');
             }
-            let items = await listarFilaProcessosSiplanIaReadOnly({
-              limit: payload.limit,
-              cursorId: payload.cursorId ?? null,
-              apenasAbertos: Boolean(payload.apenasAbertos),
-              roboStatus: payload.roboStatus ?? null,
-              searchProtocolo: payload.searchProtocolo ?? null,
-            });
-            // Fallback de busca reversa por número de matrícula (ex.: digitar 42212 localiza o protocolo 652771)
-            const termoBusca = String(payload.searchProtocolo ?? '').trim();
-            if (items.length === 0 && termoBusca && /^[0-9.\s]{3,9}$/.test(termoBusca)) {
-              const matNum = normalizarNumeroMatriculaLv2(termoBusca);
-              if (matNum !== null) {
-                const [protosWebri, protosSiplania] = await Promise.all([
-                  consultarProtocolosPorMatriculaWebriReadOnly(matNum).catch(() => [] as number[]),
-                  buscarProtocolosPorMatriculaSiplanIaReadOnly(matNum).catch(() => [] as number[]),
-                ]);
-                const protosEncontrados = Array.from(new Set([...protosWebri, ...protosSiplania]));
-                if (protosEncontrados.length > 0) {
+            let modoContingencia = false;
+            let motivoContingencia: string | null = null;
+            let items: SiplanIaProcessoFilaItem[] = [];
+
+            const usarContingenciaDireta =
+              payload.siplaniaMode === 'WEBRI_ONLY' || isSiplanIaCircuitOpen();
+
+            if (usarContingenciaDireta) {
+              modoContingencia = true;
+              motivoContingencia =
+                payload.siplaniaMode === 'WEBRI_ONLY'
+                  ? 'Modo contingência manual (WebRI + SRVFILES) ativado pelo administrador.'
+                  : 'Circuit Breaker do SRVSIPLANIA aberto (servidor indisponível).';
+            } else {
+              try {
+                const pgPool = await getSiplaniaReadOnlyPool();
+                if (!pgPool) {
+                  modoContingencia = true;
+                  motivoContingencia = 'Pool somente leitura do SRVSIPLANIA indisponível.';
+                } else {
                   items = await listarFilaProcessosSiplanIaReadOnly({
                     limit: payload.limit,
-                    apenasAbertos: false,
-                    protocolosPorMatricula: protosEncontrados,
+                    cursorId: payload.cursorId ?? null,
+                    apenasAbertos: Boolean(payload.apenasAbertos),
+                    roboStatus: payload.roboStatus ?? null,
+                    searchProtocolo: payload.searchProtocolo ?? null,
                   });
+                  // Fallback de busca reversa por número de matrícula (ex.: digitar 42212 localiza o protocolo 652771)
+                  const termoBusca = String(payload.searchProtocolo ?? '').trim();
+                  if (items.length === 0 && termoBusca && /^[0-9.\s]{3,9}$/.test(termoBusca)) {
+                    const matNum = normalizarNumeroMatriculaLv2(termoBusca);
+                    if (matNum !== null) {
+                      const [protosWebri, protosSiplania] = await Promise.all([
+                        consultarProtocolosPorMatriculaWebriReadOnly(matNum).catch(() => [] as number[]),
+                        buscarProtocolosPorMatriculaSiplanIaReadOnly(matNum).catch(() => [] as number[]),
+                      ]);
+                      const protosEncontrados = Array.from(new Set([...protosWebri, ...protosSiplania]));
+                      if (protosEncontrados.length > 0) {
+                        items = await listarFilaProcessosSiplanIaReadOnly({
+                          limit: payload.limit,
+                          apenasAbertos: false,
+                          protocolosPorMatricula: protosEncontrados,
+                        });
+                      }
+                    }
+                  }
                 }
+              } catch (siplaniaErr: any) {
+                registrarFalhaConexaoSiplanIa(siplaniaErr);
+                modoContingencia = true;
+                motivoContingencia = `SRVSIPLANIA indisponível (${String(siplaniaErr?.message || siplaniaErr).slice(0, 120)}).`;
               }
             }
+
+            if (modoContingencia) {
+              items = await listarFilaContingenciaWebriReadOnly({
+                limit: payload.limit,
+                cursorId: payload.cursorId ?? null,
+                apenasAbertos: Boolean(payload.apenasAbertos),
+                searchProtocolo: payload.searchProtocolo ?? null,
+              });
+            }
+
             let webriResumoPorProtocolo: Record<string, WebriResumoFilaProtocoloDTO> = {};
             try {
               const protoNums = items
@@ -945,10 +995,17 @@ export function startDocumentWorker(): () => void {
               ok: true,
               items: itemsEnriquecidos,
               webriResumoPorProtocolo,
+              modoContingencia,
+              origemFila: modoContingencia ? 'WEBRI_CONTINGENCIA' : 'SIPLANIA',
+              motivoContingencia,
               coletadoEm: new Date().toISOString(),
             };
           } else if (job.type === 'qualificacao_dossie') {
-            let payload: { recepcaoProcessoId?: number; numeroProtocolo?: string } = {};
+            let payload: {
+              recepcaoProcessoId?: number;
+              numeroProtocolo?: string;
+              siplaniaMode?: 'AUTO' | 'WEBRI_ONLY';
+            } = {};
             try {
               payload = JSON.parse(job.query || '{}') as typeof payload;
             } catch {
@@ -959,55 +1016,105 @@ export function startDocumentWorker(): () => void {
             if (!hasId && !hasProt) {
               throw new Error('Informe recepcaoProcessoId ou numeroProtocolo para consultar o dossiê.');
             }
-            const pdfTextFallbackResolver = async (doc: {
-              caminhoArquivo: string | null;
-              nomeArquivo: string | null;
-            }): Promise<string[]> => {
-              const rawPath = String(doc.caminhoArquivo || '').trim().replace(/\//g, '\\');
-              if (!rawPath || rawPath.includes('\0')) return [];
-              const regras: Array<{ regex: RegExp; rootId: string }> = [
-                { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\titulos-visualiza\\(.+)$/i, rootId: 'titulos_visualiza' },
-                { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\titulos_online\\(.+)$/i, rootId: 'titulos_online' },
-                { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\(.+)$/i, rootId: 'imagens' },
-              ];
-              for (const regra of regras) {
-                const match = regra.regex.exec(rawPath);
-                if (!match) continue;
-                const rel = match[1].replace(/^\\+|\\+$/g, '');
-                if (!rel || rel.includes('..') || rel.includes(':')) return [];
-                const absPath = await resolveAuthorizedFile(activeRoots, regra.rootId, rel);
-                const st = await fs.stat(absPath);
-                if (!st.isFile() || st.size > 15 * 1024 * 1024) return [];
-                const ocrPayload = await extractDocumentOcrPages(absPath, {
-                  pageStart: 1,
-                  pageEnd: 12,
-                  maxPages: 12,
-                });
-                return (ocrPayload.pages ?? [])
-                  .map((p) => (p.words ?? []).map((w) => String(w[0] || '')).join(' ').trim())
-                  .filter(Boolean);
-              }
-              return [];
-            };
-            const dossie = await consultarDossieQualificacaoSiplanIaReadOnly(
-              {
-                recepcaoProcessoId: hasId ? payload.recepcaoProcessoId : undefined,
-                numeroProtocolo: hasProt ? payload.numeroProtocolo : undefined,
-              },
-              null,
-              {
-                webriResolver: {
-                  consultarMatriculasProtocolo: (proto) =>
-                    consultarMatriculasProtocoloWebriReadOnly(proto),
-                  consultarMatriculasPorSql: (sqls) =>
-                    consultarMatriculasPorSqlWebriReadOnly(sqls),
-                  validarMatriculasLv2Existem: (cands) =>
-                    validarMatriculasLv2ExistemWebriReadOnly(cands),
+
+            const ehIdContingencia = hasId && extractProtocoloFromContingenciaId(payload.recepcaoProcessoId) !== null;
+            let modoContingencia = false;
+            let motivoContingencia: string | null = null;
+            let dossie: SiplanIaDossieCompleto | null = null;
+
+            if (payload.siplaniaMode === 'WEBRI_ONLY' || isSiplanIaCircuitOpen() || ehIdContingencia) {
+              modoContingencia = true;
+              motivoContingencia =
+                payload.siplaniaMode === 'WEBRI_ONLY'
+                  ? 'Modo contingência manual (WebRI + SRVFILES) ativado pelo administrador.'
+                  : ehIdContingencia
+                    ? 'Protocolo aberto diretamente em Modo Contingência (WebRI + SRVFILES).'
+                    : 'Circuit Breaker do SRVSIPLANIA aberto (servidor indisponível).';
+              dossie = await consultarDossieContingenciaWebriReadOnly(
+                {
+                  recepcaoProcessoId: hasId ? payload.recepcaoProcessoId : undefined,
+                  numeroProtocolo: hasProt ? payload.numeroProtocolo : undefined,
                 },
-                pdfTextFallbackResolver,
-              },
-            );
-            result = { ok: true, dossie, coletadoEm: new Date().toISOString() };
+                activeRoots,
+              );
+            } else {
+              const pdfTextFallbackResolver = async (doc: {
+                caminhoArquivo: string | null;
+                nomeArquivo: string | null;
+              }): Promise<string[]> => {
+                const rawPath = String(doc.caminhoArquivo || '').trim().replace(/\//g, '\\');
+                if (!rawPath || rawPath.includes('\0')) return [];
+                const regras: Array<{ regex: RegExp; rootId: string }> = [
+                  { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\titulos-visualiza\\(.+)$/i, rootId: 'titulos_visualiza' },
+                  { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\titulos_online\\(.+)$/i, rootId: 'titulos_online' },
+                  { regex: /^(?:\\\\srvfiles\\imagens\\imagens|\\\\srvfiles\\imagens|k:\\imagens)\\(.+)$/i, rootId: 'imagens' },
+                ];
+                for (const regra of regras) {
+                  const match = regra.regex.exec(rawPath);
+                  if (!match) continue;
+                  const rel = match[1].replace(/^\\+|\\+$/g, '');
+                  if (!rel || rel.includes('..') || rel.includes(':')) return [];
+                  const absPath = await resolveAuthorizedFile(activeRoots, regra.rootId, rel);
+                  const st = await fs.stat(absPath);
+                  if (!st.isFile() || st.size > 15 * 1024 * 1024) return [];
+                  const ocrPayload = await extractDocumentOcrPages(absPath, {
+                    pageStart: 1,
+                    pageEnd: 12,
+                    maxPages: 12,
+                  });
+                  return (ocrPayload.pages ?? [])
+                    .map((p) => (p.words ?? []).map((w) => String(w[0] || '')).join(' ').trim())
+                    .filter(Boolean);
+                }
+                return [];
+              };
+
+              try {
+                const pgPool = await getSiplaniaReadOnlyPool();
+                if (!pgPool) {
+                  throw new Error('Pool somente leitura do SRVSIPLANIA indisponível.');
+                }
+                dossie = await consultarDossieQualificacaoSiplanIaReadOnly(
+                  {
+                    recepcaoProcessoId: hasId ? payload.recepcaoProcessoId : undefined,
+                    numeroProtocolo: hasProt ? payload.numeroProtocolo : undefined,
+                  },
+                  null,
+                  {
+                    webriResolver: {
+                      consultarMatriculasProtocolo: (proto) =>
+                        consultarMatriculasProtocoloWebriReadOnly(proto),
+                      consultarMatriculasPorSql: (sqls) =>
+                        consultarMatriculasPorSqlWebriReadOnly(sqls),
+                      validarMatriculasLv2Existem: (cands) =>
+                        validarMatriculasLv2ExistemWebriReadOnly(cands),
+                    },
+                    pdfTextFallbackResolver,
+                  },
+                );
+              } catch (siplaniaErr: any) {
+                registrarFalhaConexaoSiplanIa(siplaniaErr);
+                if (hasProt) {
+                  modoContingencia = true;
+                  motivoContingencia = `SRVSIPLANIA indisponível (${String(siplaniaErr?.message || siplaniaErr).slice(0, 120)}).`;
+                  dossie = await consultarDossieContingenciaWebriReadOnly(
+                    { numeroProtocolo: payload.numeroProtocolo },
+                    activeRoots,
+                  );
+                } else {
+                  throw siplaniaErr;
+                }
+              }
+            }
+
+            result = {
+              ok: true,
+              dossie,
+              modoContingencia,
+              origemDossie: modoContingencia ? 'WEBRI_CONTINGENCIA' : 'SIPLANIA',
+              motivoContingencia,
+              coletadoEm: new Date().toISOString(),
+            };
           } else if (job.type === 'qualificacao_documento_ocr') {
             let payload: { recepcaoDocumentoId?: number; paginaInicial?: number; limitePaginas?: number } = {};
             try {

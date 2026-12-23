@@ -486,6 +486,11 @@ function createPoolQueryable(pool: sql.ConnectionPool): WebriContraditorioQuerya
   };
 }
 
+export async function getWebriContraditorioQueryable(): Promise<WebriContraditorioQueryable | null> {
+  const pool = await getWebriContraditorioPool();
+  return pool ? createPoolQueryable(pool) : null;
+}
+
 function sanitizeDegradacaoError(prefix: string, err: unknown): string {
   const rec = err as { number?: number; originalError?: { info?: { number?: number } }; message?: string };
   const code = rec?.number ?? rec?.originalError?.info?.number;
