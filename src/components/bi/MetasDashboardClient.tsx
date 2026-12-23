@@ -17,6 +17,15 @@ import {
   ShieldAlert, CheckCircle2, XCircle
 } from "lucide-react";
 import { ProtocoloLink } from "@/components/ui/EntityLinks";
+import {
+  DEFAULT_METAS_FILTERS,
+  formatPercentShare,
+  hasActiveMetasFilters,
+  resolveMetasCardClick,
+  summarizeMetasCardsMetrics,
+  type MetasBalcaoFilter,
+  type MetasCardId,
+} from "@/lib/bi/metas-cards";
 
 type SortField = 
   | "protocolo" 
@@ -32,7 +41,7 @@ type SortField =
   | "gargalo";
 
 type SortOrder = "asc" | "desc";
-type BalcaoFilter = "TODOS" | "SEM_REG" | "SEM_DEV";
+type BalcaoFilter = MetasBalcaoFilter;
 
 type MetasData = {
   protocolo: number;
@@ -673,19 +682,145 @@ export function MetasDashboardClient() {
     return getPhasesForRecord(record)?.topGargalo || { key: "NONE", label: "-", name: "Nenhum", dias: 0 };
   }, [getPhasesForRecord]);
 
-  // Calculate chart data & KPIs considerando as 9 transições completas (Regras 1, 2, 3, 7)
-  const { chartData, kpis, statuses, gargaloTypes } = useMemo(() => {
-    const emptyKpis = {
-      total: 0,
-      atrasados: 0,
-      entregueComAtraso: 0,
-      topGargalo: { name: "Nenhum", count: 0 }
-    };
-    if (!safeData || safeData.length === 0) return { chartData: [], kpis: emptyKpis, statuses: [], gargaloTypes: [] };
+  // Pré-classifica toda a base uma única vez para que os 6 cards, o gráfico e a tabela fiquem 100% sincronizados.
+  const { classifiedRows, statuses, gargaloTypes } = useMemo(() => {
+    const statusSet = new Set<string>();
+    const gargaloSet = new Set<string>();
 
-    let atrasados = 0;
-    let entregueComAtraso = 0;
-    
+    const rows = safeData
+      .filter((item): item is MetasData => Boolean(item))
+      .map((item) => {
+        const metaInfo = getMetasStatusAndAtraso(item);
+        const { phases, topGargalo } = getPhasesForRecord(item);
+        const balcao = getBalcaoAuditState(item);
+        if (metaInfo.badge && metaInfo.badge.text) {
+          statusSet.add(metaInfo.badge.text);
+        }
+        if (topGargalo && topGargalo.name && topGargalo.key !== "NONE") {
+          gargaloSet.add(topGargalo.name);
+        }
+        return {
+          item,
+          prot: String(getVal(item, "protocolo", "PROTOCOLO") || ""),
+          natLower: String(getVal(item, "natureza", "NATUREZA") || "").toLowerCase(),
+          status: metaInfo.status,
+          statusMeta: metaInfo.statusMeta,
+          atrasoDias: metaInfo.atrasoDias,
+          badge: metaInfo.badge,
+          badgeText: metaInfo.badge.text,
+          phases,
+          topGargalo,
+          topGargaloName: topGargalo.name,
+          topGargaloKey: topGargalo.key,
+          balcao,
+          semRegistro: balcao.semRegistro,
+          semDevolucao: balcao.semDevolucao,
+        };
+      });
+
+    return {
+      classifiedRows: rows,
+      statuses: Array.from(statusSet).sort(),
+      gargaloTypes: Array.from(gargaloSet).sort(),
+    };
+  }, [safeData, getBalcaoAuditState, getMetasStatusAndAtraso, getPhasesForRecord, getVal]);
+
+  const currentFilters = useMemo(
+    () => ({ search, statusFilter, metaFilter, gargaloFilter, balcaoFilter }),
+    [search, statusFilter, metaFilter, gargaloFilter, balcaoFilter]
+  );
+
+  const anyFilterActive = useMemo(() => hasActiveMetasFilters(currentFilters), [currentFilters]);
+
+  const searchLower = search.trim().toLowerCase();
+
+  const matchesSearch = useCallback(
+    (row: (typeof classifiedRows)[number]) =>
+      searchLower ? row.prot.includes(searchLower) || row.natLower.includes(searchLower) : true,
+    [searchLower]
+  );
+
+  const matchesStatus = useCallback(
+    (row: (typeof classifiedRows)[number]) =>
+      statusFilter !== "ALL" ? row.badgeText === statusFilter : true,
+    [statusFilter]
+  );
+
+  const matchesMeta = useCallback(
+    (row: (typeof classifiedRows)[number]) =>
+      metaFilter !== "ALL" ? row.statusMeta === metaFilter : true,
+    [metaFilter]
+  );
+
+  const matchesGargalo = useCallback(
+    (row: (typeof classifiedRows)[number]) =>
+      gargaloFilter !== "ALL" ? row.topGargaloName === gargaloFilter : true,
+    [gargaloFilter]
+  );
+
+  const matchesBalcao = useCallback(
+    (row: (typeof classifiedRows)[number]) =>
+      balcaoFilter === "SEM_REG"
+        ? row.semRegistro
+        : balcaoFilter === "SEM_DEV"
+          ? row.semDevolucao
+          : true,
+    [balcaoFilter]
+  );
+
+  const globalMetrics = useMemo(
+    () => summarizeMetasCardsMetrics(classifiedRows),
+    [classifiedRows]
+  );
+
+  const rowsWithoutMeta = useMemo(
+    () =>
+      classifiedRows.filter(
+        (r) => matchesSearch(r) && matchesGargalo(r) && matchesBalcao(r)
+      ),
+    [classifiedRows, matchesBalcao, matchesGargalo, matchesSearch]
+  );
+
+  const rowsWithoutBalcao = useMemo(
+    () =>
+      classifiedRows.filter(
+        (r) => matchesSearch(r) && matchesStatus(r) && matchesMeta(r) && matchesGargalo(r)
+      ),
+    [classifiedRows, matchesGargalo, matchesMeta, matchesSearch, matchesStatus]
+  );
+
+  const chartSourceRows = useMemo(
+    () =>
+      classifiedRows.filter(
+        (r) => matchesSearch(r) && matchesStatus(r) && matchesMeta(r) && matchesBalcao(r)
+      ),
+    [classifiedRows, matchesBalcao, matchesMeta, matchesSearch, matchesStatus]
+  );
+
+  const filteredRows = useMemo(
+    () => chartSourceRows.filter((r) => matchesGargalo(r)),
+    [chartSourceRows, matchesGargalo]
+  );
+
+  const dynamicMetrics = useMemo(
+    () => summarizeMetasCardsMetrics(filteredRows),
+    [filteredRows]
+  );
+
+  const countsForMetaSwitch = useMemo(() => {
+    const m = summarizeMetasCardsMetrics(rowsWithoutMeta);
+    return { atrasados: m.atrasados, entregueComAtraso: m.entregueComAtraso };
+  }, [rowsWithoutMeta]);
+
+  const countsForBalcaoSwitch = useMemo(() => {
+    const m = summarizeMetasCardsMetrics(rowsWithoutBalcao);
+    return { semRegistro: m.semRegistro, semDevolucao: m.semDevolucao };
+  }, [rowsWithoutBalcao]);
+
+  // Gráfico dinâmico considerando o recorte atual (sem filtrar por gargalo para manter as 9 barras clicáveis)
+  const chartData = useMemo(() => {
+    if (chartSourceRows.length === 0) return [];
+
     const phaseSums: Record<string, { sum: number; count: number }> = {
       D1_D1E: { sum: 0, count: 0 },
       D1E_D2: { sum: 0, count: 0 },
@@ -698,46 +833,13 @@ export function MetasDashboardClient() {
       D9C_D10: { sum: 0, count: 0 },
     };
 
-    const statusSet = new Set<string>();
-    const gargaloSet = new Set<string>();
-    const gargaloCounts: Record<string, number> = {};
-
-    safeData.forEach(item => {
-      if (!item) return;
-      const { status, statusMeta, badge } = getMetasStatusAndAtraso(item);
-      if (badge && badge.text) {
-        statusSet.add(badge.text);
-      }
-
-      if (statusMeta === "ATRASADO - PENDENTE" || status === "Atrasado") {
-        atrasados++;
-      } else if (statusMeta === "META ESTOURADA" || status === "Entregue com Atraso") {
-        entregueComAtraso++;
-      }
-
-      const { phases, topGargalo } = getPhasesForRecord(item);
-      if (topGargalo && topGargalo.name && topGargalo.key !== "NONE") {
-        gargaloSet.add(topGargalo.name);
-        gargaloCounts[topGargalo.name] = (gargaloCounts[topGargalo.name] || 0) + 1;
-      }
-
-      (phases || []).forEach(p => {
-        if (p && p.dias !== null && p.dias !== undefined) {
-          if (phaseSums[p.key]) {
-            phaseSums[p.key].sum += Math.max(0, p.dias);
-            phaseSums[p.key].count++;
-          }
+    chartSourceRows.forEach((row) => {
+      (row.phases || []).forEach((p) => {
+        if (p && p.dias !== null && p.dias !== undefined && phaseSums[p.key]) {
+          phaseSums[p.key].sum += Math.max(0, p.dias);
+          phaseSums[p.key].count++;
         }
       });
-    });
-
-    let topGargaloName = "Nenhum";
-    let topGargaloCount = 0;
-    Object.entries(gargaloCounts).forEach(([name, count]) => {
-      if (count > topGargaloCount) {
-        topGargaloName = name;
-        topGargaloCount = count;
-      }
     });
 
     const chartBase = [
@@ -760,60 +862,85 @@ export function MetasDashboardClient() {
       };
     });
 
-    const officialChartBase = chartBase.filter(i => i.official);
-    const bottleneck = officialChartBase.reduce((prev, curr) => (
-      curr.dias > prev.dias ? curr : prev
-    ), officialChartBase[0] || chartBase[0]);
-    
+    const officialChartBase = chartBase.filter((i) => i.official);
+    const bottleneck = officialChartBase.reduce(
+      (prev, curr) => (curr.dias > prev.dias ? curr : prev),
+      officialChartBase[0] || chartBase[0]
+    );
+
     const attentionThreshold = bottleneck ? bottleneck.dias * 0.5 : 0;
     const chart: PhaseChartDatum[] = chartBase.map((item) => ({
       ...item,
       isBottleneck: item.official && bottleneck && item.key === bottleneck.key && bottleneck.dias > 0,
-      status: item.official && bottleneck && item.key === bottleneck.key && bottleneck.dias > 0
-        ? "Principal gargalo"
-        : item.official && item.dias >= attentionThreshold && item.dias > 0
-          ? "Atenção"
-          : "Fluxo regular",
+      status:
+        item.official && bottleneck && item.key === bottleneck.key && bottleneck.dias > 0
+          ? "Principal gargalo"
+          : item.official && item.dias >= attentionThreshold && item.dias > 0
+            ? "Atenção"
+            : "Fluxo regular",
     }));
 
-    return {
-      chartData: chart,
-      kpis: {
-        total: safeData.length,
-        atrasados,
-        entregueComAtraso,
-        topGargalo: { name: topGargaloName, count: topGargaloCount }
-      },
-      statuses: Array.from(statusSet).sort(),
-      gargaloTypes: Array.from(gargaloSet).sort(),
-    };
-  }, [safeData, getMetasStatusAndAtraso, getPhasesForRecord]);
+    return chart;
+  }, [chartSourceRows]);
 
-  const chartBottleneck = useMemo(() => (
-    chartData.find((item) => item.isBottleneck) || null
-  ), [chartData]);
+  const chartBottleneck = useMemo(
+    () => chartData.find((item) => item.isBottleneck) || null,
+    [chartData]
+  );
 
-  const balcaoAudit = useMemo(() => safeData.reduce((counts, item) => {
-    if (!item) return counts;
-    const audit = getBalcaoAuditState(item);
-    if (audit.semRegistro) counts.semRegistro++;
-    if (audit.semDevolucao) counts.semDevolucao++;
-    return counts;
-  }, { semRegistro: 0, semDevolucao: 0 }), [safeData, getBalcaoAuditState]);
+  const displayedTopGargalo = useMemo(
+    () =>
+      dynamicMetrics.topGargalo.name !== "Nenhum"
+        ? dynamicMetrics.topGargalo
+        : globalMetrics.topGargalo,
+    [dynamicMetrics.topGargalo, globalMetrics.topGargalo]
+  );
 
-  const handleBalcaoFilter = (filter: Exclude<BalcaoFilter, "TODOS">) => {
-    const nextFilter = balcaoFilter === filter ? "TODOS" : filter;
-    setBalcaoFilter(nextFilter);
+  const applyFilters = useCallback((next: typeof DEFAULT_METAS_FILTERS) => {
+    setSearch(next.search);
+    setStatusFilter(next.statusFilter);
+    setMetaFilter(next.metaFilter);
+    setGargaloFilter(next.gargaloFilter);
+    setBalcaoFilter(next.balcaoFilter);
+  }, []);
 
-    const count = filter === "SEM_REG" ? balcaoAudit.semRegistro : balcaoAudit.semDevolucao;
-    if (nextFilter === "TODOS") {
-      toast.info("Filtro de auditoria do balcão removido.");
-    } else {
-      const label = filter === "SEM_REG" ? "BALCÃO REGISTRADO (ID 76)" : "BALCÃO DEVOLVIDO (ID 75)";
-      toast.info(`Mostrando ${count.toLocaleString("pt-BR")} protocolos sem ${label}`);
-      window.setTimeout(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-    }
-  };
+  const handleCardClick = useCallback(
+    (cardId: MetasCardId) => {
+      const resolution = resolveMetasCardClick(cardId, currentFilters, {
+        activeTopGargaloName: dynamicMetrics.topGargalo.name,
+        globalTopGargaloName: globalMetrics.topGargalo.name,
+        countsForMetaSwitch,
+        countsForBalcaoSwitch,
+        globalCounts: {
+          atrasados: globalMetrics.atrasados,
+          entregueComAtraso: globalMetrics.entregueComAtraso,
+          semRegistro: globalMetrics.semRegistro,
+          semDevolucao: globalMetrics.semDevolucao,
+        },
+      });
+      applyFilters(resolution.nextFilters);
+      toast.info(resolution.message);
+      if (resolution.shouldScrollToTable) {
+        window.setTimeout(
+          () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+          50
+        );
+      }
+    },
+    [
+      applyFilters,
+      countsForBalcaoSwitch,
+      countsForMetaSwitch,
+      currentFilters,
+      dynamicMetrics.topGargalo.name,
+      globalMetrics,
+    ]
+  );
+
+  const handleResetAllFilters = useCallback(() => {
+    applyFilters(DEFAULT_METAS_FILTERS);
+    toast.info("Filtros limpos: exibindo todos os protocolos em esteira.");
+  }, [applyFilters]);
 
   const handleChartClick = (phaseName: string) => {
     if (!phaseName) return;
@@ -827,83 +954,60 @@ export function MetasDashboardClient() {
     }
   };
 
-  // Filtering & Sorting
+  // Sorting sobre a base já filtrada
   const filteredData = useMemo(() => {
-    const filtered = safeData.filter(item => {
-      if (!item) return false;
-      const prot = String(getVal(item, "protocolo", "PROTOCOLO") || "");
-      const nat = String(getVal(item, "natureza", "NATUREZA") || "").toLowerCase();
-      const { badge, statusMeta } = getMetasStatusAndAtraso(item);
-      
-      const searchLower = search.toLowerCase();
-      const matchSearch = search ? (prot.includes(search) || nat.includes(searchLower)) : true;
-      const matchStatus = statusFilter !== "ALL" ? badge.text === statusFilter : true;
-      const matchMeta = metaFilter !== "ALL"
-        ? (statusMeta === metaFilter || String(getVal(item, "statusMeta", "STATUS_META") || "").toUpperCase() === metaFilter)
-        : true;
-      const matchGargalo = gargaloFilter !== "ALL" ? getGargaloForRecord(item).name === gargaloFilter : true;
-      const audit = getBalcaoAuditState(item);
-      const matchBalcao = balcaoFilter === "SEM_REG"
-        ? audit.semRegistro
-        : balcaoFilter === "SEM_DEV"
-          ? audit.semDevolucao
-          : true;
-      
-      return matchSearch && matchStatus && matchMeta && matchGargalo && matchBalcao;
-    });
-
-    return [...filtered].sort((a, b) => {
+    const sorted = [...filteredRows].sort((a, b) => {
       let valA: unknown = null;
       let valB: unknown = null;
 
       switch (sortField) {
         case "protocolo":
-          valA = Number(getVal(a, "protocolo", "PROTOCOLO")) || 0;
-          valB = Number(getVal(b, "protocolo", "PROTOCOLO")) || 0;
+          valA = Number(getVal(a.item, "protocolo", "PROTOCOLO")) || 0;
+          valB = Number(getVal(b.item, "protocolo", "PROTOCOLO")) || 0;
           break;
         case "natureza":
-          valA = getVal(a, "natureza", "NATUREZA") || "";
-          valB = getVal(b, "natureza", "NATUREZA") || "";
+          valA = getVal(a.item, "natureza", "NATUREZA") || "";
+          valB = getVal(b.item, "natureza", "NATUREZA") || "";
           break;
         case "atraso":
-          valA = getMetasStatusAndAtraso(a).atrasoDias;
-          valB = getMetasStatusAndAtraso(b).atrasoDias;
+          valA = a.atrasoDias;
+          valB = b.atrasoDias;
           break;
         case "status":
-          valA = getMetasStatusAndAtraso(a).badge.text;
-          valB = getMetasStatusAndAtraso(b).badge.text;
+          valA = a.badgeText;
+          valB = b.badgeText;
           break;
         case "gargalo":
-          valA = getGargaloForRecord(a).name;
-          valB = getGargaloForRecord(b).name;
+          valA = a.topGargaloName;
+          valB = b.topGargaloName;
           break;
         case "d1Protocolo":
-          valA = getVal(a, "d1Protocolo", "D1_PROTOCOLO", "DATA_APRESENTADO");
-          valB = getVal(b, "d1Protocolo", "D1_PROTOCOLO", "DATA_APRESENTADO");
+          valA = getVal(a.item, "d1Protocolo", "D1_PROTOCOLO", "DATA_APRESENTADO");
+          valB = getVal(b.item, "d1Protocolo", "D1_PROTOCOLO", "DATA_APRESENTADO");
           break;
         case "d3Extrato":
-          valA = getVal(a, "d3Extrato", "D3_EXTRATO");
-          valB = getVal(b, "d3Extrato", "D3_EXTRATO");
+          valA = getVal(a.item, "d3Extrato", "D3_EXTRATO");
+          valB = getVal(b.item, "d3Extrato", "D3_EXTRATO");
           break;
         case "d4Qualificacao":
-          valA = getVal(a, "d4Qualificacao", "D4_QUALIFICACAO");
-          valB = getVal(b, "d4Qualificacao", "D4_QUALIFICACAO");
+          valA = getVal(a.item, "d4Qualificacao", "D4_QUALIFICACAO");
+          valB = getVal(b.item, "d4Qualificacao", "D4_QUALIFICACAO");
           break;
         case "d5Calculo":
-          valA = getVal(a, "d5Calculo", "D5_CALCULO");
-          valB = getVal(b, "d5Calculo", "D5_CALCULO");
+          valA = getVal(a.item, "d5Calculo", "D5_CALCULO");
+          valB = getVal(b.item, "d5Calculo", "D5_CALCULO");
           break;
         case "d8Impressao":
-          valA = getVal(a, "d8Impressao", "D8_IMPRESSAO");
-          valB = getVal(b, "d8Impressao", "D8_IMPRESSAO");
+          valA = getVal(a.item, "d8Impressao", "D8_IMPRESSAO");
+          valB = getVal(b.item, "d8Impressao", "D8_IMPRESSAO");
           break;
         case "d10Entrega":
-          valA = getVal(a, "d10Entrega", "D10_ENTREGA");
-          valB = getVal(b, "d10Entrega", "D10_ENTREGA");
+          valA = getVal(a.item, "d10Entrega", "D10_ENTREGA");
+          valB = getVal(b.item, "d10Entrega", "D10_ENTREGA");
           break;
         default:
-          valA = getVal(a, sortField);
-          valB = getVal(b, sortField);
+          valA = getVal(a.item, sortField);
+          valB = getVal(b.item, sortField);
       }
 
       if (valA === valB) return 0;
@@ -919,7 +1023,9 @@ export function MetasDashboardClient() {
 
       return sortOrder === "asc" ? res : -res;
     });
-  }, [safeData, search, statusFilter, metaFilter, gargaloFilter, balcaoFilter, sortField, sortOrder, getBalcaoAuditState, getGargaloForRecord, getMetasStatusAndAtraso, getVal]);
+
+    return sorted.map((r) => r.item);
+  }, [filteredRows, sortField, sortOrder, getVal]);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -1014,69 +1120,159 @@ export function MetasDashboardClient() {
   return (
     <div className="space-y-6">
       
-      {/* KPIs */}
+      {/* 06 Cards Clicáveis e Dinâmicos (4 KPIs + 2 Auditoria de Balcão) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="relative flex flex-col justify-between overflow-hidden rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-5 shadow-sm backdrop-blur-xl transition-all hover:border-slate-300 dark:hover:border-white/20">
-          <div>
-            <p className="mb-1 flex items-center gap-2 text-xs sm:text-[13px] font-bold uppercase tracking-wider text-slate-700 dark:text-white/80">
+        {/* Card 1: TOTAL */}
+        <button
+          type="button"
+          onClick={() => handleCardClick("TOTAL")}
+          aria-pressed={!anyFilterActive}
+          className={`group relative flex flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm backdrop-blur-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            anyFilterActive
+              ? "border-cyan-500/60 bg-cyan-500/[0.06] dark:bg-[#0B1020]/90 ring-1 ring-cyan-500/30 hover:border-cyan-400"
+              : "border-slate-200 dark:border-white/20 bg-white/95 dark:bg-[#0B1020]/90 hover:border-cyan-400/70 dark:hover:border-cyan-400/50 hover:shadow-md"
+          }`}
+        >
+          <div className="flex w-full items-start justify-between gap-2">
+            <p className="mb-1 flex items-center gap-2 text-xs sm:text-[13px] font-bold uppercase tracking-wider text-slate-700 dark:text-white/85">
               <Target className="w-4 h-4 text-cyan-600 dark:text-cyan-300" /> TOTAL
             </p>
-            <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              {kpis?.total ? kpis.total.toLocaleString("pt-BR") : 0}
-            </h3>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
+                anyFilterActive
+                  ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200"
+                  : "border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/[0.05] text-slate-500 dark:text-white/60"
+              }`}
+            >
+              {anyFilterActive ? "Filtrado" : "Base completa"}
+            </span>
           </div>
-          <p className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-gray-300 mt-2">Protocolos em esteira</p>
-        </div>
+          <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">
+            {dynamicMetrics.total.toLocaleString("pt-BR")}
+          </h3>
+          <p className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-gray-300 mt-2">
+            {anyFilterActive
+              ? `de ${globalMetrics.total.toLocaleString("pt-BR")} em esteira · Clique para ver todos`
+              : "Protocolos em esteira"}
+          </p>
+        </button>
 
-        <div className="relative flex flex-col justify-between overflow-hidden rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-5 shadow-sm backdrop-blur-xl transition-all hover:border-slate-300 dark:hover:border-white/20">
-          <div>
+        {/* Card 2: ATRASADOS */}
+        <button
+          type="button"
+          onClick={() => handleCardClick("ATRASADOS")}
+          aria-pressed={metaFilter === "ATRASADO - PENDENTE"}
+          className={`group relative flex flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm backdrop-blur-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
+            metaFilter === "ATRASADO - PENDENTE"
+              ? "border-rose-500/70 bg-rose-500/[0.09] dark:bg-rose-500/[0.12] ring-2 ring-rose-500/40 shadow-md"
+              : "border-slate-200 dark:border-white/20 bg-white/95 dark:bg-[#0B1020]/90 hover:border-rose-400/70 dark:hover:border-rose-400/50 hover:shadow-md"
+          }`}
+        >
+          <div className="flex w-full items-start justify-between gap-2">
             <p className="mb-1 flex items-center gap-2 text-xs sm:text-[13px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-300">
               <AlertCircle className="w-4 h-4" /> ATRASADOS
             </p>
-            <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              {kpis?.atrasados ? kpis.atrasados.toLocaleString("pt-BR") : 0}
-            </h3>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
+                metaFilter === "ATRASADO - PENDENTE"
+                  ? "border-rose-500/50 bg-rose-500/20 text-rose-700 dark:text-rose-100"
+                  : "border-rose-200/80 dark:border-rose-400/20 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-200"
+              }`}
+            >
+              {metaFilter === "ATRASADO - PENDENTE"
+                ? "Filtro ativo"
+                : formatPercentShare(dynamicMetrics.atrasados, dynamicMetrics.total)}
+            </span>
           </div>
-          <p className="text-xs sm:text-[13px] font-medium text-rose-600/90 dark:text-rose-300/80 mt-2">Prazo legal excedido</p>
-        </div>
+          <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">
+            {dynamicMetrics.atrasados.toLocaleString("pt-BR")}
+          </h3>
+          <p className="text-xs sm:text-[13px] font-medium text-rose-600/90 dark:text-rose-300/85 mt-2">
+            Prazo legal excedido
+            {anyFilterActive && dynamicMetrics.atrasados !== globalMetrics.atrasados
+              ? ` (${globalMetrics.atrasados.toLocaleString("pt-BR")} no total)`
+              : ""}
+          </p>
+        </button>
 
-        <div className="relative flex flex-col justify-between overflow-hidden rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-5 shadow-sm backdrop-blur-xl transition-all hover:border-slate-300 dark:hover:border-white/20">
-          <div>
+        {/* Card 3: ENTREGUE COM ATRASO */}
+        <button
+          type="button"
+          onClick={() => handleCardClick("ENTREGUE_COM_ATRASO")}
+          aria-pressed={metaFilter === "META ESTOURADA"}
+          className={`group relative flex flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm backdrop-blur-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+            metaFilter === "META ESTOURADA"
+              ? "border-emerald-500/70 bg-emerald-500/[0.09] dark:bg-emerald-500/[0.12] ring-2 ring-emerald-500/40 shadow-md"
+              : "border-slate-200 dark:border-white/20 bg-white/95 dark:bg-[#0B1020]/90 hover:border-emerald-400/70 dark:hover:border-emerald-400/50 hover:shadow-md"
+          }`}
+        >
+          <div className="flex w-full items-start justify-between gap-2">
             <p className="mb-1 flex items-center gap-2 text-xs sm:text-[13px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
               <Clock className="w-4 h-4" /> ENTREGUE COM ATRASO
             </p>
-            <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              {kpis?.entregueComAtraso ? kpis.entregueComAtraso.toLocaleString("pt-BR") : 0}
-            </h3>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
+                metaFilter === "META ESTOURADA"
+                  ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-700 dark:text-emerald-100"
+                  : "border-emerald-200/80 dark:border-emerald-400/20 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-200"
+              }`}
+            >
+              {metaFilter === "META ESTOURADA"
+                ? "Filtro ativo"
+                : formatPercentShare(dynamicMetrics.entregueComAtraso, dynamicMetrics.total)}
+            </span>
           </div>
-          <p className="text-xs sm:text-[13px] font-medium text-emerald-600/90 dark:text-emerald-300/80 mt-2">Concluídos fora do prazo</p>
-        </div>
+          <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">
+            {dynamicMetrics.entregueComAtraso.toLocaleString("pt-BR")}
+          </h3>
+          <p className="text-xs sm:text-[13px] font-medium text-emerald-700/90 dark:text-emerald-300/85 mt-2">
+            Concluídos fora do prazo
+            {anyFilterActive && dynamicMetrics.entregueComAtraso !== globalMetrics.entregueComAtraso
+              ? ` (${globalMetrics.entregueComAtraso.toLocaleString("pt-BR")} no total)`
+              : ""}
+          </p>
+        </button>
 
-        <div className="relative flex flex-col justify-between overflow-hidden rounded-[28px] border border-white/20 bg-[#0B1020]/90 p-5 shadow-sm backdrop-blur-xl transition-all hover:border-slate-300 dark:hover:border-white/20">
-          <div>
+        {/* Card 4: GARGALO MAIS FREQUENTE */}
+        <button
+          type="button"
+          onClick={() => handleCardClick("GARGALO_FREQUENTE")}
+          aria-pressed={gargaloFilter !== "ALL" && gargaloFilter === displayedTopGargalo.name}
+          className={`group relative flex flex-col justify-between overflow-hidden rounded-[28px] border p-5 text-left shadow-sm backdrop-blur-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+            gargaloFilter !== "ALL" && gargaloFilter === displayedTopGargalo.name
+              ? "border-amber-500/70 bg-amber-500/[0.09] dark:bg-amber-500/[0.12] ring-2 ring-amber-500/40 shadow-md"
+              : "border-slate-200 dark:border-white/20 bg-white/95 dark:bg-[#0B1020]/90 hover:border-amber-400/70 dark:hover:border-amber-400/50 hover:shadow-md"
+          }`}
+        >
+          <div className="flex w-full items-start justify-between gap-2">
             <p className="mb-1 flex items-center gap-2 text-xs sm:text-[13px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300" title="Fase com maior volume de protocolos retidos">
               <TrendingUp className="w-4 h-4" /> GARGALO MAIS FREQUENTE
             </p>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mt-2 leading-snug line-clamp-2" title={kpis?.topGargalo?.name}>
-              {kpis?.topGargalo?.name ? kpis.topGargalo.name.replace(" -> ", " → ") : "-"}
-            </h3>
+            {gargaloFilter !== "ALL" && gargaloFilter === displayedTopGargalo.name && (
+              <span className="shrink-0 rounded-full border border-amber-500/50 bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-100">
+                Filtro ativo
+              </span>
+            )}
           </div>
+          <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mt-2 leading-snug line-clamp-2" title={displayedTopGargalo.name}>
+            {displayedTopGargalo.name ? displayedTopGargalo.name.replace(" -> ", " → ") : "-"}
+          </h3>
           <p className="text-xs sm:text-[13px] text-amber-700/90 dark:text-amber-300/90 font-medium mt-2">
-            Afeta <strong className="font-bold">{kpis?.topGargalo?.count?.toLocaleString("pt-BR") || 0} protocolos</strong> (volume)
+            Afeta <strong className="font-bold tabular-nums">{displayedTopGargalo.count.toLocaleString("pt-BR")} protocolos</strong> ({formatPercentShare(displayedTopGargalo.count, dynamicMetrics.total || globalMetrics.total)})
           </p>
-        </div>
+        </button>
       </div>
 
-      {/* Gráfico de Média de Dias por Fase (9 Transições) */}
+      {/* Cards 5 e 6: Auditoria de Balcão (ID 76 e ID 75) */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <button
           type="button"
-          onClick={() => handleBalcaoFilter("SEM_REG")}
+          onClick={() => handleCardClick("SEM_BALCAO_REGISTRADO")}
           aria-pressed={balcaoFilter === "SEM_REG"}
-          className={`min-h-[104px] w-full rounded-[28px] border p-4 text-left transition-all shadow-sm backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+          className={`min-h-[104px] w-full rounded-[28px] border p-4 text-left transition-all cursor-pointer shadow-sm backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
             balcaoFilter === "SEM_REG"
-              ? "border-amber-400/60 bg-amber-500/10 dark:bg-[#0B1020]/80"
-              : "border-white/20 bg-[#0B1020]/90 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50 dark:hover:bg-[#0B1020]/80"
+              ? "border-amber-500/70 bg-amber-500/[0.1] dark:bg-amber-500/[0.12] ring-2 ring-amber-500/40 shadow-md"
+              : "border-slate-200 dark:border-white/20 bg-white/95 dark:bg-[#0B1020]/90 hover:border-amber-400/70 dark:hover:border-amber-400/50 hover:shadow-md"
           }`}
         >
           <div className="flex items-center justify-between gap-4">
@@ -1088,12 +1284,22 @@ export function MetasDashboardClient() {
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">Sem Balcão Registrado</p>
                   <span className="rounded border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-200">ID 76</span>
+                  {balcaoFilter === "SEM_REG" && (
+                    <span className="rounded-full border border-amber-500/50 bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-100">
+                      Filtro ativo
+                    </span>
+                  )}
                 </div>
-                <p className="mt-1 text-xs sm:text-[13px] font-medium text-slate-600 dark:text-gray-300">Protocolos atrasados e impressos sem baixa</p>
+                <p className="mt-1 text-xs sm:text-[13px] font-medium text-slate-600 dark:text-gray-300">
+                  Protocolos atrasados e impressos sem baixa
+                  {anyFilterActive && dynamicMetrics.semRegistro !== globalMetrics.semRegistro
+                    ? ` (${globalMetrics.semRegistro.toLocaleString("pt-BR")} no total)`
+                    : ""}
+                </p>
               </div>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-3xl font-bold text-slate-900 dark:text-amber-100">{balcaoAudit.semRegistro.toLocaleString("pt-BR")}</p>
+              <p className="text-3xl font-bold text-slate-900 dark:text-amber-100 tabular-nums">{dynamicMetrics.semRegistro.toLocaleString("pt-BR")}</p>
               <p className="mt-1 text-xs font-semibold text-amber-600 dark:text-amber-300/80">protocolos</p>
             </div>
           </div>
@@ -1101,12 +1307,12 @@ export function MetasDashboardClient() {
 
         <button
           type="button"
-          onClick={() => handleBalcaoFilter("SEM_DEV")}
+          onClick={() => handleCardClick("SEM_BALCAO_DEVOLVIDO")}
           aria-pressed={balcaoFilter === "SEM_DEV"}
-          className={`min-h-[104px] w-full rounded-[28px] border p-4 text-left transition-all shadow-sm backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
+          className={`min-h-[104px] w-full rounded-[28px] border p-4 text-left transition-all cursor-pointer shadow-sm backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
             balcaoFilter === "SEM_DEV"
-              ? "border-rose-400/60 bg-rose-500/10 dark:bg-[#0B1020]/80"
-              : "border-white/20 bg-[#0B1020]/90 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50 dark:hover:bg-[#0B1020]/80"
+              ? "border-rose-500/70 bg-rose-500/[0.1] dark:bg-rose-500/[0.12] ring-2 ring-rose-500/40 shadow-md"
+              : "border-slate-200 dark:border-white/20 bg-white/95 dark:bg-[#0B1020]/90 hover:border-rose-400/70 dark:hover:border-rose-400/50 hover:shadow-md"
           }`}
         >
           <div className="flex items-center justify-between gap-4">
@@ -1118,12 +1324,22 @@ export function MetasDashboardClient() {
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-bold uppercase tracking-wider text-rose-600 dark:text-rose-300">Sem Balcão Devolvido</p>
                   <span className="rounded border border-rose-400/30 bg-rose-400/10 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-200">ID 75</span>
+                  {balcaoFilter === "SEM_DEV" && (
+                    <span className="rounded-full border border-rose-500/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-100">
+                      Filtro ativo
+                    </span>
+                  )}
                 </div>
-                <p className="mt-1 text-xs sm:text-[13px] font-medium text-slate-600 dark:text-gray-300">Registrados e atrasados sem baixa de retirada</p>
+                <p className="mt-1 text-xs sm:text-[13px] font-medium text-slate-600 dark:text-gray-300">
+                  Registrados e atrasados sem baixa de retirada
+                  {anyFilterActive && dynamicMetrics.semDevolucao !== globalMetrics.semDevolucao
+                    ? ` (${globalMetrics.semDevolucao.toLocaleString("pt-BR")} no total)`
+                    : ""}
+                </p>
               </div>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-3xl font-bold text-slate-900 dark:text-rose-100">{balcaoAudit.semDevolucao.toLocaleString("pt-BR")}</p>
+              <p className="text-3xl font-bold text-slate-900 dark:text-rose-100 tabular-nums">{dynamicMetrics.semDevolucao.toLocaleString("pt-BR")}</p>
               <p className="mt-1 text-xs font-semibold text-rose-600 dark:text-rose-300/80">protocolos</p>
             </div>
           </div>
@@ -1218,7 +1434,7 @@ export function MetasDashboardClient() {
                   cursor={{ fill: "rgba(148,163,184,0.06)", radius: 8 }}
                   content={(
                     <PremiumChartTooltip
-                      totalProtocols={kpis?.total || 0}
+                      totalProtocols={chartSourceRows.length}
                       selectedPhase={gargaloFilter}
                     />
                   )}
@@ -1268,14 +1484,82 @@ export function MetasDashboardClient() {
           </div>
 
           <div className="flex flex-wrap gap-3 items-center">
+            {search.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-white/20 bg-slate-100 dark:bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-white transition-colors hover:bg-slate-200 dark:hover:bg-white/[0.14]"
+              >
+                Busca: &quot;{search.trim()}&quot;
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+
+            {metaFilter !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => setMetaFilter("ALL")}
+                className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  metaFilter === "ATRASADO - PENDENTE"
+                    ? "border-rose-400/40 bg-rose-500/12 text-rose-700 dark:text-rose-200 hover:bg-rose-500/20"
+                    : metaFilter === "META ESTOURADA"
+                      ? "border-emerald-400/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-200 hover:bg-emerald-500/20"
+                      : "border-cyan-400/40 bg-cyan-500/12 text-cyan-700 dark:text-cyan-200 hover:bg-cyan-500/20"
+                }`}
+              >
+                {metaFilter === "ATRASADO - PENDENTE"
+                  ? "Atrasados"
+                  : metaFilter === "META ESTOURADA"
+                    ? "Entregue com atraso"
+                    : metaFilter}
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+
+            {statusFilter !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter("ALL")}
+                className="flex items-center gap-1.5 rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-700 dark:text-cyan-200 transition-colors hover:bg-cyan-500/20"
+              >
+                Status: {statusFilter}
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+
+            {gargaloFilter !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => setGargaloFilter("ALL")}
+                className="flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/12 px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-500/20"
+              >
+                Gargalo: {gargaloFilter.replace(" -> ", " → ")}
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+
             {balcaoFilter !== "TODOS" && (
               <button
                 type="button"
                 onClick={() => setBalcaoFilter("TODOS")}
-                className="flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-200 transition-colors hover:bg-amber-400/20"
+                className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  balcaoFilter === "SEM_REG"
+                    ? "border-amber-400/40 bg-amber-400/12 text-amber-800 dark:text-amber-200 hover:bg-amber-400/20"
+                    : "border-rose-400/40 bg-rose-400/12 text-rose-700 dark:text-rose-200 hover:bg-rose-400/20"
+                }`}
               >
                 {balcaoFilter === "SEM_REG" ? "Sem registro ID 76" : "Sem devolução ID 75"}
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+
+            {anyFilterActive && (
+              <button
+                type="button"
+                onClick={handleResetAllFilters}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-white/20 bg-white dark:bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-white/90 transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.12] cursor-pointer"
+              >
+                Limpar filtros
               </button>
             )}
 
