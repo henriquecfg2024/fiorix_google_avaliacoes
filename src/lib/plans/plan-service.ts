@@ -197,6 +197,15 @@ export function getStaticRolePermissions(role: string, moduleId: string): Set<Mo
   if (moduleId.startsWith('qualificacao.')) {
     return getQualificacaoStaticActions(normalizedRole, moduleId, mod.supportedActions);
   }
+  // Certidões, Gestão Documental & ONR (REURB / Mapa Registral): menor privilégio e leitura para VISITANTE
+  if (
+    moduleId === 'cartorio_virtual.gestao' ||
+    moduleId === 'documental.gestao' ||
+    moduleId === 'reurb.central' ||
+    moduleId === 'mapa_registral.central'
+  ) {
+    return getAcervoOnrStaticActions(normalizedRole, moduleId, mod.supportedActions);
+  }
   // MASTER possui acesso total irrestrito a todas as ações suportadas
   if (normalizedRole === 'MASTER') {
     mod.supportedActions.forEach((a) => actions.add(a));
@@ -401,6 +410,56 @@ function getQualificacaoStaticActions(
     ) {
       add('view');
     }
+    return actions;
+  }
+
+  return actions;
+}
+
+/**
+ * Matriz estática de Certidões, Gestão Documental e Centrais ONR (REURB / Mapa Registral).
+ * - RH, FINANCEIRO e papéis desconhecidos: nenhuma ação (menor privilégio / LGPD).
+ * - VISITANTE e CONSULTA: estritamente somente leitura (`view`).
+ * - MASTER: todas as ações suportadas (inclui `delete`/`admin` no Mapa Registral).
+ */
+function getAcervoOnrStaticActions(
+  role: string,
+  _moduleId: string,
+  supported: ModuleAction[]
+): Set<ModuleAction> {
+  const actions = new Set<ModuleAction>();
+  const add = (a: ModuleAction) => {
+    if (supported.includes(a)) actions.add(a);
+  };
+
+  if (role === 'RH' || role === 'FINANCEIRO') {
+    return actions;
+  }
+
+  if (role === 'VISITANTE' || role === 'CONSULTA') {
+    add('view');
+    return actions;
+  }
+
+  if (role === 'MASTER') {
+    supported.forEach((a) => actions.add(a));
+    return actions;
+  }
+
+  if (role === 'ADMIN' || role === 'SUBSTITUTO' || role === 'GESTOR') {
+    add('view');
+    add('create');
+    add('edit');
+    add('approve');
+    add('export');
+    return actions;
+  }
+
+  if (role === 'USER' || role === 'COLABORADOR') {
+    add('view');
+    add('create');
+    add('edit');
+    add('export');
     return actions;
   }
 

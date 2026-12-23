@@ -52,6 +52,8 @@ export const CANONICAL_CATEGORIES_BREAKDOWN: Record<ModuleCategory, { label: str
   GESTAO_PESSOAS: { label: 'GESTÃO DE PESSOAS', expectedCount: 3 },
   SISTEMA_TECNOLOGIA: { label: 'SISTEMA & TECNOLOGIA', expectedCount: 3 },
   QUALIFICACAO_REGISTRAL: { label: 'QUALIFICAÇÃO REGISTRAL', expectedCount: 4 },
+  CERTIDOES: { label: 'CERTIDÕES & CARTÓRIO VIRTUAL', expectedCount: 1 },
+  GESTAO_DOCUMENTAL: { label: 'GESTÃO DOCUMENTAL & ONR', expectedCount: 3 },
 };
 
 export function getCategoryCounts(): CategoryCountItem[] {

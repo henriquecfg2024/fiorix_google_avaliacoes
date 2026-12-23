@@ -6,7 +6,11 @@ import {
   inventoryKeyToUrlPath,
   type RouteAccessEntry,
 } from '@/lib/access/route-access-inventory';
-import { CANONICAL_MODULES } from '@/lib/plans/modules-catalog';
+import {
+  CANONICAL_MODULES,
+  getModuleByApi,
+  getModuleByRoute,
+} from '@/lib/plans/modules-catalog';
 
 const SRC_APP_DIR = path.resolve(__dirname, '../src/app');
 
@@ -139,6 +143,37 @@ describe('Fase 4 — Integridade e Anti-Regressão do Inventário de Acesso (Cam
     expect(ROUTE_ACCESS_INVENTORY['app/(dashboard)/master/tenants/page.tsx'].scope).toBe('MASTER_SAAS');
     expect(ROUTE_ACCESS_INVENTORY['app/actions/tenants.ts'].scope).toBe('MASTER_SAAS');
     expect(ROUTE_ACCESS_INVENTORY['app/api/v1/connector/enroll/route.ts'].scope).toBe('MACHINE_TOKEN');
+  });
+
+  it('mantém zero entradas PENDING_CATALOG e zero catalogGap em todo o inventário', () => {
+    const pendingEntries = inventoryKeys.filter(
+      (key) => ROUTE_ACCESS_INVENTORY[key].scope === 'PENDING_CATALOG',
+    );
+    const gapEntries = inventoryKeys.filter(
+      (key) => ROUTE_ACCESS_INVENTORY[key].catalogGap === true,
+    );
+    expect(pendingEntries).toEqual([]);
+    expect(gapEntries).toEqual([]);
+  });
+
+  it('garante que 100% das páginas e APIs CANONICAL resolvem sem ambiguidade para o módulo exato no catálogo', () => {
+    const mismatches: Array<{ key: string; url: string; expected?: string; got?: string }> = [];
+    for (const [key, entry] of Object.entries(ROUTE_ACCESS_INVENTORY)) {
+      if (entry.scope !== 'CANONICAL') continue;
+      const url = inventoryKeyToUrlPath(key);
+      if (entry.kind === 'API') {
+        const mod = getModuleByApi(url);
+        if (mod?.id !== entry.moduleId) {
+          mismatches.push({ key, url, expected: entry.moduleId, got: mod?.id });
+        }
+      } else if (entry.kind === 'PAGE') {
+        const mod = getModuleByRoute(url);
+        if (mod?.id !== entry.moduleId) {
+          mismatches.push({ key, url, expected: entry.moduleId, got: mod?.id });
+        }
+      }
+    }
+    expect(mismatches).toEqual([]);
   });
 
   it('gera URLs normalizadas sem grupos de rota Next.js', () => {
