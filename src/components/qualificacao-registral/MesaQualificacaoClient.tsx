@@ -113,6 +113,7 @@ import {
   precisaExtracaoPreRobo,
   type ResumoPreRoboMetadataDTO,
 } from '@/lib/qualificacao-registral/pre-robo-extrator-engine';
+import { diagnosticarPendenciasAtosRobo } from '@/lib/qualificacao-registral/atos-pendente-diagnostico';
 import {
   diagnosticarVvrDoProtocolo,
   PMSP_VVR_CONSULTA_URL,
@@ -2851,6 +2852,18 @@ export function MesaQualificacaoClient({
     [dossie, extratoContraditorio],
   );
 
+  const diagnosticoAtosRobo = useMemo(
+    () =>
+      dossie
+        ? diagnosticarPendenciasAtosRobo({
+            dossie,
+            contraditorioWebri,
+            temMinutaFiorix: Boolean(dossieFiorix?.minutaTexto?.trim()),
+          })
+        : null,
+    [dossie, contraditorioWebri, dossieFiorix?.minutaTexto],
+  );
+
   const totalIndispAtivas = useMemo(
     () =>
       dossie?.matriculas.reduce((acc, m) => acc + m.indisponibilidadesAtivas.length, 0) ?? 0,
@@ -5519,8 +5532,11 @@ export function MesaQualificacaoClient({
                               id: 'avisos',
                               label: 'VVR/Log',
                               count:
+                                Math.max(
+                                  0,
+                                  dossie.pendencias.length - (diagnosticoAtosRobo?.totalSupridos ?? 0),
+                                ) +
                                 dossie.vvrResultados.length +
-                                dossie.pendencias.length +
                                 exportacoes.length,
                             },
                           ] as const
@@ -9596,6 +9612,11 @@ export function MesaQualificacaoClient({
                       const pendenciasNaoVvr = dossie.pendencias.filter(
                         (p) => String(p.tipo || '').trim().toUpperCase() !== 'ERRO_VVR',
                       );
+                      const idsTratadosAtos = new Set(diagnosticoAtosRobo?.pendenciaIdsTratados ?? []);
+                      const pendenciasRestantes = pendenciasNaoVvr.filter(
+                        (p) => !idsTratadosAtos.has(p.id),
+                      );
+                      const itensAtosRobo = diagnosticoAtosRobo?.itens ?? [];
                       const mostrarCardDiagnosticoVvr =
                         diagnosticoVvr &&
                         (diagnosticoVvr.temErroVvrRobo ||
@@ -9761,7 +9782,70 @@ export function MesaQualificacaoClient({
                             </div>
                           )}
 
-                          {pendenciasNaoVvr.map((p) => (
+                          {itensAtosRobo.map((item) => (
+                            <div
+                              key={item.id}
+                              className={`space-y-2 rounded-xl border p-3 text-xs ${
+                                item.statusVisual === 'SUPRIDO_PELO_FIORIX'
+                                  ? 'border-emerald-300 bg-emerald-50/75 text-emerald-950 dark:border-emerald-500/35 dark:bg-emerald-950/30 dark:text-emerald-100'
+                                  : item.statusVisual === 'ACAO_ASSISTIDA_FIORIX'
+                                    ? 'border-sky-300 bg-sky-50/80 text-sky-950 dark:border-sky-500/40 dark:bg-sky-950/35 dark:text-sky-100'
+                                    : 'border-amber-300 bg-amber-50/85 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-100'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="font-bold">{item.tituloCurto}</span>
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
+                                    item.statusVisual === 'SUPRIDO_PELO_FIORIX'
+                                      ? 'border-emerald-300 bg-white/80 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200'
+                                      : item.statusVisual === 'ACAO_ASSISTIDA_FIORIX'
+                                        ? 'border-sky-300 bg-white/80 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/20 dark:text-sky-200'
+                                        : 'border-amber-300 bg-white/80 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
+                                  }`}
+                                >
+                                  {item.badgeLabel}
+                                </span>
+                              </div>
+
+                              <p className="text-[11px] leading-relaxed opacity-95">
+                                {item.explicacaoClara}
+                              </p>
+
+                              {item.acaoSugerida && item.acaoLabel && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (item.acaoSugerida === 'ABRIR_CONTRADITORIO') {
+                                        setCopilotTab('contraditorio');
+                                      } else if (item.acaoSugerida === 'ABRIR_ATOS') {
+                                        setCopilotTab('atos');
+                                      } else if (item.acaoSugerida === 'ABRIR_NOTA') {
+                                        setCopilotTab('nota');
+                                      } else if (item.acaoSugerida === 'REVALIDAR_WEBRI') {
+                                        void revalidarContraditorioWebri(dossie);
+                                      }
+                                    }}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500 dark:hover:text-white"
+                                  >
+                                    <span>{item.acaoLabel}</span>
+                                  </button>
+                                </div>
+                              )}
+
+                              <details className="pt-1 text-[10.5px] opacity-85">
+                                <summary className="cursor-pointer font-semibold hover:underline">
+                                  Ver log técnico bruto do robô SiplanIA
+                                </summary>
+                                <div className="mt-1 rounded-md border border-slate-300/60 bg-white/70 p-2 font-mono text-[10px] text-slate-700 dark:border-white/10 dark:bg-black/30 dark:text-slate-300">
+                                  {item.tipoOriginal}: {item.mensagemBruta}
+                                </div>
+                              </details>
+                            </div>
+                          ))}
+
+                          {pendenciasRestantes.map((p) => (
                             <div
                               key={p.id}
                               className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
@@ -9802,7 +9886,8 @@ export function MesaQualificacaoClient({
 
                           {vvrValidos.length === 0 &&
                             !mostrarCardDiagnosticoVvr &&
-                            pendenciasNaoVvr.length === 0 &&
+                            itensAtosRobo.length === 0 &&
+                            pendenciasRestantes.length === 0 &&
                             exportacoes.length === 0 && (
                               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
                                 Nenhum resultado VVR ou pendência adicional registrado.

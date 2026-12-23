@@ -43,6 +43,7 @@ import {
   type ExtratoContraditorioParsed,
   type ParteParticipanteDTO,
 } from '@/lib/qualificacao-registral/partes-extrato-parser';
+import { diagnosticarPendenciasAtosRobo } from '@/lib/qualificacao-registral/atos-pendente-diagnostico';
 import { diagnosticarVvrDoProtocolo } from '@/lib/qualificacao-registral/vvr-diagnostico';
 
 /**
@@ -2306,9 +2307,16 @@ export function executarPreAnaliseTituloMatricula(params: {
     });
   };
 
+  const diagAtosRobo = diagnosticarPendenciasAtosRobo({
+    dossie,
+    contraditorioWebri,
+  });
+  const idsTratadosAtosRobo = new Set(diagAtosRobo.pendenciaIdsTratados);
+
   for (const pend of dossie.pendencias || []) {
     const st = String(pend.status || '').toUpperCase();
     if (st === 'RESOLVIDA' || st === 'CONCLUIDA' || st === 'FECHADA') continue;
+    if (idsTratadosAtosRobo.has(pend.id)) continue;
     const tipoNorm = String(pend.tipo || '').trim().toUpperCase();
     if (TIPOS_PENDENCIA_OPERACIONAL_ROBO.has(tipoNorm)) {
       const lista = avisosRoboAgrupados.get(tipoNorm) ?? [];
@@ -2337,6 +2345,29 @@ export function executarPreAnaliseTituloMatricula(params: {
       incluirNaNota: true,
     });
   }
+  const itensAtosSupridos = diagAtosRobo.itens.filter((i) => i.suprido);
+  if (itensAtosSupridos.length > 0) {
+    pushOk({
+      fator: 'FORMALIDADE',
+      origem: 'ROBO_SIPLANIA',
+      titulo: 'Avisos técnicos do robô SiplanIA já supridos pelo FIORIX / WebRI ao vivo',
+      detalhe: itensAtosSupridos.map((i) => i.tituloCurto).join(' • '),
+      baseLegalSugerida: 'Conferência operacional interna',
+    });
+  }
+  for (const item of diagAtosRobo.itens) {
+    if (item.suprido) continue;
+    pushDiv({
+      fator: 'FORMALIDADE',
+      severidade: 'ATENCAO',
+      origem: 'ROBO_SIPLANIA',
+      titulo: item.tituloCurto,
+      detalhe: `${item.explicacaoClara} (apenas conferência interna — não incluída na Nota Devolutiva).`,
+      baseLegalSugerida: 'Conferência operacional interna',
+      incluirNaNota: false,
+    });
+  }
+
   for (const [tipoNorm, descricoes] of avisosRoboAgrupados.entries()) {
     const exemplo = descricoes[0] ? descricoes[0].slice(0, 260) : 'Aviso operacional interno do robô.';
     const sufixoQtd = descricoes.length > 1 ? ` (${descricoes.length}x)` : '';
