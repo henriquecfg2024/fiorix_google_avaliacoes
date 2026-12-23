@@ -492,14 +492,14 @@ export function MinhaMesaClient({
         {snapshot.operacao.canRetornos && (
           <Link
             href="/bi/retornos"
-            title="Retornos internos entre setores registrados no mês atual"
+            title="Andamentos de erros e devoluções internas registrados no mês atual"
             className={`group rounded-xl border p-3.5 transition block min-w-0 ${tileCls} ${
               isDark ? 'hover:border-amber-400/40 hover:bg-white/[0.05]' : 'hover:border-amber-400/60 hover:bg-white'
             }`}
           >
             <div className="flex items-center justify-between gap-1.5">
               <span className={`text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
-                Retornos no Mês
+                Andamentos de Erros
               </span>
               <ArrowRight
                 className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
