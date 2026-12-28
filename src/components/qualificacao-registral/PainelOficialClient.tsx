@@ -92,6 +92,24 @@ function truncarHash(hash: string | null | undefined): string {
   return `${hash.slice(0, 8)}…${hash.slice(-6)}`;
 }
 
+const DECISAO_GATE_LABELS: Record<string, string> = {
+  HOMOLOGADO_PARA_WEBRI: 'Aprovado p/ WebRI',
+  CONCLUIDO_WEBRI: 'Concluído no WebRI',
+  DEVOLVIDO_NOTA: 'Devolvido c/ Nota',
+  APROVADO: 'Aprovado',
+  EM_ANALISE: 'Em análise',
+  AGUARDANDO_APROVACAO: 'Aguardando aprovação',
+  AGUARDANDO_GATE: 'Aguardando aprovação',
+};
+
+function formatarDecisaoAprovacao(raw: string | null | undefined): string {
+  if (!raw) return 'Aguardando';
+  const upper = raw.trim().toUpperCase();
+  if (DECISAO_GATE_LABELS[upper]) return DECISAO_GATE_LABELS[upper];
+  const cleaned = upper.replace(/_/g, ' ').toLowerCase();
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
 export function PainelOficialClient({
   painelInicial,
   outorgasInicial,
@@ -687,14 +705,14 @@ export function PainelOficialClient({
             }`}
           >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <span>Dossiês</span>
+              <span>Protocolos Analisados</span>
               <FileCheck2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
               {painel.kpis.totalDossies}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              no período selecionado
+              no período escolhido
             </p>
             <p className="mt-1.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
               {aba === 'fila' && statusFiltro === 'TODOS' ? 'Filtro ativo' : 'Ver todos →'}
@@ -712,7 +730,7 @@ export function PainelOficialClient({
             }`}
           >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <span>Em Andamento</span>
+              <span>Em Análise</span>
               <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -727,12 +745,12 @@ export function PainelOficialClient({
             >
               {painel.kpis.prazosCriticos > 0
                 ? `${painel.kpis.prazosCriticos} com prazo crítico (≤ 3d)`
-                : `${painel.kpis.aguardandoGate} aguardando aprovação`}
+                : `${painel.kpis.aguardandoGate} aguardando decisão`}
             </p>
             <p className="mt-1.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
               {aba === 'fila' && statusFiltro === 'GRUPO_EM_ANDAMENTO'
                 ? 'Filtro ativo'
-                : 'Filtrar ativos →'}
+                : 'Ver em análise →'}
             </p>
           </button>
 
@@ -747,19 +765,19 @@ export function PainelOficialClient({
             }`}
           >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <span>Homologados</span>
+              <span>Aprovados p/ Registro</span>
               <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-emerald-700 dark:text-emerald-300">
               {painel.kpis.homologados}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              Taxa {painel.kpis.taxaHomologacaoPct}% s/ decisões
+              {painel.kpis.taxaHomologacaoPct}% das decisões finalizadas
             </p>
             <p className="mt-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
               {aba === 'fila' && statusFiltro === 'GRUPO_HOMOLOGADOS'
                 ? 'Filtro ativo'
-                : 'Filtrar aprovados →'}
+                : 'Ver aprovados →'}
             </p>
           </button>
 
@@ -774,19 +792,19 @@ export function PainelOficialClient({
             }`}
           >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <span>Devolvidos</span>
+              <span>Com Exigência</span>
               <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-rose-700 dark:text-rose-300">
               {painel.kpis.devolvidosNota}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              com Nota Devolutiva
+              Nota Devolutiva emitida
             </p>
             <p className="mt-1.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
               {aba === 'fila' && statusFiltro === 'DEVOLVIDO_NOTA'
                 ? 'Filtro ativo'
-                : 'Filtrar devolvidos →'}
+                : 'Ver exigências →'}
             </p>
           </button>
 
@@ -801,17 +819,20 @@ export function PainelOficialClient({
             }`}
           >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <span>Registros Auditados</span>
+              <span>Histórico de Ações</span>
               <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
               {painel.kpis.totalEventosWorm}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              {painel.kpis.totalExportacoesDocx} export. DOCX
+              {painel.kpis.totalExportacoesDocx}{' '}
+              {painel.kpis.totalExportacoesDocx === 1
+                ? 'arquivo Word gerado'
+                : 'arquivos Word gerados'}
             </p>
             <p className="mt-1.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
-              {aba === 'correicao' ? 'Aba ativa' : 'Ver andamentos →'}
+              {aba === 'correicao' ? 'Aba ativa' : 'Ver histórico →'}
             </p>
           </button>
 
@@ -820,17 +841,17 @@ export function PainelOficialClient({
             className="group block rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:border-white/10 dark:bg-[#111827] dark:hover:border-purple-500/40"
           >
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <span>Consultas IA</span>
+              <span>Pesquisas na Base IA</span>
               <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
               {painel.kpis.consultasBaseIaPeriodo}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              na Base Jurídica IA
+              consultas a leis e normas
             </p>
             <p className="mt-1.5 text-[10px] font-semibold text-purple-700 dark:text-purple-300">
-              Abrir Base IA ↗
+              Abrir Base Jurídica ↗
             </p>
           </Link>
         </div>
@@ -1086,7 +1107,7 @@ export function PainelOficialClient({
                             href={`/qualificacao-registral?recepcaoProcessoId=${item.recepcaoProcessoId}`}
                             className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
                           >
-                            Abrir Estúdio
+                            Abrir Análise
                             <ArrowUpRight className="h-3.5 w-3.5" />
                           </Link>
                         </div>
@@ -1958,7 +1979,7 @@ export function PainelOficialClient({
                               {item.gateDecisao ? (
                                 <div>
                                   <span className="font-semibold text-slate-900 dark:text-white">
-                                    {item.gateDecisao}
+                                    {formatarDecisaoAprovacao(item.gateDecisao)}
                                   </span>
                                   <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
                                     {item.gateUsuarioNome || '—'} ({item.gatePapelRegistral || '—'})
@@ -2650,7 +2671,7 @@ function FilaDesktopRow({ item }: { item: PainelOficialDossieItemDTO }) {
         {item.gateDecisao ? (
           <div>
             <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-              {item.gateDecisao}
+              {formatarDecisaoAprovacao(item.gateDecisao)}
             </span>
             <div className="text-[10px] text-slate-500 dark:text-slate-400">
               {item.gateUsuarioNome || '—'}
@@ -2673,7 +2694,7 @@ function FilaDesktopRow({ item }: { item: PainelOficialDossieItemDTO }) {
           href={`/qualificacao-registral?recepcaoProcessoId=${item.recepcaoProcessoId}`}
           className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-indigo-700"
         >
-          Abrir Estúdio
+          Abrir Análise
           <ArrowUpRight className="h-3.5 w-3.5" />
         </Link>
       </td>

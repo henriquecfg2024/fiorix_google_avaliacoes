@@ -1082,9 +1082,9 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'Aguard. aprovação',
     );
     expect(painelClientSrc).toContain('Fila de Aprovação');
-    expect(painelClientSrc).toContain('Em Andamento');
+    expect(painelClientSrc).toContain('Em Análise');
     expect(painelClientSrc).toContain("label: 'Andamentos'");
-    expect(painelClientSrc).toContain('Registros Auditados');
+    expect(painelClientSrc).toContain('Histórico de Ações');
     expect(painelClientSrc).toContain(
       'Pronto para Correição da CGJ-SP · Histórico Protegido contra Alterações',
     );
