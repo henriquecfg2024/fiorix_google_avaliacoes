@@ -610,7 +610,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     const src = fs.readFileSync(clientPath, 'utf8');
     expect(src).not.toMatch(/(?<!dark:)bg-\[#0B1020\]/);
     expect(src).toContain('dark:bg-[#0B1020]');
-    expect(src).toContain('Zero Escrita em .KEN');
+    expect(src).toContain('.KEN protegido · Somente leitura');
     expect(src).toContain('[PRÉVIA / NÃO ASSENTADA]');
     expect(src).not.toMatch(/<header[\s>]/i);
     expect(src).not.toMatch(/<nav[\s>]/i);
@@ -1101,7 +1101,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(mesaClientSrc).toContain('Atos/Aprovação');
     expect(mesaClientSrc).toContain('Aprovação Humana Obrigatória');
     expect(mesaClientSrc).toContain('Decisão de Aprovação Final');
-    expect(mesaClientSrc).toContain('sem aprovação');
+    expect(mesaClientSrc).toContain('canHomologarGate');
     expect(mesaClientSrc).not.toContain('WORM append-only');
     expect(mesaClientSrc).toContain('Histórico protegido');
 
@@ -2200,8 +2200,10 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
       'utf8',
     );
-    expect(mesaSrc).toContain('Pré-Qualificar Lidos');
-    expect(mesaSrc).toContain('Reanalisar Lidos');
+    expect(mesaSrc).toContain('autoPreQualTentadosRef');
+    expect(mesaSrc).toContain('Pré-qualificando novos protocolos');
+    expect(mesaSrc).not.toContain('Pré-Qualificar Pré-Robô');
+    expect(mesaSrc).not.toContain('Pré-Qualificar Lidos');
     expect(
       formatarSeloFontesLidas({
         percentual: 100,

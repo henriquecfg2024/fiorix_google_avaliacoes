@@ -460,6 +460,8 @@ export function MesaQualificacaoClient({
     falhas: number;
   } | null>(null);
   const triagemAbortRef = useRef(false);
+  const autoPreQualTentadosRef = useRef<Set<number>>(new Set());
+  const [tabVisibleTick, setTabVisibleTick] = useState(0);
   const activeProcessoIdRef = useRef<number | null>(null);
   const [ocultarCertidoes, setOcultarCertidoes] = useState(false);
   const [sortState, setSortState] = useState<FilaSortState>({ key: 'protocolo', dir: 'desc' });
@@ -1162,6 +1164,7 @@ export function MesaQualificacaoClient({
   }, [revokeDocBlobUrl]);
 
   const carregarFila = useCallback(async (protFilter?: string) => {
+    autoPreQualTentadosRef.current.clear();
     setLoadingFila(true);
     setAvisoFila(null);
     try {
@@ -2833,69 +2836,40 @@ export function MesaQualificacaoClient({
     return stats;
   }, [fila, preQualPorProcesso]);
 
-  const candidatosTriagem = useMemo(
-    () =>
-      selecionarCandidatosTriagemLote({
-        fila,
-        dossiesPorProcesso,
-        preQualPorProcesso,
-        webriWorkflowPorProtocolo,
-        ocultarCertidoes,
-        reprocessarTodos: false,
-        maxItens: 25,
-      }),
-    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso, webriWorkflowPorProtocolo],
-  );
+  const candidatosAutoPreQual = useMemo(() => {
+    const lidos = selecionarCandidatosTriagemLote({
+      fila,
+      dossiesPorProcesso,
+      preQualPorProcesso,
+      webriWorkflowPorProtocolo,
+      ocultarCertidoes,
+      reprocessarTodos: false,
+      incluirPreRoboAguardando: false,
+      maxItens: 40,
+    });
+    const comPreRobo = selecionarCandidatosTriagemLote({
+      fila,
+      dossiesPorProcesso,
+      preQualPorProcesso,
+      webriWorkflowPorProtocolo,
+      ocultarCertidoes,
+      reprocessarTodos: false,
+      incluirPreRoboAguardando: true,
+      maxItens: 40,
+    });
+    const seen = new Set<number>();
+    const out: QualificacaoProcessoFilaDTO[] = [];
+    for (const item of [...lidos, ...comPreRobo]) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item);
+    }
+    return out;
+  }, [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso, webriWorkflowPorProtocolo]);
 
-  const candidatosReanalise = useMemo(
-    () =>
-      selecionarCandidatosTriagemLote({
-        fila,
-        dossiesPorProcesso,
-        preQualPorProcesso,
-        webriWorkflowPorProtocolo,
-        ocultarCertidoes,
-        reprocessarTodos: true,
-        maxItens: 25,
-      }),
-    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso, webriWorkflowPorProtocolo],
-  );
-
-  const candidatosTriagemPreRobo = useMemo(
-    () =>
-      selecionarCandidatosTriagemLote({
-        fila,
-        dossiesPorProcesso,
-        preQualPorProcesso,
-        webriWorkflowPorProtocolo,
-        ocultarCertidoes,
-        reprocessarTodos: false,
-        incluirPreRoboAguardando: true,
-        maxItens: 15,
-      }),
-    [dossiesPorProcesso, fila, ocultarCertidoes, preQualPorProcesso, webriWorkflowPorProtocolo],
-  );
-
-  const candidatosSomentePreRoboCount = useMemo(() => {
-    const concluidosSet = new Set(candidatosTriagem.map((c) => c.id));
-    return candidatosTriagemPreRobo.filter((c) => !concluidosSet.has(c.id)).length;
-  }, [candidatosTriagem, candidatosTriagemPreRobo]);
-
-  const executarTriagemLote = useCallback(
-    async (reprocessarTodos = false, incluirPreRoboAguardando = false) => {
-      if (triagemLoteAtiva) return;
-      const lista = incluirPreRoboAguardando
-        ? candidatosTriagemPreRobo
-        : reprocessarTodos
-          ? candidatosReanalise
-          : candidatosTriagem;
-      if (lista.length === 0) {
-        showFiorixFeedback(
-          'ok',
-          'Todos os protocolos lidos visíveis já estão pré-qualificados e atualizados.',
-        );
-        return;
-      }
+  const executarAutoPreQualificacao = useCallback(
+    async (lista: QualificacaoProcessoFilaDTO[]) => {
+      if (triagemLoteAtiva || lista.length === 0) return;
 
       triagemAbortRef.current = false;
       setTriagemLoteAtiva(true);
@@ -2909,11 +2883,18 @@ export function MesaQualificacaoClient({
 
       let concluidos = 0;
       let falhas = 0;
-      let viaPreRobo = 0;
 
       try {
         for (let i = 0; i < lista.length; i += 1) {
-          if (triagemAbortRef.current) break;
+          if (
+            triagemAbortRef.current ||
+            (typeof document !== 'undefined' && document.hidden)
+          ) {
+            for (let j = i; j < lista.length; j += 1) {
+              autoPreQualTentadosRef.current.delete(lista[j].id);
+            }
+            break;
+          }
           const item = lista[i];
           const protoLabel = String(
             item.numeroProtocoloExterno || item.protocoloLocal || item.id,
@@ -2946,7 +2927,6 @@ export function MesaQualificacaoClient({
                 [resumo.recepcaoProcessoId]: resumo,
               }));
               concluidos += 1;
-              if (body.usadoPreRobo) viaPreRobo += 1;
             } else {
               falhas += 1;
             }
@@ -2959,31 +2939,52 @@ export function MesaQualificacaoClient({
           }
         }
       } finally {
-        const interrompida = triagemAbortRef.current;
         setTriagemLoteAtiva(false);
         setTriagemProgresso(null);
-        const sufixoPreRobo = viaPreRobo > 0 ? ` (${viaPreRobo} via Pré-Robô SRVFILES)` : '';
-        if (interrompida) {
-          showFiorixFeedback(
-            'ok',
-            `Pré-qualificação pausada: ${concluidos} protocolo(s) analisado(s)${sufixoPreRobo}${falhas > 0 ? `, ${falhas} falha(s)` : ''}.`,
-          );
-        } else {
-          showFiorixFeedback(
-            falhas > 0 && concluidos === 0 ? 'err' : 'ok',
-            `Pré-qualificação concluída: ${concluidos} protocolo(s) analisado(s)${sufixoPreRobo}${falhas > 0 ? `, ${falhas} falha(s)` : ''}. Revise e valide os resultados no Estúdio.`,
-          );
-        }
       }
     },
-    [
-      candidatosReanalise,
-      candidatosTriagem,
-      candidatosTriagemPreRobo,
-      showFiorixFeedback,
-      triagemLoteAtiva,
-    ],
+    [triagemLoteAtiva],
   );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        setTabVisibleTick((tick) => tick + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
+  useEffect(() => {
+    if (
+      loadingFila ||
+      connectorOnline === false ||
+      triagemLoteAtiva ||
+      view !== 'fila' ||
+      (typeof document !== 'undefined' && document.hidden)
+    ) {
+      return;
+    }
+    const pendentes = candidatosAutoPreQual.filter(
+      (item) => !autoPreQualTentadosRef.current.has(item.id),
+    );
+    if (pendentes.length === 0) return;
+
+    for (const item of pendentes) {
+      autoPreQualTentadosRef.current.add(item.id);
+    }
+    void executarAutoPreQualificacao(pendentes);
+  }, [
+    candidatosAutoPreQual,
+    connectorOnline,
+    executarAutoPreQualificacao,
+    loadingFila,
+    tabVisibleTick,
+    triagemLoteAtiva,
+    view,
+  ]);
 
   const executarReexameAssistido = useCallback(async () => {
     if (!dossie || exigenciasDraft.length === 0 || analisandoReexame) return;
@@ -3622,75 +3623,18 @@ export function MesaQualificacaoClient({
                 </span>
               )}
 
-              <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                {triagemLoteAtiva ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triagemAbortRef.current = true;
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 px-3 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-600 hover:text-white dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200"
-                  >
+              {triagemLoteAtiva && triagemProgresso && (
+                <div className="ml-auto flex items-center">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-[11px] font-medium text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
                     <Loader2 className="h-3 w-3 animate-spin" />
                     <span>
-                      Parar ({triagemProgresso?.atual ?? 0}/{triagemProgresso?.total ?? 0})
+                      Pré-qualificando novos protocolos ({triagemProgresso.atual}/
+                      {triagemProgresso.total})…
                     </span>
-                  </button>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {candidatosSomentePreRoboCount > 0 && (
-                      <button
-                        type="button"
-                        disabled={connectorOnline === false}
-                        onClick={() => void executarTriagemLote(false, true)}
-                        title="Inclui protocolos em Na fila do robô / Contingência extraindo PDF direto do SRVFILES + Backup OCR LV2 (custo zero de IA, somente leitura)."
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800 shadow-sm transition hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/30"
-                      >
-                        <Sparkles className="h-3 w-3" />
-                        <span>Pré-Qualificar Pré-Robô ({candidatosTriagemPreRobo.length})</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={candidatosReanalise.length === 0 || connectorOnline === false}
-                      onClick={() => void executarTriagemLote(candidatosTriagem.length === 0, false)}
-                      title="Analisa automaticamente os protocolos já lidos pelo robô SiplanIA (somente leitura) para apoiar a qualificação do escrevente autorizado."
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      <span>
-                        {candidatosTriagem.length > 0
-                          ? `Pré-Qualificar Lidos (${candidatosTriagem.length})`
-                          : 'Reanalisar Lidos'}
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
+                  </span>
+                </div>
+              )}
             </div>
-
-            {triagemLoteAtiva && triagemProgresso && (
-              <div className="space-y-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold">
-                    Pré-qualificando protocolo{' '}
-                    <span className="font-mono">{triagemProgresso.protocoloAtual ?? '—'}</span>{' '}
-                    ({triagemProgresso.atual} de {triagemProgresso.total})
-                  </span>
-                  <span className="font-mono text-[10.5px]">
-                    {triagemProgresso.concluidos} OK · {triagemProgresso.falhas} falha(s)
-                  </span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-indigo-200/70 dark:bg-indigo-500/20">
-                  <div
-                    className="h-full rounded-full bg-indigo-600 transition-all dark:bg-indigo-400"
-                    style={{
-                      width: `${triagemProgresso.total > 0 ? Math.round((triagemProgresso.atual / triagemProgresso.total) * 100) : 0}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
 
             {shouldShowPreQualFilterBar(preQualStats.totalAnalisados, filtroPreQual) && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
