@@ -480,3 +480,26 @@ export async function postLv2OcrBackupAction(
   );
   return (res?.data && typeof res.data === 'object' ? res.data : {}) as Record<string, unknown>;
 }
+
+export async function triggerPreQualificacaoBackground(options?: {
+  limitFila?: number;
+  maxItensPorCiclo?: number;
+}): Promise<Record<string, unknown>> {
+  const preQualUrl = env.FIORIX_API_URL.replace(
+    /\/connector\/sync\/?$/,
+    '/connector/pre-qualificacao-background',
+  );
+  if (preQualUrl === env.FIORIX_API_URL) {
+    throw new Error('URL de pré-qualificação em segundo plano inválida.');
+  }
+  const res = await postWithFallback(
+    preQualUrl,
+    {
+      connectorId: env.CONNECTOR_ID,
+      ...(options?.limitFila ? { limitFila: options.limitFila } : {}),
+      ...(options?.maxItensPorCiclo ? { maxItensPorCiclo: options.maxItensPorCiclo } : {}),
+    },
+    { timeout: 55000 },
+  );
+  return (res?.data && typeof res.data === 'object' ? res.data : {}) as Record<string, unknown>;
+}

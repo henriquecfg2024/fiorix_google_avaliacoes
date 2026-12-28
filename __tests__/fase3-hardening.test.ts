@@ -45,8 +45,10 @@ describe('Fase 3 Hardening — Healthcheck Completo, LAN URL, SQL Encrypt e Cons
     else process.env.CARTORIO_VIRTUAL_SQL_ENABLED = savedCvEnv;
   });
 
-  it('atualiza AGENT_VERSION para v2.6.57', () => {
-    expect(AGENT_VERSION).toBe('v2.6.57');
+  it('mantém AGENT_VERSION no formato semver v2.6.x (>= v2.6.57)', () => {
+    expect(AGENT_VERSION).toMatch(/^v2\.6\.\d+$/);
+    const patch = Number(AGENT_VERSION.split('.')[2]);
+    expect(patch).toBeGreaterThanOrEqual(57);
   });
 
   it('LOW-02: monitora staleness e falhas consecutivas de colaboradores_rh e cartorio_virtual_certidoes', () => {

@@ -33,6 +33,7 @@ import { getDocumentWorkerTelemetry } from './document-worker.js';
 import { collectAndSendSrvsqlPerformance } from './srvsql-telemetry.js';
 import { collectAndSendInfraBriefing } from './infra-briefing-telemetry.js';
 import { executarSyncNoturnoLv2OcrBackup } from './lv2-ocr-backup-sync.js';
+import { executarCicloPreQualificacaoBackgroundConnector } from './pre-qualificacao-background-sync.js';
 import {
   DEFAULT_MAX_CHUNK_BYTES,
   isPayloadTooLargeError,
@@ -170,6 +171,8 @@ export class Scheduler {
   private lastSrvsqlSampleAtMs = 0;
   private infraBriefingIntervalId?: NodeJS.Timeout;
   private infraBriefingInitialTimeoutId?: NodeJS.Timeout;
+  private preQualBackgroundIntervalId?: NodeJS.Timeout;
+  private preQualBackgroundInitialTimeoutId?: NodeJS.Timeout;
   private isProcessingQueue = false;
   private db: DatabaseSync;
   private activeLocks = new Set<string>();
@@ -458,6 +461,22 @@ export class Scheduler {
         });
       }, 300_000);
       this.infraBriefingIntervalId.unref?.();
+
+      this.preQualBackgroundInitialTimeoutId = setTimeout(() => {
+        if (!this.isRunning || !runtimeDirective.shouldRunSqlSync()) return;
+        executarCicloPreQualificacaoBackgroundConnector('STARTUP').catch((err) => {
+          logger.warn(`[PRE_QUAL_BG] Falha no ciclo inicial: ${err?.message || err}`);
+        });
+      }, 35_000);
+      this.preQualBackgroundInitialTimeoutId.unref?.();
+
+      this.preQualBackgroundIntervalId = setInterval(() => {
+        if (!this.isRunning || !runtimeDirective.shouldRunSqlSync()) return;
+        executarCicloPreQualificacaoBackgroundConnector('PERIODIC').catch((err) => {
+          logger.warn(`[PRE_QUAL_BG] Falha no ciclo periódico: ${err?.message || err}`);
+        });
+      }, 30_000);
+      this.preQualBackgroundIntervalId.unref?.();
     }
   }
 
@@ -522,11 +541,15 @@ export class Scheduler {
     if (this.srvsqlInitialTimeoutId) clearTimeout(this.srvsqlInitialTimeoutId);
     if (this.infraBriefingIntervalId) clearInterval(this.infraBriefingIntervalId);
     if (this.infraBriefingInitialTimeoutId) clearTimeout(this.infraBriefingInitialTimeoutId);
+    if (this.preQualBackgroundIntervalId) clearInterval(this.preQualBackgroundIntervalId);
+    if (this.preQualBackgroundInitialTimeoutId) clearTimeout(this.preQualBackgroundInitialTimeoutId);
     this.directiveLoopId = undefined;
     this.srvsqlTelemetryIntervalId = undefined;
     this.srvsqlInitialTimeoutId = undefined;
     this.infraBriefingIntervalId = undefined;
     this.infraBriefingInitialTimeoutId = undefined;
+    this.preQualBackgroundIntervalId = undefined;
+    this.preQualBackgroundInitialTimeoutId = undefined;
     for (const t of this.catchupTimeouts) clearTimeout(t);
     this.catchupTimeouts = [];
     for (const timer of this.extractionRetryTimers.values()) clearTimeout(timer);
