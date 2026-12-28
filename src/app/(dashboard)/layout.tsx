@@ -10,6 +10,7 @@ import { NavigationProgress } from '@/components/layout/NavigationProgress';
 import { FiorixAgent } from '@/components/agent/FiorixAgent';
 import { GlobalMessagingListener } from '@/components/mensagens/GlobalMessagingListener';
 import { GlobalAgendaReminderHost } from '@/components/agenda/GlobalAgendaReminderHost';
+import { GlobalPresenceHeartbeat } from '@/components/layout/GlobalPresenceHeartbeat';
 
 import { RouteAccessGuard } from '@/components/layout/RouteAccessGuard';
 import { VisitorAccessBanner } from '@/components/layout/VisitorAccessBanner';
@@ -28,6 +29,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         className="h-dvh w-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-[#070A12] dark:text-white flex flex-col"
       >
         <VisitorAccessBanner variant="compact" />
+        <GlobalPresenceHeartbeat />
         <div className="flex-1 min-h-0 overflow-hidden">{children}</div>
       </div>
     );
@@ -77,6 +79,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Busca Global Ctrl+K */}
       <GlobalCommandPalette />
+
+      {/* Presença em tempo real (heartbeat silencioso; consulta exclusiva MASTER) */}
+      <GlobalPresenceHeartbeat />
     </div>
   );
 }

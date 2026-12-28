@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ProtocoloLink } from '@/components/ui/EntityLinks';
+import { MasterOnlineUsersIndicator } from '@/components/layout/MasterOnlineUsersIndicator';
 import { FIORIX_THEME_STORAGE_KEY, LEGACY_MINHA_MESA_THEME_KEY } from '@/lib/ui/theme';
 import { formatMapaRegistralStatus } from '@/lib/minha-mesa/formatters';
 import type { MinhaMesaPersona, MinhaMesaSnapshot } from '@/lib/minha-mesa/service';
@@ -1627,6 +1628,9 @@ export function MinhaMesaClient({
                 <ShieldCheck className="h-3 w-3" />
                 {PERSONA_LABEL[snapshot.persona]}
               </span>
+              {snapshot.userRole === 'MASTER' && (
+                <MasterOnlineUsersIndicator isMaster variant="pill" />
+              )}
             </div>
             <p className={`text-xs mt-1 ${mutedCls}`}>
               Tudo o que exige sua atenção hoje, conectado em 1 clique.

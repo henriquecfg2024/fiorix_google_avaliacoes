@@ -22,6 +22,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { FiorixLogoIcon } from "@/components/layout/FiorixLogoIcon";
 import { FiorixBrandLogo } from "@/components/layout/FiorixBrandLogo";
 import { GlobalNotificationBell } from "@/components/layout/GlobalNotificationBell";
+import { MasterOnlineUsersIndicator } from "@/components/layout/MasterOnlineUsersIndicator";
 import { ThemeToggleButton } from "@/components/ui/ThemeToggleButton";
 
 export function FiorixSidebar() {
@@ -176,6 +177,7 @@ export function FiorixSidebar() {
   if (!mounted) return <div className="hidden lg:flex w-64 h-full bg-white dark:bg-[#080A12] border-r border-slate-200 dark:border-white/5" />;
 
   const effectiveRole = (currentUser?.role as Role) || role;
+  const isMaster = String(effectiveRole).toUpperCase() === "MASTER";
   const isVisitor = String(effectiveRole).toUpperCase() === "VISITANTE";
   const canViewReviews = ["MASTER", "ADMIN", "SUBSTITUTO", "VISITANTE"].includes(String(effectiveRole).toUpperCase());
   const visibleGroups = filterNavigationByRole(effectiveRole, allowedItemIds);
@@ -335,6 +337,10 @@ export function FiorixSidebar() {
 
               <ThemeToggleButton variant="compact" />
 
+              {isMaster && (
+                <MasterOnlineUsersIndicator isMaster variant="sidebar-compact" />
+              )}
+
               {isVisitor && (
                 <Tooltip>
                   {/* @ts-expect-error Radix UI asChild type mismatch */}
@@ -430,6 +436,10 @@ export function FiorixSidebar() {
               </div>
 
               <ThemeToggleButton variant="row" />
+
+              {isMaster && (
+                <MasterOnlineUsersIndicator isMaster variant="sidebar" />
+              )}
 
               {isVisitor && (
                 <button

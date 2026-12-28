@@ -49,6 +49,18 @@ export function clearClientSessionCaches() {
   void clearDocumentalIndexedDbCache();
 
   if (typeof window !== "undefined") {
+    // Sinaliza saída imediata na presença online (silencioso, não bloqueia o logout)
+    try {
+      void fetch("/api/presenca/heartbeat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ offline: true }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {
+      // Ignora erro de rede no logout
+    }
+
     for (const storage of [window.localStorage, window.sessionStorage]) {
       try {
         const keysToRemove: string[] = [];

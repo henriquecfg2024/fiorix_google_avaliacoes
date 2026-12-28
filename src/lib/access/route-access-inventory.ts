@@ -225,6 +225,8 @@ export const ROUTE_ACCESS_INVENTORY: Readonly<Record<string, RouteAccessEntry>> 
   'app/api/lgpd/relatorio/route.ts': api('CANONICAL', 'HIGH', { moduleId: 'sistema.configuracoes', note: 'Logs de acesso (LGPD).' }),
   'app/api/lgpd/solicitacoes/route.ts': api('CANONICAL', 'HIGH', { moduleId: 'sistema.configuracoes', note: 'Solicitações de titulares (LGPD).' }),
   'app/api/master/memorial-infraestrutura/route.ts': api('MASTER_SAAS', 'CRITICAL', { note: 'CRUD exclusivo MASTER do Memorial de Infraestrutura 7º RI.' }),
+  'app/api/master/usuarios-online/route.ts': api('MASTER_SAAS', 'CRITICAL', { note: 'Lista em tempo real de usuários online e tempo conectado, exclusiva ao perfil MASTER.' }),
+  'app/api/presenca/heartbeat/route.ts': api('SHARED_UTILITY', 'LOW', { note: 'Heartbeat autenticado de presença do próprio usuário (sem PII, escopado por sessão).' }),
   'app/api/mensagens/anexo/[id]/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'rotina.mensagens' }),
   'app/api/mensagens/upload/route.ts': api('CANONICAL', 'MEDIUM', { moduleId: 'rotina.mensagens' }),
   'app/api/navigation/stats/route.ts': api('SHARED_UTILITY', 'LOW'),
