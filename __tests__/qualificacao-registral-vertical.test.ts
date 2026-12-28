@@ -103,6 +103,7 @@ import {
   preQualificacaoVereditoMeta,
   resumirPreAnaliseParaFila,
   rgsCoincidem,
+  formatarSeloFontesLidas,
   selecionarCandidatosTriagemLote,
   validarCnpjMatematico,
   validarCpfMatematico,
@@ -2201,6 +2202,20 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     );
     expect(mesaSrc).toContain('Pré-Qualificar Lidos');
     expect(mesaSrc).toContain('Reanalisar Lidos');
+    expect(
+      formatarSeloFontesLidas({
+        percentual: 100,
+        faixa: 'ALTA',
+        itensVerificadosAuto: 5,
+        itensTotal: 5,
+      }),
+    ).toBe('Fontes lidas: 100% (5/5)');
+    expect(formatarSeloFontesLidas({ percentual: 65, faixa: 'MEDIA' })).toBe(
+      'Fontes lidas: 65% · parcial',
+    );
+    expect(formatarSeloFontesLidas({ percentual: 40, faixa: 'BAIXA' })).toBe(
+      'Fontes lidas: 40% · incompleto',
+    );
   });
 
   it('Fase 3 — Mesa de Validação Final Rápida (3 passos, travas de aprovação, Modo Apoio e Nota Devolutiva)', () => {

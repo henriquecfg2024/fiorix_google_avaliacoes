@@ -2873,7 +2873,12 @@ function calcularNivelConfianca(params: {
   const percentual = Math.max(0, Math.min(100, Math.round(score)));
   const faixa: 'ALTA' | 'MEDIA' | 'BAIXA' =
     percentual >= 80 ? 'ALTA' : percentual >= 55 ? 'MEDIA' : 'BAIXA';
-  const label = `Cobertura ${percentual}% (${faixa === 'ALTA' ? 'Alta' : faixa === 'MEDIA' ? 'Média' : 'Baixa'})`;
+  const label = formatarSeloFontesLidas({
+    percentual,
+    faixa,
+    itensVerificadosAuto,
+    itensTotal,
+  });
 
   return {
     percentual,
@@ -2883,6 +2888,24 @@ function calcularNivelConfianca(params: {
     itensTotal,
     motivosReducao,
   };
+}
+
+export function formatarSeloFontesLidas(nc: {
+  percentual: number;
+  faixa: 'ALTA' | 'MEDIA' | 'BAIXA';
+  itensVerificadosAuto?: number;
+  itensTotal?: number;
+}): string {
+  const pct = Math.max(0, Math.min(100, Math.round(Number(nc.percentual) || 0)));
+  const fracao =
+    typeof nc.itensTotal === 'number' &&
+    nc.itensTotal > 0 &&
+    typeof nc.itensVerificadosAuto === 'number'
+      ? ` (${nc.itensVerificadosAuto}/${nc.itensTotal})`
+      : '';
+  if (nc.faixa === 'ALTA') return `Fontes lidas: ${pct}%${fracao}`;
+  if (nc.faixa === 'MEDIA') return `Fontes lidas: ${pct}% · parcial`;
+  return `Fontes lidas: ${pct}% · incompleto`;
 }
 
 /**

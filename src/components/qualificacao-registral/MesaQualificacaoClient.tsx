@@ -145,6 +145,7 @@ import {
   formatarResumoParecerParaTrilha,
   isPreQualificacaoDesatualizada,
   mesclarChecklistSugerido,
+  formatarSeloFontesLidas,
   mesclarExigenciasSemDuplicar,
   preQualificacaoVereditoMeta,
   selecionarCandidatosTriagemLote,
@@ -3892,7 +3893,7 @@ export function MesaQualificacaoClient({
                                       );
                                       return (
                                         <span
-                                          title={`${pqMeta.tooltipBase} Cobertura: ${pq.coberturaPct}%.${desat ? ' (Robô atualizado após esta pré-análise.)' : ''}`}
+                                          title={`${pqMeta.tooltipBase} Fontes lidas: ${pq.coberturaPct}%.${desat ? ' (Robô atualizado após esta pré-análise.)' : ''}`}
                                           className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${pqMeta.badgeClass}`}
                                         >
                                           <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
@@ -4199,7 +4200,7 @@ export function MesaQualificacaoClient({
                             const pqMeta = preQualificacaoVereditoMeta(pq.veredito);
                             return (
                               <span
-                                title={`${pqMeta.tooltipBase} Cobertura: ${pq.coberturaPct}%.`}
+                                title={`${pqMeta.tooltipBase} Fontes lidas: ${pq.coberturaPct}%.`}
                                 className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${pqMeta.badgeClass}`}
                               >
                                 <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
@@ -5868,8 +5869,15 @@ export function MesaQualificacaoClient({
                                   {validacaoRapida.recomendacaoLabel}
                                 </span>
                                 {preAnalise?.nivelConfianca && (
-                                  <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
-                                    {preAnalise.nivelConfianca.label}
+                                  <span
+                                    title={
+                                      preAnalise.nivelConfianca.motivosReducao.length > 0
+                                        ? `Indica quantas fontes automáticas (título, matrícula LV2, WebRI e exame IA) foram lidas — não significa que o título está apto ou sem exigências. ${preAnalise.nivelConfianca.motivosReducao.join(' · ')}`
+                                        : 'Indica quantas fontes automáticas (título, matrícula LV2, WebRI e exame IA) foram lidas — não significa que o título está apto ou sem exigências.'
+                                    }
+                                    className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-slate-700 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200"
+                                  >
+                                    {formatarSeloFontesLidas(preAnalise.nivelConfianca)}
                                   </span>
                                 )}
                               </div>
@@ -7341,18 +7349,18 @@ export function MesaQualificacaoClient({
                                     <span
                                       title={
                                         preAnalise.nivelConfianca.motivosReducao.length > 0
-                                          ? preAnalise.nivelConfianca.motivosReducao.join(' · ')
-                                          : 'Todas as fontes automáticas foram consultadas.'
+                                          ? `Indica quantas fontes automáticas (título, matrícula LV2, WebRI e exame IA) foram lidas — não significa que o título está apto ou sem exigências. ${preAnalise.nivelConfianca.motivosReducao.join(' · ')}`
+                                          : 'Indica quantas fontes automáticas (título, matrícula LV2, WebRI e exame IA) foram lidas — não significa que o título está apto ou sem exigências.'
                                       }
                                       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                                         preAnalise.nivelConfianca.faixa === 'ALTA'
-                                          ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
+                                          ? 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
                                           : preAnalise.nivelConfianca.faixa === 'MEDIA'
                                             ? 'border-amber-300 bg-amber-50/70 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
                                             : 'border-rose-300 bg-rose-50/70 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300'
                                       }`}
                                     >
-                                      {preAnalise.nivelConfianca.label}
+                                      {formatarSeloFontesLidas(preAnalise.nivelConfianca)}
                                     </span>
                                   )}
                                 </div>
