@@ -37,7 +37,10 @@ import { ItDiffModal } from './ItDiffModal';
 
 export function ItDetailViewClient({ initialData }: { initialData: ITDetailData }) {
   const [data, setData] = useState<ITDetailData>(initialData);
-  const { it, isGuardiao, minhaCiencia, equipeCiencias, colegasDepto } = data;
+  const { it, currentUser, isGuardiao, minhaCiencia, equipeCiencias, colegasDepto } = data;
+  const canViewGovernanceCards = ['SUBSTITUTO', 'ADMIN', 'MASTER'].includes(
+    String(currentUser?.role || '').toUpperCase()
+  );
 
   // Modos de Exibição
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -342,6 +345,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
       </div>
 
       {/* Card do Responsável e Status de Vigência */}
+      {canViewGovernanceCards && (
       <div className="max-w-4xl mx-auto mb-6 bg-white border border-slate-200 dark:bg-[#111827] dark:border-white/10 rounded-2xl p-5 shadow-sm print:hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -421,6 +425,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           </div>
         </div>
       </div>
+      )}
 
       {/* Uploader Universal Expansível */}
       {uploaderOpen && (
@@ -446,6 +451,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
         }`}
       >
         {/* AVISO OBJETIVO DE DOCUMENTO OFICIAL (sem hash SHA-256) */}
+        {canViewGovernanceCards && (
         <div
           className={`rounded-xl border px-4 py-3 mb-8 ${
             readerTheme === 'paper'
@@ -484,6 +490,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
             </span>
           </div>
         </div>
+        )}
 
         {/* TÍTULO E CABEÇALHO DO DOCUMENTO JURÍDICO */}
         <div className="border-b pb-6 mb-8 border-slate-300 dark:border-zinc-800">
