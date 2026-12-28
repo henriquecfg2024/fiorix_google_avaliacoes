@@ -113,6 +113,10 @@ import {
   precisaExtracaoPreRobo,
   type ResumoPreRoboMetadataDTO,
 } from '@/lib/qualificacao-registral/pre-robo-extrator-engine';
+import {
+  deveRecarregarMatriculaAposDossie,
+  normalizarDigitosMatricula,
+} from '@/lib/qualificacao-registral/mesa-prefetch';
 import { diagnosticarPendenciasAtosRobo } from '@/lib/qualificacao-registral/atos-pendente-diagnostico';
 import {
   diagnosticarVvrDoProtocolo,
@@ -1421,7 +1425,11 @@ export function MesaQualificacaoClient({
   const deepLinkHandledRef = useRef(false);
 
   const abrirDossiePorId = useCallback(
-    async (recepcaoProcessoId: number, protocoloHint?: string | null) => {
+    async (
+      recepcaoProcessoId: number,
+      protocoloHint?: string | null,
+      hints?: { matriculas?: string[] | null },
+    ) => {
       docAbortRef.current?.abort();
       kenAbortRef.current?.abort();
       revokeDocBlobUrl();
@@ -1481,6 +1489,13 @@ export function MesaQualificacaoClient({
       setCopiedWebriNotaId(null);
       setLoadingFiorixDossie(true);
       setLoadingDossie(true);
+
+      // Pré-carregamento paralelo da 1ª matrícula (.KEN) quando já conhecida pela fila
+      const preFetchedMatricula =
+        hints?.matriculas?.find((m) => normalizarDigitosMatricula(m).length > 0) ?? null;
+      if (preFetchedMatricula) {
+        void carregarMatriculaKen(preFetchedMatricula, false);
+      }
 
       // Carrega histórico de aprendizado com Notas Devolutivas do WebRI (não bloqueante)
       if (protocoloHint) {
@@ -1558,6 +1573,7 @@ export function MesaQualificacaoClient({
       )
         .then(async (r) => {
           const j = await r.json();
+          if (activeProcessoIdRef.current !== recepcaoProcessoId) return;
           if (r.ok && j.ok) {
             syncFiorixState({
               dossie: j.dossie ?? null,
@@ -1568,7 +1584,12 @@ export function MesaQualificacaoClient({
           }
         })
         .catch(() => {})
-        .finally(() => setLoadingFiorixDossie(false));
+        .finally(() => {
+          if (activeProcessoIdRef.current === recepcaoProcessoId) {
+            setLoadingFiorixDossie(false);
+          }
+        });
+      void fiorixPromise;
 
       try {
         const res = await fetch(
@@ -1576,6 +1597,7 @@ export function MesaQualificacaoClient({
           { cache: 'no-store' },
         );
         const body = await res.json();
+        if (activeProcessoIdRef.current !== recepcaoProcessoId) return;
         if (!res.ok || !body.ok || !body.dossie) {
           setErroDossie(body?.error || 'Dossiê não disponível no SiplanIA.');
           return;
@@ -1591,14 +1613,21 @@ export function MesaQualificacaoClient({
           const docPrincipal = escolherDocumentoPrincipal(loaded.documentos);
           selecionarDocumento(docPrincipal);
         }
-        if (loaded.matriculas.length > 0) {
-          void carregarMatriculaKen(loaded.matriculas[0].numeroMatricula, false);
+        const primeiraMatriculaDossie = loaded.matriculas[0]?.numeroMatricula ?? null;
+        if (
+          primeiraMatriculaDossie &&
+          deveRecarregarMatriculaAposDossie(preFetchedMatricula, primeiraMatriculaDossie)
+        ) {
+          void carregarMatriculaKen(primeiraMatriculaDossie, false);
         }
-        await fiorixPromise;
       } catch {
-        setErroDossie('Erro de comunicação ao buscar dossiê no SiplanIA.');
+        if (activeProcessoIdRef.current === recepcaoProcessoId) {
+          setErroDossie('Erro de comunicação ao buscar dossiê no SiplanIA.');
+        }
       } finally {
-        setLoadingDossie(false);
+        if (activeProcessoIdRef.current === recepcaoProcessoId) {
+          setLoadingDossie(false);
+        }
       }
     },
     [carregarMatriculaKen, preQualPorProcesso, revalidarContraditorioWebri, revokeDocBlobUrl, selecionarDocumento, syncFiorixState],
@@ -1606,7 +1635,11 @@ export function MesaQualificacaoClient({
 
   const abrirDossie = useCallback(
     (item: QualificacaoProcessoFilaDTO) =>
-      abrirDossiePorId(item.id, item.numeroProtocoloExterno || (item.protocoloLocal ? String(item.protocoloLocal) : null)),
+      abrirDossiePorId(
+        item.id,
+        item.numeroProtocoloExterno || (item.protocoloLocal ? String(item.protocoloLocal) : null),
+        { matriculas: item.matriculas },
+      ),
     [abrirDossiePorId],
   );
 

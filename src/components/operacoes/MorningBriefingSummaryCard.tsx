@@ -163,14 +163,18 @@ export function MorningBriefingSummaryCard() {
 
       const started = Date.now();
       pollTimerRef.current = setInterval(async () => {
-        const updated = await fetchLatest();
         const elapsed = Date.now() - started;
-        if (!updated?.pendingConnectorRefresh || elapsed >= 45_000) {
+        if (elapsed >= 45_000) {
           stopPolling();
           setRefreshing(false);
-          if (updated && !updated.pendingConnectorRefresh) {
-            toast.success('Briefing Matinal atualizado com dados ao vivo');
-          }
+          return;
+        }
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        const updated = await fetchLatest();
+        if (updated && !updated.pendingConnectorRefresh) {
+          stopPolling();
+          setRefreshing(false);
+          toast.success('Briefing Matinal atualizado com dados ao vivo');
         }
       }, 5000);
     } catch {

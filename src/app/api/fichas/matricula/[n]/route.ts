@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireTenant } from '@/lib/auth-helpers';
 import { isRouteAllowedForUser } from '@/lib/nav-permissions/service';
 import { loadMatriculaFicha, parseMatriculaNumber } from '@/lib/fichas/matricula-service';
+import { checkRateLimit } from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,24 @@ export async function GET(
       return NextResponse.json(
         { error: 'Acesso negado à Ficha da Matrícula.' },
         { status: 403, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
+    const rl = checkRateLimit(`ficha-matricula:${user.tenantId}:${user.id}`, {
+      windowMs: 60_000,
+      max: 120,
+    });
+    if (!rl.ok) {
+      const retryAfterSec = Math.max(1, Math.ceil((rl.retryAfterMs ?? 60_000) / 1000));
+      return NextResponse.json(
+        { error: 'Limite temporário de consultas de matrículas atingido. Aguarde alguns segundos e tente novamente.' },
+        {
+          status: 429,
+          headers: {
+            'Cache-Control': 'no-store',
+            'Retry-After': String(retryAfterSec),
+          },
+        }
       );
     }
 

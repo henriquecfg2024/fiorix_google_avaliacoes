@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { escapeCsvCell } from "@/lib/security/csv-escape";
 import { ProtocoloLink } from "@/components/ui/EntityLinks";
 import {
@@ -204,6 +204,7 @@ export function TarefasDashboardClient() {
     cargaTarefa: true,
   });
   const [lastLoadedAt, setLastLoadedAt] = useState<string | null>(null);
+  const lastLoadedAtMsRef = useRef<number>(0);
 
   const fetchData = useCallback(async () => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -214,7 +215,9 @@ export function TarefasDashboardClient() {
       const data = await res.json();
       if (data.success) {
         setTarefas(data.tarefas || []);
-        setLastLoadedAt(new Date().toISOString());
+        const now = Date.now();
+        lastLoadedAtMsRef.current = now;
+        setLastLoadedAt(new Date(now).toISOString());
       } else {
         toast.error("Erro ao carregar dados de tarefas: " + (data.error || ""));
       }
@@ -228,9 +231,19 @@ export function TarefasDashboardClient() {
   useEffect(() => {
     fetchData();
     const intervalId = window.setInterval(fetchData, 300000);
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastLoadedAtMsRef.current >= 300000
+      ) {
+        void fetchData();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [fetchData]);
 

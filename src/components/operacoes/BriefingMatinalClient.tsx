@@ -485,17 +485,21 @@ export function BriefingMatinalClient({
 
       const started = Date.now();
       pollTimerRef.current = setInterval(async () => {
+        if (Date.now() - started >= 45_000) {
+          stopPolling();
+          setRefreshing(false);
+          return;
+        }
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         try {
           const pollRes = await fetch('/api/v1/operacoes/briefing-matinal', { cache: 'no-store' });
           if (pollRes.ok) {
             const polled: InfraBriefingDashboardSnapshot = await pollRes.json();
             setData(polled);
-            if (!polled.pendingConnectorRefresh || Date.now() - started >= 45_000) {
+            if (!polled.pendingConnectorRefresh) {
               stopPolling();
               setRefreshing(false);
-              if (!polled.pendingConnectorRefresh) {
-                toast.success('Briefing Matinal atualizado com telemetria ao vivo.');
-              }
+              toast.success('Briefing Matinal atualizado com telemetria ao vivo.');
             }
           }
         } catch {

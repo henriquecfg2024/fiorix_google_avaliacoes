@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { requireAuth } from '@/lib/auth-helpers';
+import { isSameOriginRequest } from '@/lib/documental/origin';
+import { FIORIX_IT_GEMINI_MODELS } from '@/lib/agent/gemini-models';
 
 // ─── Rate limiting em memória (15 gerações/hora por usuário) ────
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
@@ -68,6 +70,13 @@ DIRETRIZES FUNDAMENTAIS:
 }`;
 
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: 'Origem da requisição não permitida.' },
+      { status: 403 }
+    );
+  }
+
   try {
     const user = await requireAuth();
     if (!user) {
@@ -116,9 +125,7 @@ Gere a versão atualizada da IT incorporando esta mudança na rotina, seguindo e
     if (apiKey) {
       try {
         const genAI = new GoogleGenerativeAI(apiKey);
-        const modelNames = ['gemini-2.5-flash', 'gemini-1.5-flash'];
-
-        for (const modelName of modelNames) {
+        for (const modelName of FIORIX_IT_GEMINI_MODELS) {
           try {
             const model = genAI.getGenerativeModel({
               model: modelName,

@@ -137,9 +137,10 @@ export function CentralOperacoesClient({ initialHealth, initialTab = 'overview' 
     null;
   const effectiveConnectorTelemetry = inspectedNode?.telemetry ?? health.connector;
 
-  // Ticker de segundos desde a última checagem real
+  // Ticker de segundos desde a última checagem real (pausado quando aba oculta)
   useEffect(() => {
     const ticker = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       setSecondsAgo((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(ticker);
@@ -175,8 +176,11 @@ export function CentralOperacoesClient({ initialHealth, initialTab = 'overview' 
     }, 60000);
 
     const handleVisibilityChange = () => {
-      if (!document.hidden && Date.now() - lastRefreshAtRef.current >= 30_000) {
-        refreshHealth(false, false);
+      if (!document.hidden) {
+        setSecondsAgo(Math.max(0, Math.floor((Date.now() - lastRefreshAtRef.current) / 1000)));
+        if (Date.now() - lastRefreshAtRef.current >= 30_000) {
+          refreshHealth(false, false);
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);

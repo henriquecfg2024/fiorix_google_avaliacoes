@@ -390,6 +390,10 @@ export async function ensureTarefasImportsTable() {
     CREATE INDEX IF NOT EXISTS fiorix_tarefas_dados_tenant_previsao_protocolo
     ON public.fiorix_tarefas_dados (tenant_id, dt_previsao, protocolo);
   `;
+  await prisma.$executeRaw`
+    CREATE INDEX IF NOT EXISTS idx_fiorix_tarefas_dados_tenant_protocolo
+    ON public.fiorix_tarefas_dados (tenant_id, protocolo);
+  `;
 }
 
 export async function listTarefasImportLogs(tenantId: string): Promise<UnifiedImportRecord[]> {

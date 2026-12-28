@@ -237,6 +237,7 @@ export function PerformanceSrvsqlClient({
 
   useEffect(() => {
     const tickTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       setNowTickMs(Date.now());
     }, 5_000);
 

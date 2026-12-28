@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { requireAuth } from '@/lib/auth-helpers';
+import { isSameOriginRequest } from '@/lib/documental/origin';
+import { FIORIX_CHAT_GEMINI_MODELS } from '@/lib/agent/gemini-models';
 import { removeEmojis } from '@/lib/agent/speech';
 import {
   buildCatalogPromptSection,
@@ -137,6 +139,13 @@ DEPARTAMENTO: ${user.departamento || user.itDepartamento || 'Geral'}`;
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: 'Origem da requisição não permitida.' },
+      { status: 403 }
+    );
+  }
+
   let userMessage = '';
   let requestContext: Record<string, unknown> = {};
   let allowedItems: NavCatalogItem[] = [];
@@ -284,19 +293,13 @@ export async function POST(request: NextRequest) {
     const genAI = new GoogleGenerativeAI(apiKey);
     let reply = '';
 
-    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'];
-
-    for (const modelName of modelsToTry) {
+    for (const modelName of FIORIX_CHAT_GEMINI_MODELS) {
       try {
-        const isThinkingModel = modelName.includes('3.6');
-        const generationConfig: Record<string, unknown> = {
+        const generationConfig = {
           temperature: 0.6,
           maxOutputTokens: 600,
           topP: 0.9,
         };
-        if (isThinkingModel) {
-          generationConfig.thinkingConfig = { thinkingBudget: 0 };
-        }
 
         const model = genAI.getGenerativeModel({
           model: modelName,

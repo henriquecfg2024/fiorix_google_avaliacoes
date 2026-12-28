@@ -116,12 +116,22 @@ export function GestaoEsperaClient({ isAdmin = false, isConfigured = true, initi
     setConfigured(isConfigured);
   }, [isConfigured]);
 
-  // Timer periódico para re-avaliar expiração automática de senhas ao vivo
+  // Timer periódico para re-avaliar expiração automática de senhas ao vivo (pausado quando aba oculta)
   useEffect(() => {
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       setRealtime((prev) => sanitizeRealtime(prev));
     }, 30000);
-    return () => clearInterval(timer);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        setRealtime((prev) => sanitizeRealtime(prev));
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, []);
 
   // Estados de dados da API inicializados diretamente com dados do servidor (0ms de latência percebida)
