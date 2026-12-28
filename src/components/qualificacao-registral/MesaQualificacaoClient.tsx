@@ -3334,24 +3334,36 @@ export function MesaQualificacaoClient({
       {/* Cabeçalho — usa role="banner" em vez da tag header nativa para evitar colisão com globals.css (height: 60px) */}
       <div
         role="banner"
-        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-white/10 dark:bg-[#0B1020]"
+        className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm sm:px-5 dark:border-white/10 dark:bg-[#0B1020]"
       >
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0 space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               Qualificação Registral · Mesa do Escrevente
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                Mesa de Qualificação Registral
-              </h1>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Leitura em tempo real do <strong>SRVSIPLANIA\SiplanIA</strong> (OCR de títulos, robô horário de contraditório, extrato e pré-qualificação) integrada ao Radar Normativo do FIORIX.
-            </p>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Mesa de Qualificação Registral
+            </h1>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
+          <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  connectorOnline === true
+                    ? 'bg-emerald-500'
+                    : connectorOnline === false
+                      ? 'bg-rose-500'
+                      : 'bg-slate-400'
+                }`}
+              />
+              <span>
+                SiplanIA:{' '}
+                <strong className="font-mono text-slate-700 dark:text-slate-300">
+                  {formatDateTimeCompactBr(coletadoEm)}
+                </strong>
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => void carregarFila()}
@@ -3361,89 +3373,6 @@ export function MesaQualificacaoClient({
               <RefreshCw className={`h-3.5 w-3.5 ${loadingFila ? 'animate-spin' : ''}`} />
               <span>Atualizar</span>
             </button>
-          </div>
-        </div>
-
-        {/* Abas — usa role="tablist" em vez da tag nav nativa para evitar colisão com globals.css */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-white/10">
-          <div
-            role="tablist"
-            aria-label="Navegação da Mesa de Qualificação Registral"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {(
-              [
-                {
-                  id: 'fila',
-                  label: 'Fila de Protocolos',
-                  badge: String(fila.length),
-                  icon: Layers,
-                },
-                {
-                  id: 'estudio',
-                  label: 'Análise do Protocolo',
-                  badge: dossie
-                    ? `${dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || dossie.processo.id}`
-                    : null,
-                  icon: FileText,
-                },
-                {
-                  id: 'radar',
-                  label: 'Radar Normativo',
-                  badge: String(normas.length),
-                  icon: BookOpen,
-                },
-              ] as const
-            ).map((t) => {
-              const Icon = t.icon;
-              const active = view === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setView(t.id)}
-                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm dark:border-indigo-500 dark:bg-indigo-500'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{t.label}</span>
-                  {t.badge && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
-                        active
-                          ? 'bg-indigo-500/80 text-white'
-                          : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
-                      }`}
-                    >
-                      {t.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                connectorOnline === true
-                  ? 'bg-emerald-500'
-                  : connectorOnline === false
-                    ? 'bg-rose-500'
-                    : 'bg-slate-400'
-              }`}
-            />
-            <span>
-              SiplanIA:{' '}
-              <strong className="font-mono text-slate-700 dark:text-slate-300">
-                {formatDateTimeCompactBr(coletadoEm)}
-              </strong>
-            </span>
           </div>
         </div>
       </div>

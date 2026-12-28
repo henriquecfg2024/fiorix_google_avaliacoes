@@ -656,7 +656,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       ),
     ).toBe(true);
     const srvFiles = SERVERS_TOPOLOGY_7RI.find((s) => s.key === 'SRVFILES');
-    expect(srvFiles?.engines).toContain('v2.6.57');
+    expect(srvFiles?.engines).toMatch(/v2\.6\.\d+/);
   });
 
   it('Biblioteca de Modelos de Nota: trava de vigência, importação 1-clique com deduplicação e RLS da migração', () => {

@@ -1,13 +1,21 @@
 import crypto from 'node:crypto';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { prisma } from '@/lib/prisma';
+import { getTenantConnectorSettings } from '@/lib/connector/ha-manager';
 import {
   buscarDossieQualificacaoViaConnector,
+  buscarFilaQualificacaoViaConnector,
   consultarContraditorioWebriViaConnector,
   type QualificacaoContraditorioWebriDTO,
   type QualificacaoDossieDTO,
+  type QualificacaoWebriTarefaWorkflowDTO,
+  type QualificacaoWebriWorkflowResumoFilaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
-import type { FatorExigenciaNota } from '@/lib/qualificacao-registral/dossie-workspace';
+import { serializeDossieResumoFila } from '@/lib/qualificacao-registral/dossie-server';
+import type {
+  DossieFiorixResumoFilaDTO,
+  FatorExigenciaNota,
+} from '@/lib/qualificacao-registral/dossie-workspace';
 import {
   validarCitacoesClosedBook,
   type FiorixIaChunkCitacaoDTO,
@@ -22,11 +30,16 @@ import {
   PRE_ANALISE_MOTOR_VERSAO,
   executarPreAnaliseTituloMatricula,
   resumirPreAnaliseParaFila,
+  selecionarCandidatosTriagemLote,
   vincularModeloBiblioteca7Ri,
   type PreAnaliseDivergenciaDTO,
   type PreAnaliseResultadoDTO,
   type PreQualificacaoFilaResumoDTO,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
+import {
+  classificarWorkflowTarefasWebri,
+  mesclarResumoWebriNaFila,
+} from '@/lib/qualificacao-registral/webri-contraditorio-normalizer';
 import { precisaExtracaoPreRobo } from '@/lib/qualificacao-registral/pre-robo-extrator-engine';
 import { enriquecerDossiePreRoboInstantaneo } from '@/lib/qualificacao-registral/pre-robo-extrator-server';
 
@@ -776,5 +789,260 @@ export async function executarPreQualificacaoPorProtocolo(params: {
     analise,
     resumo,
     usadoPreRobo,
+  };
+}
+
+export interface CicloPreQualificacaoBackgroundResult {
+  ok: true;
+  skipped: boolean;
+  reason?: string;
+  totalFila: number;
+  pendentesAntes: number;
+  processados: number;
+  concluidos: number;
+  falhas: number;
+  usadosPreRobo: number;
+  restantesEstimados: number;
+  duracaoMs: number;
+}
+
+const SYSTEM_PREQUAL_USER_ID = 'system-prequal-worker';
+const SYSTEM_PREQUAL_USER_NAME = 'Pré-Qualificação Automática FIORIX';
+
+export async function executarCicloPreQualificacaoBackground(params: {
+  tenantId: string;
+  limitFila?: number;
+  maxItensPorCiclo?: number;
+  maxTempoMs?: number;
+  ocultarCertidoes?: boolean;
+}): Promise<CicloPreQualificacaoBackgroundResult> {
+  const startedAt = Date.now();
+  const limitFila = Math.min(60, Math.max(1, Math.trunc(params.limitFila ?? 50)));
+  const maxItensPorCiclo = Math.min(10, Math.max(1, Math.trunc(params.maxItensPorCiclo ?? 5)));
+  const maxTempoMs = Math.min(50_000, Math.max(5_000, Math.trunc(params.maxTempoMs ?? 38_000)));
+  const ocultarCertidoes = Boolean(params.ocultarCertidoes);
+
+  const haSettings = await getTenantConnectorSettings(params.tenantId).catch(() => null);
+  const siplaniaMode: 'AUTO' | 'WEBRI_ONLY' =
+    haSettings?.siplaniaContingencyMode === 'WEBRI_ONLY' ? 'WEBRI_ONLY' : 'AUTO';
+
+  const filaRes = await buscarFilaQualificacaoViaConnector({
+    tenantId: params.tenantId,
+    userId: SYSTEM_PREQUAL_USER_ID,
+    limit: limitFila,
+    apenasAbertos: true,
+    siplaniaMode,
+  }).catch(() => null);
+
+  const filaItems = filaRes?.data?.items ?? [];
+  if (!filaRes?.ok || filaItems.length === 0) {
+    return {
+      ok: true,
+      skipped: true,
+      reason: !filaRes?.ok ? 'fila_indisponivel' : 'fila_vazia',
+      totalFila: 0,
+      pendentesAntes: 0,
+      processados: 0,
+      concluidos: 0,
+      falhas: 0,
+      usadosPreRobo: 0,
+      restantesEstimados: 0,
+      duracaoMs: Date.now() - startedAt,
+    };
+  }
+
+  const ids = filaItems.map((i) => i.id).filter((n) => Number.isInteger(n) && n > 0);
+  const protoInts = Array.from(
+    new Set(
+      filaItems
+        .map((i) => {
+          const digits = String(i.numeroProtocoloExterno || i.protocoloLocal || '').replace(
+            /\D+/g,
+            '',
+          );
+          const n = digits ? Number.parseInt(digits, 10) : 0;
+          return Number.isInteger(n) && n > 0 ? n : 0;
+        })
+        .filter((n) => n > 0),
+    ),
+  );
+  const protoStrs = protoInts.map(String);
+
+  const [rows, preQualMap, tarefaRows] = await Promise.all([
+    ids.length > 0 || protoStrs.length > 0
+      ? prisma.fiorixQualificacaoDossie
+          .findMany({
+            where: {
+              tenantId: params.tenantId,
+              OR: [
+                ...(ids.length > 0 ? [{ recepcaoProcessoId: { in: ids } }] : []),
+                ...(protoStrs.length > 0 ? [{ numeroProtocolo: { in: protoStrs } }] : []),
+              ],
+            },
+          })
+          .catch(() => [])
+      : Promise.resolve([]),
+    listarPreQualificacoesFila({
+      tenantId: params.tenantId,
+      recepcaoProcessoIds: ids,
+    }).catch(() => ({})),
+    protoInts.length > 0
+      ? prisma
+          .$queryRawUnsafe<
+            Array<{
+              protocolo: number;
+              id_tarefa: number | bigint;
+              tarefa: string | null;
+              situacao_tarefa: string | null;
+              responsavel: string | null;
+              data_abertura: Date | string | null;
+              data_finalizacao: Date | string | null;
+            }>
+          >(
+            `SELECT protocolo, id_tarefa, tarefa, situacao_tarefa, responsavel, data_abertura, data_finalizacao
+             FROM public.fiorix_tarefas_dados
+             WHERE tenant_id = $1 AND protocolo = ANY($2::int[])
+             ORDER BY protocolo ASC, id_tarefa ASC`,
+            params.tenantId,
+            protoInts,
+          )
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+
+  const dossiesPorProcesso: Record<number, DossieFiorixResumoFilaDTO> = {};
+  const rowByProto = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    dossiesPorProcesso[row.recepcaoProcessoId] = serializeDossieResumoFila(row);
+    if (row.numeroProtocolo) {
+      rowByProto.set(String(row.numeroProtocolo).replace(/\D+/g, ''), row);
+    }
+  }
+  for (const item of filaItems) {
+    if (dossiesPorProcesso[item.id]) continue;
+    const pKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
+      /\D+/g,
+      '',
+    );
+    const matched = pKey ? rowByProto.get(pKey) : undefined;
+    if (matched) {
+      dossiesPorProcesso[item.id] = serializeDossieResumoFila(matched);
+    }
+  }
+
+  const tarefasPorProto = new Map<string, QualificacaoWebriTarefaWorkflowDTO[]>();
+  for (const tr of tarefaRows) {
+    if (!tr.tarefa) continue;
+    const key = String(tr.protocolo);
+    const list = tarefasPorProto.get(key) ?? [];
+    list.push({
+      idTarefa: Number(tr.id_tarefa),
+      tarefa: String(tr.tarefa).trim(),
+      situacao: String(tr.situacao_tarefa || 'AGUARDANDO').trim(),
+      responsavel: tr.responsavel ? String(tr.responsavel).trim() : null,
+      dataAbertura:
+        tr.data_abertura instanceof Date
+          ? tr.data_abertura.toISOString()
+          : tr.data_abertura
+            ? String(tr.data_abertura)
+            : null,
+      dataFinalizacao:
+        tr.data_finalizacao instanceof Date
+          ? tr.data_finalizacao.toISOString()
+          : tr.data_finalizacao
+            ? String(tr.data_finalizacao)
+            : null,
+    });
+    tarefasPorProto.set(key, list);
+  }
+
+  const webriWorkflowPorProtocolo: Record<string, QualificacaoWebriWorkflowResumoFilaDTO> = {};
+  for (const item of filaItems) {
+    const key = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
+      /\D+/g,
+      '',
+    );
+    if (!key) continue;
+    const tarefasList = tarefasPorProto.get(key);
+    const resumoTarefas = tarefasList ? classificarWorkflowTarefasWebri(tarefasList) : null;
+    const merged = mesclarResumoWebriNaFila(item.webriResumo ?? null, resumoTarefas);
+    if (merged) {
+      webriWorkflowPorProtocolo[key] = merged;
+    }
+  }
+
+  const lidos = selecionarCandidatosTriagemLote({
+    fila: filaItems,
+    dossiesPorProcesso,
+    preQualPorProcesso: preQualMap,
+    webriWorkflowPorProtocolo,
+    ocultarCertidoes,
+    reprocessarTodos: false,
+    incluirPreRoboAguardando: false,
+    maxItens: 50,
+  });
+  const comPreRobo = selecionarCandidatosTriagemLote({
+    fila: filaItems,
+    dossiesPorProcesso,
+    preQualPorProcesso: preQualMap,
+    webriWorkflowPorProtocolo,
+    ocultarCertidoes,
+    reprocessarTodos: false,
+    incluirPreRoboAguardando: true,
+    maxItens: 50,
+  });
+
+  const seen = new Set<number>();
+  const candidatos = [...lidos, ...comPreRobo].filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+
+  let processados = 0;
+  let concluidos = 0;
+  let falhas = 0;
+  let usadosPreRobo = 0;
+
+  for (let i = 0; i < candidatos.length && processados < maxItensPorCiclo; i += 1) {
+    if (Date.now() - startedAt >= maxTempoMs) break;
+    const item = candidatos[i];
+    processados += 1;
+    try {
+      const outcome = await executarPreQualificacaoPorProtocolo({
+        tenantId: params.tenantId,
+        userId: SYSTEM_PREQUAL_USER_ID,
+        usuarioNome: SYSTEM_PREQUAL_USER_NAME,
+        recepcaoProcessoId: item.id,
+        incluirWebri: true,
+        usarLlm: false,
+        permitirPreRobo: true,
+      });
+      if (outcome.ok) {
+        concluidos += 1;
+        if (outcome.usadoPreRobo) usadosPreRobo += 1;
+      } else {
+        falhas += 1;
+      }
+    } catch {
+      falhas += 1;
+    }
+
+    if (i < candidatos.length - 1 && processados < maxItensPorCiclo) {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+  }
+
+  return {
+    ok: true,
+    skipped: false,
+    totalFila: filaItems.length,
+    pendentesAntes: candidatos.length,
+    processados,
+    concluidos,
+    falhas,
+    usadosPreRobo,
+    restantesEstimados: Math.max(0, candidatos.length - concluidos),
+    duracaoMs: Date.now() - startedAt,
   };
 }

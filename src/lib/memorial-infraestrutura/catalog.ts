@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.57 (NSSM + SQLite WAL + LAN :8765 + unpdf nativo) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.59 (NSSM + SQLite WAL + LAN :8765 + unpdf nativo) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -123,6 +123,41 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-28-srvfiles-pre-qualificacao-background',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVFILES',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'OTA v2.6.59 — Pré-Qualificação Automática em Segundo Plano (Antes de Abrir a Mesa)',
+    implementedAt: '2026-12-28',
+    connectorVersion: 'v2.6.59',
+    summarySimple:
+      'Agora o servidor do cartório (SRVFILES) pré-qualifica os novos protocolos automaticamente em segundo plano, antes mesmo de qualquer escrevente abrir a tela da Mesa de Qualificação Registral. Todos os resultados já ficam salvos no banco, sem custo de IA paga e sem gravar nada no WebRI ou nos arquivos .KEN.',
+    problemBefore:
+      'A pré-qualificação só começava quando um usuário abria a Fila de Protocolos no navegador, deixando protocolos novos como "Sem pré-análise" até alguém entrar na tela e aguardar o processamento.',
+    solutionApplied:
+      '1) No FIORIX: criada executarCicloPreQualificacaoBackground em pre-analise-server.ts e a rota autenticada POST /api/v1/connector/pre-qualificacao-background (maxDuration=60, Bearer + authenticateConnector, usarLlm=false, permitirPreRobo=true, somente leitura). 2) No fiorix-connector v2.6.59: criado pre-qualificacao-background-sync.ts com trava inFlight, guarda STANDBY (executa apenas no nó ACTIVE SRVFILES) e cadenciamento inteligente (30s catch-up quando há pendentes, 3 min em expediente e 15 min fora do expediente), agendado em scheduler.ts. 3) Publicada release OTA v2.6.59 (bundle único sem chunks).',
+    metricBefore:
+      'Pré-qualificação disparada apenas no navegador após abertura da tela · Protocolos novos apareciam sem pré-análise até o primeiro acesso',
+    metricAfter:
+      'Ciclo contínuo automático no SRVFILES (até 5 protocolos/ciclo · 30s catch-up / 3 min expediente / 15 min noturno · US$ 0,00/mês) · Resultados salvos antes da abertura da tela · OTA v2.6.59 (8.493 KB / 1.779 KB gzip)',
+    impactBadge: 'OTA v2.6.59 · Pré-Qual. 24/7 · US$ 0,00/mês',
+    technicalDetails:
+      'Rota: POST /api/v1/connector/pre-qualificacao-background (Bearer CONNECTOR_SECRET + authenticateConnector, isenta de CSRF em api-csrf-guard.ts). Lote seguro de até 5 itens por ciclo com teto de 38s e pausa de 120ms entre protocolos. Release OTA v2.6.59: index.js 8.696.911 bytes (1.821.449 bytes gzip), SHA-256 741fc1d94fb1a8753f179ad3846625e1dea400156fcc9343be5ac0e7c30649dc.',
+    commandsSnippet: `# Desabilitar temporariamente no nó ACTIVE (opcional, sem reiniciar o banco):
+PRE_QUAL_BACKGROUND_ENABLED=false
+
+# Endpoint acionado automaticamente pelo nó ACTIVE (SRVFILES):
+POST /api/v1/connector/pre-qualificacao-background
+Authorization: Bearer <CONNECTOR_SECRET>
+{ "connectorId": "<CONNECTOR_ID>", "limitFila": 50, "maxItensPorCiclo": 5 }`,
+    rollbackPlan:
+      'Definir PRE_QUAL_BACKGROUND_ENABLED=false no ambiente do serviço fiorix-connector no SRVFILES e reiniciar o serviço NSSM, ou restaurar o artefato OTA v2.6.58.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-28T21:30:00.000Z',
+  },
   {
     id: 'imp-2026-12-23-aprendizado-nota-devolutiva-webri-query6',
     source: 'OFICIAL_CODIGO',
