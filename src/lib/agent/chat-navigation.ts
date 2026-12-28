@@ -21,6 +21,58 @@ const DIRECT_PROTOCOLO_REGEX =
 const DIRECT_MATRICULA_REGEX =
   /\b(?:abrir|pesquisar|consultar|ver|buscar|localizar)?\s*(?:a\s+)?(?:matr[íi]cula|lv\.?\s*2)\s*(?:n[º°o.]*\s*)?(\d{1,8})\b/i;
 
+const INFO_MATRICULA_INTENT_REGEX =
+  /\b(quem|propriet[aá]ri|titular|dono|onus|ônus|indisponib|penhora|hipoteca|usufruto|gravame|bloqueio|ultimo\s+ato|último\s+ato|resumo|consta|descrev|descri[cç][aã]o|im[oó]vel|filia[cç]|sql|contribuinte|fale\s+sobre|informe\s+sobre|dados\s+d[aeo]|qual\b)/i;
+
+const MATRICULA_NUMBER_IN_TEXT_REGEX = /\b(?:matr[íi]cula|lv\.?\s*2)\s*(?:n[º°o.]*\s*)?(\d[\d.]{0,9})\b/i;
+
+const MODULOS_CONSULTA_MATRICULA = [
+  'pesquisa_registral_documental',
+  'visualizador_documental',
+  'gestao_documental',
+  'qualificacao_registral_mesa',
+  'mapa_registral_central',
+  'reurb_central',
+  'cv_visao_geral',
+];
+
+const PAPEIS_BLOQUEADOS_MATRICULA_CHAT = new Set(['RH', 'VISITANTE']);
+
+/**
+ * Detecta perguntas informacionais sobre uma matrícula específica (ex.:
+ * "quem é o proprietário da matrícula 42212?", "há ônus na matrícula 36915?"),
+ * sem interferir em comandos puros de navegação ("abrir matrícula 247360").
+ */
+export function detectInformationalMatriculaQuestion(
+  message: string,
+): { matricula: number } | null {
+  const text = String(message || '').trim();
+  if (!text) return null;
+  if (!INFO_MATRICULA_INTENT_REGEX.test(text)) return null;
+
+  const matMatch = MATRICULA_NUMBER_IN_TEXT_REGEX.exec(text);
+  if (!matMatch?.[1]) return null;
+  const digits = matMatch[1].replace(/\D+/g, '');
+  if (!digits || digits.length > 8) return null;
+  const matricula = Number.parseInt(digits, 10);
+  if (!Number.isSafeInteger(matricula) || matricula <= 0) return null;
+  return { matricula };
+}
+
+/**
+ * Valida permissão RBAC/LGPD para leitura do Backup OCR LV2 dentro do Assistente FIORIX.
+ */
+export function canUserReadMatriculaInChat(params: {
+  role: string;
+  enabled: boolean;
+  allowedIds: Set<string>;
+}): boolean {
+  const role = String(params.role || '').toUpperCase();
+  if (PAPEIS_BLOQUEADOS_MATRICULA_CHAT.has(role)) return false;
+  if (!params.enabled || role === 'MASTER' || role === 'ADMIN') return true;
+  return MODULOS_CONSULTA_MATRICULA.some((id) => params.allowedIds.has(id));
+}
+
 /**
  * Gera a seção do prompt de sistema com EXCLUSIVAMENTE as telas permitidas ao usuário.
  */

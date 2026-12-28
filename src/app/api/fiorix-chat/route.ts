@@ -5,10 +5,18 @@ import { removeEmojis } from '@/lib/agent/speech';
 import {
   buildCatalogPromptSection,
   buildFallbackReplyFromCatalog,
+  canUserReadMatriculaInChat,
   type ChatHistoryTurn,
   detectDirectEntityIntent,
+  detectInformationalMatriculaQuestion,
   sanitizeReplyLinksByPermission,
 } from '@/lib/agent/chat-navigation';
+import { consultarMatriculaOcrContingencia } from '@/lib/qualificacao-registral/lv2-ocr-provider';
+import {
+  construirResumoMatriculaDeBackupLv2,
+  formatarContextoMatriculaBackupLv2ParaPrompt,
+  formatarRespostaMatriculaBackupLv2ParaChat,
+} from '@/lib/qualificacao-registral/lv2-hibrido-engine';
 import { getAllowedCatalogItemsForUser } from '@/lib/nav-permissions/service';
 import type { NavCatalogItem } from '@/lib/nav-permissions/types';
 
@@ -176,8 +184,54 @@ export async function POST(request: NextRequest) {
     allowedItems = navAccess.items;
     const allowedSet = new Set(allowedItemIds);
 
+    // Consulta informacional sobre matrícula específica via Backup OCR LV2 (RBAC + LGPD)
+    const infoMat = detectInformationalMatriculaQuestion(userMessage);
+    let lv2PromptContext = '';
+    let lv2ActionHref: string | undefined;
+    let lv2FallbackReply = '';
+    if (infoMat) {
+      if (
+        !canUserReadMatriculaInChat({
+          role: userRole,
+          enabled: navEnabled,
+          allowedIds: allowedSet,
+        })
+      ) {
+        return NextResponse.json({
+          reply: `O seu perfil atual não possui permissão para consultar dados de matrículas no acervo (matrícula ${infoMat.matricula}). Caso precise desse acesso, solicite liberação ao administrador do cartório.`,
+          source: 'rbac-blocked',
+        });
+      }
+
+      const bk = await consultarMatriculaOcrContingencia(
+        currentUser.tenantId,
+        infoMat.matricula,
+      ).catch(() => null);
+
+      if (bk?.record && bk.fonte !== 'nenhuma') {
+        const resumoLv2 = construirResumoMatriculaDeBackupLv2(bk.record, bk.fonte);
+        const linksLv2: string[] = [];
+        const fichaHref = `/matricula/${encodeURIComponent(String(infoMat.matricula))}`;
+        linksLv2.push(`- [Ficha da Matrícula ${infoMat.matricula}](${fichaHref})`);
+        lv2ActionHref = fichaHref;
+        if (allowedSet.has('visualizador_documental') || !navEnabled || userRole === 'MASTER' || userRole === 'ADMIN') {
+          linksLv2.push(
+            `- [Abrir Matrícula ${infoMat.matricula} no Visualizador LV2](/visualizador-documental?matricula=${encodeURIComponent(String(infoMat.matricula))})`,
+          );
+        }
+        if (allowedSet.has('pesquisa_registral_documental') || !navEnabled || userRole === 'MASTER' || userRole === 'ADMIN') {
+          linksLv2.push(
+            `- [Pesquisar Matrícula ${infoMat.matricula}](/gestao-documental/pesquisa?matricula=${encodeURIComponent(String(infoMat.matricula))})`,
+          );
+        }
+
+        lv2FallbackReply = formatarRespostaMatriculaBackupLv2ParaChat(resumoLv2, linksLv2);
+        lv2PromptContext = `\n\nDADOS REAIS DO BACKUP OCR LV2 (USAR EXCLUSIVAMENTE ESTES DADOS — NUNCA INVENTAR):\n${formatarContextoMatriculaBackupLv2ParaPrompt(resumoLv2)}\nLINKS PERMITIDOS PARA INCLUIR NO FINAL:\n${linksLv2.join('\n')}\nResponda de forma objetiva, sem emojis, respeitando os documentos mascarados (LGPD) e avisando que se trata de snapshot noturno (confirmar ato lavrado hoje no LV2/WebRI).`;
+      }
+    }
+
     // Intenção direta (abrir protocolo / matrícula) sem latência de LLM
-    const directIntent = detectDirectEntityIntent(userMessage, allowedSet);
+    const directIntent = lv2PromptContext ? null : detectDirectEntityIntent(userMessage, allowedSet);
     if (directIntent) {
       const safeDirect = sanitizeReplyLinksByPermission(removeEmojis(directIntent.reply), {
         role: userRole,
@@ -202,21 +256,29 @@ export async function POST(request: NextRequest) {
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      const fallback = sanitizeReplyLinksByPermission(
-        removeEmojis(buildFallbackReplyFromCatalog(userMessage, allowedItems, itContext)),
-        { role: userRole, enabled: navEnabled, allowedItemIds }
-      );
-      return NextResponse.json({ reply: fallback, source: 'fallback' });
+      const rawNoKey =
+        lv2FallbackReply || buildFallbackReplyFromCatalog(userMessage, allowedItems, itContext);
+      const fallback = sanitizeReplyLinksByPermission(removeEmojis(rawNoKey), {
+        role: userRole,
+        enabled: navEnabled,
+        allowedItemIds,
+      });
+      return NextResponse.json({
+        reply: fallback,
+        source: lv2FallbackReply ? 'lv2-backup-deterministico' : 'fallback',
+        ...(lv2ActionHref ? { actionHref: lv2ActionHref } : {}),
+      });
     }
 
-    const systemPrompt = buildSystemPrompt({
-      name: sanitizeInput(currentUser.name, 80) || 'Colaborador',
-      role: sanitizeInput(userRole, 30) || 'COLABORADOR',
-      departamento: sanitizeInput(currentUser.departamento || requestContext.departamento, 60),
-      pathname: sanitizeInput(requestContext.pathname, 100),
-      ...itContext,
-      allowedItems,
-    });
+    const systemPrompt =
+      buildSystemPrompt({
+        name: sanitizeInput(currentUser.name, 80) || 'Colaborador',
+        role: sanitizeInput(userRole, 30) || 'COLABORADOR',
+        departamento: sanitizeInput(currentUser.departamento || requestContext.departamento, 60),
+        pathname: sanitizeInput(requestContext.pathname, 100),
+        ...itContext,
+        allowedItems,
+      }) + lv2PromptContext;
 
     const contents = buildGeminiContents(sanitizeHistory(history), userMessage.trim());
     const genAI = new GoogleGenerativeAI(apiKey);
@@ -264,7 +326,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const rawFinal = reply || buildFallbackReplyFromCatalog(userMessage, allowedItems, itContext);
+    const rawFinal =
+      reply || lv2FallbackReply || buildFallbackReplyFromCatalog(userMessage, allowedItems, itContext);
     const finalReply = sanitizeReplyLinksByPermission(removeEmojis(rawFinal), {
       role: userRole,
       enabled: navEnabled,
@@ -273,7 +336,14 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       reply: finalReply,
-      source: reply ? 'gemini' : 'fallback',
+      source: reply
+        ? lv2PromptContext
+          ? 'gemini-lv2-backup'
+          : 'gemini'
+        : lv2FallbackReply
+          ? 'lv2-backup-deterministico'
+          : 'fallback',
+      ...(lv2ActionHref ? { actionHref: lv2ActionHref } : {}),
     });
   } catch (error: unknown) {
     console.error('Erro no FiorixChat:', error instanceof Error ? error.message : error);

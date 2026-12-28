@@ -1,5 +1,10 @@
 import { prisma } from '@/lib/prisma';
 import { extrairMatriculaLv2DeNumeroLivro } from '@/lib/navigation/entity-links';
+import { consultarMatriculaOcrContingencia } from '@/lib/qualificacao-registral/lv2-ocr-provider';
+import {
+  construirResumoMatriculaDeBackupLv2,
+  type MatriculaResumoBackupLv2DTO,
+} from '@/lib/qualificacao-registral/lv2-hibrido-engine';
 
 const MAX_MATRICULA_NUM = 99_999_999;
 
@@ -113,6 +118,7 @@ export interface MatriculaFichaData {
   cartorioVirtual: MatriculaCvPedidoResumo[];
   impressoes: MatriculaImpressaoResumo[];
   protocolosVinculados: string[];
+  acervoLv2: MatriculaResumoBackupLv2DTO | null;
 }
 
 interface RawManifestacaoRow {
@@ -148,6 +154,7 @@ export async function loadMatriculaFicha(
     reurbDerivadaRows,
     cvItensRows,
     impressoesRaw,
+    backupLv2Outcome,
   ] = await Promise.all([
     prisma
       .$queryRawUnsafe<RawManifestacaoRow[]>(
@@ -235,6 +242,7 @@ export async function loadMatriculaFicha(
         take: 40,
       })
       .catch(() => []),
+    consultarMatriculaOcrContingencia(tenantId, matriculaNum).catch(() => null),
   ]);
 
   const impressoes: MatriculaImpressaoResumo[] = impressoesRaw
@@ -341,7 +349,13 @@ export async function loadMatriculaFicha(
   for (const imp of impressoes) addProt(imp.numeroPrenotacao);
   for (const mf of manifestacoes) addProt(mf.numeroProcesso);
 
+  const acervoLv2: MatriculaResumoBackupLv2DTO | null =
+    backupLv2Outcome?.record && backupLv2Outcome.fonte !== 'nenhuma'
+      ? construirResumoMatriculaDeBackupLv2(backupLv2Outcome.record, backupLv2Outcome.fonte)
+      : null;
+
   const found =
+    Boolean(acervoLv2) ||
     manifestacoes.length > 0 ||
     mapaRegistral.length > 0 ||
     reurbComoMatriz.length > 0 ||
@@ -359,5 +373,6 @@ export async function loadMatriculaFicha(
     cartorioVirtual,
     impressoes,
     protocolosVinculados: Array.from(protSet).sort((a, b) => Number(b) - Number(a)),
+    acervoLv2,
   };
 }

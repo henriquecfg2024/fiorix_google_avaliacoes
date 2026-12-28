@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getTenantConnectorSettings } from '@/lib/connector/ha-manager';
 import { buscarDossieQualificacaoViaConnector } from '@/lib/qualificacao-registral/connector-bridge';
 import { consultarMatriculaOcrContingencia } from '@/lib/qualificacao-registral/lv2-ocr-provider';
+import { enriquecerMatriculaDossieComBackupLv2Hibrido } from '@/lib/qualificacao-registral/lv2-hibrido-engine';
 import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
@@ -68,48 +69,42 @@ export async function GET(req: Request) {
       );
     }
 
-    // Em Modo Contingência (ou matrícula sem Gêmeo), enriquece até 5 matrículas via Backup Storage Opção 1
+    // Leitura Híbrida Inteligente (Backup OCR LV2 + Regra de Ouro contra WebRI):
+    // atua em Modo Contingência OU quando uma matrícula vier do SiplanIA sem titulares ou último ato.
     const dossie = res.data.dossie;
     let backupOcrAplicado = false;
-    if (res.data.modoContingencia && dossie.matriculas.length > 0) {
+    if (dossie.matriculas.length > 0) {
       const alvos = dossie.matriculas.slice(0, 5);
       await Promise.all(
         alvos.map(async (mat) => {
           const matNum = Number.parseInt(String(mat.numeroMatricula).replace(/\D+/g, ''), 10);
           if (!Number.isInteger(matNum) || matNum <= 0) return;
-          if (mat.titulares.length > 0 || mat.indisponibilidadesAtivas.length > 0) return;
+          const precisaEnriquecer =
+            Boolean(res.data?.modoContingencia) ||
+            mat.titulares.length === 0 ||
+            mat.ultimoAtoSequencia === null;
+          if (!precisaEnriquecer) return;
           const bk = await consultarMatriculaOcrContingencia(ctx.tenantId, matNum).catch(() => null);
-          if (!bk?.record) return;
-          backupOcrAplicado = true;
-          mat.titulares = bk.record.titulares.map((t) => ({
-            nome: t.nome,
-            documento: t.documento,
-            tipoDocumento: t.tipoDocumento,
-            percentual: t.percentual,
-            dataAtualizacao: bk.record?.updatedAt ?? null,
-          }));
-          const inds = bk.record.indisponibilidades.map((ind) => ({
-            tipo: ind.tipo,
-            categoria: ind.categoria,
-            nomeTitular: ind.nomeTitular,
-            descricao: ind.descricao,
-            atoReferencia: ind.atoReferencia,
-            textoAtoCompleto: null,
-            ativa: ind.ativa,
-            dataAtualizacao: bk.record?.updatedAt ?? null,
-          }));
-          mat.indisponibilidadesAtivas = inds.filter((i) => i.ativa);
-          mat.indisponibilidadesBaixadas = inds.filter((i) => !i.ativa);
-          mat.filiacoes = bk.record.filiacoes.map((f) => ({
-            tipo: f.tipo,
-            origem: f.origem,
-            matriculaVinculoNumero: f.matriculaVinculoNumero,
-            ehMatricula: f.ehMatricula,
-            descricao: f.descricao,
-          }));
+          if (!bk?.record || bk.fonte === 'nenhuma') return;
+          const resHibrido = enriquecerMatriculaDossieComBackupLv2Hibrido(mat, bk.record, bk.fonte);
+          if (resHibrido.aplicado) {
+            backupOcrAplicado = true;
+          }
+          if (
+            resHibrido.avisoDesatualizado &&
+            !dossie.avisosDegradacao.includes(resHibrido.avisoDesatualizado)
+          ) {
+            dossie.avisosDegradacao.push(resHibrido.avisoDesatualizado);
+          }
         }),
       );
     }
+
+    const backupOcrModo = backupOcrAplicado
+      ? res.data.modoContingencia
+        ? 'CONTINGENCIA'
+        : 'HIBRIDO_ENRIQUECIMENTO'
+      : null;
 
     return NextResponse.json(
       {
@@ -119,6 +114,7 @@ export async function GET(req: Request) {
         origemDossie: res.data.origemDossie ?? 'SIPLANIA',
         motivoContingencia: res.data.motivoContingencia ?? null,
         backupOcrAplicado,
+        backupOcrModo,
         coletadoEm: res.data.coletadoEm,
         acesso: {
           papelSistema: ctx.papelSistema,

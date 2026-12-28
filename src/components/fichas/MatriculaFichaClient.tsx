@@ -4,14 +4,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   Building2,
   Check,
+  CheckCircle2,
   Copy,
+  Database,
   Eye,
   FileText,
+  Loader2,
   MapPin,
   Printer,
+  RefreshCw,
   Search,
+  ShieldAlert,
+  Users,
   X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -20,9 +27,24 @@ import { FichaMatriculaLink, ProtocoloLink } from '@/components/ui/EntityLinks';
 import { LinkMatriculaLv2 } from '@/components/cartorio-virtual/LinkMatriculaLv2';
 import { abrirMatriculaLv2EmOutroMonitor } from '@/lib/documental/janelasDocumento';
 import type { MatriculaFichaData } from '@/lib/fichas/matricula-service';
+import type { StatusFrescorLv2Webri } from '@/lib/qualificacao-registral/lv2-hibrido-engine';
 import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 
-type MatriculaTab = 'manifestacoes' | 'mapa' | 'reurb' | 'cv_impressoes';
+type MatriculaTab = 'acervo_lv2' | 'manifestacoes' | 'mapa' | 'reurb' | 'cv_impressoes';
+
+function fmtDateTimeBr(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -42,11 +64,30 @@ export function MatriculaFichaClient({
   const data = initialData;
   const [searchValue, setSearchValue] = useState('');
   const [copied, setCopied] = useState(false);
+  const [ocrFiltro, setOcrFiltro] = useState('');
+  const [verificandoWebri, setVerificandoWebri] = useState(false);
+  const [erroWebri, setErroWebri] = useState<string | null>(null);
+  const [statusWebriLive, setStatusWebriLive] = useState<{
+    status: StatusFrescorLv2Webri;
+    ultimoSeqAtoWebri: number | null;
+    mensagem: string;
+  } | null>(null);
 
   const reurbCount = data.reurbComoMatriz.length + data.reurbComoDerivada.length;
   const cvImpCount = data.cartorioVirtual.length + data.impressoes.length;
+  const temVinculosOutros =
+    data.manifestacoes.length > 0 ||
+    data.mapaRegistral.length > 0 ||
+    reurbCount > 0 ||
+    cvImpCount > 0;
 
-  const validTabs: MatriculaTab[] = ['manifestacoes', 'mapa', 'reurb', 'cv_impressoes'];
+  const validTabs: MatriculaTab[] = [
+    'acervo_lv2',
+    'manifestacoes',
+    'mapa',
+    'reurb',
+    'cv_impressoes',
+  ];
   const defaultTab: MatriculaTab = validTabs.includes(initialTab as MatriculaTab)
     ? (initialTab as MatriculaTab)
     : data.manifestacoes.length > 0
@@ -55,10 +96,81 @@ export function MatriculaFichaClient({
         ? 'mapa'
         : reurbCount > 0
           ? 'reurb'
-          : 'cv_impressoes';
+          : !temVinculosOutros && data.acervoLv2
+            ? 'acervo_lv2'
+            : data.acervoLv2
+              ? 'acervo_lv2'
+              : 'cv_impressoes';
 
   const [tab, setTab] = useState<MatriculaTab>(defaultTab);
   const trackedMatriculaRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setOcrFiltro('');
+    setErroWebri(null);
+    setStatusWebriLive(null);
+  }, [data.matricula]);
+
+  const conferirUltimoAtoAoVivoWebri = async () => {
+    if (!data.acervoLv2 || verificandoWebri) return;
+    setVerificandoWebri(true);
+    setErroWebri(null);
+    try {
+      const ultimosAtosSiplania: Record<string, number | null> = {};
+      if (data.acervoLv2.ultimoAtoSequencia !== null) {
+        ultimosAtosSiplania[String(data.matricula)] = data.acervoLv2.ultimoAtoSequencia;
+      }
+      const res = await fetch('/api/qualificacao-registral/contraditorio-webri', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          numeroProtocolo: null,
+          matriculas: [data.matricula],
+          ultimosAtosSiplania,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.ok || !body?.contraditorioWebri) {
+        setErroWebri(
+          body?.error || 'Não foi possível conferir o último ato no WebRI neste momento.',
+        );
+        return;
+      }
+      const mats = Array.isArray(body.contraditorioWebri.matriculas)
+        ? body.contraditorioWebri.matriculas
+        : [];
+      const matLive = mats.find(
+        (m: { matricula?: number }) => Number(m?.matricula) === data.matricula,
+      );
+      const seqWebri =
+        typeof matLive?.ultimoSeqAtoWebri === 'number' ? matLive.ultimoSeqAtoWebri : null;
+      const seqBackup = data.acervoLv2.ultimoAtoSequencia;
+
+      if (seqWebri !== null && seqBackup !== null && seqWebri > seqBackup) {
+        setStatusWebriLive({
+          status: 'NOVO_ATO_WEBRI',
+          ultimoSeqAtoWebri: seqWebri,
+          mensagem: `Ato mais recente no WebRI (seq. ${seqWebri}) acima do Backup OCR LV2 (seq. ${seqBackup}). Abra a imagem .KEN atualizada.`,
+        });
+      } else if (seqWebri !== null) {
+        setStatusWebriLive({
+          status: 'CONFERIDO_AO_VIVO',
+          ultimoSeqAtoWebri: seqWebri,
+          mensagem: `Conferido ao vivo no WebRI (seq. ${seqWebri}) — Backup OCR LV2 atualizado.`,
+        });
+      } else {
+        setStatusWebriLive({
+          status: 'SNAPSHOT_NOTURNO',
+          ultimoSeqAtoWebri: null,
+          mensagem: 'Consulta concluída, mas o WebRI não retornou sequência numérica de ato para esta matrícula.',
+        });
+      }
+    } catch {
+      setErroWebri('Erro de comunicação ao conferir o WebRI ao vivo.');
+    } finally {
+      setVerificandoWebri(false);
+    }
+  };
 
   useEffect(() => {
     const key = String(data.matricula);
@@ -217,7 +329,14 @@ export function MatriculaFichaClient({
 
         {/* Hero consolidado com contadores e protocolos vinculados */}
         <div className="rounded-2xl border border-white/10 bg-[#0B1020]/90 p-5 space-y-4 backdrop-blur-xl print:bg-white print:border-slate-300">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <KpiCard
+              title="Acervo LV2 (OCR)"
+              value={data.acervoLv2 ? `${data.acervoLv2.qtdPaginas} pág.` : '—'}
+              active={tab === 'acervo_lv2'}
+              onClick={() => handleSelectTab('acervo_lv2')}
+              hint="Ver aba Acervo LV2 · OCR"
+            />
             <KpiCard
               title="Manifestações"
               value={data.manifestacoes.length}
@@ -289,6 +408,7 @@ export function MatriculaFichaClient({
           <div className="flex flex-wrap gap-1 border-b border-white/8 p-3 print:hidden">
             {(
               [
+                ['acervo_lv2', `Acervo LV2 · OCR${data.acervoLv2 ? ` (${data.acervoLv2.qtdPaginas})` : ''}`],
                 ['manifestacoes', `Manifestações (${data.manifestacoes.length})`],
                 ['mapa', `Mapa Registral (${data.mapaRegistral.length})`],
                 ['reurb', `REURB (${reurbCount})`],
@@ -311,6 +431,261 @@ export function MatriculaFichaClient({
           </div>
 
           <div className="p-5">
+            {tab === 'acervo_lv2' && (() => {
+              const lv2 = data.acervoLv2;
+              if (!lv2) {
+                return (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-xs text-slate-700 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300 space-y-3">
+                    <div className="font-semibold text-slate-900 dark:text-white">
+                      Matrícula ainda não disponível no Backup OCR LV2
+                    </div>
+                    <p>
+                      A imagem digitalizada oficial continua disponível diretamente no servidor do Livro 2.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => abrirMatriculaLv2EmOutroMonitor(String(data.matricula))}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-400/50 bg-cyan-50 px-3 py-1.5 text-xs font-bold text-cyan-800 hover:bg-cyan-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-200 dark:hover:bg-cyan-500/25"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>Abrir Imagem (LV2)</span>
+                    </button>
+                  </div>
+                );
+              }
+
+              const termo = ocrFiltro.trim().toLowerCase();
+              const paginasFiltradas = termo
+                ? lv2.paginas.filter((p) => p.texto.toLowerCase().includes(termo))
+                : lv2.paginas;
+
+              return (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 text-xs dark:border-white/10 dark:bg-white/[0.03]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-0.5 font-bold text-cyan-800 dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-200">
+                        <Database className="h-3 w-3" />
+                        Backup OCR LV2 · {lv2.qtdPaginas} pág.
+                      </span>
+                      <span className="rounded-full border border-slate-300 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200">
+                        Último ato: {lv2.ultimoAtoNumeroTipo || (lv2.ultimoAtoSequencia !== null ? `seq. ${lv2.ultimoAtoSequencia}` : 'não detectado')}
+                      </span>
+                      <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                        Snapshot: {fmtDateTimeBr(lv2.atualizadoEm)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={verificandoWebri}
+                      onClick={() => void conferirUltimoAtoAoVivoWebri()}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-[11px] font-bold text-indigo-800 transition hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25 print:hidden"
+                    >
+                      {verificandoWebri ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      <span>Conferir último ato ao vivo (WebRI)</span>
+                    </button>
+                  </div>
+
+                  {statusWebriLive && (
+                    <div
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium ${
+                        statusWebriLive.status === 'CONFERIDO_AO_VIVO'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200'
+                          : statusWebriLive.status === 'NOVO_ATO_WEBRI'
+                            ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200'
+                            : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {statusWebriLive.status === 'CONFERIDO_AO_VIVO' ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="h-4 w-4 shrink-0" />
+                        )}
+                        <span>{statusWebriLive.mensagem}</span>
+                      </div>
+                      {statusWebriLive.status === 'NOVO_ATO_WEBRI' && (
+                        <button
+                          type="button"
+                          onClick={() => abrirMatriculaLv2EmOutroMonitor(String(data.matricula))}
+                          className="cursor-pointer rounded-md border border-rose-400/60 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-800 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-200"
+                        >
+                          Abrir Imagem .KEN
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {erroWebri && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-200">
+                      {erroWebri}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 text-xs dark:border-white/10 dark:bg-white/[0.02]">
+                      <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                        <Users className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                        <span>Titulares ({lv2.titulares.length})</span>
+                      </div>
+                      {lv2.titulares.length === 0 ? (
+                        <p className="text-slate-500 dark:text-slate-400">
+                          Nenhum titular estruturado automaticamente no OCR.
+                        </p>
+                      ) : (
+                        <ul className="space-y-1.5">
+                          {lv2.titulares.map((t, idx) => (
+                            <li
+                              key={`${t.nome ?? 't'}-${idx}`}
+                              className="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 dark:border-white/10 dark:bg-white/[0.03]"
+                            >
+                              <div className="font-semibold text-slate-900 dark:text-white">
+                                {t.nome || 'Titular sem nome'}
+                              </div>
+                              <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                                {t.documento ? `${t.tipoDocumento || 'Doc'}: ${t.documento}` : 'Documento não identificado'}
+                                {t.percentual ? ` · ${t.percentual}` : ''}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 text-xs dark:border-white/10 dark:bg-white/[0.02]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                          <ShieldAlert className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+                          <span>Ônus / Indisp. Ativas ({lv2.indisponibilidadesAtivas.length})</span>
+                        </span>
+                        {lv2.indisponibilidadesBaixadasCount > 0 && (
+                          <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                            {lv2.indisponibilidadesBaixadasCount} baixada(s)
+                          </span>
+                        )}
+                      </div>
+                      {lv2.indisponibilidadesAtivas.length === 0 ? (
+                        <p className="text-emerald-700 dark:text-emerald-300">
+                          Nenhuma indisponibilidade ou ônus ativo identificado no OCR.
+                        </p>
+                      ) : (
+                        <ul className="space-y-1.5">
+                          {lv2.indisponibilidadesAtivas.map((ind, idx) => (
+                            <li
+                              key={`${ind.atoReferencia ?? 'i'}-${idx}`}
+                              className="rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-rose-950 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-100"
+                            >
+                              <div className="font-semibold">
+                                {ind.tipo || ind.categoria || 'Ônus'}
+                                {ind.atoReferencia ? ` · ${ind.atoReferencia}` : ''}
+                              </div>
+                              {ind.descricao && (
+                                <div className="mt-0.5 line-clamp-3 text-[11px] opacity-90">
+                                  {ind.descricao}
+                                </div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 text-xs dark:border-white/10 dark:bg-white/[0.02]">
+                      <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                        <Building2 className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                        <span>Filiações ({lv2.filiacoes.length})</span>
+                      </div>
+                      {lv2.filiacoes.length === 0 ? (
+                        <p className="text-slate-500 dark:text-slate-400">
+                          Nenhuma filiação registrada no snapshot do acervo.
+                        </p>
+                      ) : (
+                        <ul className="space-y-1.5">
+                          {lv2.filiacoes.map((f, idx) => (
+                            <li
+                              key={`${f.matriculaVinculoNumero ?? 'f'}-${idx}`}
+                              className="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 dark:border-white/10 dark:bg-white/[0.03]"
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900 dark:text-white">
+                                <span>{f.tipo || 'Vínculo'}</span>
+                                {f.matriculaVinculoNumero && f.ehMatricula ? (
+                                  <FichaMatriculaLink
+                                    numeroMatricula={f.matriculaVinculoNumero}
+                                    prefixo="Mat. "
+                                    variante="dark"
+                                  />
+                                ) : null}
+                              </div>
+                              {f.descricao && (
+                                <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                                  {f.descricao}
+                                </div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-xs dark:border-white/10 dark:bg-white/[0.02]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        Texto OCR por página ({paginasFiltradas.length} de {lv2.paginas.length})
+                      </span>
+                      <div className="relative w-full sm:w-72 print:hidden">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={ocrFiltro}
+                          onChange={(e) => setOcrFiltro(e.target.value)}
+                          placeholder="Filtrar termo nas páginas OCR..."
+                          className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-7 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                        />
+                        {ocrFiltro && (
+                          <button
+                            type="button"
+                            onClick={() => setOcrFiltro('')}
+                            aria-label="Limpar filtro OCR"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {paginasFiltradas.length === 0 ? (
+                      <p className="text-slate-500 dark:text-slate-400">
+                        Nenhuma página OCR contém o termo pesquisado.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {paginasFiltradas.map((pg) => (
+                          <details
+                            key={pg.pagina}
+                            open={paginasFiltradas.length <= 2 || Boolean(termo)}
+                            className="rounded-lg border border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.02]"
+                          >
+                            <summary className="cursor-pointer select-none px-3 py-2 font-semibold text-slate-800 dark:text-slate-200">
+                              Página {pg.pagina} ({pg.texto.length} caracteres)
+                            </summary>
+                            <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap border-t border-slate-200 p-3 font-serif text-[12px] leading-relaxed text-slate-900 dark:border-white/10 dark:text-slate-100">
+                              {pg.texto || '(Página sem texto OCR)'}
+                            </pre>
+                          </details>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {tab === 'manifestacoes' && (
               data.manifestacoes.length === 0 ? (
                 <p className="text-xs text-slate-400">Nenhuma manifestação encontrada para esta matrícula.</p>
