@@ -60,6 +60,12 @@ const EXACT_OR_PREFIX_LABELS: Array<[string, string]> = [
   ['/aprenda-mais', 'Aprenda Mais'],
   ['/pendencias', 'Central de Pendências'],
   ['/instrucoes-trabalho', 'Instruções de Trabalho'],
+  ['/minha-it', 'Minha IT'],
+  ['/minha-conta', 'Minha Conta'],
+  ['/administracao/its', 'Gestão de ITs'],
+  ['/administracao/mensagens', 'Gestão de Mensagens'],
+  ['/controle-impressoes', 'Controle de Impressões'],
+  ['/relatorios', 'Relatórios'],
   ['/trajetoria-titulo', 'Rastreio de Título'],
   ['/espera', 'Gestão de Espera'],
 ];
