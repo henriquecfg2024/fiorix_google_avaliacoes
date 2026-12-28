@@ -1118,6 +1118,13 @@ export async function getItDetailData(idOrCodigo: string): Promise<ITDetailData 
   const isPrivileged = ['ADMIN', 'MASTER', 'RH'].includes(currentUser.role);
   const isGuardiao = isGuardiaoTitular || isSubstitutoAtivo || isPrivileged;
 
+  // SEGURANÇA E PRIVACIDADE: Usa o helper canônico canUserReadIt (guardião, substituto,
+  // responsável técnico, autor, participantes ativos como LEITOR, ciência prévia, trilha e perfis privilegiados).
+  const podeVisualizar = await canUserReadIt(currentUser, it.id);
+  if (!podeVisualizar) {
+    return null;
+  }
+
   // Busca status de ciência do usuário logado
   const rawMinhaCiencia = await prisma.$queryRawUnsafe<ItSqlRow[]>(
     `SELECT status, ciente_em as "cienteEm"
@@ -1129,23 +1136,6 @@ export async function getItDetailData(idOrCodigo: string): Promise<ITDetailData 
     currentUser.id,
     it.versao
   );
-
-  // Busca se tem permissão por trilha de estudo
-  const rawTrilha = await prisma.$queryRawUnsafe<ItSqlRow[]>(
-    `SELECT id FROM public.fiorix_trilhas_estudo
-     WHERE tenant_id = $1 AND it_id = $2::uuid AND usuario_id = $3
-     LIMIT 1`,
-    tenantId,
-    it.id,
-    currentUser.id
-  );
-
-  const temPermissaoRh = rawMinhaCiencia.length > 0 || rawTrilha.length > 0;
-
-  // SEGURANÇA E PRIVACIDADE: Colaborador comum só pode visualizar IT sob sua guarda ou com permissão expressa do RH
-  if (!isGuardiaoTitular && !isSubstitutoAtivo && !isPrivileged && !temPermissaoRh) {
-    return null;
-  }
 
   const minhaCiencia = {
     status: (rawMinhaCiencia[0]?.status || 'pendente') as 'ciente' | 'pendente',
@@ -1287,6 +1277,9 @@ export async function registrarCienciaIt(itId: string, versao: string) {
 
   revalidatePath(`/instrucoes-trabalho/${itId}`);
   revalidatePath('/gestao/rh/instrucoes-trabalho-monitoramento');
+  revalidatePath('/minha-it');
+  revalidatePath('/pendencias');
+  revalidatePath('/dashboard');
   return { success: true };
 }
 

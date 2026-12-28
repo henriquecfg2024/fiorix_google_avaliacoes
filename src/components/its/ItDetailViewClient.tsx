@@ -139,6 +139,9 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
     try {
       await registrarCienciaIt(it.id, it.versao);
       toast.success(`Ciência registrada com sucesso na versão v${it.versao}!`);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('fiorix:navigation-stats-updated'));
+      }
       setData((prev) => ({
         ...prev,
         minhaCiencia: {
