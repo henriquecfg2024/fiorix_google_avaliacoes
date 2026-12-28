@@ -613,7 +613,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(src).toContain('[PRÉVIA / NÃO ASSENTADA]');
     expect(src).not.toMatch(/<header[\s>]/i);
     expect(src).not.toMatch(/<nav[\s>]/i);
-    expect(src).toContain('Aguardando robô');
+    expect(src).toContain('Na fila do robô');
     expect(src).toContain('Ocultar Certidões');
     expect(src).toContain('Carregar mais antigos');
     expect(src).toContain('Imagem .KEN');
@@ -2199,8 +2199,8 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
       'utf8',
     );
-    expect(mesaSrc).toContain('Pré-Qualificar Concluídos');
-    expect(mesaSrc).toContain('Reanalisar Concluídos');
+    expect(mesaSrc).toContain('Pré-Qualificar Lidos');
+    expect(mesaSrc).toContain('Reanalisar Lidos');
   });
 
   it('Fase 3 — Mesa de Validação Final Rápida (3 passos, travas de aprovação, Modo Apoio e Nota Devolutiva)', () => {

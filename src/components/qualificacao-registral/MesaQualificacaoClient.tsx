@@ -219,7 +219,7 @@ function poloBadgeClasses(polo: PoloParticipacao): string {
 
 const FILA_SORT_COLUMNS: ReadonlyArray<{ key: FilaSortKey; label: string }> = [
   { key: 'protocolo', label: 'Protocolo' },
-  { key: 'status', label: 'Status do Robô' },
+  { key: 'status', label: 'Leitura da IA' },
   { key: 'matricula', label: 'Matrícula LV2' },
   { key: 'natureza', label: 'Natureza do Título' },
   { key: 'prazo', label: 'Prazo' },
@@ -275,32 +275,42 @@ function classifyRoboStatus(status: string | null | undefined): RoboBucket {
   return classifyRoboStatusBucket(status);
 }
 
-function roboStatusMeta(bucket: RoboBucket): { label: string; pillClass: string; dotClass: string } {
+function roboStatusMeta(bucket: RoboBucket): {
+  label: string;
+  tooltip: string;
+  pillClass: string;
+  dotClass: string;
+} {
   switch (bucket) {
     case 'concluido':
       return {
-        label: 'Concluído',
+        label: 'Lido · Falta analisar',
+        tooltip:
+          'O robô SiplanIA terminou de ler os documentos. A prenotação ainda aguarda a análise do escrevente.',
         pillClass:
           'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
         dotClass: 'bg-emerald-500',
       };
     case 'em_andamento':
       return {
-        label: 'Em andamento',
+        label: 'Lendo documentos',
+        tooltip: 'O robô SiplanIA está lendo os documentos deste protocolo agora.',
         pillClass:
           'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
         dotClass: 'bg-sky-500',
       };
     case 'erro':
       return {
-        label: 'Erro no robô',
+        label: 'Erro na leitura',
+        tooltip: 'O robô SiplanIA encontrou uma falha ao ler os documentos deste protocolo.',
         pillClass:
           'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
         dotClass: 'bg-rose-500',
       };
     default:
       return {
-        label: 'Aguardando robô',
+        label: 'Na fila do robô',
+        tooltip: 'Aguardando o robô SiplanIA iniciar a leitura dos documentos.',
         pillClass:
           'border-slate-200 bg-slate-100 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400',
         dotClass: 'bg-slate-400',
@@ -2706,7 +2716,7 @@ export function MesaQualificacaoClient({
       if (lista.length === 0) {
         showFiorixFeedback(
           'ok',
-          'Todos os protocolos concluídos visíveis já estão pré-qualificados e atualizados.',
+          'Todos os protocolos lidos visíveis já estão pré-qualificados e atualizados.',
         );
         return;
       }
@@ -3348,9 +3358,9 @@ export function MesaQualificacaoClient({
               {(
                 [
                   { id: 'todos' as const, label: 'Todos', count: filaStats.total, dot: 'bg-indigo-500' },
-                  { id: 'concluido' as const, label: 'Concluídos', count: filaStats.concluido, dot: 'bg-emerald-500' },
-                  { id: 'em_andamento' as const, label: 'Em andamento', count: filaStats.em_andamento, dot: 'bg-sky-500' },
-                  { id: 'aguardando' as const, label: 'Aguardando robô', count: filaStats.aguardando, dot: 'bg-slate-400' },
+                  { id: 'concluido' as const, label: 'Lidos · Falta analisar', count: filaStats.concluido, dot: 'bg-emerald-500' },
+                  { id: 'em_andamento' as const, label: 'Lendo documentos', count: filaStats.em_andamento, dot: 'bg-sky-500' },
+                  { id: 'aguardando' as const, label: 'Na fila do robô', count: filaStats.aguardando, dot: 'bg-slate-400' },
                   ...(filaStats.erro > 0
                     ? [
                         {
@@ -3456,7 +3466,7 @@ export function MesaQualificacaoClient({
                         type="button"
                         disabled={connectorOnline === false}
                         onClick={() => void executarTriagemLote(false, true)}
-                        title="Inclui protocolos em Aguardando robô / Contingência extraindo PDF direto do SRVFILES + Backup OCR LV2 (custo zero de IA, somente leitura)."
+                        title="Inclui protocolos em Na fila do robô / Contingência extraindo PDF direto do SRVFILES + Backup OCR LV2 (custo zero de IA, somente leitura)."
                         className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800 shadow-sm transition hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/30"
                       >
                         <Sparkles className="h-3 w-3" />
@@ -3467,14 +3477,14 @@ export function MesaQualificacaoClient({
                       type="button"
                       disabled={candidatosReanalise.length === 0 || connectorOnline === false}
                       onClick={() => void executarTriagemLote(candidatosTriagem.length === 0, false)}
-                      title="Analisa automaticamente os protocolos concluídos pelo robô SiplanIA (somente leitura) para facilitar a validação final do escrevente autorizado."
+                      title="Analisa automaticamente os protocolos já lidos pelo robô SiplanIA (somente leitura) para apoiar a qualificação do escrevente autorizado."
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
                     >
                       <Sparkles className="h-3 w-3" />
                       <span>
                         {candidatosTriagem.length > 0
-                          ? `Pré-Qualificar Concluídos (${candidatosTriagem.length})`
-                          : 'Reanalisar Concluídos'}
+                          ? `Pré-Qualificar Lidos (${candidatosTriagem.length})`
+                          : 'Reanalisar Lidos'}
                       </span>
                     </button>
                   </div>
@@ -3783,6 +3793,29 @@ export function MesaQualificacaoClient({
                       const statusFiorix = dossieResumo
                         ? statusCanonicoMeta(dossieResumo.statusCanonico)
                         : null;
+                      const protoKeyBadge = String(protoLabel || '').replace(/\D+/g, '');
+                      const wfBadge = protoKeyBadge
+                        ? webriWorkflowPorProtocolo[protoKeyBadge]
+                        : undefined;
+                      const jaQualificadoOuEncerrado =
+                        (dossieResumo &&
+                          (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+                            dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
+                            dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA')) ||
+                        wfBadge?.faseCodigo === 'REGISTRADO' ||
+                        wfBadge?.faseCodigo === 'ENCERRADO_WEBRI' ||
+                        wfBadge?.faseCodigo === 'QUALIFICADO' ||
+                        wfBadge?.faseCodigo === 'DEVOLVIDO' ||
+                        wfBadge?.faseCodigo === 'AGUARDANDO_PAGAMENTO';
+                      const statusDisplayLabel =
+                        bucket === 'concluido' && jaQualificadoOuEncerrado
+                          ? 'Lido pela IA'
+                          : meta.label;
+                      const statusDisplayTooltip =
+                        falhaInfo?.tooltipText ||
+                        (bucket === 'concluido' && jaQualificadoOuEncerrado
+                          ? 'O robô SiplanIA concluiu a leitura dos documentos. Confira a situação atual no WebRI/FIORIX ao lado do protocolo.'
+                          : meta.tooltip);
                       const permissaoDesistir = dossieResumo
                         ? podeDesistirConferenciaDossie({
                             statusCanonico: dossieResumo.statusCanonico,
@@ -3950,13 +3983,13 @@ export function MesaQualificacaoClient({
                               ) : (
                                 <>
                                   <span
-                                    title={falhaInfo?.tooltipText}
+                                    title={statusDisplayTooltip}
                                     className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none ${meta.pillClass} ${
                                       falhaInfo ? 'cursor-help' : ''
                                     }`}
                                   >
                                     <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-                                    <span>{meta.label}</span>
+                                    <span>{statusDisplayLabel}</span>
                                   </span>
                                   <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
                                     {item.roboAtualizadoEm
@@ -4102,6 +4135,29 @@ export function MesaQualificacaoClient({
                   const statusFiorix = dossieResumo
                     ? statusCanonicoMeta(dossieResumo.statusCanonico)
                     : null;
+                  const protoKeyMobBadge = String(protoLabel || '').replace(/\D+/g, '');
+                  const wfMobBadge = protoKeyMobBadge
+                    ? webriWorkflowPorProtocolo[protoKeyMobBadge]
+                    : undefined;
+                  const mobJaQualificadoOuEncerrado =
+                    (dossieResumo &&
+                      (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+                        dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
+                        dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA')) ||
+                    wfMobBadge?.faseCodigo === 'REGISTRADO' ||
+                    wfMobBadge?.faseCodigo === 'ENCERRADO_WEBRI' ||
+                    wfMobBadge?.faseCodigo === 'QUALIFICADO' ||
+                    wfMobBadge?.faseCodigo === 'DEVOLVIDO' ||
+                    wfMobBadge?.faseCodigo === 'AGUARDANDO_PAGAMENTO';
+                  const mobStatusLabel =
+                    bucket === 'concluido' && mobJaQualificadoOuEncerrado
+                      ? 'Lido pela IA'
+                      : meta.label;
+                  const mobStatusTooltip =
+                    falhaInfo?.tooltipText ||
+                    (bucket === 'concluido' && mobJaQualificadoOuEncerrado
+                      ? 'O robô SiplanIA concluiu a leitura dos documentos. Confira a situação atual no WebRI/FIORIX ao lado do protocolo.'
+                      : meta.tooltip);
                   const permissaoDesistir = dossieResumo
                     ? podeDesistirConferenciaDossie({
                         statusCanonico: dossieResumo.statusCanonico,
@@ -4119,11 +4175,11 @@ export function MesaQualificacaoClient({
                             {protoLabel}
                           </span>
                           <span
-                            title={falhaInfo?.tooltipText}
+                            title={mobStatusTooltip}
                             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${meta.pillClass}`}
                           >
                             <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-                            <span>{meta.label}</span>
+                            <span>{mobStatusLabel}</span>
                           </span>
                           {statusFiorix && (
                             <span
