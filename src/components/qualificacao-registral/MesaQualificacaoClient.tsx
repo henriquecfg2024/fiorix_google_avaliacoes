@@ -3330,9 +3330,6 @@ export function MesaQualificacaoClient({
               <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
                 {tenantNome}
               </span>
-              <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                Somente Leitura · Zero Escrita em .KEN
-              </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
               Leitura em tempo real do <strong>SRVSIPLANIA\SiplanIA</strong> (OCR de títulos, robô horário de contraditório, extrato e pré-qualificação) integrada ao Radar Normativo do FIORIX.
@@ -3340,24 +3337,6 @@ export function MesaQualificacaoClient({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-semibold ${
-                canHomologarGate
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-              }`}
-            >
-              {canHomologarGate ? (
-                <ShieldCheck className="h-3.5 w-3.5" />
-              ) : (
-                <ShieldAlert className="h-3.5 w-3.5" />
-              )}
-              <span>
-                {canHomologarGate
-                  ? `Outorga: ${papelRegistral}`
-                  : `Modo Apoio (${papelSistema} · sem aprovação)`}
-              </span>
-            </span>
             <button
               type="button"
               onClick={() => void carregarFila()}
