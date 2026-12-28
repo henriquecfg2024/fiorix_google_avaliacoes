@@ -17,7 +17,6 @@ import {
   HelpCircle,
   Plus,
   ArrowLeft,
-  Copy,
   Check,
   Calendar,
   FileText,
@@ -60,7 +59,6 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
   const [faqModalOpen, setFaqModalOpen] = useState(false);
   const [novaPergunta, setNovaPergunta] = useState('');
   const [novaResposta, setNovaResposta] = useState('');
-  const [copiedHash, setCopiedHash] = useState(false);
   const [registrandoCiencia, setRegistrandoCiencia] = useState(false);
 
   // Referência do scroll da página
@@ -156,15 +154,6 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
     }
   };
 
-  // Copiar Hash SHA256
-  const copyHash = () => {
-    if (!it.hashVersao) return;
-    navigator.clipboard.writeText(it.hashVersao);
-    setCopiedHash(true);
-    toast.success('Hash SHA-256 copiado para a área de transferência!');
-    setTimeout(() => setCopiedHash(false), 2000);
-  };
-
   // Salvar Delegação de Férias
   const handleSalvarDelegacao = async () => {
     if (!substitutoId || !substitutoAte) {
@@ -222,17 +211,17 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
   // Cores do Termômetro
   const termometroColor =
     it.diasSemRevisao <= 60
-      ? 'text-emerald-400 bg-emerald-950/40 border-emerald-500/30'
+      ? 'text-emerald-800 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30'
       : it.diasSemRevisao <= 120
-      ? 'text-amber-400 bg-amber-950/40 border-amber-500/30'
-      : 'text-rose-400 bg-rose-950/40 border-rose-500/30 animate-pulse';
+      ? 'text-amber-800 bg-amber-50 border-amber-300 dark:text-amber-200 dark:bg-amber-500/15 dark:border-amber-500/30'
+      : 'text-rose-800 bg-rose-50 border-rose-300 dark:text-rose-200 dark:bg-rose-500/15 dark:border-rose-500/30';
 
   const termometroTexto =
     it.diasSemRevisao <= 60
-      ? 'Rotina Vigente & Conforme'
+      ? 'Em dia'
       : it.diasSemRevisao <= 120
-      ? 'Atenção: Revisão Sugerida'
-      : 'Urgente: Revisão Vencida (> 120 dias)';
+      ? 'Revisão sugerida'
+      : 'Revisão pendente';
 
   // Cálculos de Ciências da Equipe
   const totalEquipe = equipeCiencias.length;
@@ -247,7 +236,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
       }`}
     >
       {/* Barra de Progresso Fina no Topo (Leitura) */}
-      <div className="fixed top-0 left-0 right-0 h-1 bg-zinc-800 z-50">
+      <div className="fixed top-0 left-0 right-0 h-1 bg-slate-200 dark:bg-zinc-800 z-50">
         <div
           className="h-full bg-emerald-500 transition-all duration-150"
           style={{ width: `${scrollProgress}%` }}
@@ -264,12 +253,12 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Voltar
           </Link>
-          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-slate-100 text-emerald-600 border border-slate-200 dark:bg-zinc-800 dark:text-emerald-400 dark:border-zinc-700">
+          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-slate-100 text-emerald-700 border border-slate-200 dark:bg-zinc-800 dark:text-emerald-400 dark:border-zinc-700">
             {it.codigo}
           </span>
-          <span className="text-xs text-zinc-400 font-mono">v{it.versao}</span>
-          <span className="text-xs text-zinc-600">•</span>
-          <span className="text-xs text-zinc-400">{it.departamento}</span>
+          <span className="text-xs text-slate-600 dark:text-zinc-400 font-mono">v{it.versao}</span>
+          <span className="text-xs text-slate-400 dark:text-zinc-600">•</span>
+          <span className="text-xs text-slate-600 dark:text-zinc-400">{it.departamento}</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -277,20 +266,20 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           <div className="flex items-center bg-white border border-slate-200 dark:bg-zinc-900 dark:border-zinc-800 rounded-lg p-0.5 shadow-xs">
             <button
               onClick={() => setViewMode('a4')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md font-medium transition-all cursor-pointer ${
                 viewMode === 'a4'
                   ? 'bg-emerald-50 text-emerald-700 dark:bg-zinc-800 dark:text-emerald-400 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" /> Modo A4 Oficial
             </button>
             <button
               onClick={() => setViewMode('checklist')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md font-medium transition-all cursor-pointer ${
                 viewMode === 'checklist'
                   ? 'bg-emerald-50 text-emerald-700 dark:bg-zinc-800 dark:text-emerald-400 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'
               }`}
             >
               <CheckSquare className="w-3.5 h-3.5" /> Checklist de Bancada
@@ -301,23 +290,23 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           <button
             onClick={() => setReaderTheme((prev) => (prev === 'paper' ? 'dark' : 'paper'))}
             title={readerTheme === 'paper' ? 'Mudar para Tema Escuro' : 'Mudar para Papel A4 Claro'}
-            className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition-colors"
+            className="p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:text-white transition-colors shadow-xs cursor-pointer"
           >
-            {readerTheme === 'paper' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4 text-amber-400" />}
+            {readerTheme === 'paper' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4 text-amber-500" />}
           </button>
 
           {/* Controles de Zoom */}
-          <div className="hidden sm:flex items-center bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-400 gap-1">
+          <div className="hidden sm:flex items-center bg-white border border-slate-200 text-slate-700 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300 rounded-lg px-2 py-1 text-xs gap-1 shadow-xs">
             <button
               onClick={() => setZoomLevel((z) => Math.max(85, z - 10))}
-              className="hover:text-white px-1 font-mono"
+              className="hover:text-slate-900 dark:hover:text-white px-1 font-mono cursor-pointer"
             >
               A-
             </button>
-            <span className="text-[10px] text-zinc-500 font-mono">{zoomLevel}%</span>
+            <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">{zoomLevel}%</span>
             <button
               onClick={() => setZoomLevel((z) => Math.min(130, z + 10))}
-              className="hover:text-white px-1 font-mono"
+              className="hover:text-slate-900 dark:hover:text-white px-1 font-mono cursor-pointer"
             >
               A+
             </button>
@@ -327,7 +316,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           <button
             onClick={handlePrint}
             title="Imprimir Guia Rápido de Mesa"
-            className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition-colors"
+            className="p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:text-white transition-colors shadow-xs cursor-pointer"
           >
             <Printer className="w-4 h-4" />
           </button>
@@ -337,7 +326,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
             variant="outline"
             size="sm"
             onClick={toggleFullscreen}
-            className="text-xs border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-white gap-1.5"
+            className="text-xs border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white gap-1.5 shadow-xs"
           >
             {isFullscreen ? (
               <>
@@ -352,27 +341,27 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
         </div>
       </div>
 
-      {/* Card do Guardião e Status de Vigência */}
-      <div className="max-w-4xl mx-auto mb-6 bg-[#121212] border border-zinc-800 rounded-2xl p-5 shadow-lg print:hidden">
+      {/* Card do Responsável e Status de Vigência */}
+      <div className="max-w-4xl mx-auto mb-6 bg-white border border-slate-200 dark:bg-[#111827] dark:border-white/10 rounded-2xl p-5 shadow-sm print:hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-lg">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shrink-0">
               {it.guardiaoNome ? it.guardiaoNome.slice(0, 2).toUpperCase() : '7R'}
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Guardião Oficial:
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5" /> Responsável pela IT:
                 </span>
-                <span className="text-sm font-bold text-white">{it.guardiaoNome}</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white">{it.guardiaoNome}</span>
               </div>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-zinc-400 mt-0.5">
                 {isGuardiao
-                  ? 'Você é o responsável direto pela excelência e atualização contínua desta IT.'
-                  : `Colaborador responsável pela custódia desta rotina no 7º RI SP.`}
+                  ? 'Você é o responsável por manter esta instrução atualizada.'
+                  : 'Responsável por manter esta rotina atualizada no 7º RI.'}
               </p>
               {it.substitutoNome && (
-                <p className="text-xs text-amber-400 mt-1 flex items-center gap-1 font-medium">
+                <p className="text-xs text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1 font-medium">
                   <Calendar className="w-3.5 h-3.5" /> Substituto em exercício: {it.substitutoNome} até{' '}
                   {it.substitutoAte ? new Date(it.substitutoAte).toLocaleDateString('pt-BR') : 'período de férias'}
                 </p>
@@ -383,11 +372,11 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           <div className="flex flex-wrap items-center gap-2.5 self-end sm:self-center">
             {/* Termômetro de Revisão */}
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border ${termometroColor}`}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border ${termometroColor}`}
             >
               <Clock className="w-3.5 h-3.5" />
               <span>{it.diasSemRevisao}d sem revisão</span>
-              <span className="text-[10px] opacity-75">({termometroTexto})</span>
+              <span className="text-[11px] font-medium opacity-90">· {termometroTexto}</span>
             </span>
 
             {/* Ações do Guardião */}
@@ -397,7 +386,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
                   size="sm"
                   variant="outline"
                   onClick={() => setDelegarModalOpen(true)}
-                  className="text-xs border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:text-white"
+                  className="text-xs border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200 dark:hover:text-white"
                 >
                   <Calendar className="w-3.5 h-3.5 mr-1" /> Modo Férias
                 </Button>
@@ -405,7 +394,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
                 <Button
                   size="sm"
                   onClick={() => setUploaderOpen((prev) => !prev)}
-                  className="text-xs bg-emerald-500 hover:bg-emerald-600 text-black font-bold shadow-md shadow-emerald-500/20"
+                  className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm"
                 >
                   <Sparkles className="w-3.5 h-3.5 mr-1" /> Propor Nova Versão
                 </Button>
@@ -415,16 +404,16 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
         </div>
 
         {/* Barra de Ciência Operacional da Equipe do Departamento */}
-        <div className="mt-4 pt-4 border-t border-zinc-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
-            <span className="text-zinc-400">Ciência da Equipe ({it.departamento}):</span>
-            <span className="font-bold text-emerald-400">{porcentagemCiencia}% cientes</span>
-            <span className="text-zinc-500">
+            <span className="text-slate-600 dark:text-slate-400">Ciência da Equipe ({it.departamento}):</span>
+            <span className="font-bold text-emerald-700 dark:text-emerald-400">{porcentagemCiencia}% cientes</span>
+            <span className="text-slate-500 dark:text-slate-400">
               ({cientesCount} de {totalEquipe} colaboradores)
             </span>
           </div>
 
-          <div className="w-full sm:w-48 h-2 bg-zinc-800 rounded-full overflow-hidden">
+          <div className="w-full sm:w-48 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
             <div
               className="h-full bg-emerald-500 transition-all duration-500 rounded-full"
               style={{ width: `${porcentagemCiencia}%` }}
@@ -450,42 +439,49 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
       {/* CANVAS A4 ANTI-FADIGA (DOCUMENTO PRINCIPAL) */}
       <div
         style={{ fontSize: `${zoomLevel}%` }}
-        className={`max-w-4xl mx-auto rounded-2xl p-8 sm:p-12 shadow-2xl transition-colors ${
+        className={`max-w-4xl mx-auto rounded-2xl p-8 sm:p-12 shadow-sm transition-colors ${
           readerTheme === 'paper'
-            ? 'bg-[#FAF9F6] text-[#0F172A] border border-slate-200/90 shadow-black/40'
-            : 'bg-[#18181B] text-[#E4E4E7] border border-zinc-800 shadow-black/60'
+            ? 'bg-white text-slate-900 border border-slate-200'
+            : 'bg-[#18181B] text-[#E4E4E7] border border-zinc-800 shadow-2xl shadow-black/60'
         }`}
       >
-        {/* BANNER AMARELO DE AUDITORIA NOTARIAL */}
-        <div className="rounded-xl border border-[#F59E0B]/50 bg-[#FEF3C7] text-[#92400E] p-4 mb-8 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <ShieldCheck className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider">
-                  Nota de Auditoria & Conformidade Regulatória (7º RI SP)
+        {/* AVISO OBJETIVO DE DOCUMENTO OFICIAL (sem hash SHA-256) */}
+        <div
+          className={`rounded-xl border px-4 py-3 mb-8 ${
+            readerTheme === 'paper'
+              ? 'border-amber-300/80 bg-amber-50/90 text-amber-950'
+              : 'border-amber-500/30 bg-amber-500/10 text-amber-100'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <ShieldCheck
+                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  readerTheme === 'paper' ? 'text-amber-700' : 'text-amber-300'
+                }`}
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-bold">
+                  Documento Oficial · 7º RI de São Paulo
                 </p>
-                <p className="text-xs mt-0.5 leading-relaxed text-[#78350F]">
-                  Este documento representa o registro oficial das rotinas operacionais da serventia. Alterações
-                  geram nova versão com log imutável WORM nos termos do CNJ.
+                <p
+                  className={`text-xs mt-0.5 leading-snug ${
+                    readerTheme === 'paper' ? 'text-amber-900' : 'text-amber-200/90'
+                  }`}
+                >
+                  Norma operacional vigente da serventia. Toda alteração gera uma nova versão com histórico registrado.
                 </p>
-                <div className="flex flex-wrap items-center gap-2 mt-2 font-mono text-[11px] text-[#92400E]">
-                  <span className="font-bold">Hash SHA-256:</span>
-                  <span className="bg-amber-100/80 px-2 py-0.5 rounded border border-amber-300 select-all truncate max-w-xs sm:max-w-md">
-                    {it.hashVersao || 'Não gerado'}
-                  </span>
-                  <button
-                    onClick={copyHash}
-                    title="Copiar Hash"
-                    className="hover:text-amber-950 p-0.5 rounded transition-colors"
-                  >
-                    {copiedHash ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                  <span>•</span>
-                  <span>Versão Oficial: v{it.versao}</span>
-                </div>
               </div>
             </div>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-mono font-semibold shrink-0 ${
+                readerTheme === 'paper'
+                  ? 'border-amber-300 bg-white text-amber-900'
+                  : 'border-amber-500/40 bg-amber-950/50 text-amber-200'
+              }`}
+            >
+              Versão v{it.versao}
+            </span>
           </div>
         </div>
 
@@ -528,7 +524,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
                 <a
                   href={it.pdfOriginalUrl}
                   download
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-700 border border-zinc-700 transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:text-white dark:hover:bg-zinc-700 dark:border-zinc-700 transition-colors"
                 >
                   <ExternalLink className="w-3 h-3" />
                   Download
@@ -760,11 +756,11 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
         {/* RODAPÉ DO DOCUMENTO COM CIÊNCIA OPERACIONAL */}
         <div className="mt-12 pt-6 border-t border-slate-300 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-xs text-slate-500 dark:text-zinc-400">
-            Última atualização: {new Date(it.updatedAt).toLocaleString('pt-BR')} • Custódia WORM 7º RI SP
+            Última atualização: {new Date(it.updatedAt).toLocaleString('pt-BR')} • Documento oficial · 7º RI SP
           </div>
 
           {minhaCiencia.status === 'ciente' ? (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold border border-emerald-300 dark:border-emerald-600">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold border border-emerald-200 dark:border-emerald-600">
               <UserCheck className="w-4 h-4" />
               <span>Ciência Confirmada em {minhaCiencia.cienteEm || 'Data recente'}</span>
             </div>
@@ -772,7 +768,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
             <Button
               onClick={handleRegistrarCiencia}
               disabled={registrandoCiencia}
-              className="bg-emerald-500 hover:bg-emerald-600 text-black font-bold text-xs shadow-lg shadow-emerald-500/20 animate-bounce"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm"
             >
               <UserCheck className="w-4 h-4 mr-1.5" />
               {registrandoCiencia ? 'Registrando...' : `✓ Li e Estou Ciente da v${it.versao}`}
@@ -783,20 +779,20 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
 
       {/* MODAL PASSAR BASTÃO (FÉRIAS) */}
       {delegarModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-[#121212] border border-zinc-800 rounded-2xl p-6 text-white shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-white border border-slate-200 text-slate-900 dark:bg-[#111827] dark:border-white/10 dark:text-white rounded-2xl p-6 shadow-2xl">
             <h3 className="text-base font-bold mb-1">Passagem de Bastão (Modo Férias)</h3>
-            <p className="text-xs text-zinc-400 mb-4">
-              Transfira a custódia desta IT temporariamente para um colega durante seu afastamento.
+            <p className="text-xs text-slate-600 dark:text-zinc-400 mb-4">
+              Transfira a responsabilidade desta IT temporariamente para um colega durante seu afastamento.
             </p>
 
             <div className="space-y-4 text-xs">
               <div>
-                <label className="block text-zinc-300 font-medium mb-1">Colega Substituto:</label>
+                <label className="block text-slate-700 dark:text-zinc-300 font-medium mb-1">Colega Substituto:</label>
                 <select
                   value={substitutoId}
                   onChange={(e) => setSubstitutoId(e.target.value)}
-                  className="w-full px-3 py-2 bg-zinc-900 border border-zinc-700 rounded-lg text-white"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 text-slate-900 dark:bg-zinc-900 dark:border-zinc-700 dark:text-white rounded-lg"
                 >
                   <option value="">Selecione o substituto...</option>
                   {colegasDepto.map((c) => (
@@ -808,12 +804,12 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
               </div>
 
               <div>
-                <label className="block text-zinc-300 font-medium mb-1">Válido até:</label>
+                <label className="block text-slate-700 dark:text-zinc-300 font-medium mb-1">Válido até:</label>
                 <input
                   type="date"
                   value={substitutoAte}
                   onChange={(e) => setSubstitutoAte(e.target.value)}
-                  className="w-full px-3 py-2 bg-zinc-900 border border-zinc-700 rounded-lg text-white"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 text-slate-900 dark:bg-zinc-900 dark:border-zinc-700 dark:text-white rounded-lg"
                 />
               </div>
 
@@ -821,7 +817,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
                 <Button variant="outline" size="sm" onClick={() => setDelegarModalOpen(false)}>
                   Cancelar
                 </Button>
-                <Button size="sm" onClick={handleSalvarDelegacao} className="bg-emerald-500 text-black font-bold">
+                <Button size="sm" onClick={handleSalvarDelegacao} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
                   Confirmar Delegação
                 </Button>
               </div>
@@ -832,32 +828,32 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
 
       {/* MODAL ADICIONAR FAQ CASO PRÁTICO */}
       {faqModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg bg-[#121212] border border-zinc-800 rounded-2xl p-6 text-white shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-white border border-slate-200 text-slate-900 dark:bg-[#111827] dark:border-white/10 dark:text-white rounded-2xl p-6 shadow-2xl">
             <h3 className="text-base font-bold mb-1">Adicionar Caso Prático / Dúvida de Balcão</h3>
-            <p className="text-xs text-zinc-400 mb-4">
+            <p className="text-xs text-slate-600 dark:text-zinc-400 mb-4">
               Registre a conduta padrão adotada pelo 7º RI SP para uma exceção frequente.
             </p>
 
             <div className="space-y-4 text-xs">
               <div>
-                <label className="block text-zinc-300 font-medium mb-1">Dúvida / Hipótese de Exceção:</label>
+                <label className="block text-slate-700 dark:text-zinc-300 font-medium mb-1">Dúvida / Hipótese de Exceção:</label>
                 <input
                   type="text"
                   value={novaPergunta}
                   onChange={(e) => setNovaPergunta(e.target.value)}
                   placeholder="Ex: E se o apresentante trouxer procuração emitida no exterior?"
-                  className="w-full px-3 py-2 bg-zinc-900 border border-zinc-700 rounded-lg text-white"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 text-slate-900 dark:bg-zinc-900 dark:border-zinc-700 dark:text-white rounded-lg"
                 />
               </div>
 
               <div>
-                <label className="block text-zinc-300 font-medium mb-1">Conduta / Solução Oficial:</label>
+                <label className="block text-slate-700 dark:text-zinc-300 font-medium mb-1">Conduta / Solução Oficial:</label>
                 <textarea
                   value={novaResposta}
                   onChange={(e) => setNovaResposta(e.target.value)}
                   placeholder="Ex: Exigir Apostilamento de Haia e tradução juramentada por tradutor público juramentado..."
-                  className="w-full h-24 px-3 py-2 bg-zinc-900 border border-zinc-700 rounded-lg text-white"
+                  className="w-full h-24 px-3 py-2 bg-white border border-slate-300 text-slate-900 dark:bg-zinc-900 dark:border-zinc-700 dark:text-white rounded-lg"
                 />
               </div>
 
@@ -865,7 +861,7 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
                 <Button variant="outline" size="sm" onClick={() => setFaqModalOpen(false)}>
                   Cancelar
                 </Button>
-                <Button size="sm" onClick={handleAdicionarFaq} className="bg-emerald-500 text-black font-bold">
+                <Button size="sm" onClick={handleAdicionarFaq} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
                   Salvar no FAQ
                 </Button>
               </div>
