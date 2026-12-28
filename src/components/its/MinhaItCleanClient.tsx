@@ -1177,7 +1177,7 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
                     }}
                     className="shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" /> + Cadastrar Outra IT
+                    <Plus className="w-3.5 h-3.5" /> Cadastrar Outra IT
                   </button>
                 )}
               </div>
@@ -1200,7 +1200,7 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
                   }}
                   className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" /> + Cadastrar Outra IT
+                  <Plus className="w-3.5 h-3.5" /> Cadastrar Outra IT
                 </button>
               </div>
             ) : null}
