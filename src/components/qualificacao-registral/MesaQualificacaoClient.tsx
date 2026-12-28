@@ -117,6 +117,14 @@ import {
   deveRecarregarMatriculaAposDossie,
   normalizarDigitosMatricula,
 } from '@/lib/qualificacao-registral/mesa-prefetch';
+import {
+  avaliarProntidaoChecklistDossie,
+  checklistEstaVirgem,
+  CODIGOS_CONFERENCIA_VISUAL_OBRIGATORIA,
+  converterChecklistImpeditivoEmExigencia,
+  mesclarChecklistSugeridoSeguro,
+  montarContextoAnotacaoAutomatico,
+} from '@/lib/qualificacao-registral/dossie-automacao';
 import { diagnosticarPendenciasAtosRobo } from '@/lib/qualificacao-registral/atos-pendente-diagnostico';
 import {
   diagnosticarVvrDoProtocolo,
@@ -144,7 +152,6 @@ import {
   classificarFiltroPreQualificacao,
   formatarResumoParecerParaTrilha,
   isPreQualificacaoDesatualizada,
-  mesclarChecklistSugerido,
   formatarSeloFontesLidas,
   mesclarExigenciasSemDuplicar,
   preQualificacaoVereditoMeta,
@@ -567,6 +574,17 @@ export function MesaQualificacaoClient({
   const [noteRefDraft, setNoteRefDraft] = useState('');
   const [noteTextoDraft, setNoteTextoDraft] = useState('');
   const [noteRetificaId, setNoteRetificaId] = useState<string | null>(null);
+
+  // Automações seguras da aba Dossiê (auto-save, pré-preenchimento IA com trava visual)
+  const [autoSaveChecklistState, setAutoSaveChecklistState] = useState<
+    'idle' | 'saving' | 'saved' | 'error'
+  >('idle');
+  const [autoSaveStatusState, setAutoSaveStatusState] = useState<
+    'idle' | 'saving' | 'saved' | 'error'
+  >('idle');
+  const [codigosChecklistIa, setCodigosChecklistIa] = useState<string[]>([]);
+  const checklistAutoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoPrefillProcessoIdRef = useRef<number | null>(null);
 
   // Formulário de nova exigência (Nota Devolutiva)
   const [newExFator, setNewExFator] = useState<FatorExigenciaNota>('FORMALIDADE');
@@ -1114,6 +1132,9 @@ export function MesaQualificacaoClient({
       docAbortRef.current?.abort();
       kenAbortRef.current?.abort();
       revokeDocBlobUrl();
+      if (checklistAutoSaveTimerRef.current) {
+        clearTimeout(checklistAutoSaveTimerRef.current);
+      }
     };
   }, [revokeDocBlobUrl]);
 
@@ -1498,6 +1519,14 @@ export function MesaQualificacaoClient({
       setAprendizadosNotaWebri([]);
       setUltimoAprendizadoNotaWebri(null);
       setCopiedWebriNotaId(null);
+      setAutoSaveChecklistState('idle');
+      setAutoSaveStatusState('idle');
+      setCodigosChecklistIa([]);
+      autoPrefillProcessoIdRef.current = null;
+      if (checklistAutoSaveTimerRef.current) {
+        clearTimeout(checklistAutoSaveTimerRef.current);
+        checklistAutoSaveTimerRef.current = null;
+      }
       setLoadingFiorixDossie(true);
       setLoadingDossie(true);
 
@@ -1801,17 +1830,117 @@ export function MesaQualificacaoClient({
     [dossie, dossieFiorix, obterMinutaPrincipalTexto, showFiorixFeedback, syncFiorixState],
   );
 
+  const salvarChecklistSilencioso = useCallback(
+    async (nextChecklist: ChecklistItemQualificacao[]) => {
+      if (!dossie || !dossieFiorix) return;
+      const targetProcessoId = dossie.processo.id;
+      setAutoSaveChecklistState('saving');
+      try {
+        const res = await fetch('/api/qualificacao-registral/dossie-fiorix', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: targetProcessoId,
+            checklist: nextChecklist,
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (activeProcessoIdRef.current !== targetProcessoId) return;
+        if (!res.ok || !body?.ok) {
+          setAutoSaveChecklistState('error');
+          return;
+        }
+        syncFiorixState({
+          dossie: body.dossie,
+          anotacoes: body.anotacoes,
+          exportacoes: body.exportacoes,
+          avisoConcorrencia: body.avisoConcorrencia ?? null,
+        });
+        setAutoSaveChecklistState('saved');
+      } catch {
+        if (activeProcessoIdRef.current === targetProcessoId) {
+          setAutoSaveChecklistState('error');
+        }
+      }
+    },
+    [dossie, dossieFiorix, syncFiorixState],
+  );
+
+  const salvarStatusSilencioso = useCallback(
+    async (nextStatus: StatusCanonicoQualificacao) => {
+      if (!dossie || !dossieFiorix) return;
+      const targetProcessoId = dossie.processo.id;
+      setAutoSaveStatusState('saving');
+      try {
+        const res = await fetch('/api/qualificacao-registral/dossie-fiorix', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recepcaoProcessoId: targetProcessoId,
+            statusCanonico: nextStatus,
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (activeProcessoIdRef.current !== targetProcessoId) return;
+        if (!res.ok || !body?.ok) {
+          setAutoSaveStatusState('error');
+          return;
+        }
+        syncFiorixState({
+          dossie: body.dossie,
+          anotacoes: body.anotacoes,
+          exportacoes: body.exportacoes,
+          avisoConcorrencia: body.avisoConcorrencia ?? null,
+        });
+        setAutoSaveStatusState('saved');
+      } catch {
+        if (activeProcessoIdRef.current === targetProcessoId) {
+          setAutoSaveStatusState('error');
+        }
+      }
+    },
+    [dossie, dossieFiorix, syncFiorixState],
+  );
+
+  const enviarItemChecklistParaNota = useCallback(
+    async (item: ChecklistItemQualificacao) => {
+      const novaExigencia = converterChecklistImpeditivoEmExigencia(item);
+      const { merged, adicionadas } = mesclarExigenciasSemDuplicar(
+        exigenciasDraft,
+        [novaExigencia],
+      );
+      if (adicionadas === 0) {
+        showFiorixFeedback('ok', 'Esta exigência já está na Nota Devolutiva.');
+        return;
+      }
+      setExigenciasDraft(merged);
+      if (dossieFiorix) {
+        await patchDossieFiorix(
+          { exigencias: merged },
+          'Exigência adicionada à Nota Devolutiva.',
+        );
+      } else {
+        showFiorixFeedback(
+          'ok',
+          'Exigência preparada para a Nota Devolutiva. Inicie o dossiê para gravar.',
+        );
+      }
+    },
+    [dossieFiorix, exigenciasDraft, patchDossieFiorix, showFiorixFeedback],
+  );
+
   const aplicarChecklistPreAnalise = useCallback(async () => {
     if (!dossie || !preAnalise || !preAnalise.checklistSugerido?.length) return;
-    const { merged, atualizados, preservados } = mesclarChecklistSugerido(
-      checklistDraft,
-      preAnalise.checklistSugerido,
-    );
+    const { merged, atualizados, preservados, codigosSugeridosIa } =
+      mesclarChecklistSugeridoSeguro(checklistDraft, preAnalise.checklistSugerido);
     setChecklistDraft(merged);
+    if (codigosSugeridosIa.length > 0) {
+      setCodigosChecklistIa((prev) => Array.from(new Set([...prev, ...codigosSugeridosIa])));
+    }
     if (dossieFiorix) {
       await patchDossieFiorix(
         { checklist: merged },
-        `Checklist sugerido aplicado (${atualizados} atualizado(s), ${preservados} preservado(s)).`,
+        `Checklist preenchido pela pré-análise (${atualizados} atualizado(s), ${preservados} preservado(s)). Itens visuais permanecem pendentes.`,
       );
     } else {
       showFiorixFeedback(
@@ -1821,6 +1950,26 @@ export function MesaQualificacaoClient({
     }
     setCopilotTab('dossie');
   }, [checklistDraft, dossie, dossieFiorix, patchDossieFiorix, preAnalise, showFiorixFeedback]);
+
+  // Pré-preenchimento automático único ao abrir dossiê com checklist ainda virgem (trava visual preservada)
+  useEffect(() => {
+    if (!dossie || !dossieFiorix || !preAnalise?.checklistSugerido?.length) return;
+    if (autoPrefillProcessoIdRef.current === dossie.processo.id) return;
+    if (!checklistEstaVirgem(checklistDraft)) {
+      autoPrefillProcessoIdRef.current = dossie.processo.id;
+      return;
+    }
+    autoPrefillProcessoIdRef.current = dossie.processo.id;
+    const { merged, atualizados, codigosSugeridosIa } = mesclarChecklistSugeridoSeguro(
+      checklistDraft,
+      preAnalise.checklistSugerido,
+    );
+    if (atualizados > 0) {
+      setChecklistDraft(merged);
+      setCodigosChecklistIa(codigosSugeridosIa);
+      void salvarChecklistSilencioso(merged);
+    }
+  }, [checklistDraft, dossie, dossieFiorix, preAnalise, salvarChecklistSilencioso]);
 
   const confirmarDesistenciaProtocolo = useCallback(async () => {
     if (!desistenciaAlvo || enviandoDesistencia) return;
@@ -2978,6 +3127,28 @@ export function MesaQualificacaoClient({
   const selectedDoc = useMemo(
     () => dossie?.documentos.find((d) => d.id === selectedDocId) ?? null,
     [dossie, selectedDocId],
+  );
+
+  const contextoAnotacao = useMemo(
+    () =>
+      montarContextoAnotacaoAutomatico({
+        docNome: selectedDoc?.nomeArquivo ?? null,
+        matriculaNum: selectedMatriculaNum || null,
+        kenPagina: kenPageIdx,
+      }),
+    [kenPageIdx, selectedDoc?.nomeArquivo, selectedMatriculaNum],
+  );
+
+  const prontidaoChecklistDossie = useMemo(
+    () =>
+      avaliarProntidaoChecklistDossie({
+        statusAtual: statusDraft,
+        checklist: checklistDraft,
+        contraditorioConfirmado: Boolean(
+          contraditorioLiveOk || dossieFiorix?.contraditorioAoVivoConfirmado,
+        ),
+      }),
+    [checklistDraft, contraditorioLiveOk, dossieFiorix?.contraditorioAoVivoConfirmado, statusDraft],
   );
 
   const baixarDocOriginalAtual = useCallback(async () => {
@@ -7000,15 +7171,34 @@ export function MesaQualificacaoClient({
                               </div>
                             ) : (
                               <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
-                                <div className="text-[11px] font-bold text-slate-900 dark:text-white">
-                                  Status do Dossiê
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                    Status do Dossiê
+                                  </span>
+                                  {autoSaveStatusState === 'saving' && (
+                                    <span className="text-[10px] font-medium text-indigo-600 dark:text-indigo-300">
+                                      Salvando...
+                                    </span>
+                                  )}
+                                  {autoSaveStatusState === 'saved' && (
+                                    <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                      Salvo automaticamente ✓
+                                    </span>
+                                  )}
+                                  {autoSaveStatusState === 'error' && (
+                                    <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-300">
+                                      Erro ao salvar
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="flex gap-1.5">
                                   <select
                                     value={statusDraft}
-                                    onChange={(e) =>
-                                      setStatusDraft(e.target.value as StatusCanonicoQualificacao)
-                                    }
+                                    onChange={(e) => {
+                                      const nextStatus = e.target.value as StatusCanonicoQualificacao;
+                                      setStatusDraft(nextStatus);
+                                      void salvarStatusSilencioso(nextStatus);
+                                    }}
                                     className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                                   >
                                     {STATUS_EDITAVEIS_SEM_GATE.map((st) => (
@@ -7032,6 +7222,20 @@ export function MesaQualificacaoClient({
                                     <span>Salvar</span>
                                   </button>
                                 </div>
+                                {prontidaoChecklistDossie.prontoParaAprovacao && (
+                                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[10.5px] text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
+                                    <span className="font-semibold">
+                                      Checklist completo ({prontidaoChecklistDossie.okCount}/{prontidaoChecklistDossie.total}) e Contraditório confirmado · Pronto p/ aprovação
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setCopilotTab('atos')}
+                                      className="cursor-pointer font-bold text-emerald-800 underline hover:text-emerald-950 dark:text-emerald-200 dark:hover:text-white"
+                                    >
+                                      Abrir Atos/Aprovação →
+                                    </button>
+                                  </div>
+                                )}
                                 {(() => {
                                   const permDossie = podeDesistirConferenciaDossie({
                                     statusCanonico: dossieFiorix.statusCanonico,
@@ -7076,39 +7280,93 @@ export function MesaQualificacaoClient({
 
                             {/* Checklist Registral (7 itens) */}
                             <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                                  Checklist Registral ({CHECKLIST_REGISTRAL_PADRAO.length})
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={savingFiorix}
-                                  onClick={() =>
-                                    void patchDossieFiorix(
-                                      { checklist: checklistDraft },
-                                      'Checklist registral salvo.',
-                                    )
-                                  }
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
-                                >
-                                  <Save className="h-3 w-3" />
-                                  <span>Salvar checklist</span>
-                                </button>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-[11px] font-bold text-slate-900 dark:text-white">
+                                    Checklist Registral ({CHECKLIST_REGISTRAL_PADRAO.length})
+                                  </span>
+                                  {autoSaveChecklistState === 'saving' && (
+                                    <span className="text-[10px] font-medium text-indigo-600 dark:text-indigo-300">
+                                      Salvando...
+                                    </span>
+                                  )}
+                                  {autoSaveChecklistState === 'saved' && (
+                                    <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                      Salvo automaticamente ✓
+                                    </span>
+                                  )}
+                                  {autoSaveChecklistState === 'error' && (
+                                    <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-300">
+                                      Erro ao salvar
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {Boolean(preAnalise?.checklistSugerido?.length) && (
+                                    <button
+                                      type="button"
+                                      disabled={savingFiorix}
+                                      onClick={() => void aplicarChecklistPreAnalise()}
+                                      title="Preenche os itens objetivos sem sobrescrever marcações manuais; itens visuais (.KEN e PDF) permanecem pendentes."
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10.5px] font-semibold text-purple-800 hover:bg-purple-600 hover:text-white disabled:opacity-60 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-200"
+                                    >
+                                      <Sparkles className="h-3 w-3" />
+                                      <span>Preencher pela Pré-Análise</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={savingFiorix}
+                                    onClick={() => {
+                                      if (checklistAutoSaveTimerRef.current) {
+                                        clearTimeout(checklistAutoSaveTimerRef.current);
+                                        checklistAutoSaveTimerRef.current = null;
+                                      }
+                                      void patchDossieFiorix(
+                                        { checklist: checklistDraft },
+                                        'Checklist registral salvo.',
+                                      );
+                                    }}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                  >
+                                    <Save className="h-3 w-3" />
+                                    <span>Salvar checklist</span>
+                                  </button>
+                                </div>
                               </div>
 
                               <div className="space-y-1.5">
-                                {checklistDraft.map((item, idx) => (
+                                {checklistDraft.map((item, idx) => {
+                                  const sugeridoPelaIa = codigosChecklistIa.includes(item.codigo);
+                                  const exigeVisual = CODIGOS_CONFERENCIA_VISUAL_OBRIGATORIA.has(
+                                    item.codigo,
+                                  );
+                                  return (
                                   <div
                                     key={item.codigo}
                                     className="space-y-1 rounded-lg border border-slate-200 bg-slate-50/70 p-2 dark:border-white/10 dark:bg-white/[0.02]"
                                   >
-                                    <div className="text-[11px] font-semibold leading-snug text-slate-800 dark:text-slate-200">
-                                      {item.titulo}
+                                    <div className="flex flex-wrap items-start justify-between gap-1.5">
+                                      <div className="text-[11px] font-semibold leading-snug text-slate-800 dark:text-slate-200">
+                                        {item.titulo}
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        {sugeridoPelaIa && (
+                                          <span className="rounded-full border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[9.5px] font-semibold leading-none text-purple-800 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-200">
+                                            Sugerido pela IA
+                                          </span>
+                                        )}
+                                        {exigeVisual && item.status === 'PENDENTE' && (
+                                          <span className="rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-semibold leading-none text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                                            Conferência visual
+                                          </span>
+                                        )}
+                                      </div>
                                     </div>
                                     <div className="text-[10px] text-slate-500 dark:text-slate-400">
                                       {item.baseLegal}
                                     </div>
-                                    <div className="flex flex-wrap gap-1">
+                                    <div className="flex flex-wrap items-center gap-1">
                                       {(['OK', 'PENDENTE', 'IMPEDITIVO', 'N_A'] as ChecklistStatus[]).map(
                                         (st) => {
                                           const active = item.status === st;
@@ -7132,13 +7390,20 @@ export function MesaQualificacaoClient({
                                             <button
                                               key={st}
                                               type="button"
-                                              onClick={() =>
-                                                setChecklistDraft((prev) =>
-                                                  prev.map((c, cIdx) =>
-                                                    cIdx === idx ? { ...c, status: st } : c,
-                                                  ),
-                                                )
-                                              }
+                                              onClick={() => {
+                                                if (checklistAutoSaveTimerRef.current) {
+                                                  clearTimeout(checklistAutoSaveTimerRef.current);
+                                                  checklistAutoSaveTimerRef.current = null;
+                                                }
+                                                const nextChecklist = checklistDraft.map((c, cIdx) =>
+                                                  cIdx === idx ? { ...c, status: st } : c,
+                                                );
+                                                setChecklistDraft(nextChecklist);
+                                                setCodigosChecklistIa((prev) =>
+                                                  prev.filter((cod) => cod !== item.codigo),
+                                                );
+                                                void salvarChecklistSilencioso(nextChecklist);
+                                              }}
                                               className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${cls}`}
                                             >
                                               {st === 'N_A' ? 'N/A' : st}
@@ -7146,36 +7411,72 @@ export function MesaQualificacaoClient({
                                           );
                                         },
                                       )}
+                                      {item.status === 'IMPEDITIVO' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => void enviarItemChecklistParaNota(item)}
+                                          className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800 transition hover:bg-rose-600 hover:text-white dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200"
+                                        >
+                                          <Plus className="h-2.5 w-2.5" />
+                                          <span>Levar p/ Nota Dev.</span>
+                                        </button>
+                                      )}
                                     </div>
                                     <input
                                       type="text"
                                       value={item.observacao}
-                                      onChange={(e) =>
-                                        setChecklistDraft((prev) =>
-                                          prev.map((c, cIdx) =>
-                                            cIdx === idx
-                                              ? { ...c, observacao: e.target.value }
-                                              : c,
-                                          ),
-                                        )
-                                      }
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        const nextChecklist = checklistDraft.map((c, cIdx) =>
+                                          cIdx === idx ? { ...c, observacao: val } : c,
+                                        );
+                                        setChecklistDraft(nextChecklist);
+                                        setCodigosChecklistIa((prev) =>
+                                          prev.filter((cod) => cod !== item.codigo),
+                                        );
+                                        if (checklistAutoSaveTimerRef.current) {
+                                          clearTimeout(checklistAutoSaveTimerRef.current);
+                                        }
+                                        checklistAutoSaveTimerRef.current = setTimeout(() => {
+                                          void salvarChecklistSilencioso(nextChecklist);
+                                        }, 800);
+                                      }}
                                       placeholder="Observação interna (opcional)..."
                                       className="w-full rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:placeholder:text-slate-500"
                                     />
                                   </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             </div>
 
                             {/* Anotações Append-Only (WORM) */}
                             <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
-                              <div className="flex items-center justify-between">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                                   Anotações Imutáveis ({anotacoes.length})
                                 </span>
-                                <span className="font-mono text-[9.5px] text-slate-400">
-                                  Histórico protegido
-                                </span>
+                                <div className="flex items-center gap-2">
+                                  {(contextoAnotacao.etapaSugerida || contextoAnotacao.refSugerida) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (contextoAnotacao.etapaSugerida) {
+                                          setNoteEtapaDraft(contextoAnotacao.etapaSugerida);
+                                        }
+                                        if (contextoAnotacao.refSugerida) {
+                                          setNoteRefDraft(contextoAnotacao.refSugerida);
+                                        }
+                                      }}
+                                      className="cursor-pointer text-[10px] font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                                    >
+                                      Preencher contexto aberto
+                                    </button>
+                                  )}
+                                  <span className="font-mono text-[9.5px] text-slate-400">
+                                    Histórico protegido
+                                  </span>
+                                </div>
                               </div>
 
                               {noteRetificaId && (
@@ -7223,6 +7524,14 @@ export function MesaQualificacaoClient({
                               <textarea
                                 rows={2}
                                 value={noteTextoDraft}
+                                onFocus={() => {
+                                  if (!noteEtapaDraft.trim() && contextoAnotacao.etapaSugerida) {
+                                    setNoteEtapaDraft(contextoAnotacao.etapaSugerida);
+                                  }
+                                  if (!noteRefDraft.trim() && contextoAnotacao.refSugerida) {
+                                    setNoteRefDraft(contextoAnotacao.refSugerida);
+                                  }
+                                }}
                                 onChange={(e) => setNoteTextoDraft(e.target.value)}
                                 placeholder="Registre anotação interna (não editável/apagável após salvar)..."
                                 className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
