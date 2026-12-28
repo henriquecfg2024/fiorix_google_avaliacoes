@@ -32,6 +32,7 @@ export interface QualificacaoProcessoFilaDTO {
   dataBaseProtocolo: string | null;
   dataLimiteValidade: string | null;
   dataLimiteTemPendencia: boolean;
+  prazoEstimado?: boolean;
   encerradoEm: string | null;
   temResumoEscritura: boolean;
   matriculas: string[];

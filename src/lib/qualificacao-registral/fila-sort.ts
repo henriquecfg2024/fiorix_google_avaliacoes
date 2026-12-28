@@ -172,3 +172,66 @@ export function shouldShowPreQualFilterBar(
 ): boolean {
   return totalAnalisados > 0 || filtroPreQual !== 'todos';
 }
+
+/**
+ * Estima o prazo legal da prenotação (LRP art. 205 = 30 dias corridos por padrão)
+ * a partir de uma data base válida (data do protocolo ou abertura da tarefa).
+ */
+export function calcularPrazoEstimadoPrenotacao(
+  dataBase: string | Date | null | undefined,
+  dias = 30,
+): string | null {
+  if (!dataBase) return null;
+  const d = dataBase instanceof Date ? new Date(dataBase.getTime()) : new Date(dataBase);
+  if (Number.isNaN(d.getTime())) return null;
+  const utcMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const alvo = new Date(utcMs + dias * 86_400_000);
+  return alvo.toISOString();
+}
+
+/**
+ * Complementa `dataLimiteValidade` ausente no SiplanIA respeitando a hierarquia:
+ * 1. `item.dataLimiteValidade` (oficial SiplanIA — `prazoEstimado: false`)
+ * 2. `fontes.dossieDataLimite` (salva no dossiê FIORIX — `prazoEstimado: false`)
+ * 3. `item.dataBaseProtocolo` + 30 dias (`prazoEstimado: true`)
+ * 4. `fontes.tarefaDataAberturaMaisAntiga` + 30 dias (`prazoEstimado: true`)
+ */
+export function enriquecerPrazoFilaItem<
+  T extends {
+    dataLimiteValidade: string | null;
+    dataBaseProtocolo: string | null;
+    prazoEstimado?: boolean;
+  },
+>(
+  item: T,
+  fontes: {
+    dossieDataLimite?: string | Date | null;
+    tarefaDataAberturaMaisAntiga?: string | null;
+  },
+): T {
+  if (item.dataLimiteValidade && !Number.isNaN(Date.parse(item.dataLimiteValidade))) {
+    return { ...item, prazoEstimado: false };
+  }
+
+  if (fontes.dossieDataLimite) {
+    const raw =
+      fontes.dossieDataLimite instanceof Date
+        ? fontes.dossieDataLimite.toISOString()
+        : String(fontes.dossieDataLimite);
+    if (!Number.isNaN(Date.parse(raw))) {
+      return { ...item, dataLimiteValidade: raw, prazoEstimado: false };
+    }
+  }
+
+  const estBase = calcularPrazoEstimadoPrenotacao(item.dataBaseProtocolo, 30);
+  if (estBase) {
+    return { ...item, dataLimiteValidade: estBase, prazoEstimado: true };
+  }
+
+  const estTarefa = calcularPrazoEstimadoPrenotacao(fontes.tarefaDataAberturaMaisAntiga, 30);
+  if (estTarefa) {
+    return { ...item, dataLimiteValidade: estTarefa, prazoEstimado: true };
+  }
+
+  return item;
+}

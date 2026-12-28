@@ -7,7 +7,11 @@ import {
   type QualificacaoWebriWorkflowResumoFilaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
 import { serializeDossieResumoFila } from '@/lib/qualificacao-registral/dossie-server';
-import type { DossieFiorixResumoFilaDTO } from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  classificarAbaOperacional,
+  type DossieFiorixResumoFilaDTO,
+} from '@/lib/qualificacao-registral/dossie-workspace';
+import { enriquecerPrazoFilaItem } from '@/lib/qualificacao-registral/fila-sort';
 import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
@@ -50,7 +54,7 @@ export async function GET(req: Request) {
       listarNormasRadarQualificacao(),
     ]);
 
-    const filaItems = filaRes.data?.items ?? [];
+    let filaItems = filaRes.data?.items ?? [];
     const dossiesPorProcesso: Record<number, DossieFiorixResumoFilaDTO> = {};
     const resumoDossiesTenant: Record<string, number> = {};
     const webriWorkflowPorProtocolo: Record<string, QualificacaoWebriWorkflowResumoFilaDTO> = {};
@@ -117,9 +121,13 @@ export async function GET(req: Request) {
               .catch(() => [])
           : Promise.resolve([]),
       ]);
+      const dossieDataLimitePorProcesso = new Map<number, Date | string | null>();
       const rowByProto = new Map<string, (typeof rows)[number]>();
       for (const row of rows) {
         dossiesPorProcesso[row.recepcaoProcessoId] = serializeDossieResumoFila(row);
+        if (row.dataLimiteValidade) {
+          dossieDataLimitePorProcesso.set(row.recepcaoProcessoId, row.dataLimiteValidade);
+        }
         if (row.numeroProtocolo) {
           rowByProto.set(String(row.numeroProtocolo).replace(/\D+/g, ''), row);
         }
@@ -131,6 +139,9 @@ export async function GET(req: Request) {
         const matched = pKey ? rowByProto.get(pKey) : undefined;
         if (matched) {
           dossiesPorProcesso[item.id] = serializeDossieResumoFila(matched);
+          if (matched.dataLimiteValidade) {
+            dossieDataLimitePorProcesso.set(item.id, matched.dataLimiteValidade);
+          }
         }
       }
       for (const g of grouped) {
@@ -139,7 +150,21 @@ export async function GET(req: Request) {
       preQualificacoesPorProcesso = preQualMap;
 
       const tarefasPorProto = new Map<string, QualificacaoWebriTarefaWorkflowDTO[]>();
+      const earliestAberturaByProto = new Map<string, string>();
       for (const tr of tarefaRows) {
+        const aberturaIso =
+          tr.data_abertura instanceof Date
+            ? tr.data_abertura.toISOString()
+            : tr.data_abertura
+              ? String(tr.data_abertura)
+              : null;
+        if (aberturaIso && !Number.isNaN(Date.parse(aberturaIso))) {
+          const pKey = String(tr.protocolo);
+          const atual = earliestAberturaByProto.get(pKey);
+          if (!atual || Date.parse(aberturaIso) < Date.parse(atual)) {
+            earliestAberturaByProto.set(pKey, aberturaIso);
+          }
+        }
         if (!tr.tarefa) continue;
         const key = String(tr.protocolo);
         const list = tarefasPorProto.get(key) ?? [];
@@ -148,12 +173,7 @@ export async function GET(req: Request) {
           tarefa: String(tr.tarefa).trim(),
           situacao: String(tr.situacao_tarefa || 'AGUARDANDO').trim(),
           responsavel: tr.responsavel ? String(tr.responsavel).trim() : null,
-          dataAbertura:
-            tr.data_abertura instanceof Date
-              ? tr.data_abertura.toISOString()
-              : tr.data_abertura
-                ? String(tr.data_abertura)
-                : null,
+          dataAbertura: aberturaIso,
           dataFinalizacao:
             tr.data_finalizacao instanceof Date
               ? tr.data_finalizacao.toISOString()
@@ -189,6 +209,31 @@ export async function GET(req: Request) {
         if (!webriWorkflowPorProtocolo[protoKey]) {
           webriWorkflowPorProtocolo[protoKey] = { ...resumo, origem: 'BI_TAREFAS' };
         }
+      }
+
+      filaItems = filaItems.map((item) => {
+        const protoKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
+          /\D+/g,
+          '',
+        );
+        return enriquecerPrazoFilaItem(item, {
+          dossieDataLimite: dossieDataLimitePorProcesso.get(item.id) ?? null,
+          tarefaDataAberturaMaisAntiga: protoKey ? earliestAberturaByProto.get(protoKey) ?? null : null,
+        });
+      });
+
+      if (apenasAbertos && !searchProtocolo) {
+        filaItems = filaItems.filter((item) => {
+          const protoKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
+            /\D+/g,
+            '',
+          );
+          const wf = protoKey ? webriWorkflowPorProtocolo[protoKey] : undefined;
+          return (
+            classificarAbaOperacional(dossiesPorProcesso[item.id]?.statusCanonico, wf?.faseCodigo) !==
+            'encerrados_webri'
+          );
+        });
       }
     } catch {
       // Fallback resiliente caso a migration ainda não esteja aplicada no ambiente

@@ -817,7 +817,7 @@ export async function executarCicloPreQualificacaoBackground(params: {
   ocultarCertidoes?: boolean;
 }): Promise<CicloPreQualificacaoBackgroundResult> {
   const startedAt = Date.now();
-  const limitFila = Math.min(60, Math.max(1, Math.trunc(params.limitFila ?? 50)));
+  const limitFila = Math.min(100, Math.max(1, Math.trunc(params.limitFila ?? 100)));
   const maxItensPorCiclo = Math.min(10, Math.max(1, Math.trunc(params.maxItensPorCiclo ?? 5)));
   const maxTempoMs = Math.min(50_000, Math.max(5_000, Math.trunc(params.maxTempoMs ?? 38_000)));
   const ocultarCertidoes = Boolean(params.ocultarCertidoes);

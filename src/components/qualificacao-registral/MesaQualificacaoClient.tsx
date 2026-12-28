@@ -481,7 +481,7 @@ export function MesaQualificacaoClient({
       document.removeEventListener('keydown', handleEsc);
     };
   }, [filtrosAvancadosAbertos]);
-  const [sortState, setSortState] = useState<FilaSortState>({ key: 'protocolo', dir: 'desc' });
+  const [sortState, setSortState] = useState<FilaSortState>({ key: 'prazo', dir: 'asc' });
   const [pageSize, setPageSize] = useState<PageSize>(12);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -1187,7 +1187,7 @@ export function MesaQualificacaoClient({
     try {
       const term = (protFilter ?? searchProtocolo).trim();
       const qs = buildFilaQueryParams({
-        limit: 40,
+        limit: 100,
         apenasAbertos,
         searchProtocolo: term,
       });
@@ -4133,6 +4133,11 @@ export function MesaQualificacaoClient({
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
                             <span
+                              title={
+                                item.prazoEstimado
+                                  ? 'Prazo estimado (+30d da data do protocolo/abertura) — conferir no WebRI'
+                                  : undefined
+                              }
                               className={`font-mono text-xs tabular-nums ${
                                 item.dataLimiteTemPendencia
                                   ? 'font-semibold text-amber-700 dark:text-amber-300'
@@ -4140,6 +4145,11 @@ export function MesaQualificacaoClient({
                               }`}
                             >
                               {formatDateBr(item.dataLimiteValidade)}
+                              {item.prazoEstimado && (
+                                <span className="ml-1 font-sans text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                  est.
+                                </span>
+                              )}
                             </span>
                           </td>
                           <td className="px-3.5 py-2.5 text-right align-middle">
@@ -4406,8 +4416,20 @@ export function MesaQualificacaoClient({
                             {item.matriculas.length > 2 ? ` +${item.matriculas.length - 2}` : ''}
                           </span>
                         )}
-                        <span className="font-mono tabular-nums">
+                        <span
+                          title={
+                            item.prazoEstimado
+                              ? 'Prazo estimado (+30d da data do protocolo/abertura) — conferir no WebRI'
+                              : undefined
+                          }
+                          className="font-mono tabular-nums"
+                        >
                           Prazo: {formatDateBr(item.dataLimiteValidade)}
+                          {item.prazoEstimado && (
+                            <span className="ml-1 font-sans text-[10px] text-slate-400 dark:text-slate-500">
+                              est.
+                            </span>
+                          )}
                         </span>
                         <span className="font-mono">
                           {item.roboAtualizadoEm

@@ -14,7 +14,7 @@ const reply = (value: unknown, status = 200) =>
 
 const requestSchema = z.object({
   connectorId: z.string().min(1).max(128),
-  limitFila: z.number().int().min(1).max(60).optional(),
+  limitFila: z.number().int().min(1).max(100).optional(),
   maxItensPorCiclo: z.number().int().min(1).max(10).optional(),
 });
 
