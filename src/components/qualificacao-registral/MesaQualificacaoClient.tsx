@@ -419,7 +419,6 @@ function matriculaOrigemMeta(origem: string | null | undefined): {
 }
 
 export function MesaQualificacaoClient({
-  tenantNome,
   currentUserId = '',
   papelSistema,
   papelRegistral,
@@ -3328,9 +3327,6 @@ export function MesaQualificacaoClient({
               <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
                 Mesa de Qualificação Registral
               </h1>
-              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
-                {tenantNome}
-              </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
               Leitura em tempo real do <strong>SRVSIPLANIA\SiplanIA</strong> (OCR de títulos, robô horário de contraditório, extrato e pré-qualificação) integrada ao Radar Normativo do FIORIX.
