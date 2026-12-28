@@ -3,14 +3,33 @@ import crypto from 'crypto';
 import mammoth from 'mammoth';
 import * as XLSX from 'xlsx';
 import PostalMime from 'postal-mime';
-import { requireRole, requireAuth } from '@/lib/auth-helpers';
+import { requireRole } from '@/lib/auth-helpers';
+import { checkRateLimit } from '@/lib/security/rate-limit';
 import { supabaseAdmin } from '@/lib/supabase';
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB
 
 export async function POST(req: NextRequest) {
   try {
-    await requireRole('ADMIN', 'RH', 'MASTER', 'SUBSTITUTO');
+    const currentUser = await requireRole('ADMIN', 'RH', 'MASTER', 'SUBSTITUTO');
+
+    const rl = checkRateLimit(`its-universal-parser:${currentUser.tenantId}:${currentUser.id}`, {
+      windowMs: 60 * 60 * 1000,
+      max: 20,
+    });
+    if (!rl.ok) {
+      const retryAfterSec = Math.max(1, Math.ceil((rl.retryAfterMs ?? 60_000) / 1000));
+      return NextResponse.json(
+        { error: 'Limite temporário de análises de documentos atingido (máx. 20/hora). Aguarde antes de tentar novamente.' },
+        {
+          status: 429,
+          headers: {
+            'Cache-Control': 'no-store',
+            'Retry-After': String(retryAfterSec),
+          },
+        },
+      );
+    }
 
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
@@ -91,7 +110,6 @@ export async function POST(req: NextRequest) {
     let arquivoOriginalUrl: string | null = null;
     if (file && fileBuffer) {
       try {
-        const currentUser = await requireAuth();
         if (currentUser.tenantId) {
           const extLower = nomeArquivo.split('.').pop()?.toLowerCase() || '';
           const SAFE_UPLOAD_EXT_MIMES: Record<string, string> = {
