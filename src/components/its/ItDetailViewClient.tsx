@@ -226,9 +226,6 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Voltar
           </Link>
-          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-slate-100 text-emerald-700 border border-slate-200 dark:bg-zinc-800 dark:text-emerald-400 dark:border-zinc-700">
-            {it.codigo}
-          </span>
           <span className="text-xs text-slate-600 dark:text-zinc-400 font-mono">v{it.versao}</span>
           <span className="text-xs text-slate-400 dark:text-zinc-600">•</span>
           <span className="text-xs text-slate-600 dark:text-zinc-400">{it.departamento}</span>
@@ -524,10 +521,6 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
             {it.titulo}
           </h1>
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-zinc-400">
-            <span>
-              <strong>Código:</strong> {it.codigo}
-            </span>
-            <span>•</span>
             <span>
               <strong>Setor Responsável:</strong> {it.departamento}
             </span>
