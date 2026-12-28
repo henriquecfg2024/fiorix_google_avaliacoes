@@ -286,6 +286,24 @@ function classifyRoboStatus(status: string | null | undefined): RoboBucket {
   return classifyRoboStatusBucket(status);
 }
 
+function obterRotuloAcaoFila(params: {
+  dossieAtivoNaFila: boolean;
+  statusCanonico?: string | null;
+  contingenciaElegivel?: boolean;
+}): string {
+  if (params.dossieAtivoNaFila) return 'Continuar Análise';
+  const statusUpper = String(params.statusCanonico || '').toUpperCase();
+  if (
+    statusUpper === 'HOMOLOGADO_PARA_WEBRI' ||
+    statusUpper === 'CONCLUIDO_WEBRI' ||
+    statusUpper === 'DEVOLVIDO_NOTA'
+  ) {
+    return 'Ver Análise';
+  }
+  if (params.contingenciaElegivel) return 'Qualificar FIORIX';
+  return 'Analisar';
+}
+
 function roboStatusMeta(bucket: RoboBucket): {
   label: string;
   tooltip: string;
@@ -4187,11 +4205,11 @@ export function MesaQualificacaoClient({
                                 }`}
                               >
                                 <span>
-                                  {dossieAtivoNaFila
-                                    ? 'Continuar'
-                                    : contingencia?.elegivel
-                                      ? 'Qualificar FIORIX'
-                                      : 'Abrir Análise'}
+                                  {obterRotuloAcaoFila({
+                                    dossieAtivoNaFila,
+                                    statusCanonico: dossieResumo?.statusCanonico,
+                                    contingenciaElegivel: contingencia?.elegivel,
+                                  })}
                                 </span>
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                               </button>
@@ -4360,11 +4378,11 @@ export function MesaQualificacaoClient({
                             }`}
                           >
                             <span>
-                              {dossieAtivoNaFila
-                                ? 'Continuar'
-                                : contingencia?.elegivel
-                                  ? 'Qualificar FIORIX'
-                                  : 'Abrir Análise'}
+                              {obterRotuloAcaoFila({
+                                dossieAtivoNaFila,
+                                statusCanonico: dossieResumo?.statusCanonico,
+                                contingenciaElegivel: contingencia?.elegivel,
+                              })}
                             </span>
                             <ArrowUpRight className="h-3 w-3" />
                           </button>
