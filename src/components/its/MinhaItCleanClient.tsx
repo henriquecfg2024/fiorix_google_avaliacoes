@@ -558,6 +558,85 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
     }
   }
 
+  const renderNotifPopover = () => {
+    if (!notifOpen) return null;
+    return (
+      <div className="fixed inset-0 z-50 flex items-start justify-end p-4 pt-16">
+        <div className="absolute inset-0 bg-black/20 dark:bg-black/40" onClick={() => setNotifOpen(false)} />
+        <div className="relative w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0D1424] shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+          <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-white/8 shrink-0">
+            <div className="flex items-center gap-2">
+              <Bell className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span className="font-bold text-slate-900 dark:text-white text-sm">Notificações</span>
+              {naoLidas > 0 && (
+                <span className="text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded-full font-bold">
+                  {naoLidas}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {naoLidas > 0 && (
+                <button
+                  onClick={handleMarcarTodasLidas}
+                  className="text-[11px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  Marcar todas como lidas
+                </button>
+              )}
+              <button
+                onClick={() => setNotifOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/8 transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+          <div className="overflow-y-auto flex-1">
+            {notifLoading ? (
+              <div className="py-8 text-center text-slate-500 dark:text-slate-400 text-xs">Carregando...</div>
+            ) : notificacoes.length === 0 ? (
+              <div className="py-10 text-center">
+                <Bell className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto mb-2" />
+                <p className="text-xs text-slate-500 dark:text-slate-400">Nenhuma notificação</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-white/5">
+                {notificacoes.map((n) => (
+                  <div
+                    key={n.id}
+                    onClick={() => !n.lida && handleMarcarLida(n.id)}
+                    className={`px-4 py-3 cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03] ${
+                      !n.lida ? 'bg-emerald-50/60 dark:bg-emerald-500/5' : ''
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      {!n.lida && <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 mt-1.5" />}
+                      <div className={`flex-1 ${n.lida ? 'pl-4' : ''}`}>
+                        <p
+                          className={`text-xs font-semibold ${
+                            n.lida ? 'text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-white'
+                          }`}
+                        >
+                          {n.titulo}
+                        </p>
+                        {n.mensagem && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            {n.mensagem}
+                          </p>
+                        )}
+                        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">{n.criadoEm}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderCadastroModal = () => {
     if (!isCadastroOpen) return null;
     return (
@@ -921,56 +1000,7 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
         )}
 
         {/* Painel de Notificações */}
-        {notifOpen && (
-          <div className="fixed inset-0 z-50 flex items-start justify-end p-4 pt-16">
-            <div className="absolute inset-0" onClick={() => setNotifOpen(false)} />
-            <div className="relative w-full max-w-sm rounded-2xl border border-white/10 bg-[#0D1424] shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
-              <div className="flex items-center justify-between p-4 border-b border-white/8 shrink-0">
-                <div className="flex items-center gap-2">
-                  <Bell className="w-4 h-4 text-indigo-400" />
-                  <span className="font-bold text-white text-sm">Notificações</span>
-                  {naoLidas > 0 && <span className="text-[10px] bg-indigo-500 text-white px-1.5 py-0.5 rounded-full font-bold">{naoLidas}</span>}
-                </div>
-                <div className="flex items-center gap-2">
-                  {naoLidas > 0 && (
-                    <button onClick={handleMarcarTodasLidas} className="text-[10px] text-slate-400 hover:text-white transition-colors">
-                      Marcar todas como lidas
-                    </button>
-                  )}
-                  <button onClick={() => setNotifOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/8 transition-colors">
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-              <div className="overflow-y-auto flex-1">
-                {notifLoading ? (
-                  <div className="py-8 text-center text-slate-500 text-xs">Carregando...</div>
-                ) : notificacoes.length === 0 ? (
-                  <div className="py-10 text-center">
-                    <Bell className="w-8 h-8 text-slate-700 mx-auto mb-2" />
-                    <p className="text-xs text-slate-500">Nenhuma notificação</p>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-white/5">
-                    {notificacoes.map(n => (
-                      <div key={n.id} onClick={() => !n.lida && handleMarcarLida(n.id)}
-                        className={`px-4 py-3 cursor-pointer transition-colors hover:bg-white/[0.03] ${!n.lida ? 'bg-indigo-500/5' : ''}`}>
-                        <div className="flex items-start gap-2.5">
-                          {!n.lida && <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0 mt-1.5" />}
-                          <div className={`flex-1 ${n.lida ? 'pl-4' : ''}`}>
-                            <p className={`text-xs font-semibold ${n.lida ? 'text-slate-400' : 'text-white'}`}>{n.titulo}</p>
-                            {n.mensagem && <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">{n.mensagem}</p>}
-                            <p className="text-[10px] text-slate-600 mt-1">{n.criadoEm}</p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        {renderNotifPopover()}
 
         {/* Modal GerenciarResponsáveis */}
         <GerenciarResponsaveisModal
@@ -1011,19 +1041,19 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
         {isSupervisao && (
 
-          <div className="flex items-center gap-3 rounded-2xl border border-sky-500/20 bg-sky-500/5 px-5 py-3.5">
+          <div className="flex items-center gap-3 rounded-2xl border border-sky-200 dark:border-sky-500/25 bg-sky-50/90 dark:bg-sky-500/10 px-5 py-3.5">
 
-            <Eye className="w-5 h-5 text-sky-400 shrink-0" />
+            <Eye className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
 
             <div className="flex-1">
 
-              <p className="text-sm font-bold text-sky-300">MODO SUPERVISÃO</p>
+              <p className="text-sm font-bold text-sky-900 dark:text-sky-200">MODO SUPERVISÃO</p>
 
-              <p className="text-xs text-sky-300/70 mt-0.5">
+              <p className="text-xs text-sky-700 dark:text-sky-300/80 mt-0.5">
 
                 Você está visualizando as ITs como {currentUser.role === 'SUBSTITUTO' ? 'Oficial Substituto' : currentUser.role}.
 
-                {responsavelRealNome && <> O responsável técnico desta IT é <strong className="text-sky-200">{responsavelRealNome}</strong>.</>}
+                {responsavelRealNome && <> O responsável técnico desta IT é <strong className="text-sky-950 dark:text-sky-100">{responsavelRealNome}</strong>.</>}
 
               </p>
 
@@ -1035,43 +1065,34 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
 
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 pt-1 pb-2 border-b border-slate-200 dark:border-white/6">
-            <div className="flex items-center gap-2 text-xs font-mono">
-              <span className="text-slate-400 tracking-wider">{isSupervisao ? 'INSTRUÇÕES DE TRABALHO' : 'MEU ESPAÇO'}</span>
-              <span className="text-slate-600">/</span>
-              <span className="text-cyan-400 font-extrabold tracking-wider">
-                {isSupervisao ? 'SUPERVISÃO ITS' : 'MINHA IT'}
-              </span>
-              <h1 className="sr-only">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 px-1 pt-1 pb-3 pr-24 lg:pr-0 border-b border-slate-200/80 dark:border-white/8">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider">
+                <span className="text-slate-500 dark:text-slate-400">{isSupervisao ? 'Instruções de Trabalho' : 'Meu Espaço'}</span>
+                <span className="text-slate-300 dark:text-slate-600">/</span>
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  {isSupervisao ? 'Supervisão de ITs' : 'Minha IT'}
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
                 {isSupervisao ? 'Supervisão de Instruções de Trabalho' : 'Minha Instrução de Trabalho'}
               </h1>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Consulte, mantenha atualizada e acompanhe a ciência da equipe.
+              </p>
             </div>
 
-            <div className="flex items-center gap-3 self-end sm:self-auto">
-              {isColaborador && !isSupervisao && (
-                <button
-                  onClick={() => {
-                    setCadastroTitulo('');
-                    setCadastroObjetivo('');
-                    setCadastroFile(null);
-                    setCadastroError('');
-                    setCadastroSuccess(false);
-                    setIsCadastroOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/40 border border-emerald-400/30"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Cadastrar Nova IT
-                </button>
-              )}
+            <div className="flex items-center gap-2.5 self-start sm:self-end shrink-0">
               {/* Sino de notificações */}
               <button
                 onClick={() => { setNotifOpen(true); carregarNotificacoes(); }}
-                className="relative p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/8 transition-colors"
+                className="relative p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-white/20 transition-colors shadow-2xs cursor-pointer"
                 title="Notificações"
+                aria-label="Abrir notificações"
               >
-                <Bell className="w-5 h-5" />
+                <Bell className="w-4 h-4" />
                 {naoLidas > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-indigo-500 text-white text-[9px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
                     {naoLidas > 9 ? '9+' : naoLidas}
                   </span>
                 )}
@@ -1137,33 +1158,32 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
           data-it-is-responsavel={isRespPrincipal ? 'sim' : 'nao'}
           data-user-name={currentUser.name}
           data-user-role={currentUser.role}
-          className="w-full rounded-[20px] bg-[#FAF8F5] text-[#1C1A17] border border-[#E7E2D8] p-6 sm:p-10 shadow-[0_25px_60px_rgba(0,0,0,0.5),0_0_1px_rgba(255,255,255,0.2)] relative"
+          className="w-full rounded-2xl bg-white dark:bg-[#0D1424] text-slate-900 dark:text-slate-100 border border-slate-200/90 dark:border-white/10 shadow-sm overflow-hidden relative"
         >
-
-
-
-            {/* Seletor de custódia / ITs acessíveis */}
+            {/* Faixa superior integrada — Seletor de ITs */}
             {todasAsIts.length > 1 ? (
-              <div className="mb-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#EFECE6] border border-[#DDD7CD] rounded-2xl px-4 py-3">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50/80 dark:bg-white/[0.03] border-b border-slate-200/80 dark:border-white/8 px-6 sm:px-8 py-4">
                 <div className="flex items-center gap-2 shrink-0">
-                  <FileText className="w-4 h-4 text-emerald-700" />
-                  <span className="text-xs font-bold text-[#756E63] uppercase tracking-wide">Suas ITs</span>
-                  <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded-full">{todasAsIts.length}</span>
+                  <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wide">Suas ITs</span>
+                  <span className="text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 px-2 py-0.5 rounded-full">
+                    {todasAsIts.length}
+                  </span>
                 </div>
                 <div className="relative flex-1 min-w-0">
                   <select
                     value={currentIt.codigo}
                     onChange={(e) => handleSelectIt(e.target.value)}
                     disabled={isPending}
-                    className="w-full appearance-none bg-white hover:bg-[#FAFAF8] text-[#1C1A17] border border-[#DDD7CD] pr-8 pl-3 py-2 rounded-xl text-sm font-bold focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 focus:outline-none cursor-pointer transition-all shadow-xs"
+                    className="w-full appearance-none bg-white dark:bg-slate-900 hover:bg-slate-50/70 dark:hover:bg-slate-800/80 text-slate-900 dark:text-white border border-slate-200 dark:border-white/12 pr-9 pl-3.5 py-2 rounded-xl text-sm font-semibold focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none cursor-pointer transition-all shadow-2xs"
                   >
                     {todasAsIts.map((it) => (
-                      <option key={it.id} value={it.codigo} className="bg-white text-[#1C1A17] font-medium">
+                      <option key={it.id} value={it.codigo} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-medium">
                         {it.titulo} — {it.departamento} • v{it.versao} {it.papelNaIt === 'LEITOR' ? '(Leitura)' : it.papelNaIt === 'CORRESPONSAVEL' ? '(Corresponsável)' : ''}
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="w-4 h-4 text-[#756E63] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
                 {isColaborador && !isSupervisao && (
                   <button
@@ -1175,18 +1195,18 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
                       setCadastroSuccess(false);
                       setIsCadastroOpen(true);
                     }}
-                    className="shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                    className="shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Cadastrar Outra IT
+                    <Plus className="w-3.5 h-3.5" /> Nova IT
                   </button>
                 )}
               </div>
             ) : isColaborador && !isSupervisao ? (
-              <div className="mb-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[#EFECE6]/80 border border-[#DDD7CD] rounded-2xl px-4 py-2.5">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span className="text-xs font-medium text-[#756E63]">
-                    Responsável por mais de um setor (ex.: Indisponibilidade e Ofícios)? Cadastre instruções adicionais.
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50/80 dark:bg-white/[0.03] border-b border-slate-200/80 dark:border-white/8 px-6 sm:px-8 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Responsável por mais de um setor? Cadastre instruções adicionais aqui.
                   </span>
                 </div>
                 <button
@@ -1198,64 +1218,51 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
                     setCadastroSuccess(false);
                     setIsCadastroOpen(true);
                   }}
-                  className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                  className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Cadastrar Outra IT
                 </button>
               </div>
             ) : null}
 
-            {/* Cabeçalho: Título + Selo de versão oficial */}
-            <div className="mb-6 pb-5 border-b border-[#E8E2D8]">
-              <div className="flex flex-wrap items-start gap-3 mb-1.5">
-                <h2 className="text-2xl sm:text-[28px] font-bold text-[#1C1A17] tracking-tight leading-tight flex-1 min-w-0 font-serif">
-                  {formatTituloPrincipal(currentIt.titulo)}
-                </h2>
-                {(['publicada', 'vigente'] as string[]).includes(currentIt.status) && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold tracking-wide shadow-xs whitespace-nowrap shrink-0 mt-1">
-                    <Shield className="w-3.5 h-3.5 text-emerald-700" />
-                    Versão oficial {currentIt.versao}&nbsp;•&nbsp;Somente leitura
+            {/* Corpo interno do Card Principal */}
+            <div className="px-6 sm:px-8 py-7 space-y-6">
+              {/* Cabeçalho: Título + Selo de versão oficial */}
+              <div className="pb-5 border-b border-slate-200/80 dark:border-white/8 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight leading-tight flex-1 min-w-0">
+                    {formatTituloPrincipal(currentIt.titulo)}
+                  </h2>
+                  {(['publicada', 'vigente'] as string[]).includes(currentIt.status) && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-500/30 text-xs font-semibold whitespace-nowrap shrink-0">
+                      <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      Versão v{currentIt.versao} · Vigente
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    {currentIt.departamento}
                   </span>
-                )}
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/70 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/8 text-xs font-medium text-slate-600 dark:text-slate-400">
+                    {papelLabel}
+                  </span>
+                </div>
               </div>
-              <p className="text-xs text-[#756E63] font-medium tracking-wide">
-                {currentIt.departamento} • {papelLabel}
-              </p>
-            </div>
 
-
-
-            {/* Corpo do Documento */}
-
-            <div className="space-y-8 text-[15px] leading-relaxed">
-
-
-
-              {/* 1. OBJETIVO */}
-
-              <section className="space-y-2">
-
-                <h3 className="text-xs uppercase tracking-wider font-bold text-[#756E63] pb-1.5 border-b border-[#E8E2D8]">
-
-                  1. Objetivo
-
+              {/* 1. Objetivo */}
+              <section className="space-y-2.5">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Objetivo
                 </h3>
-
-                <p className="text-[#2D2A26] pt-1 leading-relaxed">
-
+                <div className="rounded-xl bg-slate-50/75 dark:bg-white/[0.025] border border-slate-200/75 dark:border-white/8 px-5 py-4 text-sm sm:text-[15px] leading-relaxed text-slate-700 dark:text-slate-300">
                   {currentIt.objetivo}
-
-                </p>
-
+                </div>
               </section>
 
-
-
-
-              {/* ── Rodapé de Ações do Documento ── */}
-              <div className="pt-6 border-t border-[#E8E2D8] flex flex-col gap-3 select-none">
-
-                {/* Linha 1 — Botão amarelo full-width */}
+              {/* Ações do Documento */}
+              <div className="pt-2 flex flex-col gap-3 select-none">
+                {/* Ação Principal — Abrir Instrução Completa */}
                 <a
                   href={currentIt.pdfUrl || '#'}
                   target={currentIt.pdfUrl ? '_blank' : undefined}
@@ -1266,51 +1273,72 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
                       alert('O documento PDF original desta IT ainda não foi anexado.');
                     }
                   }}
-                  className="group w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#FFC200] via-[#FFB100] to-[#FFA000] text-[#1A1200] font-bold text-[13px] tracking-wider shadow-[0_8px_22px_-3px_rgba(255,174,0,0.45)] hover:shadow-[0_12px_28px_-3px_rgba(255,174,0,0.6)] hover:-translate-y-0.5 hover:brightness-105 active:scale-[0.98] transition-all duration-200 cursor-pointer"
+                  className="group w-full flex items-center justify-between gap-4 px-5 py-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm hover:shadow-md active:scale-[0.99] transition-all duration-200 cursor-pointer"
                 >
-                  <Eye className="w-4 h-4 text-[#1A1200] flex-shrink-0 stroke-[2.5]" />
-                  <span>VISUALIZAR NA ÍNTEGRA ESTA IT</span>
-                  <ArrowRight className="w-4 h-4 text-[#1A1200] flex-shrink-0 stroke-[2.5] transition-transform duration-200 group-hover:translate-x-1 ml-auto" />
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                      <Eye className="w-5 h-5 text-white" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-sm sm:text-[15px] font-semibold leading-snug">
+                        Abrir Instrução Completa
+                      </span>
+                      <span className="block text-xs text-emerald-50/90 leading-snug">
+                        Visualizar o documento oficial na íntegra (PDF)
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg bg-white/15 border border-white/20 text-[11px] font-semibold">
+                      Abrir PDF
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-white transition-transform duration-200 group-hover:translate-x-1" />
+                  </div>
                 </a>
 
-                {/* Linha 2 — Botão Unificado: Equipe & Ciências */}
-                <div>
-                  <button
-                    ref={cienciasButtonRef}
-                    type="button"
-                    id="btn-ver-ciencias"
-                    onClick={() => setCienciasDrawerOpen(true)}
-                    className="w-full inline-flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] text-white border border-white/10 hover:border-emerald-500/40 text-xs font-semibold shadow-xs hover:shadow-md active:scale-[0.99] transition-all cursor-pointer group focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0">
-                        <Users className="w-4 h-4" />
-                      </div>
-                      <div className="text-left">
-                        <span className="text-white font-bold block text-sm group-hover:text-emerald-300 transition-colors">
-                          Equipe & Ciências
-                        </span>
-                        <span className="text-[11px] text-slate-400 font-normal">
-                          {currentIt.totalColaboradores > 0 ? `${currentIt.totalColaboradores} participante${currentIt.totalColaboradores !== 1 ? 's' : ''}` : 'Participantes'} • {podeGerenciar ? 'Gerenciar e acompanhar' : 'Visualizar adesão'}
-                        </span>
-                      </div>
+                {/* Card Secundário — Equipe & Ciências */}
+                <button
+                  ref={cienciasButtonRef}
+                  type="button"
+                  id="btn-ver-ciencias"
+                  onClick={() => setCienciasDrawerOpen(true)}
+                  className="w-full flex items-center justify-between gap-4 px-5 py-4 rounded-xl bg-slate-50/80 hover:bg-slate-100/80 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] border border-slate-200/90 hover:border-emerald-300 dark:border-white/10 dark:hover:border-emerald-500/40 active:scale-[0.99] transition-all cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0">
+                      <Users className="w-5 h-5" />
                     </div>
+                    <div className="text-left min-w-0">
+                      <span className="text-slate-900 dark:text-white font-semibold block text-sm group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors">
+                        Equipe & Ciências
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400 font-normal block truncate">
+                        {currentIt.totalColaboradores > 0
+                          ? `${currentIt.totalColaboradores} participante${currentIt.totalColaboradores !== 1 ? 's' : ''}`
+                          : 'Participantes'}{' '}
+                        · {podeGerenciar ? 'Gerenciar e acompanhar' : 'Visualizar adesão'}
+                      </span>
+                    </div>
+                  </div>
 
-                    <div className="flex items-center gap-2.5">
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono font-bold text-xs">
-                        {currentIt.totalCientes}/{currentIt.totalColaboradores > 0 ? currentIt.totalColaboradores : '—'} cientes
-                      </span>
-                      <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-300 font-mono text-xs font-semibold">
-                        {currentIt.adesaoPercentual}%
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="hidden md:block w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                        style={{ width: `${Math.min(100, Math.max(0, currentIt.adesaoPercentual))}%` }}
+                      />
                     </div>
-                  </button>
-                </div>
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono font-semibold text-xs">
+                      {currentIt.totalCientes}/{currentIt.totalColaboradores > 0 ? currentIt.totalColaboradores : '—'} cientes
+                    </span>
+                    <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 font-mono text-xs font-semibold">
+                      {currentIt.adesaoPercentual}%
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+                  </div>
+                </button>
               </div>
-
             </div>
-
           </main>
 
         </div>
@@ -1332,18 +1360,18 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
               <div>
 
-                <h3 className="text-base font-bold text-white">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
 
                   Atualizar Meu PDF Vigente
 
                 </h3>
 
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Responsável Técnico:{' '}
-                  <span className="text-slate-200 font-medium">
+                  <span className="text-slate-800 dark:text-slate-200 font-medium">
                     {currentIt.responsavelNome || currentUser.name}
                   </span>
-                  <span className="text-slate-500 ml-1.5 font-mono">({currentIt.codigo})</span>
+                  <span className="text-slate-400 dark:text-slate-500 ml-1.5 font-mono">({currentIt.codigo})</span>
                 </p>
 
               </div>
@@ -1354,7 +1382,7 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
                 disabled={isUploading}
 
-                className="p-1.5 rounded-xl hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
 
               >
 
@@ -1370,11 +1398,11 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/8 text-xs text-slate-700 dark:text-slate-300 space-y-1">
 
-              <div className="font-semibold text-white">Controle de Versão Oficial</div>
+              <div className="font-semibold text-slate-900 dark:text-white">Controle de Versão Oficial</div>
 
-              <p className="text-slate-400 leading-relaxed">
+              <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
 
-                Este documento representa o registro oficial das rotinas da sua área. Ao publicar um novo PDF, será gerada a versão <strong className="text-emerald-400">v{nextVersao}</strong> e um novo Hash criptográfico SHA-256.
+                Este documento representa o registro oficial das rotinas da sua área. Ao publicar um novo PDF, será gerada a versão <strong className="text-emerald-700 dark:text-emerald-400">v{nextVersao}</strong> e um novo Hash criptográfico SHA-256.
 
               </p>
 
@@ -1384,9 +1412,9 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
             {uploadError && (
 
-              <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2.5">
+              <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2.5">
 
-                <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
+                <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600 dark:text-rose-400" />
 
                 <span>{uploadError}</span>
 
@@ -1398,9 +1426,9 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
             {uploadSuccess && (
 
-              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2.5">
+              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2.5">
 
-                <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
 
                 <span>Versão v{nextVersao} publicada com sucesso! Atualizando tela...</span>
 
@@ -1411,11 +1439,11 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
             {/* Campo: Título da Instrução de Trabalho (Editável no fluxo de nova versão) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <label htmlFor="input-novo-titulo" className="font-semibold text-slate-200 flex items-center gap-1">
+                <label htmlFor="input-novo-titulo" className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1">
                   <span>Título da Instrução de Trabalho</span>
-                  <span className="text-amber-400 font-bold" title="Campo obrigatório">*</span>
+                  <span className="text-amber-600 dark:text-amber-400 font-bold" title="Campo obrigatório">*</span>
                 </label>
-                <span className={`text-[11px] font-mono ${novoTitulo.length > 120 ? 'text-rose-400 font-bold' : 'text-slate-500'}`}>
+                <span className={`text-[11px] font-mono ${novoTitulo.length > 120 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-500'}`}>
                   {novoTitulo.length}/120
                 </span>
               </div>
@@ -1430,17 +1458,17 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
                 maxLength={120}
                 placeholder="Ex: NOÇÕES BÁSICAS..."
                 disabled={isUploading}
-                className={`w-full text-xs px-3.5 py-2.5 rounded-xl bg-white/[0.03] border ${
-                  novoTituloError ? 'border-rose-500/60 focus:border-rose-500 focus:ring-1 focus:ring-rose-500/40' : 'border-white/10 focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/40'
-                } text-white placeholder-slate-500 focus:outline-none transition-all uppercase tracking-wide font-medium`}
+                className={`w-full text-xs px-3.5 py-2.5 rounded-xl bg-white dark:bg-white/[0.03] border ${
+                  novoTituloError ? 'border-rose-500/60 focus:border-rose-500 focus:ring-1 focus:ring-rose-500/40' : 'border-slate-200 dark:border-white/10 focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/40'
+                } text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition-all uppercase tracking-wide font-medium`}
               />
               {novoTituloError ? (
-                <p className="text-[11px] text-rose-400 flex items-center gap-1 mt-1">
+                <p className="text-[11px] text-rose-600 dark:text-rose-400 flex items-center gap-1 mt-1">
                   <AlertCircle className="w-3 h-3 flex-shrink-0" />
                   <span>{novoTituloError}</span>
                 </p>
               ) : (
-                <p className="text-[11px] text-slate-400 leading-relaxed">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                   A alteração será publicada após a aprovação desta versão.
                 </p>
               )}
@@ -1450,7 +1478,7 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
             <div className="space-y-2">
 
-              <label className="block text-xs font-semibold text-slate-300">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
 
                 Selecione o PDF Atualizado
 
@@ -1460,11 +1488,11 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
                 <Upload className="w-7 h-7 text-slate-400" />
 
-                <span className="text-xs text-slate-300 font-medium text-center">
+                <span className="text-xs text-slate-700 dark:text-slate-300 font-medium text-center">
 
                   {selectedFile ? (
 
-                    <strong className="text-emerald-400">{selectedFile.name}</strong>
+                    <strong className="text-emerald-700 dark:text-emerald-400">{selectedFile.name}</strong>
 
                   ) : (
 
@@ -1496,9 +1524,9 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
               {fileHash && (
 
-                <div className="text-[11px] font-mono text-slate-300 truncate bg-white/[0.03] p-2.5 rounded-xl border border-white/8">
+                <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 truncate bg-slate-50 dark:bg-white/[0.03] p-2.5 rounded-xl border border-slate-200 dark:border-white/8">
 
-                  Hash SHA-256 gerado: <span className="text-emerald-400">{fileHash}</span>
+                  Hash SHA-256 gerado: <span className="text-emerald-700 dark:text-emerald-400">{fileHash}</span>
 
                 </div>
 
@@ -1512,7 +1540,7 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
             <div className="space-y-2">
 
-              <label className="block text-xs font-semibold text-slate-300">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
 
                 O que mudou nesta versão?
 
@@ -1540,7 +1568,7 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
             {/* Checkbox de Responsabilidade Técnica */}
 
-            <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+            <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
 
               <input
 
@@ -1552,13 +1580,13 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
                 disabled={isUploading}
 
-                className="mt-0.5 w-4 h-4 rounded border-white/20 bg-white/5 text-emerald-500 focus:ring-0 cursor-pointer accent-emerald-500"
+                className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-white/20 bg-white dark:bg-white/5 text-emerald-600 focus:ring-0 cursor-pointer accent-emerald-600"
 
               />
 
               <span className="leading-relaxed">
 
-                Confirmo que revisei o documento e sou o <strong className="text-emerald-400">Responsável Técnico</strong> oficial por esta versão.
+                Confirmo que revisei o documento e sou o <strong className="text-emerald-700 dark:text-emerald-400">Responsável Técnico</strong> oficial por esta versão.
 
               </span>
 
@@ -1568,7 +1596,7 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
             {/* Rodapé e Botões */}
 
-            <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+            <div className="pt-3 border-t border-slate-200 dark:border-white/10 flex items-center justify-between">
 
               <button
 
@@ -1578,7 +1606,7 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
 
                 disabled={isUploading}
 
-                className="text-xs text-slate-400 hover:text-white font-medium transition-colors cursor-pointer"
+                className="text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white font-medium transition-colors cursor-pointer"
 
               >
 
@@ -1665,6 +1693,9 @@ export function MinhaItCleanClient({ initialData }: MinhaItCleanClientProps) {
         onClose={() => setGerenciarItId(null)}
         onSuccess={() => router.refresh()}
       />
+
+      {/* Painel de Notificações */}
+      {renderNotifPopover()}
 
       {/* Modal de Cadastro de IT */}
       {renderCadastroModal()}
