@@ -91,6 +91,11 @@ import {
   type StatusReexameExigencia,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
+  ordenarDivergenciasPreAnalise,
+  organizarExameIa,
+  type NivelExameIa,
+} from '@/lib/qualificacao-registral/exame-ia-organizador';
+import {
   atualizarStatusReexameItem,
   avaliarResumoReexame,
   formatarEventoReexameParaTrilha,
@@ -634,6 +639,24 @@ export function MesaQualificacaoClient({
   const [loadingPreAnalise, setLoadingPreAnalise] = useState(false);
   const [erroPreAnalise, setErroPreAnalise] = useState<string | null>(null);
   const [salvandoParecerPreAnalise, setSalvandoParecerPreAnalise] = useState(false);
+  const [modoRelatorioExameIa, setModoRelatorioExameIa] = useState<'resumido' | 'detalhado'>(
+    'resumido',
+  );
+  const [filtroNivelExameIa, setFiltroNivelExameIa] = useState<'TODOS' | NivelExameIa>('TODOS');
+  const [mostrarDetalhesPreAnalise, setMostrarDetalhesPreAnalise] = useState(false);
+
+  const exameIaOrganizado = useMemo(
+    () =>
+      dossie?.exameMaisRecente
+        ? organizarExameIa(dossie.exameMaisRecente.perguntas)
+        : null,
+    [dossie?.exameMaisRecente],
+  );
+
+  const divergenciasPreAnaliseOrdenadas = useMemo(
+    () => (preAnalise ? ordenarDivergenciasPreAnalise(preAnalise.divergencias) : []),
+    [preAnalise],
+  );
 
   // Fase C — Qualificação Instantânea Pré-Robô (SRVFILES + Backup OCR LV2)
   const [extraindoPreRobo, setExtraindoPreRobo] = useState(false);
@@ -1506,6 +1529,9 @@ export function MesaQualificacaoClient({
       setNoteRetificaId(null);
       setPreAnalise(null);
       setErroPreAnalise(null);
+      setModoRelatorioExameIa('resumido');
+      setFiltroNivelExameIa('TODOS');
+      setMostrarDetalhesPreAnalise(false);
       setErroPreRobo(null);
       setResumoPreRoboAtual(null);
       setErroReexameAssistido(null);
@@ -7682,156 +7708,7 @@ export function MesaQualificacaoClient({
                                 {preAnalise.sinteseExecutiva}
                               </p>
 
-                              {preAnalise.divergencias.length > 0 && (
-                                <div className="space-y-1.5">
-                                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                    Pontos de Atenção e Divergências ({preAnalise.divergencias.length})
-                                  </div>
-                                  {preAnalise.divergencias.slice(0, 6).map((div) => (
-                                    <div
-                                      key={div.id}
-                                      className={`rounded-lg border p-2 text-[10.5px] ${
-                                        div.severidade === 'CRITICO'
-                                          ? 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10'
-                                          : 'border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10'
-                                      }`}
-                                    >
-                                      <div className="flex flex-wrap items-center justify-between gap-1">
-                                        <span className="font-bold text-slate-900 dark:text-white">
-                                          {div.titulo}
-                                        </span>
-                                        <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
-                                          {div.origemLabel}
-                                        </span>
-                                      </div>
-                                      <p className="mt-0.5 text-slate-700 dark:text-slate-300">
-                                        {div.detalhe}
-                                      </p>
-                                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9.5px] text-slate-500 dark:text-slate-400">
-                                        <span>{FATORES_EXIGENCIA_META[div.fator].label}</span>
-                                        <span>· {div.baseLegalSugerida}</span>
-                                        {div.referencia && <span>· {div.referencia}</span>}
-                                        {div.codigoModelo7Ri && (
-                                          <span
-                                            className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
-                                              div.vigenciaModelo === 'REVISAO_NORMATIVA'
-                                                ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
-                                                : 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200'
-                                            }`}
-                                          >
-                                            Modelo 7º RI: {div.codigoModelo7Ri}
-                                            {div.vigenciaModelo === 'REVISAO_NORMATIVA'
-                                              ? ' (revisar vigência)'
-                                              : ''}
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              {preAnalise.checagensOk.length > 0 && (
-                                <div className="space-y-1">
-                                  {preAnalise.checagensOk.map((okItem) => (
-                                    <div
-                                      key={okItem.id}
-                                      className="flex items-start gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2 py-1.5 text-[10.5px] text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
-                                    >
-                                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                                      <div>
-                                        <span className="font-semibold">{okItem.titulo}:</span>{' '}
-                                        <span>{okItem.detalhe}</span>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              {preAnalise.atosSugeridos.length > 0 && (
-                                <div className="space-y-1">
-                                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                    Atos Previstos ({preAnalise.atosSugeridos.length})
-                                  </div>
-                                  <div className="space-y-1">
-                                    {preAnalise.atosSugeridos.slice(0, 5).map((ato, idx) => (
-                                      <div
-                                        key={`${ato.codigoPrevisto}-${idx}`}
-                                        className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10.5px] dark:border-white/10 dark:bg-white/5"
-                                      >
-                                        <div className="min-w-0">
-                                          <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300">
-                                            {ato.codigoPrevisto}
-                                          </span>
-                                          {ato.matricula && (
-                                            <span className="ml-1.5 text-[10px] text-slate-500 dark:text-slate-400">
-                                              Mat. {ato.matricula}
-                                            </span>
-                                          )}
-                                          <p className="truncate font-medium text-slate-800 dark:text-slate-200">
-                                            {ato.descricao}
-                                          </p>
-                                        </div>
-                                        <span className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-300">
-                                          {ato.tipo === 'AVERBACAO' ? 'Averbação' : 'Registro'}
-                                        </span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              {preAnalise.fontesVerificadas.length > 0 && (
-                                <div className="flex flex-wrap gap-1">
-                                  {preAnalise.fontesVerificadas.slice(0, 3).map((fc) => (
-                                    <span
-                                      key={fc.id}
-                                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9.5px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
-                                    >
-                                      {fc.identificacao} · {fc.codigoDispositivo}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-
-                              {preAnalise.checklistSugerido?.length > 0 && (
-                                <div className="space-y-1">
-                                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                    Checklist Registral Sugerido ({preAnalise.checklistSugerido.length})
-                                  </div>
-                                  <div className="space-y-1">
-                                    {preAnalise.checklistSugerido.map((chk) => (
-                                      <div
-                                        key={chk.codigo}
-                                        className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1.5 text-[10px] dark:border-white/10 dark:bg-white/[0.03]"
-                                      >
-                                        <div className="min-w-0">
-                                          <div className="font-semibold text-slate-800 dark:text-slate-200">
-                                            {chk.titulo}
-                                          </div>
-                                          <div className="mt-0.5 text-slate-600 dark:text-slate-400">
-                                            {chk.observacao}
-                                          </div>
-                                        </div>
-                                        <div className="flex shrink-0 flex-col items-end gap-1">
-                                          <span
-                                            className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${statusSeloCorClasses(chk.statusSugerido)}`}
-                                          >
-                                            {chk.statusSugerido}
-                                          </span>
-                                          {chk.exigeConferenciaVisual && (
-                                            <span className="rounded border border-amber-300 bg-amber-50 px-1 py-0.5 text-[8.5px] font-semibold leading-none text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
-                                              Conferir .KEN
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              <div className="flex flex-wrap gap-1.5 pt-1">
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
                                 {preAnalise.checklistSugerido?.length > 0 && (
                                   <button
                                     type="button"
@@ -7893,74 +7770,621 @@ export function MesaQualificacaoClient({
                                   )}
                                   <span>Salvar Parecer no Dossiê</span>
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setMostrarDetalhesPreAnalise((prev) => !prev)}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/10"
+                                >
+                                  <Eye className="h-3 w-3" />
+                                  <span>
+                                    {mostrarDetalhesPreAnalise
+                                      ? 'Recolher detalhes'
+                                      : `Ver detalhes da Pré-Qualificação (${preAnalise.divergencias.length} ponto${preAnalise.divergencias.length === 1 ? '' : 's'})`}
+                                  </span>
+                                </button>
                               </div>
 
-                              {preAnalise.precedentesAcervo7Ri &&
-                                preAnalise.precedentesAcervo7Ri.length > 0 && (
-                                  <div className="mt-2 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 p-2 dark:border-white/10 dark:bg-white/[0.02]">
-                                    <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-800 dark:text-slate-200">
-                                      <span>
-                                        Precedentes reais no acervo do 7º RI (W:\DEVOLUCAO)
-                                      </span>
-                                      <span className="font-mono text-[9.5px] font-normal text-slate-500 dark:text-slate-400">
-                                        {preAnalise.precedentesAcervo7Ri.length} encontrado(s)
-                                      </span>
+                              {mostrarDetalhesPreAnalise && (
+                                <div className="space-y-2.5 border-t border-slate-100 pt-2.5 dark:border-white/10">
+                                  {divergenciasPreAnaliseOrdenadas.length > 0 && (
+                                    <div className="space-y-1.5">
+                                      <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                        Pontos de Atenção e Divergências ({divergenciasPreAnaliseOrdenadas.length}) · Vermelhos → Amarelos
+                                      </div>
+                                      {divergenciasPreAnaliseOrdenadas.map((div) => (
+                                        <div
+                                          key={div.id}
+                                          className={`rounded-lg border p-2 text-[10.5px] ${
+                                            div.severidade === 'CRITICO'
+                                              ? 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10'
+                                              : 'border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10'
+                                          }`}
+                                        >
+                                          <div className="flex flex-wrap items-center justify-between gap-1">
+                                            <span className="font-bold text-slate-900 dark:text-white">
+                                              {div.titulo}
+                                            </span>
+                                            <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                                              {div.origemLabel}
+                                            </span>
+                                          </div>
+                                          <p className="mt-0.5 text-slate-700 dark:text-slate-300">
+                                            {div.detalhe}
+                                          </p>
+                                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9.5px] text-slate-500 dark:text-slate-400">
+                                            <span>{FATORES_EXIGENCIA_META[div.fator].label}</span>
+                                            <span>· {div.baseLegalSugerida}</span>
+                                            {div.referencia && <span>· {div.referencia}</span>}
+                                            {div.codigoModelo7Ri && (
+                                              <span
+                                                className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                                                  div.vigenciaModelo === 'REVISAO_NORMATIVA'
+                                                    ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
+                                                    : 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200'
+                                                }`}
+                                              >
+                                                Modelo 7º RI: {div.codigoModelo7Ri}
+                                                {div.vigenciaModelo === 'REVISAO_NORMATIVA'
+                                                  ? ' (revisar vigência)'
+                                                  : ''}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      ))}
                                     </div>
+                                  )}
+
+                                  {preAnalise.checagensOk.length > 0 && (
                                     <div className="space-y-1">
-                                      {preAnalise.precedentesAcervo7Ri.slice(0, 4).map((p) => {
-                                        const vigBadge =
-                                          p.statusVigenciaAcervo === 'ATUAL_2025_2026'
-                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
-                                            : p.statusVigenciaAcervo === 'RECENTE_2022_2024'
-                                              ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
-                                              : 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300';
-                                        return (
+                                      {preAnalise.checagensOk.map((okItem) => (
+                                        <div
+                                          key={okItem.id}
+                                          className="flex items-start gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2 py-1.5 text-[10.5px] text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+                                        >
+                                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                          <div>
+                                            <span className="font-semibold">{okItem.titulo}:</span>{' '}
+                                            <span>{okItem.detalhe}</span>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {preAnalise.atosSugeridos.length > 0 && (
+                                    <div className="space-y-1">
+                                      <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                        Atos Previstos ({preAnalise.atosSugeridos.length})
+                                      </div>
+                                      <div className="space-y-1">
+                                        {preAnalise.atosSugeridos.slice(0, 5).map((ato, idx) => (
                                           <div
-                                            key={p.id}
-                                            className="flex items-start justify-between gap-2 rounded-md border border-slate-200 bg-white p-1.5 text-[10px] dark:border-white/10 dark:bg-[#0B1020]"
+                                            key={`${ato.codigoPrevisto}-${idx}`}
+                                            className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10.5px] dark:border-white/10 dark:bg-white/5"
                                           >
-                                            <div className="min-w-0 flex-1 space-y-0.5">
-                                              <div className="flex flex-wrap items-center gap-1">
-                                                <span
-                                                  className={`rounded-full border px-1.5 py-0.5 text-[8.5px] font-bold leading-none ${vigBadge}`}
-                                                >
-                                                  {p.ultimoAno} · {p.frequenciaTotal}x
+                                            <div className="min-w-0">
+                                              <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300">
+                                                {ato.codigoPrevisto}
+                                              </span>
+                                              {ato.matricula && (
+                                                <span className="ml-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                                  Mat. {ato.matricula}
                                                 </span>
-                                                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                                                  {p.tituloCurto}
-                                                </span>
+                                              )}
+                                              <p className="truncate font-medium text-slate-800 dark:text-slate-200">
+                                                {ato.descricao}
+                                              </p>
+                                            </div>
+                                            <span className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-300">
+                                              {ato.tipo === 'AVERBACAO' ? 'Averbação' : 'Registro'}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {preAnalise.fontesVerificadas.length > 0 && (
+                                    <div className="flex flex-wrap gap-1">
+                                      {preAnalise.fontesVerificadas.slice(0, 3).map((fc) => (
+                                        <span
+                                          key={fc.id}
+                                          className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9.5px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                                        >
+                                          {fc.identificacao} · {fc.codigoDispositivo}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {preAnalise.checklistSugerido?.length > 0 && (
+                                    <div className="space-y-1">
+                                      <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                        Checklist Registral Sugerido ({preAnalise.checklistSugerido.length})
+                                      </div>
+                                      <div className="space-y-1">
+                                        {preAnalise.checklistSugerido.map((chk) => (
+                                          <div
+                                            key={chk.codigo}
+                                            className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1.5 text-[10px] dark:border-white/10 dark:bg-white/[0.03]"
+                                          >
+                                            <div className="min-w-0">
+                                              <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                                {chk.titulo}
                                               </div>
-                                              {p.normasCitadas.length > 0 && (
-                                                <div className="truncate text-[9.5px] text-slate-500 dark:text-slate-400">
-                                                  {p.normasCitadas.slice(0, 3).join(' · ')}
-                                                </div>
+                                              <div className="mt-0.5 text-slate-600 dark:text-slate-400">
+                                                {chk.observacao}
+                                              </div>
+                                            </div>
+                                            <div className="flex shrink-0 flex-col items-end gap-1">
+                                              <span
+                                                className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold leading-none ${statusSeloCorClasses(chk.statusSugerido)}`}
+                                              >
+                                                {chk.statusSugerido}
+                                              </span>
+                                              {chk.exigeConferenciaVisual && (
+                                                <span className="rounded border border-amber-300 bg-amber-50 px-1 py-0.5 text-[8.5px] font-semibold leading-none text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                                                  Conferir .KEN
+                                                </span>
                                               )}
                                             </div>
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                const ex = converterPrecedenteAcervoParaExigencia(p);
-                                                setExigenciasDraft((prev) =>
-                                                  mesclarExigenciasSemDuplicar(prev, [ex]).merged,
-                                                );
-                                                showFiorixFeedback(
-                                                  'ok',
-                                                  `Precedente "${p.tituloCurto}" adicionado à Nota Devolutiva.`,
-                                                );
-                                              }}
-                                              className="shrink-0 cursor-pointer rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
-                                            >
-                                              + Nota
-                                            </button>
                                           </div>
-                                        );
-                                      })}
+                                        ))}
+                                      </div>
                                     </div>
-                                  </div>
-                                )}
+                                  )}
+
+                                  {preAnalise.precedentesAcervo7Ri &&
+                                    preAnalise.precedentesAcervo7Ri.length > 0 && (
+                                      <div className="mt-2 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 p-2 dark:border-white/10 dark:bg-white/[0.02]">
+                                        <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-slate-800 dark:text-slate-200">
+                                          <span>
+                                            Precedentes reais no acervo do 7º RI (W:\DEVOLUCAO)
+                                          </span>
+                                          <span className="font-mono text-[9.5px] font-normal text-slate-500 dark:text-slate-400">
+                                            {preAnalise.precedentesAcervo7Ri.length} encontrado(s)
+                                          </span>
+                                        </div>
+                                        <div className="space-y-1">
+                                          {preAnalise.precedentesAcervo7Ri.slice(0, 4).map((p) => {
+                                            const vigBadge =
+                                              p.statusVigenciaAcervo === 'ATUAL_2025_2026'
+                                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                                : p.statusVigenciaAcervo === 'RECENTE_2022_2024'
+                                                  ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
+                                                  : 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300';
+                                            return (
+                                              <div
+                                                key={p.id}
+                                                className="flex items-start justify-between gap-2 rounded-md border border-slate-200 bg-white p-1.5 text-[10px] dark:border-white/10 dark:bg-[#0B1020]"
+                                              >
+                                                <div className="min-w-0 flex-1 space-y-0.5">
+                                                  <div className="flex flex-wrap items-center gap-1">
+                                                    <span
+                                                      className={`rounded-full border px-1.5 py-0.5 text-[8.5px] font-bold leading-none ${vigBadge}`}
+                                                    >
+                                                      {p.ultimoAno} · {p.frequenciaTotal}x
+                                                    </span>
+                                                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                                      {p.tituloCurto}
+                                                    </span>
+                                                  </div>
+                                                  {p.normasCitadas.length > 0 && (
+                                                    <div className="truncate text-[9.5px] text-slate-500 dark:text-slate-400">
+                                                      {p.normasCitadas.slice(0, 3).join(' · ')}
+                                                    </div>
+                                                  )}
+                                                </div>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const ex = converterPrecedenteAcervoParaExigencia(p);
+                                                    setExigenciasDraft((prev) =>
+                                                      mesclarExigenciasSemDuplicar(prev, [ex]).merged,
+                                                    );
+                                                    showFiorixFeedback(
+                                                      'ok',
+                                                      `Precedente "${p.tituloCurto}" adicionado à Nota Devolutiva.`,
+                                                    );
+                                                  }}
+                                                  className="shrink-0 cursor-pointer rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                                >
+                                                  + Nota
+                                                </button>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    )}
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
+
+                        {/* Resultado do Exame IA — Relatório Preliminar Resumido e Detalhado por Categorias (Vermelho → Amarelo → Verde) */}
+                        {!dossie.exameMaisRecente || !exameIaOrganizado ? (
+                          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
+                            Nenhum exame encontrado em <code>historico_exames</code>.
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
+                            {/* Cabeçalho + Alternador Resumido / Detalhado */}
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="text-[11.5px] font-bold text-slate-900 dark:text-white">
+                                  {dossie.exameMaisRecente.naturezaNome || 'Exame SiplanIA'}
+                                </span>
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusSeloCorClasses(dossie.exameMaisRecente.statusGeral || 'PENDENTE')}`}
+                                >
+                                  {dossie.exameMaisRecente.statusGeral || 'PENDENTE'}
+                                </span>
+                              </div>
+                              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-white/10 dark:bg-white/[0.04]">
+                                <button
+                                  type="button"
+                                  onClick={() => setModoRelatorioExameIa('resumido')}
+                                  className={`cursor-pointer rounded-md px-2.5 py-1 text-[10.5px] font-semibold transition ${
+                                    modoRelatorioExameIa === 'resumido'
+                                      ? 'bg-white text-slate-900 shadow-xs dark:bg-indigo-600 dark:text-white'
+                                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                                  }`}
+                                >
+                                  Resumo Preliminar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setFiltroNivelExameIa('TODOS');
+                                    setModoRelatorioExameIa('detalhado');
+                                  }}
+                                  className={`cursor-pointer rounded-md px-2.5 py-1 text-[10.5px] font-semibold transition ${
+                                    modoRelatorioExameIa === 'detalhado'
+                                      ? 'bg-white text-slate-900 shadow-xs dark:bg-indigo-600 dark:text-white'
+                                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                                  }`}
+                                >
+                                  Relatório Detalhado ({exameIaOrganizado.contadores.total})
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* 3 Pílulas de contagem clicáveis na ordem estrita: Vermelho → Amarelo → Verde */}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFiltroNivelExameIa('VERMELHO');
+                                  setModoRelatorioExameIa('detalhado');
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10.5px] font-semibold text-rose-800 transition hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
+                              >
+                                <span className="h-2 w-2 rounded-full bg-rose-600" />
+                                <span>
+                                  {exameIaOrganizado.contadores.vermelhos}{' '}
+                                  {exameIaOrganizado.contadores.vermelhos === 1
+                                    ? 'Vermelho'
+                                    : 'Vermelhos'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFiltroNivelExameIa('AMARELO');
+                                  setModoRelatorioExameIa('detalhado');
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10.5px] font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
+                              >
+                                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                                <span>
+                                  {exameIaOrganizado.contadores.amarelos}{' '}
+                                  {exameIaOrganizado.contadores.amarelos === 1
+                                    ? 'Amarelo'
+                                    : 'Amarelos'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFiltroNivelExameIa('VERDE');
+                                  setModoRelatorioExameIa('detalhado');
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
+                              >
+                                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                                <span>
+                                  {exameIaOrganizado.contadores.verdes}{' '}
+                                  {exameIaOrganizado.contadores.verdes === 1
+                                    ? 'Verde'
+                                    : 'Verdes'}
+                                </span>
+                              </button>
+                            </div>
+
+                            {modoRelatorioExameIa === 'resumido' ? (
+                              <div className="space-y-2 border-t border-slate-100 pt-2.5 text-[11px] dark:border-white/10">
+                                {/* Síntese do relatório preliminar */}
+                                <p className="rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-2 leading-snug text-slate-700 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-200">
+                                  {dossie.exameMaisRecente.resumoTexto ||
+                                    `${exameIaOrganizado.contadores.vermelhos} ponto(s) crítico(s), ${exameIaOrganizado.contadores.amarelos} de atenção e ${exameIaOrganizado.contadores.verdes} conforme(s).`}
+                                </p>
+
+                                {/* Destaques ordenados: Vermelhos primeiro, depois Amarelos */}
+                                {exameIaOrganizado.destaquesPreliminares.length > 0 ? (
+                                  <div className="space-y-1.5">
+                                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                      Principais apontamentos (Vermelhos → Amarelos)
+                                    </div>
+                                    {exameIaOrganizado.destaquesPreliminares.map((item) => {
+                                      const isVermelho = item.nivel === 'VERMELHO';
+                                      return (
+                                        <div
+                                          key={item.id}
+                                          className={`rounded-lg border px-2.5 py-2 text-[10.5px] ${
+                                            isVermelho
+                                              ? 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10'
+                                              : 'border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10'
+                                          }`}
+                                        >
+                                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                              <span
+                                                className={`h-2 w-2 shrink-0 rounded-full ${
+                                                  isVermelho ? 'bg-rose-600' : 'bg-amber-500'
+                                                }`}
+                                              />
+                                              <span className="font-bold text-slate-900 dark:text-white">
+                                                {item.titulo}
+                                              </span>
+                                            </div>
+                                            <span className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                                              {item.categoria}
+                                            </span>
+                                          </div>
+                                          <p className="mt-0.5 line-clamp-2 leading-snug text-slate-700 dark:text-slate-300">
+                                            {item.resumoCurto}
+                                          </p>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-2 text-[10.5px] font-medium text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+                                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                                    <span>
+                                      Nenhum apontamento vermelho ou amarelo identificado neste exame.
+                                    </span>
+                                  </div>
+                                )}
+
+                                {/* Faixa compacta para os verdes */}
+                                {exameIaOrganizado.contadores.verdes > 0 && (
+                                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-2.5 py-1.5 text-[10.5px] text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200">
+                                    <span className="inline-flex items-center gap-1.5 font-medium">
+                                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                      <span>
+                                        {exameIaOrganizado.contadores.verdes}{' '}
+                                        {exameIaOrganizado.contadores.verdes === 1
+                                          ? 'item conforme (verde)'
+                                          : 'itens conformes (verdes)'}
+                                      </span>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setFiltroNivelExameIa('VERDE');
+                                        setModoRelatorioExameIa('detalhado');
+                                      }}
+                                      className="cursor-pointer font-semibold text-emerald-800 hover:underline dark:text-emerald-300"
+                                    >
+                                      Ver verdes →
+                                    </button>
+                                  </div>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setFiltroNivelExameIa('TODOS');
+                                    setModoRelatorioExameIa('detalhado');
+                                  }}
+                                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[11px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                >
+                                  <Layers className="h-3.5 w-3.5" />
+                                  <span>
+                                    Abrir Relatório Detalhado por Categorias (
+                                    {exameIaOrganizado.contadores.total} itens)
+                                  </span>
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="space-y-3 border-t border-slate-100 pt-2.5 text-[11px] dark:border-white/10">
+                                {/* Filtros rápidos por cor */}
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {(
+                                      [
+                                        {
+                                          id: 'TODOS' as const,
+                                          label: `Todos (${exameIaOrganizado.contadores.total})`,
+                                        },
+                                        {
+                                          id: 'VERMELHO' as const,
+                                          label: `Vermelhos (${exameIaOrganizado.contadores.vermelhos})`,
+                                        },
+                                        {
+                                          id: 'AMARELO' as const,
+                                          label: `Amarelos (${exameIaOrganizado.contadores.amarelos})`,
+                                        },
+                                        {
+                                          id: 'VERDE' as const,
+                                          label: `Verdes (${exameIaOrganizado.contadores.verdes})`,
+                                        },
+                                      ] as const
+                                    ).map((filtro) => (
+                                      <button
+                                        key={filtro.id}
+                                        type="button"
+                                        onClick={() => setFiltroNivelExameIa(filtro.id)}
+                                        className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[10px] font-semibold transition ${
+                                          filtroNivelExameIa === filtro.id
+                                            ? 'border-slate-900 bg-slate-900 text-white dark:border-indigo-500 dark:bg-indigo-600'
+                                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300'
+                                        }`}
+                                      >
+                                        {filtro.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setModoRelatorioExameIa('resumido')}
+                                    className="cursor-pointer text-[10.5px] font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                                  >
+                                    ← Voltar ao Resumo
+                                  </button>
+                                </div>
+
+                                {/* Grupos em ordem estrita: Vermelhos → Amarelos → Verdes */}
+                                {exameIaOrganizado.gruposPorNivel
+                                  .filter(
+                                    (grupo) =>
+                                      grupo.total > 0 &&
+                                      (filtroNivelExameIa === 'TODOS' ||
+                                        grupo.nivel === filtroNivelExameIa),
+                                  )
+                                  .map((grupo) => {
+                                    const estiloGrupo =
+                                      grupo.nivel === 'VERMELHO'
+                                        ? {
+                                            box: 'border-rose-200 bg-rose-50/40 dark:border-rose-500/25 dark:bg-rose-500/5',
+                                            header: 'text-rose-900 dark:text-rose-200',
+                                            dot: 'bg-rose-600',
+                                            item: 'border-rose-200/80 bg-white dark:border-rose-500/25 dark:bg-[#0B1020]',
+                                            badge:
+                                              'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200',
+                                          }
+                                        : grupo.nivel === 'AMARELO'
+                                          ? {
+                                              box: 'border-amber-200 bg-amber-50/40 dark:border-amber-500/25 dark:bg-amber-500/5',
+                                              header: 'text-amber-900 dark:text-amber-200',
+                                              dot: 'bg-amber-500',
+                                              item: 'border-amber-200/80 bg-white dark:border-amber-500/25 dark:bg-[#0B1020]',
+                                              badge:
+                                                'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200',
+                                            }
+                                          : {
+                                              box: 'border-emerald-200 bg-emerald-50/40 dark:border-emerald-500/25 dark:bg-emerald-500/5',
+                                              header: 'text-emerald-900 dark:text-emerald-200',
+                                              dot: 'bg-emerald-500',
+                                              item: 'border-emerald-200/80 bg-white dark:border-emerald-500/25 dark:bg-[#0B1020]',
+                                              badge:
+                                                'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200',
+                                            };
+
+                                    return (
+                                      <div
+                                        key={grupo.nivel}
+                                        className={`space-y-2.5 rounded-xl border p-2.5 ${estiloGrupo.box}`}
+                                      >
+                                        <div className="flex flex-wrap items-center justify-between gap-1">
+                                          <div className={`flex items-center gap-1.5 text-[11px] font-bold ${estiloGrupo.header}`}>
+                                            <span className={`h-2.5 w-2.5 rounded-full ${estiloGrupo.dot}`} />
+                                            <span>{grupo.rotulo}</span>
+                                          </div>
+                                          <span className="font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+                                            {grupo.total} item{grupo.total === 1 ? '' : 's'}
+                                          </span>
+                                        </div>
+                                        <p className="text-[10px] text-slate-600 dark:text-slate-400">
+                                          {grupo.subtitulo}
+                                        </p>
+
+                                        <div className="space-y-2">
+                                          {grupo.categorias.map((cat) => (
+                                            <div key={cat.categoria} className="space-y-1.5">
+                                              <div className="flex items-center justify-between border-b border-slate-200/70 pb-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:border-white/10 dark:text-slate-300">
+                                                <span>{cat.categoria}</span>
+                                                <span className="font-mono font-normal text-slate-500">
+                                                  {cat.itens.length}
+                                                </span>
+                                              </div>
+                                              {cat.itens.map((item) => (
+                                                <div
+                                                  key={item.id}
+                                                  className={`rounded-lg border p-2.5 text-[10.5px] ${estiloGrupo.item}`}
+                                                >
+                                                  <div className="flex flex-wrap items-start justify-between gap-1.5">
+                                                    <span className="font-semibold text-slate-900 dark:text-white">
+                                                      {item.titulo}
+                                                    </span>
+                                                    <div className="flex flex-wrap items-center gap-1">
+                                                      {item.obrigatoria && (
+                                                        <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                                                          Obrigatória
+                                                        </span>
+                                                      )}
+                                                      {item.gerarAverbacao && (
+                                                        <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
+                                                          Gera averbação
+                                                        </span>
+                                                      )}
+                                                      <span
+                                                        className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold ${estiloGrupo.badge}`}
+                                                      >
+                                                        {item.corOriginal}
+                                                      </span>
+                                                    </div>
+                                                  </div>
+                                                  {item.respostaCompleta && (
+                                                    <p className="mt-1 whitespace-pre-line leading-relaxed text-slate-700 dark:text-slate-300">
+                                                      {item.respostaCompleta}
+                                                    </p>
+                                                  )}
+                                                  {(item.documentoEncontrado ||
+                                                    item.trechoDocumento) && (
+                                                    <div className="mt-1.5 rounded border border-slate-200/80 bg-slate-50 px-2 py-1 text-[9.5px] text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
+                                                      {item.documentoEncontrado && (
+                                                        <span className="font-medium text-slate-700 dark:text-slate-300">
+                                                          {item.documentoEncontrado}
+                                                          {item.paginaEncontrado
+                                                            ? ` · pág. ${item.paginaEncontrado}`
+                                                            : ''}
+                                                        </span>
+                                                      )}
+                                                      {item.trechoDocumento && (
+                                                        <p className="mt-0.5 italic">
+                                                          “{item.trechoDocumento}”
+                                                        </p>
+                                                      )}
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              ))}
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+
+                                {exameIaOrganizado.gruposPorNivel.every(
+                                  (grupo) =>
+                                    grupo.total === 0 ||
+                                    (filtroNivelExameIa !== 'TODOS' &&
+                                      grupo.nivel !== filtroNivelExameIa),
+                                ) && (
+                                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-center text-[10.5px] text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
+                                    Nenhum item encontrado para o filtro selecionado.
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Consultor Jurídico Contextual (fiorix_ia Closed-Book) */}
                         <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5 dark:border-indigo-500/30 dark:bg-indigo-500/10">
@@ -8083,48 +8507,6 @@ export function MesaQualificacaoClient({
                             </div>
                           )}
                         </div>
-
-                        {!dossie.exameMaisRecente ? (
-                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
-                            Nenhum exame encontrado em <code>historico_exames</code>.
-                          </div>
-                        ) : (
-                          <>
-                            <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-slate-900 dark:text-white">
-                                  {dossie.exameMaisRecente.naturezaNome || 'Exame SiplanIA'}
-                                </span>
-                                <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusSeloCorClasses(dossie.exameMaisRecente.statusGeral || 'PENDENTE')}`}>
-                                  {dossie.exameMaisRecente.statusGeral || 'PENDENTE'}
-                                </span>
-                              </div>
-                              <p className="text-slate-700 dark:text-slate-300">
-                                {dossie.exameMaisRecente.resumoTexto || 'Sem resumo textual.'}
-                              </p>
-                            </div>
-                            <div className="space-y-1.5">
-                              {dossie.exameMaisRecente.perguntas.slice(0, 30).map((q) => (
-                                <div
-                                  key={q.id}
-                                  className="rounded-lg border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-white/[0.03]"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="font-semibold text-slate-900 dark:text-white">
-                                      {q.perguntaTitulo || q.perguntaTexto || `Item ${q.ordem ?? q.id}`}
-                                    </span>
-                                    <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${statusSeloCorClasses(q.cor || 'INFO')}`}>
-                                      {q.cor || 'INFO'}
-                                    </span>
-                                  </div>
-                                  {q.respostaIa && (
-                                    <p className="mt-1 text-slate-600 dark:text-slate-400">{q.respostaIa}</p>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </>
-                        )}
                       </>
                     )}
 
