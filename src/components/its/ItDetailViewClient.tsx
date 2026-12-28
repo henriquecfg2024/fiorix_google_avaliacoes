@@ -462,6 +462,58 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
         </div>
         )}
 
+        {/* CARD DE CONFIRMAÇÃO DE CIÊNCIA NO ALTO DO DOCUMENTO */}
+        <div
+          className={`rounded-xl border px-4 py-3 mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 print:hidden ${
+            minhaCiencia.status === 'ciente'
+              ? readerTheme === 'paper'
+                ? 'border-emerald-200 bg-emerald-50/80 text-emerald-950'
+                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-100'
+              : readerTheme === 'paper'
+              ? 'border-emerald-300/80 bg-emerald-50/70 text-emerald-950'
+              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-100'
+          }`}
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-bold">
+              {minhaCiencia.status === 'ciente'
+                ? `Ciência registrada (v${it.versao})`
+                : 'Confirmação de Leitura'}
+            </p>
+            <p
+              className={`text-xs mt-0.5 leading-snug ${
+                readerTheme === 'paper' ? 'text-emerald-900' : 'text-emerald-200/90'
+              }`}
+            >
+              {minhaCiencia.status === 'ciente'
+                ? `Confirmada em ${minhaCiencia.cienteEm || 'Data recente'}`
+                : `Leia o documento e confirme sua ciência na versão v${it.versao}.`}
+            </p>
+          </div>
+
+          {minhaCiencia.status === 'ciente' ? (
+            <div
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border shrink-0 ${
+                readerTheme === 'paper'
+                  ? 'bg-white border-emerald-200 text-emerald-800'
+                  : 'bg-emerald-950/40 border-emerald-600 text-emerald-300'
+              }`}
+            >
+              <UserCheck className="w-4 h-4" />
+              <span>Ciência Confirmada</span>
+            </div>
+          ) : (
+            <Button
+              onClick={handleRegistrarCiencia}
+              disabled={registrandoCiencia}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm shrink-0"
+            >
+              <UserCheck className="w-4 h-4 mr-1.5" />
+              {registrandoCiencia ? 'Registrando...' : `✓ Li e Estou Ciente da v${it.versao}`}
+            </Button>
+          )}
+        </div>
+
         {/* TÍTULO E CABEÇALHO DO DOCUMENTO JURÍDICO */}
         <div className="border-b pb-6 mb-8 border-slate-300 dark:border-zinc-800">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2">
@@ -688,27 +740,11 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           </div>
         )}
 
-        {/* RODAPÉ DO DOCUMENTO COM CIÊNCIA OPERACIONAL */}
+        {/* RODAPÉ DO DOCUMENTO */}
         <div className="mt-12 pt-6 border-t border-slate-300 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-xs text-slate-500 dark:text-zinc-400">
             Última atualização: {new Date(it.updatedAt).toLocaleString('pt-BR')} • Documento oficial · 7º RI SP
           </div>
-
-          {minhaCiencia.status === 'ciente' ? (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold border border-emerald-200 dark:border-emerald-600">
-              <UserCheck className="w-4 h-4" />
-              <span>Ciência Confirmada em {minhaCiencia.cienteEm || 'Data recente'}</span>
-            </div>
-          ) : (
-            <Button
-              onClick={handleRegistrarCiencia}
-              disabled={registrandoCiencia}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm"
-            >
-              <UserCheck className="w-4 h-4 mr-1.5" />
-              {registrandoCiencia ? 'Registrando...' : `✓ Li e Estou Ciente da v${it.versao}`}
-            </Button>
-          )}
         </div>
       </div>
 
