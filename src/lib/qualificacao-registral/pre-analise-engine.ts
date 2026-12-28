@@ -51,7 +51,7 @@ import { diagnosticarVvrDoProtocolo } from '@/lib/qualificacao-registral/vvr-dia
  * Incrementar sempre que regras de correspondência/continuidade mudarem para
  * invalidar automaticamente caches salvos de versões anteriores.
  */
-export const PRE_ANALISE_MOTOR_VERSAO = 7;
+export const PRE_ANALISE_MOTOR_VERSAO = 8;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'
@@ -2555,6 +2555,25 @@ export function executarPreAnaliseTituloMatricula(params: {
     exigeConferenciaVisual,
   });
 
+  const temPendenciaSinalizada = Boolean(dossie.processo.dataLimiteTemPendencia);
+  const roboAindaNaoConcluiu =
+    !dossie.exameMaisRecente &&
+    classifyRoboStatusBucket(dossie.processo.roboStatus) !== 'concluido';
+
+  if (temPendenciaSinalizada) {
+    pushDiv({
+      fator: 'FORMALIDADE',
+      severidade: 'ATENCAO',
+      origem: 'ROBO_SIPLANIA',
+      titulo: 'Pendência sinalizada no SiplanIA',
+      detalhe:
+        'O prazo ou andamento do protocolo está marcado com pendência no SiplanIA. Não é possível classificar como apto sem conferência visual e regularização prévia.',
+      baseLegalSugerida: 'LRP (Lei nº 6.015/1973), art. 205',
+      referencia: dossie.processo.dataLimiteValidade ?? 'Prazo sinalizado',
+      incluirNaNota: false,
+    });
+  }
+
   // 8) VEREDITO & CONTADORES
   const criticos = divergencias.filter((d) => d.severidade === 'CRITICO').length;
   const atencao = divergencias.filter((d) => d.severidade === 'ATENCAO').length;
@@ -2586,6 +2605,14 @@ export function executarPreAnaliseTituloMatricula(params: {
     veredito = 'EXIGENCIAS_DETECTADAS';
     vereditoLabel = 'Exigências detectadas';
     vereditoResumo = `Foram encontrados ${criticos} ponto(s) crítico(s) e ${atencao} ponto(s) de atenção. Revise e importe os itens aplicáveis para a Nota Devolutiva.`;
+  } else if (temPendenciaSinalizada || roboAindaNaoConcluiu) {
+    veredito = 'PENDENTE_CONFERENCIA_VISUAL';
+    vereditoLabel = temPendenciaSinalizada
+      ? 'Pendência sinalizada · Conferir'
+      : 'Pré-análise parcial · Conferir';
+    vereditoResumo = temPendenciaSinalizada
+      ? 'O protocolo possui pendência sinalizada no SiplanIA e não pode ser classificado como apto sem conferência visual integral.'
+      : 'O robô SiplanIA ainda não concluiu a leitura completa deste protocolo. O resultado é preliminar e exige conferência visual integral.';
   }
 
   // 9) CONSULTA SUGERIDA À BASE JURÍDICA IA
@@ -3126,6 +3153,26 @@ export function preQualificacaoVereditoMeta(
         tooltipBase: 'Possíveis exigências detectadas automaticamente — revise antes de emitir Nota Devolutiva.',
       };
   }
+}
+
+/**
+ * Proteção de coerência para exibição/filtro na Fila: mesmo que um cache salvo
+ * ainda venha com `APTO_PARA_REVISAO` (motor anterior), nunca exibe `Pré-Apto`
+ * se o protocolo estiver com `Pendência` sinalizada ou ainda sem leitura concluída.
+ */
+export function resolverVereditoEfetivoFila(
+  resumo: PreQualificacaoFilaResumoDTO | null | undefined,
+  item: { dataLimiteTemPendencia?: boolean; roboStatus?: string | null },
+): PreAnaliseVeredito | null {
+  if (!resumo) return null;
+  if (
+    resumo.veredito === 'APTO_PARA_REVISAO' &&
+    (Boolean(item.dataLimiteTemPendencia) ||
+      classifyRoboStatusBucket(item.roboStatus) !== 'concluido')
+  ) {
+    return 'PENDENTE_CONFERENCIA_VISUAL';
+  }
+  return resumo.veredito;
 }
 
 export function classificarFiltroPreQualificacao(

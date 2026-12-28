@@ -101,6 +101,7 @@ import {
   parsePercentualNumerico,
   parseValorMonetarioBr,
   preQualificacaoVereditoMeta,
+  resolverVereditoEfetivoFila,
   resumirPreAnaliseParaFila,
   rgsCoincidem,
   formatarSeloFontesLidas,
@@ -4394,7 +4395,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
   });
 
   it('motor v6/v7: filtra minutas não registradas (652756/654307/654305), preserva novo ato real (266368/266369) e higieniza ERRO_VVR/SEÇÃO A/averbações fantasma', () => {
-    expect(PRE_ANALISE_MOTOR_VERSAO).toBe(7);
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBeGreaterThanOrEqual(8);
 
     // 1) isTemplateIncompletoSiplania detecta [NÃO INFORMADO:] e [PENDÊNCIA DE ANÁLISE:]
     expect(
@@ -4707,5 +4708,206 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
         (a) => a.origem === 'EXAME_IA_AVERBACAO' && a.matricula === '247572',
       ),
     ).toBe(true);
+  });
+
+  it('motor v8: impede veredito APTO_PARA_REVISAO quando há Pendência ou robô ainda não concluiu', () => {
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBeGreaterThanOrEqual(8);
+
+    const makeBaseDossie = (overrides?: {
+      dataLimiteTemPendencia?: boolean;
+      roboStatus?: string;
+    }) => ({
+      processo: {
+        id: 888001,
+        webriIdentificador: null,
+        protocoloLocal: 654665,
+        numeroProtocoloExterno: '654665',
+        naturezaDescricao: 'Compra e Venda',
+        roboStatus: overrides?.roboStatus ?? 'concluido',
+        roboAtualizadoEm: '2026-12-28T18:00:00Z',
+        dataBaseProtocolo: '2026-12-28',
+        dataLimiteValidade: '2027-01-27',
+        dataLimiteTemPendencia: overrides?.dataLimiteTemPendencia ?? false,
+        encerradoEm: null,
+        temResumoEscritura: true,
+        matriculas: ['230432'],
+        resumoEscrituraJson: {
+          NegocioJuridicoPrincipal: 'Compra e Venda',
+          Vendedores: [
+            {
+              Nome: 'João da Silva',
+              PapelPessoa: 'Outorgante',
+              PapelWebRI: 'transmitente',
+              EstadoCivilWebRI: 'solteiro',
+              Documentos: [{ Tipo: 'CPF', Numero: '123.456.789-09' }],
+            },
+          ],
+          Compradores: [
+            {
+              Nome: 'Maria Oliveira',
+              PapelPessoa: 'Outorgado',
+              PapelWebRI: 'adquirente',
+              EstadoCivilWebRI: 'solteira',
+              Documentos: [{ Tipo: 'CPF', Numero: '987.654.321-00' }],
+            },
+          ],
+        },
+        verificacoesRoboJson: null,
+        resumoEscrituraExtraidoEm: '2026-12-28T18:00:00Z',
+      },
+      documentos: [],
+      matriculas: [
+        {
+          numeroMatricula: '230432',
+          matriculaId: 1,
+          ordem: 1,
+          origem: 'LV2',
+          ultimoAtoSequencia: 5,
+          ultimoAtoNumeroTipo: 'R.05',
+          totalAtos: 5,
+          ultimoAtoSequenciaWebri: 5,
+          dataConsultaWebri: '2026-12-28T18:00:00Z',
+          titulares: [
+            {
+              nome: 'João da Silva',
+              documento: '12345678909',
+              tipoDocumento: 'CPF',
+              percentual: '100%',
+              dataAtualizacao: null,
+            },
+          ],
+          indisponibilidadesAtivas: [],
+          indisponibilidadesBaixadas: [],
+          filiacoes: [],
+        },
+      ],
+      contraditorios: [],
+      exameMaisRecente: null,
+      pendencias: [],
+      atos: [
+        {
+          id: 1,
+          tipoAto: 'Registro',
+          livro: '230432',
+          sequencia: '1',
+          origemRegistro: null,
+          sreiAtoCatalogoId: null,
+          dataRegistro: null,
+          registradoEm: null,
+          custas: null,
+          notaRegistroTexto: null,
+          ultimaVersaoTexto: null,
+          ultimaVersaoOrigem: null,
+          ultimaVersaoEm: null,
+        },
+      ],
+      vvrResultados: [],
+      avisosDegradacao: [],
+    });
+
+    const webriOk = {
+      webriOk: true,
+      consultadoEm: '2026-12-28T18:00:00Z',
+      duracaoMs: 40,
+      semaforo: 'VERDE' as const,
+      protocoloConsultado: 654665,
+      siplaniaRoboAtualizadoEm: null,
+      matriculasConsultadas: [230432],
+      protocoloAtual: null,
+      matriculas: [
+        {
+          matricula: 230432,
+          complemento: null,
+          cnm: null,
+          situacao: 1,
+          temContrLivro: false,
+          bloqueioAtivo: false,
+          dataBloqueio: null,
+          dataBloqueioImovel: null,
+          dataCancelIndisponibilidade: null,
+          encerrada: false,
+          livroEncerradoData: null,
+          ultimoSeqAtoWebri: 5,
+          ultimoCompleAtoWebri: null,
+          ultimaDataAtoWebri: null,
+          ultimaDataDigitacaoWebri: null,
+          ultimoSeqAtoSiplania: 5,
+          novoAtoAposSiplania: false,
+        },
+      ],
+      concorrentes: [],
+      alertas: [],
+      avisosDegradacao: [],
+    };
+
+    // 1. Pendência sinalizada -> jamais APTO_PARA_REVISAO
+    const resPendencia = executarPreAnaliseTituloMatricula({
+      dossie: makeBaseDossie({ dataLimiteTemPendencia: true, roboStatus: 'concluido' }),
+      contraditorioWebri: webriOk,
+    });
+    expect(resPendencia.veredito).toBe('PENDENTE_CONFERENCIA_VISUAL');
+    expect(resPendencia.vereditoLabel).toContain('Pendência');
+
+    // 2. Na fila do robô sem exameMaisRecente -> jamais APTO_PARA_REVISAO
+    const resAguardando = executarPreAnaliseTituloMatricula({
+      dossie: makeBaseDossie({ dataLimiteTemPendencia: false, roboStatus: 'AGUARDANDO' }),
+      contraditorioWebri: webriOk,
+    });
+    expect(resAguardando.veredito).toBe('PENDENTE_CONFERENCIA_VISUAL');
+
+    // 3. Bloqueio real de disponibilidade continua prevalecendo sobre Pendência
+    const resBloqueio = executarPreAnaliseTituloMatricula({
+      dossie: makeBaseDossie({ dataLimiteTemPendencia: true, roboStatus: 'concluido' }),
+      contraditorioWebri: {
+        ...webriOk,
+        semaforo: 'VERMELHO' as const,
+        matriculas: [
+          {
+            ...webriOk.matriculas[0],
+            bloqueioAtivo: true,
+          },
+        ],
+      },
+    });
+    expect(resBloqueio.veredito).toBe('BLOQUEIO_PRIORIDADE_OU_ONUS');
+
+    // 4. Cache antigo APTO_PARA_REVISAO é corrigido imediatamente na fila
+    const cacheAntigo = {
+      motorVersao: 7,
+      recepcaoProcessoId: 888001,
+      numeroProtocolo: '654665',
+      roboAtualizadoEm: null,
+      veredito: 'APTO_PARA_REVISAO' as const,
+      vereditoLabel: 'Apto para revisão final',
+      coberturaPct: 80,
+      coberturaFaixa: 'ALTA' as const,
+      criticos: 0,
+      atencao: 0,
+      ok: 3,
+      exigencias: 0,
+      atos: 1,
+      webriSemaforo: 'VERDE',
+      modelos7Ri: [],
+      executadoPorNome: 'Teste',
+      geradoEm: '2026-12-28T18:00:00Z',
+    };
+    expect(
+      resolverVereditoEfetivoFila(cacheAntigo, {
+        dataLimiteTemPendencia: true,
+        roboStatus: 'concluido',
+      }),
+    ).toBe('PENDENTE_CONFERENCIA_VISUAL');
+    expect(
+      resolverVereditoEfetivoFila(cacheAntigo, {
+        dataLimiteTemPendencia: false,
+        roboStatus: 'AGUARDANDO',
+      }),
+    ).toBe('PENDENTE_CONFERENCIA_VISUAL');
+    expect(
+      resolverVereditoEfetivoFila(cacheAntigo, {
+        dataLimiteTemPendencia: false,
+        roboStatus: 'concluido',
+      }),
+    ).toBe('APTO_PARA_REVISAO');
   });
 });

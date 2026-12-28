@@ -160,6 +160,7 @@ import {
   formatarSeloFontesLidas,
   mesclarExigenciasSemDuplicar,
   preQualificacaoVereditoMeta,
+  resolverVereditoEfetivoFila,
   selecionarCandidatosTriagemLote,
   type FiltroPreQualificacaoFila,
   type PreAnaliseResultadoDTO,
@@ -2864,7 +2865,10 @@ export function MesaQualificacaoClient({
     };
     for (const item of fila) {
       const resumo = preQualPorProcesso[item.id];
-      const bucket = classificarFiltroPreQualificacao(resumo);
+      const vereditoEfetivo = resolverVereditoEfetivoFila(resumo, item);
+      const bucket = classificarFiltroPreQualificacao(
+        resumo && vereditoEfetivo ? { ...resumo, veredito: vereditoEfetivo } : resumo,
+      );
       stats[bucket] += 1;
       if (resumo) stats.totalAnalisados += 1;
     }
@@ -3113,7 +3117,12 @@ export function MesaQualificacaoClient({
       }
       if (filtroPreQual !== 'todos') {
         const pq = preQualPorProcesso[item.id];
-        if (classificarFiltroPreQualificacao(pq) !== filtroPreQual) {
+        const vereditoEfetivo = resolverVereditoEfetivoFila(pq, item);
+        if (
+          classificarFiltroPreQualificacao(
+            pq && vereditoEfetivo ? { ...pq, veredito: vereditoEfetivo } : pq,
+          ) !== filtroPreQual
+        ) {
           return false;
         }
       }
@@ -3978,7 +3987,8 @@ export function MesaQualificacaoClient({
                                       if (!pq || finalizadoHumano || wfRow?.faseCodigo === 'REGISTRADO' || wfRow?.faseCodigo === 'ENCERRADO_WEBRI') {
                                         return null;
                                       }
-                                      const pqMeta = preQualificacaoVereditoMeta(pq.veredito);
+                                      const vereditoEfetivo = resolverVereditoEfetivoFila(pq, item) ?? pq.veredito;
+                                      const pqMeta = preQualificacaoVereditoMeta(vereditoEfetivo);
                                       const desat = isPreQualificacaoDesatualizada(
                                         pq,
                                         item.roboAtualizadoEm,
@@ -3991,9 +4001,9 @@ export function MesaQualificacaoClient({
                                           <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
                                           <span>
                                             {pqMeta.shortLabel}
-                                            {pq.veredito === 'EXIGENCIAS_DETECTADAS' && pq.exigencias > 0
+                                            {vereditoEfetivo === 'EXIGENCIAS_DETECTADAS' && pq.exigencias > 0
                                               ? ` · ${pq.exigencias}`
-                                              : pq.veredito === 'APTO_PARA_REVISAO'
+                                              : vereditoEfetivo === 'APTO_PARA_REVISAO'
                                                 ? ` · ${pq.coberturaPct}%`
                                                 : ''}
                                             {desat ? ' ↻' : ''}
@@ -4299,7 +4309,8 @@ export function MesaQualificacaoClient({
                                 dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
                                 dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA');
                             if (!pq || finalizadoHumano) return null;
-                            const pqMeta = preQualificacaoVereditoMeta(pq.veredito);
+                            const vereditoEfetivo = resolverVereditoEfetivoFila(pq, item) ?? pq.veredito;
+                            const pqMeta = preQualificacaoVereditoMeta(vereditoEfetivo);
                             return (
                               <span
                                 title={`${pqMeta.tooltipBase} Fontes lidas: ${pq.coberturaPct}%.`}
