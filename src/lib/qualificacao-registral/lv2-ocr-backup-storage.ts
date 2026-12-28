@@ -9,6 +9,7 @@ export const LV2_OCR_MAX_BLOCK_BYTES = 32 * 1024 * 1024; // 32 MB
 export const LV2_BLOCK_SIZE = 1000;
 
 const BUCKET_CHECK_CACHE_MS = 10 * 60 * 1000;
+const MANIFEST_CACHE_TTL_MS = 10 * 60 * 1000;
 const BLOCK_CACHE_TTL_MS = 15 * 60 * 1000;
 const BLOCK_CACHE_MAX_ENTRIES = 12;
 
@@ -140,12 +141,19 @@ interface CachedBlockEntry {
   records: Map<number, Lv2OcrBackupRecordV1>;
 }
 
+interface CachedManifestEntry {
+  expiresAt: number;
+  manifest: Lv2OcrBackupManifestV1 | null;
+}
+
 const blockCache = new Map<string, CachedBlockEntry>();
+const manifestCache = new Map<string, CachedManifestEntry>();
 
 export function __resetLv2OcrBackupStorageCacheForTests(): void {
   bucketVerifiedAt = 0;
   bucketEnsureInFlight = null;
   blockCache.clear();
+  manifestCache.clear();
 }
 
 export async function ensureLv2OcrBackupBucketExists(): Promise<void> {
@@ -192,16 +200,36 @@ export async function ensureLv2OcrBackupBucketExists(): Promise<void> {
 
 export async function readLv2OcrBackupManifest(
   tenantId: string,
+  options?: { bypassCache?: boolean },
 ): Promise<Lv2OcrBackupManifestV1 | null> {
+  const key = tenantId.trim();
+  if (!options?.bypassCache) {
+    const cached = manifestCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.manifest;
+    }
+  }
+
   const path = computeLv2ManifestStoragePath(tenantId);
   try {
     const admin = getSupabaseAdmin();
     const { data, error } = await admin.storage.from(LV2_OCR_BACKUP_BUCKET).download(path);
-    if (error || !data) return null;
+    if (error || !data) {
+      manifestCache.set(key, {
+        expiresAt: Date.now() + MANIFEST_CACHE_TTL_MS,
+        manifest: null,
+      });
+      return null;
+    }
 
     const text = await data.text();
     const parsed = lv2OcrManifestSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : null;
+    const manifest = parsed.success ? parsed.data : null;
+    manifestCache.set(key, {
+      expiresAt: Date.now() + MANIFEST_CACHE_TTL_MS,
+      manifest,
+    });
+    return manifest;
   } catch {
     return null;
   }
@@ -224,6 +252,10 @@ export async function writeLv2OcrBackupManifest(
   if (error) {
     throw new Error(`Falha ao gravar manifesto de backup OCR LV2: ${error.message}`);
   }
+  manifestCache.set(tenantId.trim(), {
+    expiresAt: Date.now() + MANIFEST_CACHE_TTL_MS,
+    manifest: validated,
+  });
   return validated;
 }
 

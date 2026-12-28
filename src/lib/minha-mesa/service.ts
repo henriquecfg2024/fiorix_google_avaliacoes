@@ -10,6 +10,7 @@ import { isAgendaEnabled, isAgendaSandboxMode } from '@/lib/agenda/feature-flags
 import { getAgendaDashboardData } from '@/lib/agenda/service';
 import { addDaysToLocalDate, getZonedParts } from '@/lib/agenda/timezone';
 import { queryProtocolosEmAtrasoAtivo } from '@/lib/fichas/protocolo-atraso-ativo';
+import { readLv2OcrBackupManifest } from '@/lib/qualificacao-registral/lv2-ocr-backup-storage';
 
 export type MinhaMesaPersona =
   | 'ADMIN_MASTER'
@@ -58,6 +59,15 @@ export interface MinhaMesaInfraAlertItem {
   recommendation: string | null;
 }
 
+export interface MinhaMesaInfraLv2Backup {
+  totalMatriculas: number;
+  totalPaginas: number;
+  blocosCount: number;
+  totalMbGzip: number;
+  updatedAt: string | null;
+  lastIncrementalAt: string | null;
+}
+
 export interface MinhaMesaInfraSummary {
   overallStatus: string;
   headline: string;
@@ -76,6 +86,8 @@ export interface MinhaMesaInfraSummary {
   connectorVersion: string | null;
   canBriefingMatinal: boolean;
   canCentralOperacoes: boolean;
+  canPerformanceSrvsql: boolean;
+  lv2Backup: MinhaMesaInfraLv2Backup | null;
 }
 
 function fmtPercent(value: number | null | undefined): string | null {
@@ -168,10 +180,23 @@ export interface MinhaMesaQualificacaoSummary {
   webriAguardandoPagamentoCount: number;
   modelosNotaAtivosCount: number;
   acervoNotas7RiCount: number;
+  aprendizadosWebriCount: number;
+  tesesAprendidasWebriCount: number;
   normasAtivasCount: number;
   chunksJuridicosTotal: number;
   chunksVetorizadosCount: number;
   promptsAtos7RiCount: number;
+}
+
+export interface MinhaMesaDocumentalSummary {
+  canManifestacoes: boolean;
+  canPesquisa: boolean;
+  canVisualizador: boolean;
+  canConferencia: boolean;
+  canArquivo: boolean;
+  canAndamentos: boolean;
+  emConferenciaCount: number;
+  arquivadasCount: number;
 }
 
 export interface MinhaMesaRhSummary {
@@ -217,6 +242,7 @@ export interface MinhaMesaSnapshot {
   infra: MinhaMesaInfraSummary | null;
   operacao: MinhaMesaOperacaoSummary | null;
   qualificacao: MinhaMesaQualificacaoSummary | null;
+  documental: MinhaMesaDocumentalSummary | null;
   registral: MinhaMesaRegistralSummary | null;
   rh: MinhaMesaRhSummary | null;
   google: MinhaMesaGoogleSummary | null;
@@ -233,6 +259,7 @@ export function resolveMinhaMesaPersona(role: string | null | undefined): MinhaM
 const PREFERRED_SHORTCUTS: Record<MinhaMesaPersona, string[]> = {
   ADMIN_MASTER: [
     'qualificacao_registral_mesa',
+    'gestao_documental',
     'briefing_matinal',
     'prazos',
     'rastreio',
@@ -243,6 +270,7 @@ const PREFERRED_SHORTCUTS: Record<MinhaMesaPersona, string[]> = {
   ],
   GESTOR: [
     'qualificacao_registral_mesa',
+    'gestao_documental',
     'qualificacao_painel_oficial',
     'prazos',
     'retornos',
@@ -261,6 +289,7 @@ const PREFERRED_SHORTCUTS: Record<MinhaMesaPersona, string[]> = {
   ],
   COLABORADOR: [
     'qualificacao_registral_mesa',
+    'gestao_documental',
     'minha_central',
     'comunicados',
     'minha_it',
@@ -337,12 +366,28 @@ export async function loadMinhaMesaData(
     'mapa_registral_central',
     'reurb_central',
     'cv_visao_geral',
+    'qualificacao_registral_mesa',
   ].some((id) => allowedIds.has(id));
 
   const canBriefingMatinal = allowedIds.has('briefing_matinal');
   const canCentralOperacoes = allowedIds.has('central_operacoes');
+  const canPerformanceSrvsql = allowedIds.has('performance_srvsql');
   const canInfra =
-    persona === 'ADMIN_MASTER' && (canBriefingMatinal || canCentralOperacoes);
+    persona === 'ADMIN_MASTER' &&
+    (canBriefingMatinal || canCentralOperacoes || canPerformanceSrvsql);
+  const canDocManifestacoes = allowedIds.has('gestao_documental');
+  const canDocPesquisa = allowedIds.has('pesquisa_registral_documental');
+  const canDocVisualizador = allowedIds.has('visualizador_documental');
+  const canDocConferencia = allowedIds.has('conferencia_documental');
+  const canDocArquivo = allowedIds.has('arquivo_documental');
+  const canDocAndamentos = allowedIds.has('historico_documental');
+  const canDocumental =
+    canDocManifestacoes ||
+    canDocPesquisa ||
+    canDocVisualizador ||
+    canDocConferencia ||
+    canDocArquivo ||
+    canDocAndamentos;
   const canPrazos = allowedIds.has('prazos');
   const canMetas = allowedIds.has('metas');
   const canRetornos = allowedIds.has('retornos') || allowedIds.has('qualidade');
@@ -379,7 +424,7 @@ export async function loadMinhaMesaData(
   const startOfMonth = new Date(Date.UTC(brtYear, brtMonth - 1, 1, 3, 0, 0));
   const next45Days = new Date(`${addDaysToLocalDate(todayStr, 45)}T23:59:59.000Z`);
 
-  const [pendencias, agenda, infra, operacao, qualificacao, registral, rh, google] = await Promise.all([
+  const [pendencias, agenda, infra, operacao, qualificacao, documental, registral, rh, google] = await Promise.all([
     loadUnifiedPendenciasForUser(authUser, now).catch(() => ({
       items: [],
       counts: {
@@ -430,8 +475,11 @@ export async function loadMinhaMesaData(
       : Promise.resolve([]),
 
     canInfra
-      ? loadInfraBriefingDashboard(tenantId)
-          .then((snap): MinhaMesaInfraSummary => {
+      ? Promise.all([
+          loadInfraBriefingDashboard(tenantId),
+          readLv2OcrBackupManifest(tenantId).catch(() => null),
+        ])
+          .then(([snap, lv2Manifest]): MinhaMesaInfraSummary => {
             const b = snap.liveBriefing || snap.selectedBriefing;
             const alertChecks = b.checks
               .filter(
@@ -565,6 +613,19 @@ export async function loadMinhaMesaData(
                 snap.connectorInstalledVersion ?? b.srvfiles.connectorVersion ?? null,
               canBriefingMatinal,
               canCentralOperacoes,
+              canPerformanceSrvsql,
+              lv2Backup: lv2Manifest
+                ? {
+                    totalMatriculas: lv2Manifest.totalMatriculas,
+                    totalPaginas: lv2Manifest.totalPaginas,
+                    blocosCount: Object.keys(lv2Manifest.blocos || {}).length,
+                    totalMbGzip: Number(
+                      (lv2Manifest.totalBytesGzip / (1024 * 1024)).toFixed(1)
+                    ),
+                    updatedAt: lv2Manifest.updatedAt ?? null,
+                    lastIncrementalAt: lv2Manifest.lastIncrementalAt ?? null,
+                  }
+                : null,
             };
           })
           .catch(() => null)
@@ -615,8 +676,14 @@ export async function loadMinhaMesaData(
 
     canQualificacao
       ? (async (): Promise<MinhaMesaQualificacaoSummary> => {
-          const [vereditosRows, dossiesRows, aguardPgtoRows, modelosNotaAtivosCount, baseIaRows] =
-            await Promise.all([
+          const [
+            vereditosRows,
+            dossiesRows,
+            aguardPgtoRows,
+            modelosNotaAtivosCount,
+            baseIaRows,
+            aprendizadosWebriRows,
+          ] = await Promise.all([
               canQualificacaoMesa
                 ? prisma
                     .$queryRawUnsafe<Array<{ veredito: string; cnt: number }>>(
@@ -674,6 +741,23 @@ export async function loadMinhaMesaData(
                     )
                     .catch(() => [])
                 : Promise.resolve([]),
+              canQualificacaoModelos
+                ? prisma
+                    .$queryRawUnsafe<
+                      Array<{
+                        total_aprendizados: number;
+                        total_teses: number;
+                      }>
+                    >(
+                      `SELECT
+                         COUNT(*)::int AS total_aprendizados,
+                         COALESCE(SUM(total_inseridas + total_reforcadas), 0)::int AS total_teses
+                       FROM fiorix_ia.ia_aprendizado_nota_webri
+                       WHERE tenant_id = $1`,
+                      tenantId,
+                    )
+                    .catch(() => [])
+                : Promise.resolve([]),
             ]);
 
           let preAptoCount = 0;
@@ -704,6 +788,7 @@ export async function loadMinhaMesaData(
           }
 
           const base = baseIaRows[0];
+          const aprendizadoWebri = aprendizadosWebriRows[0];
           return {
             canMesa: canQualificacaoMesa,
             canModelos: canQualificacaoModelos,
@@ -721,10 +806,48 @@ export async function loadMinhaMesaData(
             webriAguardandoPagamentoCount: Number(aguardPgtoRows[0]?.cnt || 0),
             modelosNotaAtivosCount,
             acervoNotas7RiCount: Number(base?.acervo || 0),
+            aprendizadosWebriCount: Number(aprendizadoWebri?.total_aprendizados || 0),
+            tesesAprendidasWebriCount: Number(aprendizadoWebri?.total_teses || 0),
             normasAtivasCount: Number(base?.normas || 0),
             chunksJuridicosTotal: Number(base?.chunks_total || 0),
             chunksVetorizadosCount: Number(base?.chunks_vec || 0),
             promptsAtos7RiCount: Number(base?.prompts || 0),
+          };
+        })().catch(() => null)
+      : Promise.resolve(null),
+
+    canDocumental
+      ? (async (): Promise<MinhaMesaDocumentalSummary> => {
+          const rows =
+            canDocConferencia || canDocArquivo
+              ? await prisma
+                  .$queryRawUnsafe<Array<{ status: string; cnt: number }>>(
+                    `SELECT "status", COUNT(*)::int AS cnt
+                     FROM "DocumentManifestacao"
+                     WHERE "tenantId" = $1
+                     GROUP BY "status"`,
+                    tenantId,
+                  )
+                  .catch(() => [])
+              : [];
+
+          let emConferenciaCount = 0;
+          let arquivadasCount = 0;
+          for (const row of rows) {
+            const st = String(row.status || '').toLowerCase();
+            if (st === 'conferencia') emConferenciaCount += Number(row.cnt || 0);
+            else if (st === 'finalizada') arquivadasCount += Number(row.cnt || 0);
+          }
+
+          return {
+            canManifestacoes: canDocManifestacoes,
+            canPesquisa: canDocPesquisa,
+            canVisualizador: canDocVisualizador,
+            canConferencia: canDocConferencia,
+            canArquivo: canDocArquivo,
+            canAndamentos: canDocAndamentos,
+            emConferenciaCount,
+            arquivadasCount,
           };
         })().catch(() => null)
       : Promise.resolve(null),
@@ -910,6 +1033,7 @@ export async function loadMinhaMesaData(
     infra,
     operacao,
     qualificacao,
+    documental,
     registral,
     rh,
     google,

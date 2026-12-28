@@ -13,8 +13,13 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  Clock3,
+  Database,
+  Eye,
   FileCheck2,
   FileText,
+  FolderArchive,
+  History,
   MapPin,
   Moon,
   Scale,
@@ -29,6 +34,7 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ProtocoloLink } from '@/components/ui/EntityLinks';
 import { FIORIX_THEME_STORAGE_KEY, LEGACY_MINHA_MESA_THEME_KEY } from '@/lib/ui/theme';
+import { formatMapaRegistralStatus } from '@/lib/minha-mesa/formatters';
 import type { MinhaMesaPersona, MinhaMesaSnapshot } from '@/lib/minha-mesa/service';
 import { trackAdoptionEvent } from '@/lib/telemetry/client-beacon';
 
@@ -377,6 +383,66 @@ export function MinhaMesaClient({
         </div>
       )}
 
+      {/* Backup OCR LV2 (contingência em nuvem — custo zero) */}
+      {snapshot.infra.lv2Backup && (
+        <div
+          className={`rounded-xl border px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+            isDark
+              ? 'border-emerald-500/25 bg-emerald-500/[0.06]'
+              : 'border-emerald-200 bg-emerald-50/75'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Database
+              className={`h-4 w-4 shrink-0 ${
+                isDark ? 'text-emerald-300' : 'text-emerald-700'
+              }`}
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`font-bold text-[11px] ${titleCls}`}>
+                  Backup OCR LV2 · Contingência
+                </span>
+                <span
+                  className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold leading-none ${
+                    isDark
+                      ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+                      : 'border-emerald-300 bg-white text-emerald-800'
+                  }`}
+                >
+                  Ativo · Custo Zero
+                </span>
+              </div>
+              <p className={`text-[11px] truncate ${mutedCls}`}>
+                {snapshot.infra.lv2Backup.totalMatriculas.toLocaleString('pt-BR')} matrículas ·{' '}
+                {snapshot.infra.lv2Backup.blocosCount} blocos ·{' '}
+                {snapshot.infra.lv2Backup.totalMbGzip.toLocaleString('pt-BR', {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}{' '}
+                MB
+              </p>
+            </div>
+          </div>
+          {(snapshot.infra.lv2Backup.lastIncrementalAt || snapshot.infra.lv2Backup.updatedAt) && (
+            <span className={`font-mono text-[10px] shrink-0 ${mutedCls}`}>
+              Atualizado{' '}
+              {new Date(
+                snapshot.infra.lv2Backup.lastIncrementalAt ||
+                  snapshot.infra.lv2Backup.updatedAt!,
+              ).toLocaleString('pt-BR', {
+                day: '2-digit',
+                month: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                timeZone: 'America/Sao_Paulo',
+              })}{' '}
+              BRT
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Rodapé ancorado */}
       <div className={`mt-auto flex flex-wrap items-center justify-between gap-2 pt-3 border-t text-xs ${dividerCls}`}>
         <div className="flex flex-wrap items-center gap-2">
@@ -396,7 +462,7 @@ export function MinhaMesaClient({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {snapshot.infra.canBriefingMatinal && (
             <Link href="/sistema/briefing-matinal" className={cyanLinkCls}>
               Briefing Matinal →
@@ -405,6 +471,11 @@ export function MinhaMesaClient({
           {snapshot.infra.canCentralOperacoes && (
             <Link href="/sistema/operacoes" className={cyanLinkCls}>
               Operações →
+            </Link>
+          )}
+          {snapshot.infra.canPerformanceSrvsql && (
+            <Link href="/sistema/performance-srvsql" className={cyanLinkCls}>
+              Performance SQL →
             </Link>
           )}
           {snapshot.infra.isMaster && (
@@ -778,6 +849,22 @@ export function MinhaMesaClient({
               <div className={`text-[11px] leading-snug ${mutedCls}`}>
                 {snapshot.qualificacao.acervoNotas7RiCount.toLocaleString('pt-BR')} notas históricas do acervo indexadas
               </div>
+              {snapshot.qualificacao.aprendizadosWebriCount > 0 ? (
+                <span
+                  className={`inline-flex w-fit rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
+                    isDark
+                      ? 'border-cyan-500/35 bg-cyan-500/15 text-cyan-200'
+                      : 'border-cyan-300 bg-cyan-50 text-cyan-800'
+                  }`}
+                >
+                  +{snapshot.qualificacao.aprendizadosWebriCount} aprendizado(s) WebRI (
+                  {snapshot.qualificacao.tesesAprendidasWebriCount} teses)
+                </span>
+              ) : (
+                <div className={`text-[10.5px] leading-snug ${mutedCls}`}>
+                  Aprendizado direto do WebRI ativo
+                </div>
+              )}
               <div className={`mt-auto text-[11px] ${cyanLinkCls}`}>Abrir Biblioteca →</div>
             </Link>
           )}
@@ -816,6 +903,160 @@ export function MinhaMesaClient({
       </div>
     ) : null;
 
+  type DocumentalCardItem = {
+    id: string;
+    label: string;
+    href: string;
+    desc: string;
+    icon: React.ReactNode;
+    hoverCls: string;
+    value: number | null;
+  };
+  const documentalItems: DocumentalCardItem[] = [];
+  if (snapshot.documental) {
+    if (snapshot.documental.canManifestacoes) {
+      documentalItems.push({
+        id: 'doc-manifestacoes',
+        label: 'Manifestações',
+        href: '/gestao-documental',
+        desc: 'Pesquisa de arquivos e formulários',
+        icon: <FileText className="h-3.5 w-3.5 text-cyan-500" />,
+        hoverCls: isDark ? 'hover:border-cyan-400/45 hover:bg-white/[0.05]' : 'hover:border-cyan-500/70 hover:bg-white',
+        value: null,
+      });
+    }
+    if (snapshot.documental.canPesquisa) {
+      documentalItems.push({
+        id: 'doc-pesquisa',
+        label: 'Pesquisa Registral',
+        href: '/gestao-documental/pesquisa',
+        desc: 'Indicador Real, Pessoal e OCR IA',
+        icon: <Search className="h-3.5 w-3.5 text-indigo-500" />,
+        hoverCls: isDark ? 'hover:border-indigo-400/45 hover:bg-white/[0.05]' : 'hover:border-indigo-400/70 hover:bg-white',
+        value: null,
+      });
+    }
+    if (snapshot.documental.canVisualizador) {
+      documentalItems.push({
+        id: 'doc-visualizador',
+        label: 'Visualizador',
+        href: '/gestao-documental/visualizador',
+        desc: 'Matrículas (.KEN) e PDFs',
+        icon: <Eye className="h-3.5 w-3.5 text-violet-500" />,
+        hoverCls: isDark ? 'hover:border-violet-400/45 hover:bg-white/[0.05]' : 'hover:border-violet-400/70 hover:bg-white',
+        value: null,
+      });
+    }
+    if (snapshot.documental.canConferencia) {
+      documentalItems.push({
+        id: 'doc-conferencia',
+        label: 'Em Conferência',
+        href: '/gestao-documental/conferencia',
+        desc: 'formulário(s) aguardando Oficial',
+        icon: <Clock3 className="h-3.5 w-3.5 text-amber-500" />,
+        hoverCls: isDark ? 'hover:border-amber-400/45 hover:bg-white/[0.05]' : 'hover:border-amber-400/70 hover:bg-white',
+        value: snapshot.documental.emConferenciaCount,
+      });
+    }
+    if (snapshot.documental.canArquivo) {
+      documentalItems.push({
+        id: 'doc-arquivo',
+        label: 'Arquivo',
+        href: '/gestao-documental/arquivo',
+        desc: 'manifestação(ões) finalizada(s)',
+        icon: <FolderArchive className="h-3.5 w-3.5 text-emerald-500" />,
+        hoverCls: isDark ? 'hover:border-emerald-400/45 hover:bg-white/[0.05]' : 'hover:border-emerald-500/70 hover:bg-white',
+        value: snapshot.documental.arquivadasCount,
+      });
+    }
+    if (snapshot.documental.canAndamentos) {
+      documentalItems.push({
+        id: 'doc-andamentos',
+        label: 'Andamentos',
+        href: '/gestao-documental/historico',
+        desc: 'Histórico e rascunhos',
+        icon: <History className="h-3.5 w-3.5 text-slate-500" />,
+        hoverCls: isDark ? 'hover:border-cyan-400/45 hover:bg-white/[0.05]' : 'hover:border-cyan-500/70 hover:bg-white',
+        value: null,
+      });
+    }
+  }
+
+  const documentalGridCls =
+    documentalItems.length <= 1
+      ? 'grid-cols-1'
+      : documentalItems.length === 2
+        ? 'grid-cols-1 sm:grid-cols-2'
+        : documentalItems.length === 3
+          ? 'grid-cols-1 sm:grid-cols-3'
+          : documentalItems.length === 4
+            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+            : documentalItems.length === 5
+              ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5'
+              : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6';
+
+  const DocumentalWidget =
+    snapshot.documental && documentalItems.length > 0 ? (
+      <div className={`rounded-2xl border p-5 space-y-4 ${cardCls}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                isDark
+                  ? 'border-cyan-500/30 bg-cyan-500/15 text-cyan-300'
+                  : 'border-cyan-200 bg-cyan-50 text-cyan-700'
+              }`}
+            >
+              <FileText className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className={`text-sm font-bold ${titleCls}`}>Gestão Documental</h2>
+              <p className={`text-[11px] ${mutedCls}`}>
+                Manifestações em Processo · Pesquisa, Visualizador & Conferência
+              </p>
+            </div>
+          </div>
+          <Link href={documentalItems[0].href} className={`text-xs whitespace-nowrap ${cyanLinkCls}`}>
+            {snapshot.documental.canManifestacoes
+              ? 'Abrir Manifestações →'
+              : `Abrir ${documentalItems[0].label} →`}
+          </Link>
+        </div>
+
+        <div className={`grid ${documentalGridCls} gap-2.5`}>
+          {documentalItems.map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              className={`group rounded-xl border p-3.5 transition flex flex-col gap-1.5 min-w-0 ${tileCls} ${item.hoverCls}`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide min-w-0 ${mutedCls}`}>
+                  <span className="shrink-0">{item.icon}</span>
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <ArrowRight
+                  className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
+                />
+              </div>
+              {item.value !== null && (
+                <div
+                  className={`text-2xl font-black font-mono leading-none mt-0.5 ${
+                    item.id === 'doc-conferencia' && item.value > 0
+                      ? isDark ? 'text-amber-300' : 'text-amber-700'
+                      : titleCls
+                  }`}
+                >
+                  {item.value}
+                </div>
+              )}
+              <div className={`text-[11px] leading-snug ${mutedCls}`}>{item.desc}</div>
+            </Link>
+          ))}
+        </div>
+      </div>
+    ) : null;
+
   const RegistralWidget = snapshot.registral ? (
     <div className={`rounded-2xl border p-5 space-y-3.5 ${cardCls}`}>
       <div className="flex items-center gap-2.5">
@@ -846,7 +1087,7 @@ export function MinhaMesaClient({
                 ? `/mapa-registral?ano=${snapshot.registral.mapa.ano}&mes=${snapshot.registral.mapa.mes}`
                 : '/mapa-registral'
             }
-            className={`rounded-xl border p-3.5 transition space-y-1 min-w-0 ${tileCls} ${
+            className={`rounded-xl border p-3.5 transition flex flex-col gap-1 min-w-0 ${tileCls} ${
               isDark ? 'hover:border-cyan-400/35' : 'hover:border-cyan-500/60 hover:bg-white'
             }`}
           >
@@ -857,20 +1098,21 @@ export function MinhaMesaClient({
                   Comp. {String(snapshot.registral.mapa.mes).padStart(2, '0')}/{snapshot.registral.mapa.ano}
                 </div>
                 <div className={`text-[11px] ${mutedCls}`}>
-                  {snapshot.registral.mapa.status} · {snapshot.registral.mapa.qtdAptos} aptos ·{' '}
+                  {formatMapaRegistralStatus(snapshot.registral.mapa.status)} · {snapshot.registral.mapa.qtdAptos} aptos ·{' '}
                   {snapshot.registral.mapa.qtdComPendencia} pend.
                 </div>
               </>
             ) : (
               <div className={`text-xs ${mutedCls}`}>Nenhuma competência aberta.</div>
             )}
+            <div className={`mt-auto pt-0.5 text-[11px] ${cyanLinkCls}`}>Abrir Mapa Registral →</div>
           </Link>
         )}
 
         {snapshot.registral.canReurb && (
           <Link
             href="/reurb"
-            className={`rounded-xl border p-3.5 transition space-y-1 min-w-0 ${tileCls} ${
+            className={`rounded-xl border p-3.5 transition flex flex-col gap-1 min-w-0 ${tileCls} ${
               isDark ? 'hover:border-indigo-400/35' : 'hover:border-indigo-500/60 hover:bg-white'
             }`}
           >
@@ -879,7 +1121,7 @@ export function MinhaMesaClient({
               {snapshot.registral.reurbPendentesCount} com pendência
             </div>
             <div className={`text-[11px] ${mutedCls}`}>Regularizações fundiárias</div>
-            <div className={`text-[11px] pt-0.5 ${indigoLinkCls}`}>Abrir Central REURB →</div>
+            <div className={`mt-auto pt-0.5 text-[11px] ${indigoLinkCls}`}>Abrir Central REURB →</div>
           </Link>
         )}
       </div>
@@ -1179,49 +1421,82 @@ export function MinhaMesaClient({
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className={`rounded-xl border p-3 ${tileCls}`}>
-            <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Nota Média</div>
-            <div className={`text-lg font-black font-mono mt-0.5 ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
-              {snapshot.google.notaMedia.toFixed(1)}
-            </div>
-          </div>
-          <div className={`rounded-xl border p-3 ${tileCls}`}>
-            <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Total</div>
-            <div className={`text-lg font-black font-mono mt-0.5 ${titleCls}`}>
-              {snapshot.google.totalReviews}
-            </div>
-          </div>
-          <div className={`rounded-xl border p-3 ${tileCls}`}>
-            <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Pendentes</div>
-            {snapshot.google.canAvaliacoes ? (
-              <Link
-                href="/avaliacoes?status=PENDING"
-                className={`text-lg font-black font-mono mt-0.5 block hover:underline ${
-                  snapshot.google.pendentes > 0
+          {(() => {
+            const statsHref = snapshot.google!.canEstatisticas
+              ? '/estatisticas'
+              : snapshot.google!.canAvaliacoes
+                ? '/avaliacoes'
+                : null;
+            const pendingHref = snapshot.google!.canAvaliacoes
+              ? '/avaliacoes?status=PENDING'
+              : snapshot.google!.canEstatisticas
+                ? '/estatisticas'
+                : null;
+            const metricTileCls = `group rounded-xl border p-3 transition block min-w-0 ${tileCls} ${
+              isDark ? 'hover:border-amber-400/45 hover:bg-white/[0.05]' : 'hover:border-amber-400/70 hover:bg-white'
+            }`;
+            const cards = [
+              {
+                key: 'media',
+                label: 'Nota Média',
+                value: snapshot.google!.notaMedia.toFixed(1),
+                href: statsHref,
+                valueCls: isDark ? 'text-amber-300' : 'text-amber-700',
+              },
+              {
+                key: 'total',
+                label: 'Total',
+                value: String(snapshot.google!.totalReviews),
+                href: statsHref,
+                valueCls: titleCls,
+              },
+              {
+                key: 'pendentes',
+                label: 'Pendentes',
+                value: String(snapshot.google!.pendentes),
+                href: pendingHref,
+                valueCls:
+                  snapshot.google!.pendentes > 0
                     ? isDark ? 'text-rose-300' : 'text-rose-600'
-                    : isDark ? 'text-emerald-300' : 'text-emerald-600'
-                }`}
-              >
-                {snapshot.google.pendentes}
-              </Link>
-            ) : (
-              <div
-                className={`text-lg font-black font-mono mt-0.5 ${
-                  snapshot.google.pendentes > 0
-                    ? isDark ? 'text-rose-300' : 'text-rose-600'
-                    : isDark ? 'text-emerald-300' : 'text-emerald-600'
-                }`}
-              >
-                {snapshot.google.pendentes}
-              </div>
-            )}
-          </div>
-          <div className={`rounded-xl border p-3 ${tileCls}`}>
-            <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Resp. (Mês)</div>
-            <div className={`text-lg font-black font-mono mt-0.5 ${isDark ? 'text-emerald-300' : 'text-emerald-600'}`}>
-              {snapshot.google.respondidasMes}
-            </div>
-          </div>
+                    : isDark ? 'text-emerald-300' : 'text-emerald-600',
+              },
+              {
+                key: 'resp',
+                label: 'Resp. (Mês)',
+                value: String(snapshot.google!.respondidasMes),
+                href: statsHref,
+                valueCls: isDark ? 'text-emerald-300' : 'text-emerald-600',
+              },
+            ];
+            return cards.map((card) => {
+              const inner = (
+                <>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className={`text-[10px] font-mono uppercase ${mutedCls}`}>
+                      {card.label}
+                    </span>
+                    {card.href && (
+                      <ArrowRight
+                        className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
+                      />
+                    )}
+                  </div>
+                  <div className={`text-lg font-black font-mono mt-0.5 ${card.valueCls}`}>
+                    {card.value}
+                  </div>
+                </>
+              );
+              return card.href ? (
+                <Link key={card.key} href={card.href} className={metricTileCls}>
+                  {inner}
+                </Link>
+              ) : (
+                <div key={card.key} className={`rounded-xl border p-3 ${tileCls}`}>
+                  {inner}
+                </div>
+              );
+            });
+          })()}
         </div>
       )}
     </div>
@@ -1447,6 +1722,7 @@ export function MinhaMesaClient({
         {snapshot.persona === 'COLABORADOR' && (
           <div className="space-y-6">
             {QualificacaoWidget}
+            {DocumentalWidget}
             {renderPairRow(PendenciasWidget, AgendaWidget)}
             {ShortcutsWidget}
           </div>
@@ -1456,6 +1732,7 @@ export function MinhaMesaClient({
           <div className="space-y-6">
             {RhWidget}
             {QualificacaoWidget}
+            {DocumentalWidget}
             {renderPairRow(PendenciasWidget, AgendaWidget)}
             {ShortcutsWidget}
           </div>
@@ -1465,6 +1742,7 @@ export function MinhaMesaClient({
           <div className="space-y-6">
             {renderPairRow(OperacaoWidget, PendenciasWidget)}
             {QualificacaoWidget}
+            {DocumentalWidget}
             {renderPairRow(RegistralWidget, AgendaWidget)}
             {GoogleWidget}
             {ShortcutsWidget}
@@ -1475,6 +1753,7 @@ export function MinhaMesaClient({
           <div className="space-y-6">
             {renderPairRow(InfraWidget, OperacaoWidget)}
             {QualificacaoWidget}
+            {DocumentalWidget}
             {renderPairRow(RegistralWidget, RhWidget)}
             {renderPairRow(PendenciasWidget, AgendaWidget)}
             {GoogleWidget}

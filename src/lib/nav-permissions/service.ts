@@ -903,6 +903,7 @@ export async function isRouteAllowedForUser(
         'mapa_registral_central',
         'reurb_central',
         'cv_visao_geral',
+        'qualificacao_registral_mesa',
         'rastreio',
       ],
       user
