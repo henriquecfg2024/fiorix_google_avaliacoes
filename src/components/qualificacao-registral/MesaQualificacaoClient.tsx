@@ -177,12 +177,10 @@ import {
   buildFilaQueryParams,
   classifyRoboStatusBucket,
   getDefaultSortDirection,
-  shouldShowPreQualFilterBar,
   sortFilaQualificacao,
   type FilaSortKey,
   type FilaSortState,
   type RoboSortBucket,
-  type SortDirection,
 } from '@/lib/qualificacao-registral/fila-sort';
 import {
   extrairExtratoContraditorio,
@@ -463,6 +461,26 @@ export function MesaQualificacaoClient({
   const [tabVisibleTick, setTabVisibleTick] = useState(0);
   const activeProcessoIdRef = useRef<number | null>(null);
   const [ocultarCertidoes, setOcultarCertidoes] = useState(false);
+  const [filtrosAvancadosAbertos, setFiltrosAvancadosAbertos] = useState(false);
+  const filtrosPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!filtrosAvancadosAbertos) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (filtrosPopoverRef.current && !filtrosPopoverRef.current.contains(e.target as Node)) {
+        setFiltrosAvancadosAbertos(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFiltrosAvancadosAbertos(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [filtrosAvancadosAbertos]);
   const [sortState, setSortState] = useState<FilaSortState>({ key: 'protocolo', dir: 'desc' });
   const [pageSize, setPageSize] = useState<PageSize>(12);
   const [currentPage, setCurrentPage] = useState(1);
@@ -3474,297 +3492,308 @@ export function MesaQualificacaoClient({
 
       {/* ==================== VIEW 1: FILA ==================== */}
       {view === 'fila' && (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
-          {/* Abas operacionais canônicas da Fila */}
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-slate-50/70 px-3.5 py-2.5 sm:px-4 dark:border-white/10 dark:bg-white/[0.02]">
-            {(
-              [
-                { id: 'todos' as const, label: 'Todos', count: abaOperacionalStats.todos },
-                { id: 'sem_qualificacao' as const, label: 'Sem Qualificação', count: abaOperacionalStats.sem_qualificacao },
-                { id: 'aguardando_pagamento' as const, label: 'Aguard. Pagamento', count: abaOperacionalStats.aguardando_pagamento },
-                { id: 'aptos' as const, label: 'Qualificados / Aprovados', count: abaOperacionalStats.aptos },
-                { id: 'exigencias' as const, label: 'Nota de Exigências', count: abaOperacionalStats.exigencias },
-                ...(abaOperacionalStats.encerrados_webri > 0
-                  ? [
-                      {
-                        id: 'encerrados_webri' as const,
-                        label: 'Encerrados (WebRI)',
-                        count: abaOperacionalStats.encerrados_webri,
-                      },
-                    ]
-                  : []),
-              ]
-            ).map((tab) => {
-              const active = abaOperacional === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setAbaOperacional(tab.id);
-                    setCurrentPage(1);
-                  }}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
-                      active
-                        ? 'bg-indigo-500/80 text-white'
-                        : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
+          {/* Barra única e inteligente de busca e filtros */}
+          {(() => {
+            const filtrosSecundariosAtivos =
+              (statusFilter !== 'todos' ? 1 : 0) +
+              (!apenasAbertos ? 1 : 0) +
+              (ocultarCertidoes ? 1 : 0);
+            const temAlgumFiltroAtivo =
+              abaOperacional !== 'todos' ||
+              filtroPreQual !== 'todos' ||
+              filtrosSecundariosAtivos > 0 ||
+              Boolean(remoteSearchTerm);
 
-          {/* Toolbar de filtros e busca */}
-          <div className="space-y-2.5 border-b border-slate-200 p-3.5 sm:px-4 dark:border-white/10">
-            {/* Linha A: Chips de Status + Toggles */}
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              {(
-                [
-                  { id: 'todos' as const, label: 'Todos', count: filaStats.total, dot: 'bg-indigo-500' },
-                  { id: 'concluido' as const, label: 'Lidos · Falta analisar', count: filaStats.concluido, dot: 'bg-emerald-500' },
-                  { id: 'em_andamento' as const, label: 'Lendo documentos', count: filaStats.em_andamento, dot: 'bg-sky-500' },
-                  { id: 'aguardando' as const, label: 'Na fila do robô', count: filaStats.aguardando, dot: 'bg-slate-400' },
-                  ...(filaStats.erro > 0
-                    ? [
-                        {
-                          id: 'erro' as const,
-                          label: 'Contingência / Erro',
-                          count: filaStats.erro,
-                          dot: 'bg-amber-500',
-                        },
-                      ]
-                    : []),
-                ]
-              ).map((chip) => {
-                const active = statusFilter === chip.id;
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter(chip.id);
-                      setCurrentPage(1);
+            const limparTodosFiltrosFila = () => {
+              setAbaOperacional('todos');
+              setFiltroPreQual('todos');
+              setStatusFilter('todos');
+              setApenasAbertos(true);
+              setOcultarCertidoes(false);
+              setSearchProtocolo('');
+              setCurrentPage(1);
+              setFiltrosAvancadosAbertos(false);
+              if (remoteSearchTerm) void carregarFila('');
+            };
+
+            return (
+              <div className="border-b border-slate-200 px-3.5 py-2.5 sm:px-4 dark:border-white/10">
+                <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                  {/* Busca principal */}
+                  <form
+                    className="flex min-w-[220px] flex-1 items-center gap-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void carregarFila(searchProtocolo);
                     }}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
-                      active
-                        ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
-                    }`}
                   >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-white' : chip.dot}`}
-                    />
-                    <span>{chip.label}</span>
-                    <span
-                      className={`font-mono tabular-nums ${
-                        active ? 'bg-indigo-600 text-white dark:bg-indigo-500' : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      ({chip.count})
-                    </span>
-                  </button>
-                );
-              })}
-
-              <span className="mx-1 hidden h-4 w-px bg-slate-200 sm:block dark:bg-white/10" />
-
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10">
-                <input
-                  type="checkbox"
-                  checked={apenasAbertos}
-                  onChange={(e) => {
-                    setApenasAbertos(e.target.checked);
-                    setCurrentPage(1);
-                  }}
-                  className="h-3 w-3 accent-indigo-600"
-                />
-                <span>Apenas abertos</span>
-              </label>
-
-              <button
-                type="button"
-                aria-pressed={ocultarCertidoes}
-                onClick={() => {
-                  setOcultarCertidoes((prev) => !prev);
-                  setCurrentPage(1);
-                }}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
-                  ocultarCertidoes
-                    ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-200'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
-                }`}
-              >
-                <Filter className="h-3 w-3" />
-                <span>
-                  Ocultar Certidões{filaStats.certidoes > 0 ? ` (${filaStats.certidoes})` : ''}
-                </span>
-              </button>
-
-              {connectorOnline === false && (
-                <span className="rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
-                  {avisoFila && /fiorix_reader|conex|siplania|postgresql/i.test(avisoFila)
-                    ? 'SiplanIA indisponível no momento'
-                    : 'Connector offline / aguardando OTA'}
-                </span>
-              )}
-
-              {triagemLoteAtiva && triagemProgresso && (
-                <div className="ml-auto flex items-center">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-[11px] font-medium text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                    <span>
-                      Pré-qualificando novos protocolos ({triagemProgresso.atual}/
-                      {triagemProgresso.total})…
-                    </span>
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {shouldShowPreQualFilterBar(preQualStats.totalAnalisados, filtroPreQual) && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="mr-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Pré-Qualificação:
-                </span>
-                {(
-                  [
-                    { id: 'todos' as const, label: 'Todos', count: fila.length, dot: 'bg-slate-400' },
-                    { id: 'pre_apto' as const, label: 'Pré-Apto', count: preQualStats.pre_apto, dot: 'bg-emerald-500' },
-                    { id: 'pre_exigencia' as const, label: 'Pré-Exigência', count: preQualStats.pre_exigencia, dot: 'bg-amber-500' },
-                    { id: 'bloqueio' as const, label: 'Bloqueio', count: preQualStats.bloqueio, dot: 'bg-rose-500' },
-                    { id: 'conf_visual' as const, label: 'Conf. Visual', count: preQualStats.conf_visual, dot: 'bg-orange-500' },
-                    { id: 'nao_analisado' as const, label: 'Sem pré-análise', count: preQualStats.nao_analisado, dot: 'bg-slate-300' },
-                  ]
-                ).map((chip) => {
-                  const active = filtroPreQual === chip.id;
-                  return (
+                    <div className="relative flex-1">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        value={searchProtocolo}
+                        onChange={(e) => {
+                          setSearchProtocolo(e.target.value);
+                          setCurrentPage(1);
+                        }}
+                        placeholder="Protocolo, matrícula ou natureza..."
+                        className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-7 text-xs font-medium text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:placeholder:text-slate-400 dark:focus:border-indigo-400"
+                      />
+                      {searchProtocolo && (
+                        <button
+                          type="button"
+                          aria-label="Limpar busca"
+                          onClick={() => {
+                            setSearchProtocolo('');
+                            setCurrentPage(1);
+                            if (remoteSearchTerm) void carregarFila('');
+                          }}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                     <button
-                      key={chip.id}
-                      type="button"
-                      onClick={() => {
-                        setFiltroPreQual(chip.id);
-                        if (abaOperacional === 'aptos' || abaOperacional === 'exigencias') {
-                          setAbaOperacional('todos');
-                        }
-                        setCurrentPage(1);
-                      }}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition ${
-                        active
-                          ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
-                      }`}
+                      type="submit"
+                      title="Buscar protocolo na base completa"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:bg-indigo-500 dark:hover:bg-indigo-400"
                     >
-                      <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-white' : chip.dot}`} />
-                      <span>{chip.label}</span>
-                      <span className="font-mono tabular-nums">({chip.count})</span>
+                      <Search className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Buscar</span>
                     </button>
-                  );
-                })}
-              </div>
-            )}
+                  </form>
 
-            {/* Linha B: Ordenação + Busca instantânea/remota */}
-            <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <label className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                  <span className="text-[11px] font-medium">Ordenar:</span>
+                  {/* Select Fase (substitui as abas operacionais) */}
                   <select
-                    value={`${sortState.key}:${sortState.dir}`}
+                    aria-label="Filtrar por fase do protocolo"
+                    value={abaOperacional}
                     onChange={(e) => {
-                      const [key, dir] = e.target.value.split(':') as [FilaSortKey, SortDirection];
-                      setSortState({ key, dir });
+                      setAbaOperacional(e.target.value as AbaOperacionalFila);
                       setCurrentPage(1);
                     }}
-                    className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                    className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus:border-indigo-500 focus:outline-none ${
+                      abaOperacional !== 'todos'
+                        ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-200'
+                        : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
+                    }`}
                   >
-                    <option value="protocolo:desc">Protocolo (mais recentes)</option>
-                    <option value="protocolo:asc">Protocolo (mais antigos)</option>
-                    <option value="status:asc">Status (prontos primeiro)</option>
-                    <option value="status:desc">Status (aguardando primeiro)</option>
-                    <option value="matricula:asc">Matrícula LV2 (crescente)</option>
-                    <option value="matricula:desc">Matrícula LV2 (decrescente)</option>
-                    <option value="natureza:asc">Natureza (A–Z)</option>
-                    <option value="natureza:desc">Natureza (Z–A)</option>
-                    <option value="prazo:asc">Prazo (mais próximo)</option>
-                    <option value="prazo:desc">Prazo (mais distante)</option>
+                    <option value="todos">Fase: Todas ({abaOperacionalStats.todos})</option>
+                    <option value="sem_qualificacao">
+                      Sem Qualificação ({abaOperacionalStats.sem_qualificacao})
+                    </option>
+                    <option value="aguardando_pagamento">
+                      Aguard. Pagamento ({abaOperacionalStats.aguardando_pagamento})
+                    </option>
+                    <option value="aptos">
+                      Qualificados / Aprovados ({abaOperacionalStats.aptos})
+                    </option>
+                    <option value="exigencias">
+                      Nota de Exigências ({abaOperacionalStats.exigencias})
+                    </option>
+                    {abaOperacionalStats.encerrados_webri > 0 && (
+                      <option value="encerrados_webri">
+                        Encerrados WebRI ({abaOperacionalStats.encerrados_webri})
+                      </option>
+                    )}
                   </select>
-                </label>
 
-                {remoteSearchTerm && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
-                    <span>Protocolo remoto: {remoteSearchTerm}</span>
-                    <button
-                      type="button"
-                      aria-label="Limpar busca remota"
-                      onClick={() => {
-                        setSearchProtocolo('');
-                        setCurrentPage(1);
-                        void carregarFila('');
-                      }}
-                      className="cursor-pointer rounded-full p-0.5 hover:bg-indigo-200/70 dark:hover:bg-indigo-500/30"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                )}
-              </div>
-
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void carregarFila(searchProtocolo);
-                }}
-              >
-                <div className="relative flex-1 md:w-80">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={searchProtocolo}
+                  {/* Select Pré-Análise (substitui a fileira de pílulas de pré-qualificação) */}
+                  <select
+                    aria-label="Filtrar por resultado da pré-análise"
+                    value={filtroPreQual}
                     onChange={(e) => {
-                      setSearchProtocolo(e.target.value);
+                      const next = e.target.value as typeof filtroPreQual;
+                      setFiltroPreQual(next);
+                      if (
+                        next !== 'todos' &&
+                        (abaOperacional === 'aptos' || abaOperacional === 'exigencias')
+                      ) {
+                        setAbaOperacional('todos');
+                      }
                       setCurrentPage(1);
                     }}
-                    placeholder="Digite o nº do protocolo, matrícula ou natureza..."
-                    className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-8 text-xs font-medium text-slate-900 shadow-2xs placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:placeholder:text-slate-400 dark:focus:border-indigo-400 dark:focus:ring-indigo-400/20"
-                  />
-                  {searchProtocolo && (
+                    className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus:border-indigo-500 focus:outline-none ${
+                      filtroPreQual !== 'todos'
+                        ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-200'
+                        : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
+                    }`}
+                  >
+                    <option value="todos">Pré-Análise: Todas</option>
+                    <option value="pre_apto">Pré-Apto ({preQualStats.pre_apto})</option>
+                    <option value="pre_exigencia">
+                      Pré-Exigência ({preQualStats.pre_exigencia})
+                    </option>
+                    <option value="bloqueio">Bloqueio ({preQualStats.bloqueio})</option>
+                    <option value="conf_visual">Conf. Visual ({preQualStats.conf_visual})</option>
+                    <option value="nao_analisado">
+                      Sem pré-análise ({preQualStats.nao_analisado})
+                    </option>
+                  </select>
+
+                  {/* Popover Filtros (Leitura da IA, Apenas abertos, Ocultar Certidões) */}
+                  <div ref={filtrosPopoverRef} className="relative shrink-0">
                     <button
                       type="button"
-                      aria-label="Limpar filtro de busca"
-                      onClick={() => {
-                        setSearchProtocolo('');
-                        setCurrentPage(1);
-                        if (remoteSearchTerm) void carregarFila('');
-                      }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                      aria-expanded={filtrosAvancadosAbertos}
+                      onClick={() => setFiltrosAvancadosAbertos((prev) => !prev)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                        filtrosSecundariosAtivos > 0 || filtrosAvancadosAbertos
+                          ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-200'
+                          : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
+                      }`}
+                    >
+                      <Filter className="h-3.5 w-3.5" />
+                      <span>Filtros</span>
+                      {filtrosSecundariosAtivos > 0 && (
+                        <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white dark:bg-indigo-500">
+                          {filtrosSecundariosAtivos}
+                        </span>
+                      )}
+                    </button>
+
+                    {filtrosAvancadosAbertos && (
+                      <div className="absolute right-0 top-full z-30 mt-1.5 w-72 space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-xl dark:border-white/15 dark:bg-[#0D1424]">
+                        <div className="space-y-1.5">
+                          <div className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            Leitura da IA
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {(
+                              [
+                                { id: 'todos' as const, label: 'Todos', count: filaStats.total },
+                                {
+                                  id: 'concluido' as const,
+                                  label: 'Lidos · Falta analisar',
+                                  count: filaStats.concluido,
+                                },
+                                {
+                                  id: 'em_andamento' as const,
+                                  label: 'Lendo documentos',
+                                  count: filaStats.em_andamento,
+                                },
+                                {
+                                  id: 'aguardando' as const,
+                                  label: 'Na fila do robô',
+                                  count: filaStats.aguardando,
+                                },
+                                ...(filaStats.erro > 0
+                                  ? [
+                                      {
+                                        id: 'erro' as const,
+                                        label: 'Contingência / Erro',
+                                        count: filaStats.erro,
+                                      },
+                                    ]
+                                  : []),
+                              ]
+                            ).map((chip) => {
+                              const active = statusFilter === chip.id;
+                              return (
+                                <button
+                                  key={chip.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setStatusFilter(chip.id);
+                                    setCurrentPage(1);
+                                  }}
+                                  className={`cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                                    active
+                                      ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
+                                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {chip.label} ({chip.count})
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-white/10">
+                          <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-200">
+                            <span>Apenas abertos</span>
+                            <input
+                              type="checkbox"
+                              checked={apenasAbertos}
+                              onChange={(e) => {
+                                setApenasAbertos(e.target.checked);
+                                setCurrentPage(1);
+                              }}
+                              className="h-3.5 w-3.5 accent-indigo-600"
+                            />
+                          </label>
+                          <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-200">
+                            <span>
+                              Ocultar Certidões
+                              {filaStats.certidoes > 0 ? ` (${filaStats.certidoes})` : ''}
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={ocultarCertidoes}
+                              onChange={(e) => {
+                                setOcultarCertidoes(e.target.checked);
+                                setCurrentPage(1);
+                              }}
+                              className="h-3.5 w-3.5 accent-indigo-600"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 dark:border-white/10">
+                          <button
+                            type="button"
+                            onClick={limparTodosFiltrosFila}
+                            className="cursor-pointer text-[11px] font-semibold text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-300"
+                          >
+                            Limpar filtros
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFiltrosAvancadosAbertos(false)}
+                            className="cursor-pointer rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+                          >
+                            Aplicar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {temAlgumFiltroAtivo && (
+                    <button
+                      type="button"
+                      onClick={limparTodosFiltrosFila}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-rose-300"
+                      title="Limpar todos os filtros"
                     >
                       <X className="h-3.5 w-3.5" />
+                      <span>Limpar</span>
                     </button>
                   )}
+
+                  {connectorOnline === false && (
+                    <span className="shrink-0 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                      {avisoFila && /fiorix_reader|conex|siplania|postgresql/i.test(avisoFila)
+                        ? 'SiplanIA indisponível'
+                        : 'Connector offline'}
+                    </span>
+                  )}
+
+                  {triagemLoteAtiva && triagemProgresso && (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-[10.5px] font-medium text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      <span>
+                        Pré-qualificando novos protocolos ({triagemProgresso.atual}/
+                        {triagemProgresso.total})…
+                      </span>
+                    </span>
+                  )}
                 </div>
-                <button
-                  type="submit"
-                  title="Buscar protocolo na base completa"
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 active:bg-indigo-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-                >
-                  <Search className="h-3.5 w-3.5" />
-                  <span>Buscar</span>
-                </button>
-              </form>
-            </div>
-          </div>
+              </div>
+            );
+          })()}
 
           {loadingFila ? (
             <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500 dark:text-slate-400">
