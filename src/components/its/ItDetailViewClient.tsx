@@ -14,8 +14,6 @@ import {
   Printer,
   Sparkles,
   UserCheck,
-  HelpCircle,
-  Plus,
   ArrowLeft,
   Check,
   Calendar,
@@ -30,7 +28,6 @@ import {
   ITDetailData,
   registrarCienciaIt,
   delegarGuardiaoTemporario,
-  adicionarFaqExcecao,
 } from '@/app/actions/its';
 import { UniversalITUploader } from './UniversalITUploader';
 import { ItDiffModal } from './ItDiffModal';
@@ -59,9 +56,6 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
   const [delegarModalOpen, setDelegarModalOpen] = useState(false);
   const [substitutoId, setSubstitutoId] = useState('');
   const [substitutoAte, setSubstitutoAte] = useState('');
-  const [faqModalOpen, setFaqModalOpen] = useState(false);
-  const [novaPergunta, setNovaPergunta] = useState('');
-  const [novaResposta, setNovaResposta] = useState('');
   const [registrandoCiencia, setRegistrandoCiencia] = useState(false);
 
   // Referência do scroll da página
@@ -179,30 +173,6 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
       }));
     } catch (err: unknown) {
       toast.error('Erro ao delegar custódia: ' + ((err instanceof Error ? err.message : String(err)) || 'Erro desconhecido.'));
-    }
-  };
-
-  // Adicionar Caso Prático no FAQ
-  const handleAdicionarFaq = async () => {
-    if (!novaPergunta.trim() || !novaResposta.trim()) {
-      toast.error('Preencha a dúvida frequente e a orientação de solução.');
-      return;
-    }
-    try {
-      await adicionarFaqExcecao(it.id, novaPergunta, novaResposta);
-      toast.success('Caso prático adicionado ao FAQ da IT!');
-      setFaqModalOpen(false);
-      setData((prev) => ({
-        ...prev,
-        it: {
-          ...prev.it,
-          faqExcecoes: [...(prev.it.faqExcecoes || []), { pergunta: novaPergunta, resposta: novaResposta }],
-        },
-      }));
-      setNovaPergunta('');
-      setNovaResposta('');
-    } catch (err: unknown) {
-      toast.error('Erro ao salvar caso no FAQ: ' + ((err instanceof Error ? err.message : String(err)) || 'Erro desconhecido.'));
     }
   };
 
@@ -718,48 +688,6 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
           </div>
         )}
 
-        {/* SEÇÃO FAQ DE CASOS PRÁTICOS & EXCEÇÕES DE BALCÃO */}
-        <div className="mt-12 pt-8 border-t border-slate-300 dark:border-zinc-800">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                <HelpCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                Casos Práticos & Exceções de Balcão (&ldquo;O que fazer se...?&rdquo;)
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Memória viva das dúvidas do setor resolvidas pela equipe e pelo Oficial Substituto.
-              </p>
-            </div>
-            {isGuardiao && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setFaqModalOpen(true)}
-                className="text-xs border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:text-black dark:hover:text-white"
-              >
-                <Plus className="w-3.5 h-3.5 mr-1" /> Adicionar Caso
-              </Button>
-            )}
-          </div>
-
-          <div className="space-y-3">
-            {(it.faqExcecoes || []).map((faq, i) => (
-              <div
-                key={i}
-                className="p-3.5 rounded-xl border bg-slate-50 dark:bg-zinc-900/50 border-slate-200 dark:border-zinc-800 text-xs"
-              >
-                <h4 className="font-bold text-slate-900 dark:text-white mb-1">❓ {faq.pergunta}</h4>
-                <p className="text-slate-700 dark:text-zinc-300 leading-relaxed pl-4 border-l-2 border-emerald-500">
-                  {faq.resposta}
-                </p>
-              </div>
-            ))}
-            {(!it.faqExcecoes || it.faqExcecoes.length === 0) && (
-              <p className="text-xs text-slate-500 italic">Nenhum caso atípico cadastrado ainda para este setor.</p>
-            )}
-          </div>
-        </div>
-
         {/* RODAPÉ DO DOCUMENTO COM CIÊNCIA OPERACIONAL */}
         <div className="mt-12 pt-6 border-t border-slate-300 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-xs text-slate-500 dark:text-zinc-400">
@@ -826,50 +754,6 @@ export function ItDetailViewClient({ initialData }: { initialData: ITDetailData 
                 </Button>
                 <Button size="sm" onClick={handleSalvarDelegacao} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
                   Confirmar Delegação
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL ADICIONAR FAQ CASO PRÁTICO */}
-      {faqModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-lg bg-white border border-slate-200 text-slate-900 dark:bg-[#111827] dark:border-white/10 dark:text-white rounded-2xl p-6 shadow-2xl">
-            <h3 className="text-base font-bold mb-1">Adicionar Caso Prático / Dúvida de Balcão</h3>
-            <p className="text-xs text-slate-600 dark:text-zinc-400 mb-4">
-              Registre a conduta padrão adotada pelo 7º RI SP para uma exceção frequente.
-            </p>
-
-            <div className="space-y-4 text-xs">
-              <div>
-                <label className="block text-slate-700 dark:text-zinc-300 font-medium mb-1">Dúvida / Hipótese de Exceção:</label>
-                <input
-                  type="text"
-                  value={novaPergunta}
-                  onChange={(e) => setNovaPergunta(e.target.value)}
-                  placeholder="Ex: E se o apresentante trouxer procuração emitida no exterior?"
-                  className="w-full px-3 py-2 bg-white border border-slate-300 text-slate-900 dark:bg-zinc-900 dark:border-zinc-700 dark:text-white rounded-lg"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-700 dark:text-zinc-300 font-medium mb-1">Conduta / Solução Oficial:</label>
-                <textarea
-                  value={novaResposta}
-                  onChange={(e) => setNovaResposta(e.target.value)}
-                  placeholder="Ex: Exigir Apostilamento de Haia e tradução juramentada por tradutor público juramentado..."
-                  className="w-full h-24 px-3 py-2 bg-white border border-slate-300 text-slate-900 dark:bg-zinc-900 dark:border-zinc-700 dark:text-white rounded-lg"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button variant="outline" size="sm" onClick={() => setFaqModalOpen(false)}>
-                  Cancelar
-                </Button>
-                <Button size="sm" onClick={handleAdicionarFaq} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
-                  Salvar no FAQ
                 </Button>
               </div>
             </div>
