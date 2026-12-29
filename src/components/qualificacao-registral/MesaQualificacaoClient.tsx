@@ -58,6 +58,7 @@ import { construirUrlIframePdf } from '@/lib/documental/visualizadorHelpers';
 import { sanitizeDocumentHtml } from '@/lib/security/html-sanitizer';
 import {
   corrigirNumeroAtoNoTextoSiplania,
+  detectarConteudoDeOutraPrenotacao,
   formatAtoMetadata,
   isTemplateIncompletoSiplania,
   montarMinutaConsolidadaAtos,
@@ -1917,6 +1918,8 @@ export function MesaQualificacaoClient({
       dossie.atos,
     ).negocios;
     return montarMinutaConsolidadaAtos(dossie.atos, {
+      protocoloAtual:
+        dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || null,
       negocios,
       overridesPorAtoId: atoTextoEditado,
       resolucaoSequenciaPorAtoId,
@@ -9362,16 +9365,29 @@ export function MesaQualificacaoClient({
 
                         {/* Fase B: Texto Oficial do Editor WebRI (SRVSQL\WEBRI ao vivo · 100% Read-Only) */}
                         {(() => {
-                          const atosWebri = (contraditorioWebri?.protocoloAtual?.atosEditorWebri ?? []).filter(
-                            (aw) => Boolean(aw.textoPuro && aw.textoPuro.trim().length > 0),
-                          );
-                          if (atosWebri.length === 0) return null;
                           const protoAtualStr = String(
                             contraditorioWebri?.protocoloAtual?.protocolo ??
                               dossie.processo.numeroProtocoloExterno ??
                               dossie.processo.protocoloLocal ??
                               '',
                           ).replace(/\D+/g, '');
+                          const atosWebriComTexto = (contraditorioWebri?.protocoloAtual?.atosEditorWebri ?? []).filter(
+                            (aw) => Boolean(aw.textoPuro && aw.textoPuro.trim().length > 0),
+                          );
+                          const atosWebri = atosWebriComTexto.filter(
+                            (aw) =>
+                              !detectarConteudoDeOutraPrenotacao(aw.textoPuro, protoAtualStr)
+                                .pertenceAOutraPrenotacao,
+                          );
+                          const atosWebriOutrasPrenotacoes = atosWebriComTexto
+                            .map((aw) => ({
+                              aw,
+                              check: detectarConteudoDeOutraPrenotacao(aw.textoPuro, protoAtualStr),
+                            }))
+                            .filter((x) => x.check.pertenceAOutraPrenotacao);
+                          if (atosWebri.length === 0 && atosWebriOutrasPrenotacoes.length === 0) {
+                            return null;
+                          }
                           const findMatchingDossieAto = (aw: QualificacaoWebriAtoEditorDTO) => {
                             const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
                             const cod = norm(aw.codigoAto);
@@ -9436,7 +9452,7 @@ export function MesaQualificacaoClient({
                               return { texto: dossieFiorix.minutaTexto.trim(), promptSlug: null, modeloLlm: 'dossie_fiorix', linterScore: null, tipoAto: null };
                             }
                             const rawUltima = alvoDossieAto?.ultimaVersaoTexto;
-                            if (rawUltima && !isTemplateIncompletoSiplania(rawUltima)) {
+                            if (rawUltima && !isTemplateIncompletoSiplania(rawUltima, protoAtualStr)) {
                               const limpo = (parseAtoRichText(rawUltima).plainText || rawUltima).trim();
                               if (limpo.length >= 30) {
                                 return {
@@ -9513,10 +9529,24 @@ export function MesaQualificacaoClient({
                                     Texto Oficial do Editor WebRI (SRVSQL ao vivo)
                                   </div>
                                   <div className="text-[10.5px] text-emerald-800/80 dark:text-emerald-200/80">
-                                    {atosWebri.length} ato(s) lido(s) diretamente de tblWRIVersoesExtratos (100% somente leitura · sem copiar/colar).
+                                    {atosWebri.length > 0
+                                      ? `${atosWebri.length} ato(s) desta prenotação lido(s) diretamente de tblWRIVersoesExtratos (100% somente leitura · sem copiar/colar).`
+                                      : 'Nenhum texto próprio exibido nesta prenotação.'}
                                   </div>
                                 </div>
                               </div>
+                              {atosWebriOutrasPrenotacoes.length > 0 && (
+                                <div className="rounded-xl border border-amber-300 bg-amber-50/90 px-2.5 py-2 text-[10.5px] text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-100">
+                                  <strong>Menção resumida:</strong>{' '}
+                                  {atosWebriOutrasPrenotacoes
+                                    .map(
+                                      ({ aw, check }) =>
+                                        `${aw.codigoAto} (Mat. ${aw.matricula} · Prenotação ${check.protocoloEncontrado})`,
+                                    )
+                                    .join(', ')}{' '}
+                                  — conteúdo ocultado por pertencer a outra prenotação.
+                                </div>
+                              )}
                               {atosWebri.map((aw) => {
                                 const targetAto = findMatchingDossieAto(aw);
                                 const cmp = comparacoesWebriPorAtoId[aw.atoId];
@@ -9668,16 +9698,33 @@ export function MesaQualificacaoClient({
                                 : rawMinuta || rawNota;
                             const overrideAto = atoTextoEditado[ato.id];
                             const hasOverride = Boolean(overrideAto && overrideAto.trim());
+                            const protoAtualDossieStr = String(
+                              contraditorioWebri?.protocoloAtual?.protocolo ??
+                                dossie.processo.numeroProtocoloExterno ??
+                                dossie.processo.protocoloLocal ??
+                                '',
+                            ).replace(/\D+/g, '');
+                            const checagemOutraPrenotacao = !hasOverride
+                              ? detectarConteudoDeOutraPrenotacao(selectedRawBase, protoAtualDossieStr)
+                              : {
+                                  pertenceAOutraPrenotacao: false,
+                                  protocoloEncontrado: null,
+                                  motivo: null,
+                                };
                             const selectedRaw = hasOverride
                               ? overrideAto!
                               : corrigirNumeroAtoNoTextoSiplania(selectedRawBase, resSeq);
                             const templateQuebrado =
-                              !hasOverride && isTemplateIncompletoSiplania(selectedRawBase);
+                              !hasOverride &&
+                              (checagemOutraPrenotacao.pertenceAOutraPrenotacao ||
+                                isTemplateIncompletoSiplania(selectedRawBase, protoAtualDossieStr));
                             const parsed = parseAtoRichText(selectedRaw);
                             const isCopied = copiedAtoId === ato.id;
                             const isEditandoAto = atoEditandoId === ato.id;
                             const textoParaExportarAto = templateQuebrado
-                              ? `[MINUTA PENDENTE — ${meta.codigoAto}${nomeNegocioSrei ? ` (${nomeNegocioSrei})` : ''}: o robô SiplanIA gravou modelo genérico sem preenchimento. Cole o texto redigido no WebRI ou edite este ato antes de lavrar.]`
+                              ? checagemOutraPrenotacao.pertenceAOutraPrenotacao
+                                ? `[MINUTA PENDENTE — ${meta.codigoAto}${nomeNegocioSrei ? ` (${nomeNegocioSrei})` : ''}: conteúdo proveniente de outra prenotação (${checagemOutraPrenotacao.protocoloEncontrado}) ocultado por segurança. Utilize o Texto Oficial desta prenotação, redija com IA 7º RI ou edite este ato antes de lavrar.]`
+                                : `[MINUTA PENDENTE — ${meta.codigoAto}${nomeNegocioSrei ? ` (${nomeNegocioSrei})` : ''}: o robô SiplanIA gravou modelo genérico sem preenchimento. Cole o texto redigido no WebRI ou edite este ato antes de lavrar.]`
                               : selectedRaw;
 
                             return (
@@ -9689,17 +9736,16 @@ export function MesaQualificacaoClient({
                                 <div className="space-y-2 border-b border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
                                   <div className="flex flex-wrap items-start justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className="rounded-lg bg-indigo-600 px-2.5 py-1 font-mono text-xs font-bold leading-none text-white dark:bg-indigo-500">
+                                      <span
+                                        title={
+                                          resSeq?.corrigidoPeloWebri
+                                            ? `Numeração alinhada ao último ato registrado no WebRI (${resSeq.ultimoAtoRegistradoWebri}).`
+                                            : undefined
+                                        }
+                                        className="rounded-lg bg-indigo-600 px-2.5 py-1 font-mono text-xs font-bold leading-none text-white dark:bg-indigo-500"
+                                      >
                                         {meta.codigoAto}
                                       </span>
-                                      {resSeq?.corrigidoPeloWebri && (
-                                        <span
-                                          title={`Numeração ajustada pelo último ato registrado no WebRI (${resSeq.ultimoAtoRegistradoWebri}). O robô SiplanIA sugeriu ${resSeq.codigoAtoSiplania} por considerar rascunho ainda não registrado no Editor WebRI.`}
-                                          className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
-                                        >
-                                          Seq. WebRI (era {resSeq.codigoAtoSiplania})
-                                        </span>
-                                      )}
                                       <span className="text-xs font-bold text-slate-900 dark:text-white">
                                         {meta.tipoRotulo}
                                       </span>
@@ -9795,7 +9841,9 @@ export function MesaQualificacaoClient({
                                                   codigoAto: meta.codigoAto,
                                                   tipoAto: meta.tipoRotulo,
                                                   nomeNegocio: nomeNegocioSrei,
-                                                  textoMinuta: parsed.plainText || textoParaExportarAto,
+                                                  textoMinuta: templateQuebrado
+                                                    ? textoParaExportarAto
+                                                    : parsed.plainText || textoParaExportarAto,
                                                 },
                                               ],
                                             })
@@ -9850,7 +9898,7 @@ export function MesaQualificacaoClient({
                                           <span>.docx</span>
                                         </button>
                                       )}
-                                      {parsed.plainText && (
+                                      {parsed.plainText && !templateQuebrado && (
                                         <button
                                           type="button"
                                           onClick={() => void copiarTextoAto(ato.id, parsed.plainText)}
@@ -9987,11 +10035,14 @@ export function MesaQualificacaoClient({
                                     <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11.5px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
                                       <div className="space-y-0.5">
                                         <div className="font-bold">
-                                          Minuta genérica/vazia enviada pelo robô SiplanIA
-                                          {nomeNegocioSrei ? ` (${nomeNegocioSrei})` : ''}
+                                          {checagemOutraPrenotacao.pertenceAOutraPrenotacao
+                                            ? `Conteúdo ocultado — ato proveniente de outra prenotação (${checagemOutraPrenotacao.protocoloEncontrado})`
+                                            : `Minuta genérica/contaminada do robô SiplanIA ocultada${nomeNegocioSrei ? ` (${nomeNegocioSrei})` : ''}`}
                                         </div>
                                         <div>
-                                          O texto real redigido no Editor WebRI não está exposto em leitura para o FIORIX. Cole o texto abaixo para incluí-lo corretamente no .docx e no hash de aprovação.
+                                          {checagemOutraPrenotacao.pertenceAOutraPrenotacao
+                                            ? 'Por segurança registral, o conteúdo de atos de outras prenotações não é exibido nem exportado nesta tela (mantida apenas a menção resumida). Redija o ato desta prenotação com IA 7º RI ou clique em Colar/Editar minuta.'
+                                            : 'O robô SiplanIA gravou um texto genérico que não corresponde a esta prenotação; o conteúdo foi ocultado para evitar contaminação. Utilize o Texto Oficial do Editor WebRI desta prenotação (quando disponível acima), redija com IA 7º RI ou clique em Colar/Editar minuta.'}
                                         </div>
                                       </div>
                                       <button
@@ -10046,6 +10097,10 @@ export function MesaQualificacaoClient({
                                             const consolidadoAtual = montarMinutaConsolidadaAtos(
                                               dossie.atos,
                                               {
+                                                protocoloAtual:
+                                                  dossie.processo.numeroProtocoloExterno ||
+                                                  dossie.processo.protocoloLocal ||
+                                                  null,
                                                 negocios: extratoContraditorio?.negocios,
                                                 overridesPorAtoId: atoTextoEditado,
                                                 resolucaoSequenciaPorAtoId,
@@ -10068,8 +10123,8 @@ export function MesaQualificacaoClient({
                                     </div>
                                   )}
 
-                                  {/* Folha de Minuta Formatada (decodificada de RTF sem HTML bruto) */}
-                                  {parsed.blocks.length === 0 ? (
+                                  {/* Folha de Minuta Formatada (nunca exibe texto de outra prenotação ou template contaminado) */}
+                                  {templateQuebrado ? null : parsed.blocks.length === 0 ? (
                                     <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-3 text-center text-xs italic text-slate-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
                                       Sem minuta textual disponível para este ato.
                                     </div>

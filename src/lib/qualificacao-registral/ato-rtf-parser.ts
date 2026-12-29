@@ -861,14 +861,68 @@ export function resolverNomeAtoSrei(
   return fb || null;
 }
 
+export interface ResultadoChecagemPrenotacaoAto {
+  pertenceAOutraPrenotacao: boolean;
+  protocoloEncontrado: string | null;
+  motivo: string | null;
+}
+
 /**
- * Detecta se o texto vindo do SiplanIA é vazio ou o modelo genérico quebrado
- * ("Em 06 de abril de 2022 / Pela Escritura Pública do 1ºTabelião ... 25 de janeiro de 2024"),
- * impedindo que minuta falsa/incompleta seja exportada como ato válido.
+ * Verifica se o texto de um ato cita explicitamente outra prenotação/protocolo
+ * (suporta números com ou sem ponto de milhar, ex.: `654.579` e `654579`) e NÃO
+ * corresponde à prenotação atualmente em tela.
  */
-export function isTemplateIncompletoSiplania(textoOuRtf: string | null | undefined): boolean {
+export function detectarConteudoDeOutraPrenotacao(
+  textoOuRtf: string | null | undefined,
+  protocoloAtual: string | number | null | undefined,
+): ResultadoChecagemPrenotacaoAto {
+  const protoAtualDigits = String(protocoloAtual ?? '').replace(/\D+/g, '');
+  const raw = String(textoOuRtf || '').trim();
+  if (!protoAtualDigits || !raw) {
+    return { pertenceAOutraPrenotacao: false, protocoloEncontrado: null, motivo: null };
+  }
+  const parsed = parseAtoRichText(raw);
+  const plain = parsed.plainText || raw;
+  const regex =
+    /(?:PRENOTA[ÇC][ÃA]O|PROTOCOLO)\s*(?:n[º°o.]*\s*)?(\d{1,3}(?:\.\d{3})+|\d{4,9})/gi;
+  const encontrados: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(plain)) !== null) {
+    const num = match[1].replace(/\D+/g, '');
+    if (num.length >= 4 && num.length <= 9) {
+      encontrados.push(num);
+    }
+  }
+  if (encontrados.length === 0) {
+    return { pertenceAOutraPrenotacao: false, protocoloEncontrado: null, motivo: null };
+  }
+  if (encontrados.includes(protoAtualDigits)) {
+    return { pertenceAOutraPrenotacao: false, protocoloEncontrado: null, motivo: null };
+  }
+  const primeiroEstranho = encontrados[0];
+  return {
+    pertenceAOutraPrenotacao: true,
+    protocoloEncontrado: primeiroEstranho,
+    motivo: `Conteúdo textual refere-se à Prenotação ${primeiroEstranho}, distinta da prenotação em tela (${protoAtualDigits}).`,
+  };
+}
+
+/**
+ * Detecta se o texto vindo do SiplanIA é vazio, o modelo genérico quebrado
+ * ("Em 06 de abril de 2022 / Pela Escritura Pública do 1ºTabelião ... 25 de janeiro de 2024"),
+ * ou conteúdo proveniente de outra prenotação, impedindo exibição/exportação contaminada.
+ */
+export function isTemplateIncompletoSiplania(
+  textoOuRtf: string | null | undefined,
+  protocoloAtual?: string | number | null,
+): boolean {
   const raw = String(textoOuRtf || '').trim();
   if (!raw) return true;
+  if (protocoloAtual !== undefined && protocoloAtual !== null) {
+    if (detectarConteudoDeOutraPrenotacao(raw, protocoloAtual).pertenceAOutraPrenotacao) {
+      return true;
+    }
+  }
   const parsed = parseAtoRichText(raw);
   const plain = (parsed.plainText || '')
     .normalize('NFD')
@@ -919,6 +973,8 @@ export interface MinutaAtoConsolidadoItem {
   textoOuRtf: string;
   textoPlano: string;
   templateIncompleto: boolean;
+  conteudoDeOutraPrenotacao?: boolean;
+  protocoloEstranhoDetectado?: string | null;
   editadoManualmente: boolean;
   partesAto?: Array<{ nome: string; tipoParticipacao: string; documento?: string | null }>;
 }
@@ -937,6 +993,7 @@ export function montarMinutaConsolidadaAtos(
     registradoEm?: string | null;
   }>,
   opts?: {
+    protocoloAtual?: string | number | null;
     negocios?: ReadonlyArray<{ nome?: string | null }>;
     overridesPorAtoId?: Readonly<Record<number, string | undefined>>;
     resolucaoSequenciaPorAtoId?: Readonly<
@@ -970,10 +1027,18 @@ export function montarMinutaConsolidadaAtos(
     const override = opts?.overridesPorAtoId?.[ato.id]?.trim() || '';
 
     const editadoManualmente = Boolean(override);
-    const templateIncompleto = !editadoManualmente && isTemplateIncompletoSiplania(rawOriginal);
+    const checkOutra = !editadoManualmente
+      ? detectarConteudoDeOutraPrenotacao(rawOriginal, opts?.protocoloAtual)
+      : { pertenceAOutraPrenotacao: false, protocoloEncontrado: null, motivo: null };
+    const templateIncompleto =
+      !editadoManualmente &&
+      (checkOutra.pertenceAOutraPrenotacao ||
+        isTemplateIncompletoSiplania(rawOriginal, opts?.protocoloAtual));
     if (templateIncompleto) qtdIncompletos += 1;
 
-    const avisoPendente = `[MINUTA PENDENTE — ${meta.codigoAto}${nomeNegocio ? ` (${nomeNegocio})` : ''}: o robô SiplanIA gravou modelo genérico sem preenchimento. Cole o texto redigido no WebRI ou edite este ato antes de lavrar.]`;
+    const avisoPendente = checkOutra.pertenceAOutraPrenotacao
+      ? `[MINUTA PENDENTE — ${meta.codigoAto}${nomeNegocio ? ` (${nomeNegocio})` : ''}: conteúdo proveniente de outra prenotação (${checkOutra.protocoloEncontrado}) ocultado por segurança. Utilize o Texto Oficial desta prenotação, redija com IA 7º RI ou edite antes de lavrar.]`
+      : `[MINUTA PENDENTE — ${meta.codigoAto}${nomeNegocio ? ` (${nomeNegocio})` : ''}: o robô SiplanIA gravou modelo genérico sem preenchimento. Cole o texto redigido no WebRI ou edite este ato antes de lavrar.]`;
 
     const rawAjustado =
       !editadoManualmente && !templateIncompleto && resSeq?.corrigidoPeloWebri
@@ -996,10 +1061,12 @@ export function montarMinutaConsolidadaAtos(
       tipoAto: meta.tipoRotulo,
       nomeNegocio,
       matricula: meta.matriculaNumero,
-      textoOriginal: rawOriginal,
+      textoOriginal: templateIncompleto ? '' : rawOriginal,
       textoOuRtf,
       textoPlano,
       templateIncompleto,
+      conteudoDeOutraPrenotacao: checkOutra.pertenceAOutraPrenotacao,
+      protocoloEstranhoDetectado: checkOutra.protocoloEncontrado,
       editadoManualmente,
       partesAto: opts?.partesPorAtoId?.[ato.id],
     });

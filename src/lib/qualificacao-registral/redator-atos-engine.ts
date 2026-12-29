@@ -12,9 +12,9 @@
  */
 
 import {
+  detectarConteudoDeOutraPrenotacao,
   formatAtoMetadata,
   isTemplateIncompletoSiplania,
-  parseAtoRichText,
   resolverNomeAtoSrei,
   resolverSequenciaAtosComWebri,
 } from './ato-rtf-parser';
@@ -384,14 +384,9 @@ export function planejarAtosDoProtocolo7Ri(params: {
         extrato.negocios[idx]?.nome ?? null,
       ) || (tipoAto === 'AVERBACAO' ? 'Averbação' : 'Registro');
     const rawText = ato.ultimaVersaoTexto || ato.notaRegistroTexto || '';
-    let templateIncompletoOriginal = isTemplateIncompletoSiplania(rawText);
-    if (!templateIncompletoOriginal && protocoloRealDigitos && rawText) {
-      const plainText = parseAtoRichText(rawText).plainText || '';
-      const prenMatch = plainText.match(/PRENOTA[ÇC][ÃA]O\s*n[º°o]?\s*(\d{4,9})/i);
-      if (prenMatch && prenMatch[1] !== protocoloRealDigitos) {
-        templateIncompletoOriginal = true;
-      }
-    }
+    const templateIncompletoOriginal =
+      isTemplateIncompletoSiplania(rawText, protocoloRealDigitos) ||
+      detectarConteudoDeOutraPrenotacao(rawText, protocoloRealDigitos).pertenceAOutraPrenotacao;
     const promptSlugPreferido = resolverSlugPrompt7Ri(nomeNegocio, tipoAto);
     existentesKeys.add(foldPt(nomeNegocio));
     if (promptSlugPreferido) existentesKeys.add(promptSlugPreferido);

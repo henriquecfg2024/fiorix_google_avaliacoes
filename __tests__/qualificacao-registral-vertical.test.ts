@@ -25,6 +25,7 @@ import {
 } from '@/lib/qualificacao-registral/partes-extrato-parser';
 import {
   corrigirNumeroAtoNoTextoSiplania,
+  detectarConteudoDeOutraPrenotacao,
   formatAtoMetadata,
   isTemplateIncompletoSiplania,
   montarMinutaConsolidadaAtos,
@@ -2357,6 +2358,62 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'R.13',
       'R.14',
     ]);
+  });
+
+  it('Bloqueio de conteúdo de outra prenotação — oculta texto estranho e template contaminado', () => {
+    // Suporta formato com e sem ponto de milhar
+    expect(
+      detectarConteudoDeOutraPrenotacao(
+        'R. 15, em (aguardando registro!)- (PRENOTAÇÃO nº 654.579 de 28/12/2026). Compra e venda...',
+        '651331',
+      ),
+    ).toMatchObject({
+      pertenceAOutraPrenotacao: true,
+      protocoloEncontrado: '654579',
+    });
+
+    expect(
+      detectarConteudoDeOutraPrenotacao(
+        'R. 13, em (aguardando registro!)- (PRENOTAÇÃO nº 651.331 de 25/11/2026). Partilha...',
+        '651331',
+      ).pertenceAOutraPrenotacao,
+    ).toBe(false);
+
+    expect(
+      isTemplateIncompletoSiplania(
+        'R. 15 - (PRENOTAÇÃO nº 654579 de 28/12/2026). Texto de outra escritura.',
+        '651331',
+      ),
+    ).toBe(true);
+
+    const consolidado = montarMinutaConsolidadaAtos(
+      [
+        {
+          id: 77,
+          tipoAto: 'Registro',
+          livro: '166925',
+          sequencia: '15',
+          ultimaVersaoTexto:
+            'R. 15 - (PRENOTAÇÃO nº 654.579 de 28/12/2026). Dados sigilosos de terceiro.',
+        },
+      ],
+      { protocoloAtual: '651331' },
+    );
+    expect(consolidado.qtdIncompletos).toBe(1);
+    expect(consolidado.itens[0].conteudoDeOutraPrenotacao).toBe(true);
+    expect(consolidado.itens[0].protocoloEstranhoDetectado).toBe('654579');
+    expect(consolidado.itens[0].textoOriginal).toBe('');
+    expect(consolidado.itens[0].textoPlano).not.toContain('Dados sigilosos de terceiro');
+    expect(consolidado.itens[0].textoPlano).toContain('outra prenotação (654579)');
+
+    // Contrato da UI: oculta parsed.blocks quando templateQuebrado é true e protege atosEditorWebri
+    const mesaSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
+      'utf8',
+    );
+    expect(mesaSrc).toContain('detectarConteudoDeOutraPrenotacao');
+    expect(mesaSrc).toContain('atosWebriOutrasPrenotacoes');
+    expect(mesaSrc).toContain('templateQuebrado ? null');
   });
 
   it('Base Jurídica IA — indexa trechos A_VALIDAR e avalia prontidão sobre trechos ativos', () => {
