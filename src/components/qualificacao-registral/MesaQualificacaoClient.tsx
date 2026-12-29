@@ -2930,6 +2930,44 @@ export function MesaQualificacaoClient({
     [checklistDraft],
   );
 
+  const notaDevDesabilitada = useMemo(() => {
+    if (!dossie) return false;
+    if (dossieFiorix?.statusCanonico === 'DEVOLVIDO_NOTA') return false;
+    if (exigenciasDraft.length > 0 || checklistImpeditivos > 0) return false;
+    if (
+      dossieFiorix?.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+      dossieFiorix?.statusCanonico === 'CONCLUIDO_WEBRI'
+    ) {
+      return true;
+    }
+    const pq = preQualPorProcesso[dossie.processo.id] ?? null;
+    const vereditoEfetivo =
+      preAnalise?.veredito ?? resolverVereditoEfetivoFila(pq, dossie.processo);
+    if (vereditoEfetivo === 'APTO_PARA_REVISAO') return true;
+    if (validacaoRapida.recomendacao === 'APROVAR_WEBRI') return true;
+    const protoKey = String(
+      dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || '',
+    ).replace(/\D+/g, '');
+    const wf = protoKey ? webriWorkflowPorProtocolo[protoKey] : undefined;
+    if (wf?.faseCodigo === 'REGISTRADO') return true;
+    return false;
+  }, [
+    checklistImpeditivos,
+    dossie,
+    dossieFiorix?.statusCanonico,
+    exigenciasDraft.length,
+    preAnalise?.veredito,
+    preQualPorProcesso,
+    validacaoRapida.recomendacao,
+    webriWorkflowPorProtocolo,
+  ]);
+
+  useEffect(() => {
+    if (notaDevDesabilitada && copilotTab === 'nota') {
+      setCopilotTab('validacao');
+    }
+  }, [copilotTab, notaDevDesabilitada]);
+
   const candidatosAutoPreQual = useMemo(() => {
     const lidos = selecionarCandidatosTriagemLote({
       fila,
@@ -5520,11 +5558,6 @@ export function MesaQualificacaoClient({
                               count: dossie.atos.length,
                             },
                             {
-                              id: 'nota',
-                              label: 'Nota Dev.',
-                              count: exigenciasDraft.length,
-                            },
-                            {
                               id: 'avisos',
                               label: 'VVR/Log',
                               count:
@@ -5535,18 +5568,34 @@ export function MesaQualificacaoClient({
                                 dossie.vvrResultados.length +
                                 exportacoes.length,
                             },
+                            {
+                              id: 'nota',
+                              label: 'Nota Dev.',
+                              count: exigenciasDraft.length,
+                            },
                           ] as const
                         ).map((ct) => {
                           const active = copilotTab === ct.id;
+                          const isDisabled = ct.id === 'nota' && notaDevDesabilitada;
                           return (
                             <button
                               key={ct.id}
                               type="button"
-                              onClick={() => setCopilotTab(ct.id)}
-                              className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[10.5px] font-semibold transition ${
-                                active
-                                  ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+                              disabled={isDisabled}
+                              title={
+                                isDisabled
+                                  ? 'Indisponível para prenotações aptas ou aprovadas para registro'
+                                  : undefined
+                              }
+                              onClick={() => {
+                                if (!isDisabled) setCopilotTab(ct.id);
+                              }}
+                              className={`inline-flex items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[10.5px] font-semibold transition ${
+                                isDisabled
+                                  ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-500'
+                                  : active
+                                    ? 'cursor-pointer border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
+                                    : 'cursor-pointer border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
                               }`}
                             >
                               <span className="truncate">{ct.label}</span>
