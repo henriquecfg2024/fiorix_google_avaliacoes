@@ -3597,7 +3597,7 @@ export function MesaQualificacaoClient({
 
                   {/* Select Pré-Análise (substitui a fileira de pílulas de pré-qualificação) */}
                   <select
-                    aria-label="Filtrar por resultado da pré-análise"
+                    aria-label="Filtrar por resultado da análise"
                     value={filtroPreQual}
                     onChange={(e) => {
                       const next = e.target.value as typeof filtroPreQual;
@@ -3616,17 +3616,17 @@ export function MesaQualificacaoClient({
                         : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
                     }`}
                   >
-                    <option value="todos">Pré-Análise: Todas</option>
-                    <option value="pre_apto">Pré-Apto ({preQualStats.pre_apto})</option>
+                    <option value="todos">Análise: Todas</option>
+                    <option value="pre_apto">Apto ({preQualStats.pre_apto})</option>
                     <option value="pre_exigencia">
-                      Pré-Exigência (
+                      Exigência (
                       {preQualStats.pre_exigencia +
                         preQualStats.bloqueio +
                         preQualStats.conf_visual}
                       )
                     </option>
                     <option value="nao_analisado">
-                      Sem pré-análise ({preQualStats.nao_analisado})
+                      Sem análise ({preQualStats.nao_analisado})
                     </option>
                   </select>
 
@@ -3817,8 +3817,8 @@ export function MesaQualificacaoClient({
                   <p className="mx-auto max-w-md text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
                     Esta aba exibe apenas títulos validados definitivamente em{' '}
                     <strong>Aprovar para WebRI</strong>. As análises automáticas ficam na aba{' '}
-                    <strong>Todos</strong> com o selo <strong>Pré-Apto</strong> ou{' '}
-                    <strong>Pré-Exigência</strong>.
+                    <strong>Todos</strong> com o selo <strong>Apto</strong> ou{' '}
+                    <strong>Exigência</strong>.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <button
@@ -6162,7 +6162,7 @@ export function MesaQualificacaoClient({
                                   </span>
                                 </div>
                                 <p className="text-[10.5px] leading-snug opacity-90">
-                                  Na fila este protocolo aparece em <strong>Pré-Exigência</strong> para sua conferência técnica. Verifique na matrícula (.KEN) e no WebRI se há impedimento efetivo ao registro ou se trata de prioridade/exigência sanável.
+                                  Na fila este protocolo aparece em <strong>Exigência</strong> para sua conferência técnica. Verifique na matrícula (.KEN) e no WebRI se há impedimento efetivo ao registro ou se trata de prioridade/exigência sanável.
                                 </p>
                                 {itensUnicos.length > 0 && (
                                   <ul className="list-disc space-y-0.5 pl-4 text-[10.5px] font-medium leading-snug">

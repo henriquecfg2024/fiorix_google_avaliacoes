@@ -3122,7 +3122,7 @@ export function preQualificacaoVereditoMeta(
   switch (veredito) {
     case 'APTO_PARA_REVISAO':
       return {
-        shortLabel: 'Pré-Apto',
+        shortLabel: 'Apto',
         badgeClass:
           'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
         dotClass: 'bg-emerald-500',
@@ -3130,7 +3130,7 @@ export function preQualificacaoVereditoMeta(
       };
     case 'BLOQUEIO_PRIORIDADE_OU_ONUS':
       return {
-        shortLabel: 'Pré-Exigência',
+        shortLabel: 'Exigência',
         badgeClass:
           'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200',
         dotClass: 'bg-amber-500',
@@ -3138,7 +3138,7 @@ export function preQualificacaoVereditoMeta(
       };
     case 'PENDENTE_CONFERENCIA_VISUAL':
       return {
-        shortLabel: 'Pré-Exigência',
+        shortLabel: 'Exigência',
         badgeClass:
           'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200',
         dotClass: 'bg-amber-500',
@@ -3147,7 +3147,7 @@ export function preQualificacaoVereditoMeta(
     case 'EXIGENCIAS_DETECTADAS':
     default:
       return {
-        shortLabel: 'Pré-Exigência',
+        shortLabel: 'Exigência',
         badgeClass:
           'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200',
         dotClass: 'bg-amber-500',
