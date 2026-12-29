@@ -23,6 +23,8 @@ export type StatusVisualAtosPendente =
 export type CategoriaAtosPendente =
   | 'WEBRI_SEQUENCIA'
   | 'GERACAO_ATO_MODELO'
+  | 'LIMITE_REGISTROS_ROBO'
+  | 'CONTRADITORIO_FINALIZADO_WEBRI'
   | 'MODELO_NOTA_AUSENTE'
   | 'PERCENTUAL_DIVIDIDO'
   | 'MATRICULA_NAO_RESOLVIDA'
@@ -72,6 +74,12 @@ const REGEX_MODELO_NOTA_AUSENTE =
   /nenhum\s+modelo\s+de\s+['"]?nota\s+devolutiva['"]?/i;
 const REGEX_PERCENTUAL_DIVIDIDO =
   /percentual\s+dividido\s+igualmente|sem\s+base\s+no\s+t[ií]tulo/i;
+const REGEX_LIMITE_REGISTROS_ROBO =
+  /acima\s+do\s+limite\s+de\s+\d+\s+registro(?:\(s\))?\s+autom[aá]tico(?:\(s\))?|nenhum\s+foi\s+gerado\.\s*escolha\s+na\s+gera[cç][aã]o\s+de\s+atos/i;
+const REGEX_CONTRADITORIO_JA_FINALIZADO_HUMANO =
+  /(?:tarefa\s+de\s+contradit[oó]rio.*j[aá]\s+foi\s+finalizada|contradit[oó]rio\s+n[aã]o\s+gravado\s+pelo\s+rob[oô].*j[aá]\s+foi\s+finalizada)/i;
+const REGEX_TODAS_PESSOAS_MATRICULAS_NO_TITULO =
+  /todas\s+as\s+pessoas\s+e\s+matr[ií]culas\s+do\s+resumo\s+j[aá]\s+constam\s+no\s+t[ií]tulo/i;
 
 const FASES_WEBRI_ENCERRADAS_OU_DEVOLVIDAS = new Set([
   'REGISTRADO',
@@ -169,6 +177,7 @@ export function diagnosticarPendenciasAtosRobo(params: {
   const temMinutaExistente =
     Boolean(params.temMinutaFiorix) ||
     (contraditorioWebri?.protocoloAtual?.minutasEmDigitacao?.length ?? 0) > 0 ||
+    (contraditorioWebri?.protocoloAtual?.qtdAtosTotal ?? 0) > 0 ||
     (dossie.atos?.length ?? 0) > 0;
 
   const itens: ItemDiagnosticoAtosRoboDTO[] = [];
@@ -184,10 +193,50 @@ export function diagnosticarPendenciasAtosRobo(params: {
     const ehAtosPendente = tipoNorm === 'ATOS_PENDENTE';
     const ehMatNaoResolvida =
       tipoNorm === 'CONFERIR_CONTRADITORIO' && REGEX_MATRICULA_NAO_RESOLVIDA.test(desc);
+    const ehContraditorioJaFinalizado =
+      tipoNorm === 'CONFERIR_CONTRADITORIO' &&
+      REGEX_CONTRADITORIO_JA_FINALIZADO_HUMANO.test(desc);
 
-    if (!ehAtosPendente && !ehMatNaoResolvida) continue;
+    if (!ehAtosPendente && !ehMatNaoResolvida && !ehContraditorioJaFinalizado) continue;
 
     pendenciaIdsTratados.push(pend.id);
+
+    if (ehContraditorioJaFinalizado) {
+      if (webriOk && REGEX_TODAS_PESSOAS_MATRICULAS_NO_TITULO.test(desc)) {
+        itens.push({
+          id: `diag-atos-${pend.id}`,
+          pendenciaId: pend.id,
+          tipoOriginal: tipoNorm,
+          categoria: 'CONTRADITORIO_FINALIZADO_WEBRI',
+          statusVisual: 'SUPRIDO_PELO_FIORIX',
+          suprido: true,
+          badgeLabel: 'Contraditório finalizado no WebRI',
+          tituloCurto:
+            'Contraditório já finalizado por escrevente no WebRI (pessoas e matrículas conferem)',
+          explicacaoClara:
+            'Aviso histórico do robô SiplanIA já superado: a tarefa de contraditório foi finalizada manualmente no WebRI, todas as pessoas e matrículas do resumo já constam no título e o FIORIX validou o contraditório ao vivo no SRVSQL\\WEBRI.',
+          acaoSugerida: 'ABRIR_CONTRADITORIO',
+          acaoLabel: 'Ver Contraditório ao vivo',
+          mensagemBruta: desc,
+        });
+      } else {
+        itens.push({
+          id: `diag-atos-${pend.id}`,
+          pendenciaId: pend.id,
+          tipoOriginal: tipoNorm,
+          categoria: 'CONTRADITORIO_FINALIZADO_WEBRI',
+          statusVisual: 'ATENCAO_CONFERENCIA',
+          suprido: false,
+          badgeLabel: 'Conferir Contraditório',
+          tituloCurto: 'Conferir pessoas e matrículas no contraditório do WebRI',
+          explicacaoClara: desc,
+          acaoSugerida: 'ABRIR_CONTRADITORIO',
+          acaoLabel: 'Ver Contraditório ao vivo',
+          mensagemBruta: desc,
+        });
+      }
+      continue;
+    }
 
     if (ehMatNaoResolvida) {
       if (webriOk && listaMatsResolvidas.length > 0) {
@@ -374,6 +423,51 @@ export function diagnosticarPendenciasAtosRobo(params: {
           explicacaoClara: `O robô externo do SiplanIA não concluiu a geração automática do modelo ${refModelo}. Gere a minuta diretamente na aba Atos/Aprovação usando o Redator de Atos 7º RI (200 prompts) com a matrícula e sequência reais do WebRI.`,
           acaoSugerida: 'ABRIR_ATOS',
           acaoLabel: 'Gerar Minuta em Atos/Aprovação',
+          mensagemBruta: desc,
+        });
+      }
+      continue;
+    }
+
+    // 4b) Limite de registros automáticos do robô SiplanIA (ex.: acima de 2 registros)
+    if (REGEX_LIMITE_REGISTROS_ROBO.test(desc)) {
+      if (protocoloEncerradoOuDevolvido || temMinutaExistente) {
+        const qtdMinutasWebri =
+          contraditorioWebri?.protocoloAtual?.minutasEmDigitacao?.length ?? 0;
+        itens.push({
+          id: `diag-atos-${pend.id}`,
+          pendenciaId: pend.id,
+          tipoOriginal: tipoNorm,
+          categoria: 'LIMITE_REGISTROS_ROBO',
+          statusVisual: 'SUPRIDO_PELO_FIORIX',
+          suprido: true,
+          badgeLabel: protocoloEncerradoOuDevolvido
+            ? 'Protocolo já tramitado no WebRI'
+            : 'Suprido · Minutas disponíveis',
+          tituloCurto:
+            qtdMinutasWebri > 0
+              ? `Limite de 2 registros do robô antigo já suprido (${qtdMinutasWebri} minuta(s) no WebRI)`
+              : 'Limite de 2 registros do robô antigo já suprido (minuta disponível)',
+          explicacaoClara:
+            'Aviso técnico do robô externo SiplanIA (não entra na Nota Devolutiva): o protocolo já possui minuta(s)/ato(s) disponíveis no WebRI/FIORIX.',
+          acaoSugerida: 'ABRIR_ATOS',
+          acaoLabel: 'Ir para Atos/Aprovação',
+          mensagemBruta: desc,
+        });
+      } else {
+        itens.push({
+          id: `diag-atos-${pend.id}`,
+          pendenciaId: pend.id,
+          tipoOriginal: tipoNorm,
+          categoria: 'LIMITE_REGISTROS_ROBO',
+          statusVisual: 'ACAO_ASSISTIDA_FIORIX',
+          suprido: false,
+          badgeLabel: 'Redator 7º RI disponível',
+          tituloCurto: 'Gerar múltiplos atos no Redator 7º RI (sem limite de 2 registros)',
+          explicacaoClara:
+            'O robô externo do SiplanIA possui limite de 2 registros automáticos. Gere todos os atos previstos na aba Atos/Aprovação usando o Redator Multi-Ato 7º RI com a sequência real do WebRI.',
+          acaoSugerida: 'ABRIR_ATOS',
+          acaoLabel: 'Gerar Minutas em Atos/Aprovação',
           mensagemBruta: desc,
         });
       }

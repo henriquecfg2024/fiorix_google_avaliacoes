@@ -151,8 +151,8 @@ const WEBRI_LIMPO: QualificacaoContraditorioWebriDTO = {
 };
 
 describe('Motor v9 — Calibração dos 4 ajustes', () => {
-  it('expoe PRE_ANALISE_MOTOR_VERSAO === 9', () => {
-    expect(PRE_ANALISE_MOTOR_VERSAO).toBe(9);
+  it('expoe PRE_ANALISE_MOTOR_VERSAO >= 9', () => {
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBeGreaterThanOrEqual(9);
   });
 
   it('Ajuste 1: dataLimiteTemPendencia nao rebaixa APTO_PARA_REVISAO, mas robo nao concluido continua travando', () => {

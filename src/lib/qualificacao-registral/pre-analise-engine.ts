@@ -52,7 +52,7 @@ import { diagnosticarVvrDoProtocolo } from '@/lib/qualificacao-registral/vvr-dia
  * Incrementar sempre que regras de correspondência/continuidade mudarem para
  * invalidar automaticamente caches salvos de versões anteriores.
  */
-export const PRE_ANALISE_MOTOR_VERSAO = 9;
+export const PRE_ANALISE_MOTOR_VERSAO = 10;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'

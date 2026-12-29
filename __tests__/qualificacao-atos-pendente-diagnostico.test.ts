@@ -341,4 +341,244 @@ describe('atos-pendente-diagnostico — diagnóstico inteligente de ATOS_PENDENT
       ),
     ).toBe(true);
   });
+
+  it('caso real 654611: resolve limite de 2 registros (com minutas no WebRI) e contraditório finalizado com segurança', () => {
+    const dossie654611 = buildDossie653480({
+      processo: {
+        ...buildDossie653480().processo,
+        id: 654611,
+        protocoloLocal: 654611,
+        numeroProtocoloExterno: '654611',
+        naturezaDescricao: 'Escritura',
+        matriculas: ['47295'],
+      },
+      documentos: [
+        {
+          id: 9001,
+          recepcaoProcessosId: 654611,
+          nomeArquivo: 'Escritura_654611.pdf',
+          caminhoArquivo: '\\\\SRVFILES\\titulos\\654611.pdf',
+          origemArmazenamento: 'SRVFILES',
+          isTitulo: true,
+          isReurb: false,
+          entrada: 1,
+          qtdPaginasOcr: 6,
+        },
+      ],
+      matriculas: [
+        {
+          numeroMatricula: '47295',
+          matriculaId: 47295,
+          ordem: 0,
+          origem: 'webri_ao_vivo',
+          ultimoAtoSequencia: 2,
+          ultimoAtoNumeroTipo: 'R.02',
+          totalAtos: 2,
+          ultimoAtoSequenciaWebri: 2,
+          dataConsultaWebri: '2026-12-29T12:00:00.000Z',
+          titulares: [],
+          indisponibilidadesAtivas: [],
+          indisponibilidadesBaixadas: [],
+          filiacoes: [],
+        },
+      ],
+      pendencias: [
+        {
+          id: 401,
+          arquivoOrigem: null,
+          tipo: 'ATOS_PENDENTE',
+          descricao:
+            'A IA indicou 4 negócios principais (Doação, Direito de usufruto, Cláusula de incomunicabilidade, Cláusula de impenhorabilidade), acima do limite de 2 registro(s) automático(s): nenhum foi gerado. Escolha na Geração de atos quais registrar.',
+          status: 'Pendente',
+          documentoPessoa: null,
+          criadoEm: '2026-12-29T11:55:00.000Z',
+          atualizadoEm: null,
+        },
+        {
+          id: 402,
+          arquivoOrigem: null,
+          tipo: 'CONFERIR_CONTRADITORIO',
+          descricao:
+            'Contraditório não gravado pelo robô: a tarefa de contraditório deste título já foi finalizada por Sara em 29/12/2026 11:52; o robô não inclui nem altera nada depois disso. Todas as pessoas e matrículas do resumo já constam no título.',
+          status: 'Pendente',
+          documentoPessoa: null,
+          criadoEm: '2026-12-29T11:55:00.000Z',
+          atualizadoEm: null,
+        },
+      ],
+      avisosDegradacao: [],
+    });
+
+    const webri654611 = buildWebriOk({
+      protocoloConsultado: 654611,
+      matriculasConsultadas: [47295],
+      protocoloAtual: {
+        ...buildWebriOk().protocoloAtual!,
+        protocolo: 654611,
+        numPrenotacao: 654611,
+        situacao: 'ABERTO',
+        faseOperacionalWebri: 'EM_ANALISE',
+        dtDevolucao: null,
+        flagRetirada: false,
+        qtdAtosTotal: 4,
+        minutasEmDigitacao: [
+          {
+            atoId: 1,
+            matricula: 47295,
+            seqAto: 3,
+            compleAto: null,
+            dataDigitacao: '2026-12-29',
+            dataVersao: '2026-12-29',
+            versao: 1,
+            impresso: false,
+            valorAtoTotal: 1000,
+            conferido: false,
+            verificado: false,
+            registradoUsuario: false,
+          },
+          {
+            atoId: 2,
+            matricula: 47295,
+            seqAto: 4,
+            compleAto: null,
+            dataDigitacao: '2026-12-29',
+            dataVersao: '2026-12-29',
+            versao: 1,
+            impresso: false,
+            valorAtoTotal: 800,
+            conferido: false,
+            verificado: false,
+            registradoUsuario: false,
+          },
+          {
+            atoId: 3,
+            matricula: 47295,
+            seqAto: 5,
+            compleAto: null,
+            dataDigitacao: '2026-12-29',
+            dataVersao: '2026-12-29',
+            versao: 1,
+            impresso: false,
+            valorAtoTotal: 686.22,
+            conferido: false,
+            verificado: false,
+            registradoUsuario: false,
+          },
+          {
+            atoId: 4,
+            matricula: 47295,
+            seqAto: 6,
+            compleAto: null,
+            dataDigitacao: '2026-12-29',
+            dataVersao: '2026-12-29',
+            versao: 1,
+            impresso: false,
+            valorAtoTotal: 686.22,
+            conferido: false,
+            verificado: false,
+            registradoUsuario: false,
+          },
+        ],
+      },
+      matriculas: [
+        {
+          ...buildWebriOk().matriculas[0],
+          matricula: 47295,
+          ultimoSeqAtoWebri: 2,
+          ultimoSeqAtoSiplania: 2,
+        },
+      ],
+    });
+
+    const diag = diagnosticarPendenciasAtosRobo({
+      dossie: dossie654611,
+      contraditorioWebri: webri654611,
+    });
+    expect(diag.totalSupridos).toBe(2);
+    expect(diag.totalAcaoAssistida).toBe(0);
+    expect(diag.totalAtencao).toBe(0);
+    expect(diag.itens.map((i) => i.categoria)).toEqual([
+      'LIMITE_REGISTROS_ROBO',
+      'CONTRADITORIO_FINALIZADO_WEBRI',
+    ]);
+
+    const pre = executarPreAnaliseTituloMatricula({
+      dossie: dossie654611,
+      contraditorioWebri: webri654611,
+    });
+    expect(pre.veredito).toBe('APTO_PARA_REVISAO');
+    expect(pre.divergencias).toHaveLength(0);
+    expect(pre.checklistSugerido.find((i) => i.codigo === 'titulo_integridade')?.statusSugerido).toBe(
+      'OK',
+    );
+  });
+
+  it('trava de segurança: limite de 2 registros sem minutas e contraditório sem confirmação não viram SUPRIDO_PELO_FIORIX', () => {
+    const dossieSemMinutas = buildDossie653480({
+      pendencias: [
+        {
+          id: 501,
+          arquivoOrigem: null,
+          tipo: 'ATOS_PENDENTE',
+          descricao:
+            'A IA indicou 4 negócios principais, acima do limite de 2 registro(s) automático(s): nenhum foi gerado.',
+          status: 'Pendente',
+          documentoPessoa: null,
+          criadoEm: null,
+          atualizadoEm: null,
+        },
+        {
+          id: 502,
+          arquivoOrigem: null,
+          tipo: 'CONFERIR_CONTRADITORIO',
+          descricao:
+            'Contraditório não gravado pelo robô: a tarefa de contraditório deste título já foi finalizada por Sara em 29/12/2026 11:52; há pessoa pendente de conferência.',
+          status: 'Pendente',
+          documentoPessoa: null,
+          criadoEm: null,
+          atualizadoEm: null,
+        },
+      ],
+      atos: [],
+    });
+    const webriSemMinutas = buildWebriOk({
+      protocoloAtual: {
+        ...buildWebriOk().protocoloAtual!,
+        situacao: 'ABERTO',
+        faseOperacionalWebri: 'EM_ANALISE',
+        qtdAtosTotal: 0,
+        minutasEmDigitacao: [],
+      },
+    });
+    const diag = diagnosticarPendenciasAtosRobo({
+      dossie: dossieSemMinutas,
+      contraditorioWebri: webriSemMinutas,
+      temMinutaFiorix: false,
+    });
+    expect(diag.totalSupridos).toBe(0);
+    expect(diag.itens[0].statusVisual).toBe('ACAO_ASSISTIDA_FIORIX');
+    expect(diag.itens[1].statusVisual).toBe('ATENCAO_CONFERENCIA');
+
+    // Mesmo com texto confirmando todas as pessoas/matrículas, WebRI offline mantém ATENCAO_CONFERENCIA
+    const diagWebriOffline = diagnosticarPendenciasAtosRobo({
+      dossie: buildDossie653480({
+        pendencias: [
+          {
+            id: 503,
+            arquivoOrigem: null,
+            tipo: 'CONFERIR_CONTRADITORIO',
+            descricao:
+              'Contraditório não gravado pelo robô: a tarefa de contraditório deste título já foi finalizada por Sara em 29/12/2026 11:52. Todas as pessoas e matrículas do resumo já constam no título.',
+            status: 'Pendente',
+            documentoPessoa: null,
+            criadoEm: null,
+            atualizadoEm: null,
+          },
+        ],
+      }),
+      contraditorioWebri: null,
+    });
+    expect(diagWebriOffline.totalSupridos).toBe(0);
+    expect(diagWebriOffline.itens[0].statusVisual).toBe('ATENCAO_CONFERENCIA');
+  });
 });

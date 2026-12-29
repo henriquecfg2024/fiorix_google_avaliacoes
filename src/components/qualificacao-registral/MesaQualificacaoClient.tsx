@@ -3442,7 +3442,7 @@ export function MesaQualificacaoClient({
                   Agente Noturno de Qualificação Automatizada
                 </h2>
                 <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
-                  Motor v{agenteNoturnoStatus?.motorVersao ?? 9}
+                  Motor v{agenteNoturnoStatus?.motorVersao ?? 10}
                 </span>
                 <span
                   className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
