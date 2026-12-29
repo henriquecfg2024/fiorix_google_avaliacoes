@@ -247,9 +247,34 @@ function formatFileSize(bytes: number | undefined): string {
 
 function formatDateBr(raw: string | null | undefined): string {
   if (!raw) return '—';
+  const dateOnlyMatch = String(raw)
+    .trim()
+    .match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T00:00:00(?:\.000)?Z?$)/);
+  if (dateOnlyMatch) {
+    return `${dateOnlyMatch[3]}/${dateOnlyMatch[2]}/${dateOnlyMatch[1]}`;
+  }
   const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
   return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+
+function formatarTooltipPrazoFila(item: QualificacaoProcessoFilaDTO): string | undefined {
+  if (item.prazoPrevisaoWebri && item.prazoExpiraWebri) {
+    return `Previsão WebRI: ${formatDateBr(item.prazoPrevisaoWebri)} · Expira prenotação: ${formatDateBr(item.prazoExpiraWebri)}`;
+  }
+  if (item.prazoPrevisaoWebri) {
+    return 'Data Previsão oficial do WebRI';
+  }
+  if (item.prazoOrigem === 'WEBRI_EXPIRA') {
+    return 'Data Expira oficial da prenotação no WebRI';
+  }
+  if (item.prazoEstimado) {
+    return 'Prazo estimado (+30d da data do protocolo/abertura) — conferir no WebRI';
+  }
+  if (item.prazoOrigem === 'SIPLANIA') {
+    return 'Prazo informado pelo SiplanIA (aguardando sincronização WebRI)';
+  }
+  return undefined;
 }
 
 function formatDateTimeBr(raw: string | null | undefined): string {
@@ -4164,25 +4189,34 @@ export function MesaQualificacaoClient({
                             )}
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
-                            <span
-                              title={
-                                item.prazoEstimado
-                                  ? 'Prazo estimado (+30d da data do protocolo/abertura) — conferir no WebRI'
-                                  : undefined
-                              }
-                              className={`font-mono text-xs tabular-nums ${
-                                item.dataLimiteTemPendencia
-                                  ? 'font-semibold text-amber-700 dark:text-amber-300'
-                                  : 'text-slate-600 dark:text-slate-300'
-                              }`}
-                            >
-                              {formatDateBr(item.dataLimiteValidade)}
-                              {item.prazoEstimado && (
-                                <span className="ml-1 font-sans text-[10px] font-medium text-slate-400 dark:text-slate-500">
-                                  est.
+                            <div className="flex flex-col leading-tight">
+                              <span
+                                title={formatarTooltipPrazoFila(item)}
+                                className={`font-mono text-xs tabular-nums ${
+                                  item.dataLimiteTemPendencia
+                                    ? 'font-semibold text-amber-700 dark:text-amber-300'
+                                    : 'text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {formatDateBr(item.dataLimiteValidade)}
+                                {item.prazoEstimado && (
+                                  <span className="ml-1 font-sans text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                    est.
+                                  </span>
+                                )}
+                              </span>
+                              {item.prazoExpiraWebri &&
+                              formatDateBr(item.prazoExpiraWebri) !==
+                                formatDateBr(item.dataLimiteValidade) ? (
+                                <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                                  Exp. {formatDateBr(item.prazoExpiraWebri)}
                                 </span>
-                              )}
-                            </span>
+                              ) : item.prazoOrigem === 'WEBRI_EXPIRA' ? (
+                                <span className="font-sans text-[10px] text-slate-400 dark:text-slate-500">
+                                  Expira WebRI
+                                </span>
+                              ) : null}
+                            </div>
                           </td>
                           <td className="px-3.5 py-2.5 text-right align-middle">
                             <div className="inline-flex items-center justify-end gap-1.5">
@@ -4435,11 +4469,7 @@ export function MesaQualificacaoClient({
                           </span>
                         )}
                         <span
-                          title={
-                            item.prazoEstimado
-                              ? 'Prazo estimado (+30d da data do protocolo/abertura) — conferir no WebRI'
-                              : undefined
-                          }
+                          title={formatarTooltipPrazoFila(item)}
                           className="font-mono tabular-nums"
                         >
                           Prazo: {formatDateBr(item.dataLimiteValidade)}
@@ -4448,6 +4478,13 @@ export function MesaQualificacaoClient({
                               est.
                             </span>
                           )}
+                          {item.prazoExpiraWebri &&
+                            formatDateBr(item.prazoExpiraWebri) !==
+                              formatDateBr(item.dataLimiteValidade) && (
+                              <span className="ml-1 text-[10px] text-slate-400 dark:text-slate-500">
+                                · Exp. {formatDateBr(item.prazoExpiraWebri)}
+                              </span>
+                            )}
                         </span>
                         <span className="font-mono">
                           {item.roboAtualizadoEm

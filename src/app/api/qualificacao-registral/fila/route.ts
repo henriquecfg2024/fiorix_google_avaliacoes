@@ -11,7 +11,10 @@ import {
   classificarAbaOperacional,
   type DossieFiorixResumoFilaDTO,
 } from '@/lib/qualificacao-registral/dossie-workspace';
-import { enriquecerPrazoFilaItem } from '@/lib/qualificacao-registral/fila-sort';
+import {
+  enriquecerPrazoFilaItem,
+  normalizarDataIsoSomenteDia,
+} from '@/lib/qualificacao-registral/fila-sort';
 import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
@@ -77,50 +80,85 @@ export async function GET(req: Request) {
         ),
       );
       const protoStrs = protoInts.map(String);
-      const [rows, grouped, preQualMap, tarefaRows] = await Promise.all([
-        ids.length > 0 || protoStrs.length > 0
-          ? prisma.fiorixQualificacaoDossie.findMany({
-              where: {
-                tenantId: ctx.tenantId,
-                OR: [
-                  ...(ids.length > 0 ? [{ recepcaoProcessoId: { in: ids } }] : []),
-                  ...(protoStrs.length > 0 ? [{ numeroProtocolo: { in: protoStrs } }] : []),
-                ],
-              },
-            })
-          : Promise.resolve([]),
-        prisma.fiorixQualificacaoDossie.groupBy({
-          by: ['statusCanonico'],
-          where: { tenantId: ctx.tenantId },
-          _count: { _all: true },
-        }),
-        listarPreQualificacoesFila({
-          tenantId: ctx.tenantId,
-          recepcaoProcessoIds: ids,
-        }),
-        protoInts.length > 0
-          ? prisma
-              .$queryRawUnsafe<
-                Array<{
-                  protocolo: number;
-                  id_tarefa: number | bigint;
-                  tarefa: string | null;
-                  situacao_tarefa: string | null;
-                  responsavel: string | null;
-                  data_abertura: Date | string | null;
-                  data_finalizacao: Date | string | null;
-                }>
-              >(
-                `SELECT protocolo, id_tarefa, tarefa, situacao_tarefa, responsavel, data_abertura, data_finalizacao
-                 FROM public.fiorix_tarefas_dados
-                 WHERE tenant_id = $1 AND protocolo = ANY($2::int[])
-                 ORDER BY protocolo ASC, id_tarefa ASC`,
-                ctx.tenantId,
-                protoInts,
-              )
-              .catch(() => [])
-          : Promise.resolve([]),
-      ]);
+      const [rows, grouped, preQualMap, tarefaRows, metasPrevisaoRows, biPrevisaoRows] =
+        await Promise.all([
+          ids.length > 0 || protoStrs.length > 0
+            ? prisma.fiorixQualificacaoDossie.findMany({
+                where: {
+                  tenantId: ctx.tenantId,
+                  OR: [
+                    ...(ids.length > 0 ? [{ recepcaoProcessoId: { in: ids } }] : []),
+                    ...(protoStrs.length > 0 ? [{ numeroProtocolo: { in: protoStrs } }] : []),
+                  ],
+                },
+              })
+            : Promise.resolve([]),
+          prisma.fiorixQualificacaoDossie.groupBy({
+            by: ['statusCanonico'],
+            where: { tenantId: ctx.tenantId },
+            _count: { _all: true },
+          }),
+          listarPreQualificacoesFila({
+            tenantId: ctx.tenantId,
+            recepcaoProcessoIds: ids,
+          }),
+          protoInts.length > 0
+            ? prisma
+                .$queryRawUnsafe<
+                  Array<{
+                    protocolo: number;
+                    id_tarefa: number | bigint;
+                    tarefa: string | null;
+                    situacao_tarefa: string | null;
+                    responsavel: string | null;
+                    data_abertura: Date | string | null;
+                    data_finalizacao: Date | string | null;
+                    dt_previsao: Date | string | null;
+                  }>
+                >(
+                  `SELECT protocolo, id_tarefa, tarefa, situacao_tarefa, responsavel, data_abertura, data_finalizacao, dt_previsao
+                   FROM public.fiorix_tarefas_dados
+                   WHERE tenant_id = $1 AND protocolo = ANY($2::int[])
+                   ORDER BY protocolo ASC, id_tarefa ASC`,
+                  ctx.tenantId,
+                  protoInts,
+                )
+                .catch(() => [])
+            : Promise.resolve([]),
+          protoInts.length > 0
+            ? prisma
+                .$queryRawUnsafe<
+                  Array<{
+                    protocolo: number;
+                    dt_previsao: Date | string | null;
+                  }>
+                >(
+                  `SELECT protocolo, dt_previsao
+                   FROM public.fiorix_metas_dados
+                   WHERE tenant_id = $1 AND protocolo = ANY($2::int[]) AND dt_previsao IS NOT NULL`,
+                  ctx.tenantId,
+                  protoInts,
+                )
+                .catch(() => [])
+            : Promise.resolve([]),
+          protoStrs.length > 0
+            ? prisma
+                .$queryRawUnsafe<
+                  Array<{
+                    protocolo: string;
+                    dt_previsao: Date | string | null;
+                  }>
+                >(
+                  `SELECT "Protocolo" AS protocolo, "DtPrevisaoEntrega" AS dt_previsao
+                   FROM public.fiorix_bi_data
+                   WHERE tenant_id = $1 AND "Protocolo" = ANY($2::text[]) AND "DtPrevisaoEntrega" IS NOT NULL
+                   ORDER BY "DtAndamento" DESC NULLS LAST`,
+                  ctx.tenantId,
+                  protoStrs,
+                )
+                .catch(() => [])
+            : Promise.resolve([]),
+        ]);
       const dossieDataLimitePorProcesso = new Map<number, Date | string | null>();
       const rowByProto = new Map<string, (typeof rows)[number]>();
       for (const row of rows) {
@@ -151,7 +189,13 @@ export async function GET(req: Request) {
 
       const tarefasPorProto = new Map<string, QualificacaoWebriTarefaWorkflowDTO[]>();
       const earliestAberturaByProto = new Map<string, string>();
+      const dtPrevisaoByProto = new Map<string, string>();
       for (const tr of tarefaRows) {
+        const pKeyPrevisao = String(tr.protocolo);
+        const prevTarefaIso = normalizarDataIsoSomenteDia(tr.dt_previsao);
+        if (prevTarefaIso) {
+          dtPrevisaoByProto.set(pKeyPrevisao, prevTarefaIso);
+        }
         const aberturaIso =
           tr.data_abertura instanceof Date
             ? tr.data_abertura.toISOString()
@@ -182,6 +226,22 @@ export async function GET(req: Request) {
                 : null,
         });
         tarefasPorProto.set(key, list);
+      }
+      for (const mr of metasPrevisaoRows) {
+        const pKey = String(mr.protocolo).replace(/\D+/g, '');
+        if (!pKey || dtPrevisaoByProto.has(pKey)) continue;
+        const prevMetaIso = normalizarDataIsoSomenteDia(mr.dt_previsao);
+        if (prevMetaIso) {
+          dtPrevisaoByProto.set(pKey, prevMetaIso);
+        }
+      }
+      for (const br of biPrevisaoRows) {
+        const pKey = String(br.protocolo || '').replace(/\D+/g, '');
+        if (!pKey || dtPrevisaoByProto.has(pKey)) continue;
+        const prevBiIso = normalizarDataIsoSomenteDia(br.dt_previsao);
+        if (prevBiIso) {
+          dtPrevisaoByProto.set(pKey, prevBiIso);
+        }
       }
       const tarefasResumoPorProto = new Map<string, QualificacaoWebriWorkflowResumoFilaDTO>();
       for (const [protoKey, list] of tarefasPorProto.entries()) {
@@ -217,6 +277,11 @@ export async function GET(req: Request) {
           '',
         );
         return enriquecerPrazoFilaItem(item, {
+          webriDtPrevisao:
+            item.webriResumo?.dtPrevisaoEntrega ??
+            (protoKey ? dtPrevisaoByProto.get(protoKey) ?? null : null),
+          webriDtExpira:
+            item.webriResumo?.dtExpiraReentrada ?? item.webriResumo?.dtExpiraPrn ?? null,
           dossieDataLimite: dossieDataLimitePorProcesso.get(item.id) ?? null,
           tarefaDataAberturaMaisAntiga: protoKey ? earliestAberturaByProto.get(protoKey) ?? null : null,
         });

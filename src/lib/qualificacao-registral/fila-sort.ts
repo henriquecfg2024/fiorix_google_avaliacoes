@@ -190,47 +190,156 @@ export function calcularPrazoEstimadoPrenotacao(
 }
 
 /**
- * Complementa `dataLimiteValidade` ausente no SiplanIA respeitando a hierarquia:
- * 1. `item.dataLimiteValidade` (oficial SiplanIA — `prazoEstimado: false`)
- * 2. `fontes.dossieDataLimite` (salva no dossiê FIORIX — `prazoEstimado: false`)
- * 3. `item.dataBaseProtocolo` + 30 dias (`prazoEstimado: true`)
- * 4. `fontes.tarefaDataAberturaMaisAntiga` + 30 dias (`prazoEstimado: true`)
+ * Normaliza uma data para `YYYY-MM-DD`, descartando datas inválidas ou sentinelas
+ * legadas do SQL Server (`<= 1901-12-31`).
+ */
+export function normalizarDataIsoSomenteDia(
+  raw: string | Date | null | undefined,
+): string | null {
+  if (!raw) return null;
+  if (raw instanceof Date) {
+    if (Number.isNaN(raw.getTime())) return null;
+    const iso = raw.toISOString().slice(0, 10);
+    return Number.parseInt(iso.slice(0, 4), 10) > 1901 ? iso : null;
+  }
+  const s = String(raw).trim();
+  if (!s) return null;
+  const match = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    const year = Number.parseInt(match[1], 10);
+    const month = Number.parseInt(match[2], 10);
+    const day = Number.parseInt(match[3], 10);
+    if (year > 1901 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${match[1]}-${match[2]}-${match[3]}`;
+    }
+    return null;
+  }
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return null;
+  const iso = d.toISOString().slice(0, 10);
+  return Number.parseInt(iso.slice(0, 4), 10) > 1901 ? iso : null;
+}
+
+export type PrazoFilaOrigem = 'WEBRI_PREVISAO' | 'WEBRI_EXPIRA' | 'SIPLANIA' | 'DOSSIE' | 'ESTIMADO';
+
+/**
+ * Resolve o prazo oficial da coluna `PRAZO` respeitando a hierarquia real do WebRI:
+ * 1. `webriDtPrevisao` (Data Previsão oficial do WebRI — `prazoOrigem: 'WEBRI_PREVISAO'`)
+ * 2. `webriDtExpira` (Data Expira / Expira Reentrada oficial do WebRI — `prazoOrigem: 'WEBRI_EXPIRA'`)
+ * 3. `item.dataLimiteValidade` (informada pelo SiplanIA — `prazoOrigem: 'SIPLANIA'`)
+ * 4. `fontes.dossieDataLimite` (salva no dossiê FIORIX — `prazoOrigem: 'DOSSIE'`)
+ * 5. `item.dataBaseProtocolo` + 30 dias (`prazoOrigem: 'ESTIMADO'`, `prazoEstimado: true`)
+ * 6. `fontes.tarefaDataAberturaMaisAntiga` + 30 dias (`prazoOrigem: 'ESTIMADO'`, `prazoEstimado: true`)
  */
 export function enriquecerPrazoFilaItem<
   T extends {
     dataLimiteValidade: string | null;
     dataBaseProtocolo: string | null;
     prazoEstimado?: boolean;
+    prazoPrevisaoWebri?: string | null;
+    prazoExpiraWebri?: string | null;
+    prazoOrigem?: PrazoFilaOrigem;
+    webriResumo?: {
+      dtPrevisaoEntrega?: string | null;
+      dtExpiraReentrada?: string | null;
+      dtExpiraPrn?: string | null;
+    } | null;
   },
 >(
   item: T,
   fontes: {
+    webriDtPrevisao?: string | Date | null;
+    webriDtExpira?: string | Date | null;
     dossieDataLimite?: string | Date | null;
     tarefaDataAberturaMaisAntiga?: string | null;
   },
 ): T {
-  if (item.dataLimiteValidade && !Number.isNaN(Date.parse(item.dataLimiteValidade))) {
-    return { ...item, prazoEstimado: false };
+  const prevIso = normalizarDataIsoSomenteDia(
+    fontes.webriDtPrevisao ?? item.webriResumo?.dtPrevisaoEntrega ?? null,
+  );
+  const expiraIso = normalizarDataIsoSomenteDia(
+    fontes.webriDtExpira ??
+      item.webriResumo?.dtExpiraReentrada ??
+      item.webriResumo?.dtExpiraPrn ??
+      null,
+  );
+
+  // 1. Data Previsão oficial do WebRI (prevalece sobre SiplanIA)
+  if (prevIso) {
+    return {
+      ...item,
+      dataLimiteValidade: prevIso,
+      prazoPrevisaoWebri: prevIso,
+      prazoExpiraWebri: expiraIso,
+      prazoOrigem: 'WEBRI_PREVISAO',
+      prazoEstimado: false,
+    };
   }
 
+  // 2. Data Expira / Expira Reentrada oficial do WebRI (prevalece sobre SiplanIA)
+  if (expiraIso) {
+    return {
+      ...item,
+      dataLimiteValidade: expiraIso,
+      prazoPrevisaoWebri: null,
+      prazoExpiraWebri: expiraIso,
+      prazoOrigem: 'WEBRI_EXPIRA',
+      prazoEstimado: false,
+    };
+  }
+
+  // 3. Fallback SiplanIA
+  if (item.dataLimiteValidade && !Number.isNaN(Date.parse(item.dataLimiteValidade))) {
+    return {
+      ...item,
+      prazoPrevisaoWebri: null,
+      prazoExpiraWebri: null,
+      prazoOrigem: 'SIPLANIA',
+      prazoEstimado: false,
+    };
+  }
+
+  // 4. Fallback Dossiê FIORIX
   if (fontes.dossieDataLimite) {
     const raw =
       fontes.dossieDataLimite instanceof Date
         ? fontes.dossieDataLimite.toISOString()
         : String(fontes.dossieDataLimite);
     if (!Number.isNaN(Date.parse(raw))) {
-      return { ...item, dataLimiteValidade: raw, prazoEstimado: false };
+      return {
+        ...item,
+        dataLimiteValidade: raw,
+        prazoPrevisaoWebri: null,
+        prazoExpiraWebri: null,
+        prazoOrigem: 'DOSSIE',
+        prazoEstimado: false,
+      };
     }
   }
 
+  // 5. Estimativa +30 dias corridos (dataBaseProtocolo ou tarefa mais antiga)
   const estBase = calcularPrazoEstimadoPrenotacao(item.dataBaseProtocolo, 30);
   if (estBase) {
-    return { ...item, dataLimiteValidade: estBase, prazoEstimado: true };
+    return {
+      ...item,
+      dataLimiteValidade: estBase,
+      prazoPrevisaoWebri: null,
+      prazoExpiraWebri: null,
+      prazoOrigem: 'ESTIMADO',
+      prazoEstimado: true,
+    };
   }
 
   const estTarefa = calcularPrazoEstimadoPrenotacao(fontes.tarefaDataAberturaMaisAntiga, 30);
   if (estTarefa) {
-    return { ...item, dataLimiteValidade: estTarefa, prazoEstimado: true };
+    return {
+      ...item,
+      dataLimiteValidade: estTarefa,
+      prazoPrevisaoWebri: null,
+      prazoExpiraWebri: null,
+      prazoOrigem: 'ESTIMADO',
+      prazoEstimado: true,
+    };
   }
 
   return item;

@@ -33,6 +33,9 @@ export interface QualificacaoProcessoFilaDTO {
   dataLimiteValidade: string | null;
   dataLimiteTemPendencia: boolean;
   prazoEstimado?: boolean;
+  prazoPrevisaoWebri?: string | null;
+  prazoExpiraWebri?: string | null;
+  prazoOrigem?: 'WEBRI_PREVISAO' | 'WEBRI_EXPIRA' | 'SIPLANIA' | 'DOSSIE' | 'ESTIMADO';
   encerradoEm: string | null;
   temResumoEscritura: boolean;
   matriculas: string[];
@@ -260,6 +263,8 @@ export interface QualificacaoWebriResumoFilaDTO {
   valorComplementoPendente: number;
   enviarCustasArisp: boolean;
   dtExpiraPrn: string | null;
+  dtExpiraReentrada?: string | null;
+  dtPrevisaoEntrega?: string | null;
   dtDevolucao: string | null;
   dataUltimoRegistro: string | null;
   matriculasWebri?: string[];
