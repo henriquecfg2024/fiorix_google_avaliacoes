@@ -2470,12 +2470,13 @@ export function MesaQualificacaoClient({
       atoIdsAlvo?: number[];
       apenasIncompletosOuNovos?: boolean;
       preferenciaModelo?: 'PRO' | 'RAPIDO';
-    }) => {
-      if (!dossie || redigindoAtos) return;
+      silencioso?: boolean;
+    }): Promise<AtoGerado7RiDTO[] | null> => {
+      if (!dossie || redigindoAtos) return null;
       const singleId = opts?.atoIdsAlvo?.length === 1 ? opts.atoIdsAlvo[0] : null;
       setRedigindoAtos(true);
       setRedigindoAtoId(singleId);
-      setFeedbackFiorix(null);
+      if (!opts?.silencioso) setFeedbackFiorix(null);
       try {
         const res = await fetch('/api/qualificacao-registral/redigir-atos', {
           method: 'POST',
@@ -2494,12 +2495,14 @@ export function MesaQualificacaoClient({
           | { ok?: false; error?: string }
           | null;
         if (!res.ok || !json || !json.ok) {
-          showFiorixFeedback(
-            'err',
-            (json && 'error' in json && json.error) ||
-              'Falha ao redigir atos com IA 7º RI.',
-          );
-          return;
+          if (!opts?.silencioso) {
+            showFiorixFeedback(
+              'err',
+              (json && 'error' in json && json.error) ||
+                'Falha ao redigir atos com IA 7º RI.',
+            );
+          }
+          return null;
         }
 
         const novosPreWebri: AtoGerado7RiDTO[] = [];
@@ -2544,18 +2547,24 @@ export function MesaQualificacaoClient({
           promptsUtilizados: json.promptsUtilizados,
           duracaoMs: json.duracaoMs,
         });
-        showFiorixFeedback(
-          'ok',
-          `${json.atosGerados.length} ato(s) redigido(s) com IA 7º RI · Score Linter médio: ${json.scoreMedioLinter}/100 (${(json.duracaoMs / 1000).toFixed(1)}s). Revise antes de copiar ao Editor WebRI.`,
-        );
+        if (!opts?.silencioso) {
+          showFiorixFeedback(
+            'ok',
+            `${json.atosGerados.length} ato(s) redigido(s) com IA 7º RI · Score Linter médio: ${json.scoreMedioLinter}/100 (${(json.duracaoMs / 1000).toFixed(1)}s). Revise antes de copiar ao Editor WebRI.`,
+          );
+        }
+        return json.atosGerados;
       } catch {
-        showFiorixFeedback('err', 'Erro de comunicação ao redigir atos com IA 7º RI.');
+        if (!opts?.silencioso) {
+          showFiorixFeedback('err', 'Erro de comunicação ao redigir atos com IA 7º RI.');
+        }
+        return null;
       } finally {
-      setRedigindoAtos(false);
-      setRedigindoAtoId(null);
-    }
-  },
-  [contraditorioWebri, dossie, redigindoAtos, showFiorixFeedback],
+        setRedigindoAtos(false);
+        setRedigindoAtoId(null);
+      }
+    },
+    [contraditorioWebri, dossie, redigindoAtos, showFiorixFeedback],
   );
 
   const buscarAcervoDevolucao7Ri = useCallback(
@@ -8640,13 +8649,39 @@ export function MesaQualificacaoClient({
                               null
                             );
                           };
-                          const findMinutaFiorixParaComparar = (aw: QualificacaoWebriAtoEditorDTO) => {
+                          const selecionarMelhorAtoGerado = (
+                            lista: readonly AtoGerado7RiDTO[],
+                            aw: QualificacaoWebriAtoEditorDTO,
+                          ): AtoGerado7RiDTO | null => {
+                            const validos = lista.filter(
+                              (g) => Boolean(g.textoMinuta && g.textoMinuta.trim().length >= 30),
+                            );
+                            if (validos.length === 0) return null;
                             const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
                             const cod = norm(aw.codigoAto);
-                            const gen = atosGeradosFiorix.find((g) => norm(g.codigoPrevisto) === cod) ?? atosGeradosFiorix[0] ?? null;
+                            const exato = validos.find((g) => norm(g.codigoPrevisto) === cod);
+                            if (exato) return exato;
+                            if (aw.negocioNome) {
+                              const negAlvo = norm(aw.negocioNome);
+                              const porNegocio = validos.find((g) => {
+                                const ng = norm(g.nomeNegocio || '');
+                                return ng.length > 0 && (ng.includes(negAlvo) || negAlvo.includes(ng));
+                              });
+                              if (porNegocio) return porNegocio;
+                            }
+                            const tipoWebri = /^av\./i.test(aw.codigoAto) ? 'AVERBACAO' : 'REGISTRO';
+                            const porTipo = validos.find((g) => g.tipoAto === tipoWebri);
+                            return porTipo ?? validos[0] ?? null;
+                          };
+                          const findMinutaFiorixParaComparar = (
+                            aw: QualificacaoWebriAtoEditorDTO,
+                            geradosOverride?: readonly AtoGerado7RiDTO[],
+                          ) => {
+                            const fonteGerados = geradosOverride ?? atosGeradosFiorix;
+                            const gen = selecionarMelhorAtoGerado(fonteGerados, aw);
                             if (gen) {
                               return {
-                                texto: gen.textoMinuta,
+                                texto: gen.textoMinuta.trim(),
                                 promptSlug: gen.promptSlugUtilizado,
                                 modeloLlm: gen.modeloLlm,
                                 linterScore: gen.linter?.score ?? null,
@@ -8661,16 +8696,42 @@ export function MesaQualificacaoClient({
                             if (dossieFiorix?.minutaTexto && dossieFiorix.minutaTexto.trim().length >= 30) {
                               return { texto: dossieFiorix.minutaTexto.trim(), promptSlug: null, modeloLlm: 'dossie_fiorix', linterScore: null, tipoAto: null };
                             }
+                            const rawUltima = alvoDossieAto?.ultimaVersaoTexto;
+                            if (rawUltima && !isTemplateIncompletoSiplania(rawUltima)) {
+                              const limpo = (parseAtoRichText(rawUltima).plainText || rawUltima).trim();
+                              if (limpo.length >= 30) {
+                                return {
+                                  texto: limpo,
+                                  promptSlug: null,
+                                  modeloLlm: 'siplania_existente',
+                                  linterScore: null,
+                                  tipoAto: null,
+                                };
+                              }
+                            }
                             return null;
                           };
                           const handleCompararWebri = async (aw: QualificacaoWebriAtoEditorDTO) => {
-                            const base = findMinutaFiorixParaComparar(aw);
-                            if (!base) {
-                              showFiorixFeedback('err', 'Gere ou edite uma minuta FIORIX antes de comparar com o texto oficial do WebRI.');
-                              return;
-                            }
                             setComparandoWebriAtoId(aw.atoId);
                             try {
+                              let base = findMinutaFiorixParaComparar(aw);
+                              if (!base) {
+                                const gerados = await redigirAtosComIa7Ri({
+                                  preferenciaModelo: 'RAPIDO',
+                                  silencioso: true,
+                                });
+                                base =
+                                  gerados && gerados.length > 0
+                                    ? findMinutaFiorixParaComparar(aw, gerados)
+                                    : null;
+                              }
+                              if (!base) {
+                                showFiorixFeedback(
+                                  'err',
+                                  'Não foi possível gerar uma minuta FIORIX automática para este protocolo. Use "Redigir Atos com IA 7º RI" ou edite um ato antes de comparar.',
+                                );
+                                return;
+                              }
                               const res = await fetch('/api/qualificacao-registral/assertividade-webri', {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
@@ -8789,7 +8850,7 @@ export function MesaQualificacaoClient({
                                         )}
                                         <button
                                           type="button"
-                                          disabled={comparandoWebriAtoId === aw.atoId}
+                                          disabled={comparandoWebriAtoId === aw.atoId || redigindoAtos}
                                           onClick={() => void handleCompararWebri(aw)}
                                           className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-[10.5px] font-semibold text-violet-800 hover:bg-violet-600 hover:text-white disabled:opacity-50 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-200"
                                         >
@@ -8798,7 +8859,11 @@ export function MesaQualificacaoClient({
                                           ) : (
                                             <Sparkles className="h-3 w-3" />
                                           )}
-                                          <span>Comparar FIORIX × WebRI</span>
+                                          <span>
+                                            {comparandoWebriAtoId === aw.atoId
+                                              ? 'Comparando...'
+                                              : 'Comparar FIORIX × WebRI'}
+                                          </span>
                                         </button>
                                       </div>
                                     </div>
