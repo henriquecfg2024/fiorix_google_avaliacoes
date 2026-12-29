@@ -42,7 +42,7 @@ function makeItem(
 }
 
 describe('fila-economia-ia-webri', () => {
-  it('oculta registrados, devolvidos, cancelados, expirados e paralisados da fila padrão', () => {
+  it('oculta conferidos/homologados, qualificados (WebRI), registrados, devolvidos, cancelados, expirados e paralisados da fila padrão', () => {
     expect(deveOcultarNaFilaPadraoAberta({ webriSituacao: 'REGISTRADO' })).toBe(true);
     expect(deveOcultarNaFilaPadraoAberta({ webriSituacao: 'RETIRADO_EM_EXIGENCIA' })).toBe(true);
     expect(deveOcultarNaFilaPadraoAberta({ webriSituacao: 'CANCELADO' })).toBe(true);
@@ -51,6 +51,10 @@ describe('fila-economia-ia-webri', () => {
     expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'REGISTRADO' })).toBe(true);
     expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'DEVOLVIDO' })).toBe(true);
     expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'ENCERRADO_WEBRI' })).toBe(true);
+    expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'AGUARDANDO_PAGAMENTO' })).toBe(true);
+    expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'QUALIFICADO' })).toBe(true);
+    expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'DEPOSITO_COBERTO' })).toBe(true);
+    expect(deveOcultarNaFilaPadraoAberta({ statusCanonico: 'HOMOLOGADO_PARA_WEBRI' })).toBe(true);
     expect(deveOcultarNaFilaPadraoAberta({ statusCanonico: 'CONCLUIDO_WEBRI' })).toBe(true);
     expect(deveOcultarNaFilaPadraoAberta({ statusCanonico: 'DEVOLVIDO_NOTA' })).toBe(true);
   });
@@ -59,8 +63,6 @@ describe('fila-economia-ia-webri', () => {
     expect(deveOcultarNaFilaPadraoAberta({ webriSituacao: 'ABERTO' })).toBe(false);
     expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'EM_ANALISE' })).toBe(false);
     expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'MINUTA_WEBRI' })).toBe(false);
-    expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'AGUARDANDO_PAGAMENTO' })).toBe(false);
-    expect(deveOcultarNaFilaPadraoAberta({ webriFaseCodigo: 'DEPOSITO_COBERTO' })).toBe(false);
     expect(deveOcultarNaFilaPadraoAberta({})).toBe(false);
   });
 

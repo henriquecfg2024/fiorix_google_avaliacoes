@@ -3170,6 +3170,21 @@ export function MesaQualificacaoClient({
     const applyLocalText = Boolean(q && q !== remoteSearchTerm.trim().toLowerCase());
 
     const list = fila.filter((item) => {
+      if (apenasAbertos && !remoteSearchTerm.trim()) {
+        const protoKey = String(
+          item.numeroProtocoloExterno || item.protocoloLocal || '',
+        ).replace(/\D+/g, '');
+        const wf = protoKey ? webriWorkflowPorProtocolo[protoKey] : undefined;
+        if (
+          deveOcultarNaFilaPadraoAberta({
+            statusCanonico: dossiesPorProcesso[item.id]?.statusCanonico,
+            webriFaseCodigo: wf?.faseCodigo,
+            webriSituacao: item.webriResumo?.situacao,
+          })
+        ) {
+          return false;
+        }
+      }
       if (ocultarCertidoes && isCertidaoItem(item)) {
         return false;
       }
@@ -3189,7 +3204,16 @@ export function MesaQualificacaoClient({
     });
 
     return sortFilaQualificacao(list, sortState);
-  }, [fila, ocultarCertidoes, remoteSearchTerm, searchProtocolo, sortState]);
+  }, [
+    apenasAbertos,
+    dossiesPorProcesso,
+    fila,
+    ocultarCertidoes,
+    remoteSearchTerm,
+    searchProtocolo,
+    sortState,
+    webriWorkflowPorProtocolo,
+  ]);
 
   const handleSortColumn = useCallback((key: FilaSortKey) => {
     setSortState((prev) =>
@@ -3743,7 +3767,7 @@ export function MesaQualificacaoClient({
                             <span className="flex flex-col leading-tight">
                               <span>Apenas abertos</span>
                               <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500">
-                                Oculta registrados, devolvidos e encerrados no WebRI
+                                Oculta conferidos/homologados, qualificados (WebRI), registrados, devolvidos e encerrados
                               </span>
                             </span>
                             <input
