@@ -304,12 +304,21 @@ export async function GET(req: Request) {
           /\D+/g,
           '',
         );
+        const expReentrada = normalizarDataIsoSomenteDia(
+          item.webriResumo?.dtExpiraReentrada ?? null,
+        );
+        const expPrn = normalizarDataIsoSomenteDia(item.webriResumo?.dtExpiraPrn ?? null);
+        const webriDtExpiraMax =
+          expReentrada && expPrn
+            ? expReentrada > expPrn
+              ? expReentrada
+              : expPrn
+            : expReentrada ?? expPrn ?? null;
         const enriquecido = enriquecerPrazoFilaItem(item, {
           webriDtPrevisao:
             item.webriResumo?.dtPrevisaoEntrega ??
             (protoKey ? dtPrevisaoByProto.get(protoKey) ?? null : null),
-          webriDtExpira:
-            item.webriResumo?.dtExpiraReentrada ?? item.webriResumo?.dtExpiraPrn ?? null,
+          webriDtExpira: webriDtExpiraMax,
           dossieDataLimite: dossieDataLimitePorProcesso.get(item.id) ?? null,
           tarefaDataAberturaMaisAntiga: protoKey ? earliestAberturaByProto.get(protoKey) ?? null : null,
         });
@@ -333,6 +342,8 @@ export async function GET(req: Request) {
             statusCanonico: dossiesPorProcesso[item.id]?.statusCanonico,
             webriFaseCodigo: wf?.faseCodigo,
             webriSituacao: item.webriResumo?.situacao,
+            webriDataUltimaReentrada: item.webriResumo?.dataUltimaReentrada ?? null,
+            dossieUltimaAtividadeEm: dossiesPorProcesso[item.id]?.ultimaAtividadeEm ?? null,
           });
         });
       }

@@ -505,6 +505,8 @@ export async function executarCicloAgenteNoturnoQualificacao(params: {
             | undefined,
           webriFaseCodigo: wf?.faseCodigo,
           webriSituacao: item.webriResumo?.situacao,
+          webriDataUltimaReentrada: item.webriResumo?.dataUltimaReentrada ?? null,
+          dossieUltimaAtividadeEm: existing?.ultimaAtividadeEm?.toISOString() ?? null,
         })
       ) {
         puladosFinalizadosWebri += 1;
@@ -526,6 +528,7 @@ export async function executarCicloAgenteNoturnoQualificacao(params: {
           preQualResumo: preQualMap[item.id] ?? null,
           motorVersaoAtual: PRE_ANALISE_MOTOR_VERSAO,
           roboAtualizadoEm: item.roboAtualizadoEm ?? null,
+          dataUltimaReentrada: item.webriResumo?.dataUltimaReentrada ?? null,
         })
       ) {
         puladosJaPreparados += 1;

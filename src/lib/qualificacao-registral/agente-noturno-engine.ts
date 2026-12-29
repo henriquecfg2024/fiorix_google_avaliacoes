@@ -223,14 +223,22 @@ export function dossieJaPreparadoParaVersao(params: {
   preQualResumo: PreQualificacaoFilaResumoDTO | null | undefined;
   motorVersaoAtual: number;
   roboAtualizadoEm: string | null | undefined;
+  dataUltimaReentrada?: string | null;
 }): boolean {
-  const { dossie, preQualResumo, motorVersaoAtual, roboAtualizadoEm } = params;
+  const { dossie, preQualResumo, motorVersaoAtual, roboAtualizadoEm, dataUltimaReentrada } = params;
   if (!dossie || !preQualResumo) return false;
   if (dossie.statusCanonico !== 'AGUARDANDO_QUALIFICACAO') return false;
   if (dossie.qualificadorAtualId && String(dossie.qualificadorAtualId).trim().length > 0) {
     return false;
   }
   if ((preQualResumo.motorVersao ?? 1) < motorVersaoAtual) return false;
+  if (dataUltimaReentrada) {
+    const reentradaMs = Date.parse(dataUltimaReentrada);
+    const geradoMs = preQualResumo.geradoEm ? Date.parse(preQualResumo.geradoEm) : Number.NaN;
+    if (Number.isFinite(reentradaMs) && (!Number.isFinite(geradoMs) || reentradaMs > geradoMs)) {
+      return false;
+    }
+  }
   if ((preQualResumo.roboAtualizadoEm ?? null) !== (roboAtualizadoEm ?? null)) {
     return false;
   }

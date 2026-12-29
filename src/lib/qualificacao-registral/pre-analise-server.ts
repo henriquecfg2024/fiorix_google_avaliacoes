@@ -1033,6 +1033,8 @@ export async function executarCicloPreQualificacaoBackground(params: {
       statusCanonico: dossiesPorProcesso[item.id]?.statusCanonico,
       webriFaseCodigo: wf?.faseCodigo,
       webriSituacao: item.webriResumo?.situacao,
+      webriDataUltimaReentrada: item.webriResumo?.dataUltimaReentrada ?? null,
+      dossieUltimaAtividadeEm: dossiesPorProcesso[item.id]?.ultimaAtividadeEm ?? null,
     });
   });
 

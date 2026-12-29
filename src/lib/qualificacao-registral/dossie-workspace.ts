@@ -313,6 +313,29 @@ export const STATUS_CANONICOS_FORA_FILA_PADRAO = new Set([
 ]);
 
 /**
+ * Identifica se um protocolo que constava como `DEVOLVIDO_NOTA` no FIORIX
+ * reentrou no WebRI e voltou a ficar `ABERTO` após a última atividade do dossiê.
+ */
+export function isReentradaAbertaAposDossie(params: {
+  statusCanonico?: string | null;
+  webriSituacao?: string | null;
+  webriDataUltimaReentrada?: string | null;
+  dossieUltimaAtividadeEm?: string | null;
+}): boolean {
+  const s = String(params.statusCanonico || '').trim().toUpperCase();
+  if (s !== 'DEVOLVIDO_NOTA') return false;
+  const sit = String(params.webriSituacao || '').trim().toUpperCase();
+  if (sit !== 'ABERTO') return false;
+  if (!params.webriDataUltimaReentrada) return false;
+  const reentradaMs = Date.parse(params.webriDataUltimaReentrada);
+  if (!Number.isFinite(reentradaMs)) return false;
+  if (!params.dossieUltimaAtividadeEm) return true;
+  const atividadeMs = Date.parse(params.dossieUltimaAtividadeEm);
+  if (!Number.isFinite(atividadeMs)) return true;
+  return reentradaMs > atividadeMs;
+}
+
+/**
  * Define se um protocolo já está finalizado/devolvido/encerrado no WebRI ou FIORIX
  * e deve ficar fora da fila padrão (`Apenas abertos`) e da IA automática do FIORIX.
  * Se houver Reentrada aberta no WebRI, o WebRI retorna situação `ABERTO`, fazendo
@@ -322,9 +345,12 @@ export function deveOcultarNaFilaPadraoAberta(params: {
   statusCanonico?: string | null;
   webriFaseCodigo?: string | null;
   webriSituacao?: string | null;
+  webriDataUltimaReentrada?: string | null;
+  dossieUltimaAtividadeEm?: string | null;
 }): boolean {
   const s = String(params.statusCanonico || '').trim().toUpperCase();
-  if (s && STATUS_CANONICOS_FORA_FILA_PADRAO.has(s)) return true;
+  const reentradaAberta = isReentradaAbertaAposDossie(params);
+  if (s && STATUS_CANONICOS_FORA_FILA_PADRAO.has(s) && !reentradaAberta) return true;
   const wf = String(params.webriFaseCodigo || '').trim().toUpperCase();
   if (wf && FASES_WEBRI_FORA_FILA_PADRAO.has(wf)) return true;
   const sit = String(params.webriSituacao || '').trim().toUpperCase();

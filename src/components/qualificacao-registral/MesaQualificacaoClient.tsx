@@ -1588,14 +1588,22 @@ export function MesaQualificacaoClient({
   const ultimoAbrirDossieRef = useRef<{
     recepcaoProcessoId: number;
     protocoloHint?: string | null;
-    hints?: { matriculas?: string[] | null; webriSituacao?: string | null };
+    hints?: {
+      matriculas?: string[] | null;
+      webriSituacao?: string | null;
+      webriDataUltimaReentrada?: string | null;
+    };
   } | null>(null);
 
   const abrirDossiePorId = useCallback(
     async (
       recepcaoProcessoId: number,
       protocoloHint?: string | null,
-      hints?: { matriculas?: string[] | null; webriSituacao?: string | null },
+      hints?: {
+        matriculas?: string[] | null;
+        webriSituacao?: string | null;
+        webriDataUltimaReentrada?: string | null;
+      },
     ) => {
       triagemAbortRef.current = true;
       ultimoAbrirDossieRef.current = { recepcaoProcessoId, protocoloHint, hints };
@@ -1705,6 +1713,9 @@ export function MesaQualificacaoClient({
               statusCanonico: dossiesPorProcesso[recepcaoProcessoId]?.statusCanonico,
               webriFaseCodigo: wfOpen?.faseCodigo,
               webriSituacao: hints?.webriSituacao ?? null,
+              webriDataUltimaReentrada: hints?.webriDataUltimaReentrada ?? null,
+              dossieUltimaAtividadeEm:
+                dossiesPorProcesso[recepcaoProcessoId]?.ultimaAtividadeEm ?? null,
             });
             return fetch(
               `/api/qualificacao-registral/pre-analise?recepcaoProcessoId=${recepcaoProcessoId}`,
@@ -1841,7 +1852,11 @@ export function MesaQualificacaoClient({
       abrirDossiePorId(
         item.id,
         item.numeroProtocoloExterno || (item.protocoloLocal ? String(item.protocoloLocal) : null),
-        { matriculas: item.matriculas, webriSituacao: item.webriResumo?.situacao ?? null },
+        {
+          matriculas: item.matriculas,
+          webriSituacao: item.webriResumo?.situacao ?? null,
+          webriDataUltimaReentrada: item.webriResumo?.dataUltimaReentrada ?? null,
+        },
       ),
     [abrirDossiePorId],
   );
@@ -3180,6 +3195,8 @@ export function MesaQualificacaoClient({
             statusCanonico: dossiesPorProcesso[item.id]?.statusCanonico,
             webriFaseCodigo: wf?.faseCodigo,
             webriSituacao: item.webriResumo?.situacao,
+            webriDataUltimaReentrada: item.webriResumo?.dataUltimaReentrada ?? null,
+            dossieUltimaAtividadeEm: dossiesPorProcesso[item.id]?.ultimaAtividadeEm ?? null,
           })
         ) {
           return false;
@@ -4546,11 +4563,61 @@ export function MesaQualificacaoClient({
                       {dossie.processo.naturezaDescricao}
                     </span>
                   )}
-                  {dossie.processo.dataLimiteValidade && (
-                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      Prazo: {formatDateBr(dossie.processo.dataLimiteValidade)}
-                    </span>
-                  )}
+                  {(() => {
+                    const previsaoDossie =
+                      contraditorioWebri?.protocoloAtual?.dtPrevisaoEntrega ??
+                      dossie.processo.webriResumo?.dtPrevisaoEntrega ??
+                      contraditorioWebri?.protocoloAtual?.dtExpiraReentrada ??
+                      dossie.processo.webriResumo?.dtExpiraReentrada ??
+                      contraditorioWebri?.protocoloAtual?.dtExpiraPrn ??
+                      dossie.processo.dataLimiteValidade;
+                    const expiraReentradaDossie =
+                      contraditorioWebri?.protocoloAtual?.dtExpiraReentrada ??
+                      dossie.processo.webriResumo?.dtExpiraReentrada ??
+                      null;
+                    const expiraPrnDossie =
+                      contraditorioWebri?.protocoloAtual?.dtExpiraPrn ??
+                      dossie.processo.webriResumo?.dtExpiraPrn ??
+                      null;
+                    const dataReentradaDossie =
+                      contraditorioWebri?.protocoloAtual?.dataUltimaReentrada ??
+                      dossie.processo.webriResumo?.dataUltimaReentrada ??
+                      null;
+                    const tooltipPrevisao = [
+                      expiraReentradaDossie
+                        ? `Expira reentrada: ${formatDateBr(expiraReentradaDossie)}`
+                        : null,
+                      expiraPrnDossie
+                        ? `Expira prenotação (1ª entrada): ${formatDateBr(expiraPrnDossie)}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return (
+                      <>
+                        {previsaoDossie && (
+                          <span
+                            title={tooltipPrevisao || undefined}
+                            className="font-mono text-[11px] text-slate-500 dark:text-slate-400"
+                          >
+                            Previsão: {formatDateBr(previsaoDossie)}
+                          </span>
+                        )}
+                        {dataReentradaDossie && (
+                          <span
+                            title={
+                              expiraReentradaDossie
+                                ? `Reentrada em ${formatDateBr(dataReentradaDossie)} · Válida para reconferência até ${formatDateBr(expiraReentradaDossie)}`
+                                : `Reentrada em ${formatDateBr(dataReentradaDossie)}`
+                            }
+                            className="rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-200"
+                          >
+                            Reentrada em {formatDateBr(dataReentradaDossie)}
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
                   <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
                     Original via SRVFILES
                   </span>
@@ -7547,6 +7614,11 @@ export function MesaQualificacaoClient({
                           contraditorioWebri?.protocoloAtual?.situacao ??
                           dossie?.processo.webriResumo?.situacao ??
                           null,
+                        webriDataUltimaReentrada:
+                          contraditorioWebri?.protocoloAtual?.dataUltimaReentrada ??
+                          dossie?.processo.webriResumo?.dataUltimaReentrada ??
+                          null,
+                        dossieUltimaAtividadeEm: dossieFiorix?.ultimaAtividadeEm ?? null,
                       });
                       return (
                       <>

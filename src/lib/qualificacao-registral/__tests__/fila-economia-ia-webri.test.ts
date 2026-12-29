@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { QualificacaoProcessoFilaDTO } from '@/lib/qualificacao-registral/connector-bridge';
-import { deveOcultarNaFilaPadraoAberta } from '@/lib/qualificacao-registral/dossie-workspace';
+import {
+  deveOcultarNaFilaPadraoAberta,
+  isReentradaAbertaAposDossie,
+} from '@/lib/qualificacao-registral/dossie-workspace';
 import { selecionarCandidatosTriagemLote } from '@/lib/qualificacao-registral/pre-analise-engine';
 
 function makeItem(
@@ -84,5 +87,45 @@ describe('fila-economia-ia-webri', () => {
     });
 
     expect(candidatos.map((c) => c.id)).toEqual([654900, 654901]);
+  });
+
+  it('reabre na fila e na triagem dossiê DEVOLVIDO_NOTA que reentrou no WebRI após a última atividade', () => {
+    // Reentrada posterior à última atividade do dossiê -> volta para a fila aberta
+    expect(
+      isReentradaAbertaAposDossie({
+        statusCanonico: 'DEVOLVIDO_NOTA',
+        webriSituacao: 'ABERTO',
+        webriDataUltimaReentrada: '2026-12-23T16:15:48-03:00',
+        dossieUltimaAtividadeEm: '2026-12-10T14:00:00.000Z',
+      }),
+    ).toBe(true);
+    expect(
+      deveOcultarNaFilaPadraoAberta({
+        statusCanonico: 'DEVOLVIDO_NOTA',
+        webriSituacao: 'ABERTO',
+        webriDataUltimaReentrada: '2026-12-23T16:15:48-03:00',
+        dossieUltimaAtividadeEm: '2026-12-10T14:00:00.000Z',
+      }),
+    ).toBe(false);
+
+    // Nova devolução posterior no WebRI -> volta a ocultar
+    expect(
+      deveOcultarNaFilaPadraoAberta({
+        statusCanonico: 'DEVOLVIDO_NOTA',
+        webriSituacao: 'RETIRADO_EM_EXIGENCIA',
+        webriDataUltimaReentrada: '2026-12-23T16:15:48-03:00',
+        dossieUltimaAtividadeEm: '2026-12-10T14:00:00.000Z',
+      }),
+    ).toBe(true);
+
+    // Dossiê já trabalhado DEPOIS da reentrada -> mantém oculto como devolvido
+    expect(
+      deveOcultarNaFilaPadraoAberta({
+        statusCanonico: 'DEVOLVIDO_NOTA',
+        webriSituacao: 'ABERTO',
+        webriDataUltimaReentrada: '2026-12-23T16:15:48-03:00',
+        dossieUltimaAtividadeEm: '2026-12-28T10:00:00.000Z',
+      }),
+    ).toBe(true);
   });
 });

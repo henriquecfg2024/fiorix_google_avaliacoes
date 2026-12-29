@@ -7,6 +7,7 @@ import {
   resolverNaturezaTituloFila,
   sortFilaQualificacao,
 } from '../fila-sort';
+import { isPreQualificacaoDesatualizada } from '../pre-analise-engine';
 
 describe('fila-prazo-enriquecimento', () => {
   it('normaliza datas YYYY-MM-DD e descarta datas sentinela do SQL Server legado', () => {
@@ -210,5 +211,81 @@ describe('fila-prazo-enriquecimento', () => {
     // Ambos vazios ou placeholders retornam null
     expect(resolverNaturezaTituloFila('—', 'N/A')).toBeNull();
     expect(resolverNaturezaTituloFila(undefined, '')).toBeNull();
+  });
+
+  it('usa a maior data entre dtExpiraPrn e dtExpiraReentrada e invalida pré-qualificação após reentrada', () => {
+    const res = enriquecerPrazoFilaItem(
+      {
+        id: 651331,
+        dataLimiteValidade: '2026-12-23',
+        dataBaseProtocolo: '2026-11-25T08:02:00-03:00',
+        webriResumo: {
+          dtPrevisaoEntrega: null,
+          dtExpiraPrn: '2026-12-23',
+          dtExpiraReentrada: '2027-01-05',
+        },
+      },
+      {},
+    );
+    expect(res).toMatchObject({
+      dataLimiteValidade: '2027-01-05',
+      prazoExpiraWebri: '2027-01-05',
+      prazoOrigem: 'WEBRI_EXPIRA',
+      prazoEstimado: false,
+    });
+
+    // Pré-qualificação anterior à reentrada deve ser marcada como desatualizada
+    expect(
+      isPreQualificacaoDesatualizada(
+        {
+          recepcaoProcessoId: 651331,
+          numeroProtocolo: '651331',
+          veredito: 'PENDENTE_CONFERENCIA_VISUAL',
+          vereditoLabel: 'Pendente',
+          coberturaPct: 80,
+          coberturaFaixa: 'ALTA',
+          criticos: 0,
+          atencao: 1,
+          ok: 4,
+          exigencias: 1,
+          atos: 0,
+          webriSemaforo: 'VERDE',
+          modelos7Ri: [],
+          executadoPorNome: 'Agente Noturno FIORIX',
+          motorVersao: 99,
+          geradoEm: '2026-12-10T12:00:00.000Z',
+          roboAtualizadoEm: '2026-12-01T10:00:00.000Z',
+        },
+        '2026-12-01T10:00:00.000Z',
+        '2026-12-23T16:15:48-03:00',
+      ),
+    ).toBe(true);
+
+    // Pré-qualificação já gerada após a reentrada permanece válida
+    expect(
+      isPreQualificacaoDesatualizada(
+        {
+          recepcaoProcessoId: 651331,
+          numeroProtocolo: '651331',
+          veredito: 'PENDENTE_CONFERENCIA_VISUAL',
+          vereditoLabel: 'Pendente',
+          coberturaPct: 80,
+          coberturaFaixa: 'ALTA',
+          criticos: 0,
+          atencao: 1,
+          ok: 4,
+          exigencias: 1,
+          atos: 0,
+          webriSemaforo: 'VERDE',
+          modelos7Ri: [],
+          executadoPorNome: 'Agente Noturno FIORIX',
+          motorVersao: 99,
+          geradoEm: '2026-12-29T12:00:00.000Z',
+          roboAtualizadoEm: '2026-12-01T10:00:00.000Z',
+        },
+        '2026-12-01T10:00:00.000Z',
+        '2026-12-23T16:15:48-03:00',
+      ),
+    ).toBe(false);
   });
 });

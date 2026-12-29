@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.59 (NSSM + SQLite WAL + LAN :8765 + unpdf nativo) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.60 (NSSM + SQLite WAL + LAN :8765 + unpdf nativo) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -123,6 +123,42 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-29-reentrada-validade-webri-v2660',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'OTA v2.6.60 — Regra de Validade de Reentrada no WEBRI (DtExpiraReentrada) na Fila, Dossiê e Contraditório',
+    implementedAt: '2026-12-29',
+    connectorVersion: 'v2.6.60',
+    summarySimple:
+      'Corrigimos a regra que marcava erroneamente como "EXPIRADO" as prenotações que reentraram no cartório dentro do prazo (como a 651331 e outras 8 análogas). Quando um título reentra no WebRI, a data original de expiração fica congelada e passa a valer a Data Expira Reentrada (ex.: 05/01/2027). Agora o FIORIX considera a maior data entre Expira Prenotação e Expira Reentrada em todas as telas, devolve automaticamente esses títulos à fila aberta, protege a prioridade de contraditório nas matrículas e exibe o selo azul "Reentrada em ..." com a Previsão oficial no cabeçalho do Dossiê.',
+    problemBefore:
+      'As consultas somente leitura do fiorix-connector e do FIORIX verificavam apenas rec.DtExpiraPrn e ignoravam rec.DtExpiraReentrada. Isso gerava banner vermelho falso de "EXPIRADO" no dossiê da prenotação 651331 (reentrada em 23/12/2026, válida até 05/01/2027), ocultava 9 prenotações válidas por reentrada da fila padrão e podia omitir protocolos anteriores válidos do contraditório de matrículas (LRP arts. 186 e 191).',
+    solutionApplied:
+      '1) No fiorix-connector v2.6.60 (100% Read-Only, WITH (NOLOCK), LOCK_TIMEOUT 2000, zero novos GRANTs): exportada resolverDataExpiraEfetivaWebri(DtExpiraPrn, DtExpiraReentrada) em webri-contraditorio-readonly.ts, atualizada classifySituacao (reentradaVigente impede EXPIRADO), Query 4 (contraditório de matrículas), consultarSituacaoLoteWebriReadOnly (inclui DtExpiraReentrada, DataUltimaReentrada e DtPrevisaoEntrega), webri-contingencia-readonly.ts e pesquisa-registral-readonly.ts. 2) No FIORIX: criada isReentradaAbertaAposDossie em dossie-workspace.ts para reabrir na fila/IA/Agente Noturno dossiês DEVOLVIDO_NOTA com reentrada aberta posterior no WebRI; atualizados fila-sort.ts, fila/route.ts, pre-analise-engine.ts, pre-analise-server.ts, agente-noturno-engine.ts, agente-noturno-server.ts e MesaQualificacaoClient.tsx (Previsão oficial WebRI + selo azul "Reentrada em ..."). 3) Publicada release OTA v2.6.60 validada por SHA-256 (bundle único sem chunks).',
+    metricBefore:
+      '9 prenotações válidas por reentrada (ex.: 651331, 651508, 651396, 651325, 651307, 651261, 651228, 651217, 651204) classificadas incorretamente como EXPIRADO · Contraditório de matrículas e modo contingência ignoravam DtExpiraReentrada',
+    metricAfter:
+      '100% das prenotações com DtExpiraReentrada >= hoje reconhecidas como ABERTO (ex.: 651331 válida até 05/01/2027) · Zero falsos alertas EXPIRADO · Contraditório LRP arts. 186/191 e Agente Noturno atualizados · OTA v2.6.60 (8.495 KB / 1.779 KB gzip · US$ 0,00/mês)',
+    impactBadge: 'OTA v2.6.60 · 9 Reentradas Corrigidas · Contraditório LRP · US$ 0,00/mês',
+    technicalDetails:
+      'Regra canônica: dtExpiraEfetiva = max(DtExpiraPrn, DtExpiraReentrada). Só classifica como EXPIRADO quando não há reentrada vigente (DtExpiraReentrada < hojeBrt ou nula) E (FlagExpiraPrn = S ou dtExpiraEfetiva < hojeBrt com NuncaExpira = 0). Dossiês assumidos ou com nota/homologação humana permanecem protegidos por podePrepararDossieAutomaticamente. Release OTA v2.6.60: index.js 8.495 KB (1.779 KB gzip), SHA-256 1a94e457474f2fb8dcf3f4e60fa80d9b988fac0ff7e15e3544f445324aad25e8.',
+    commandsSnippet: `-- Critério unificado aplicado nas queries Read-Only do SRVSQL\\WEBRI (Query 4, Contingência e Pesquisa):
+AND (
+  rec.DtExpiraPrn IS NULL
+  OR rec.DtExpiraPrn >= CAST(GETDATE() AS date)
+  OR (rec.DtExpiraReentrada IS NOT NULL AND rec.DtExpiraReentrada >= CAST(GETDATE() AS date))
+  OR ISNULL(tp.NuncaExpira, 0) = 1
+)
+-- Release OTA: fiorix-connector v2.6.60 (SHA-256: 1a94e457474f2fb8dcf3f4e60fa80d9b988fac0ff7e15e3544f445324aad25e8)`,
+    rollbackPlan:
+      'Reverter target_version para v2.6.59 em /sistema/operacoes e reverter o commit correspondente no repositório fiorix. Nenhuma escrita SQL, migration ou alteração de GRANT foi executada.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-29T18:55:00.000Z',
+  },
   {
     id: 'imp-2026-12-28-srvfiles-pre-qualificacao-background',
     source: 'OFICIAL_CODIGO',

@@ -264,6 +264,7 @@ export interface QualificacaoWebriResumoFilaDTO {
   enviarCustasArisp: boolean;
   dtExpiraPrn: string | null;
   dtExpiraReentrada?: string | null;
+  dataUltimaReentrada?: string | null;
   dtPrevisaoEntrega?: string | null;
   dtDevolucao: string | null;
   dataUltimoRegistro: string | null;
@@ -408,6 +409,7 @@ export interface QualificacaoContraditorioWebriConcorrenteDTO {
   dtRecep: string | null;
   dtPrenotacao: string | null;
   dtExpiraPrn: string | null;
+  dtExpiraReentrada?: string | null;
   dtRetirada: string | null;
   dtDevolucao: string | null;
   dataUltimoRegistro: string | null;

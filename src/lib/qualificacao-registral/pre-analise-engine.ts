@@ -26,6 +26,7 @@ import {
   CHECKLIST_REGISTRAL_PADRAO,
   FATORES_EXIGENCIA_META,
   SITUACOES_WEBRI_FINALIZADAS_SEM_IA,
+  isReentradaAbertaAposDossie,
   type ChecklistItemQualificacao,
   type ChecklistStatus,
   type ExigenciaNotaDTO,
@@ -3281,6 +3282,7 @@ export function classificarFiltroPreQualificacao(
 export function isPreQualificacaoDesatualizada(
   resumo: PreQualificacaoFilaResumoDTO | null | undefined,
   roboAtualizadoEmAtual: string | null | undefined,
+  dataUltimaReentrada?: string | null,
 ): boolean {
   if (!resumo) return false;
   if (
@@ -3288,6 +3290,13 @@ export function isPreQualificacaoDesatualizada(
     resumo.motorVersao < PRE_ANALISE_MOTOR_VERSAO
   ) {
     return true;
+  }
+  if (dataUltimaReentrada) {
+    const reentradaMs = Date.parse(dataUltimaReentrada);
+    const geradoMs = resumo.geradoEm ? Date.parse(resumo.geradoEm) : Number.NaN;
+    if (Number.isFinite(reentradaMs) && (!Number.isFinite(geradoMs) || reentradaMs > geradoMs)) {
+      return true;
+    }
   }
   if (!roboAtualizadoEmAtual) return false;
   if (!resumo.roboAtualizadoEm) return true;
@@ -3378,7 +3387,12 @@ const FASES_WEBRI_EXCLUIDAS_TRIAGEM = new Set([
 
 export function selecionarCandidatosTriagemLote(params: {
   fila: readonly QualificacaoProcessoFilaDTO[];
-  dossiesPorProcesso: Readonly<Record<number, { statusCanonico?: string | null } | undefined>>;
+  dossiesPorProcesso: Readonly<
+    Record<
+      number,
+      { statusCanonico?: string | null; ultimaAtividadeEm?: string | null } | undefined
+    >
+  >;
   preQualPorProcesso: Readonly<Record<number, PreQualificacaoFilaResumoDTO | undefined>>;
   webriWorkflowPorProtocolo?: Readonly<Record<string, { faseCodigo?: string | null } | undefined>>;
   ocultarCertidoes?: boolean;
@@ -3405,10 +3419,15 @@ export function selecionarCandidatosTriagemLote(params: {
       continue;
     }
 
-    const dossieStatus = String(
-      params.dossiesPorProcesso[item.id]?.statusCanonico || '',
-    ).toUpperCase();
-    if (STATUS_FINAIS_EXCLUIDOS_TRIAGEM.has(dossieStatus)) continue;
+    const dossieRef = params.dossiesPorProcesso[item.id];
+    const dossieStatus = String(dossieRef?.statusCanonico || '').toUpperCase();
+    const reentradaAberta = isReentradaAbertaAposDossie({
+      statusCanonico: dossieRef?.statusCanonico,
+      webriSituacao: item.webriResumo?.situacao,
+      webriDataUltimaReentrada: item.webriResumo?.dataUltimaReentrada,
+      dossieUltimaAtividadeEm: dossieRef?.ultimaAtividadeEm,
+    });
+    if (STATUS_FINAIS_EXCLUIDOS_TRIAGEM.has(dossieStatus) && !reentradaAberta) continue;
 
     const sitWebri = String(item.webriResumo?.situacao || '').trim().toUpperCase();
     const faseWebriResumo = String(item.webriResumo?.faseOperacionalWebri || '').trim().toUpperCase();
@@ -3432,7 +3451,14 @@ export function selecionarCandidatosTriagemLote(params: {
 
     if (!params.reprocessarTodos) {
       const existente = params.preQualPorProcesso[item.id];
-      if (existente && !isPreQualificacaoDesatualizada(existente, item.roboAtualizadoEm)) {
+      if (
+        existente &&
+        !isPreQualificacaoDesatualizada(
+          existente,
+          item.roboAtualizadoEm,
+          item.webriResumo?.dataUltimaReentrada,
+        )
+      ) {
         continue;
       }
     }

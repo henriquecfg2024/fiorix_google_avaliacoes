@@ -257,12 +257,23 @@ export function enriquecerPrazoFilaItem<
   const prevIso = normalizarDataIsoSomenteDia(
     fontes.webriDtPrevisao ?? item.webriResumo?.dtPrevisaoEntrega ?? null,
   );
-  const expiraIso = normalizarDataIsoSomenteDia(
-    fontes.webriDtExpira ??
-      item.webriResumo?.dtExpiraReentrada ??
-      item.webriResumo?.dtExpiraPrn ??
-      null,
+  const expiraReentradaIso = normalizarDataIsoSomenteDia(
+    item.webriResumo?.dtExpiraReentrada ?? null,
   );
+  const expiraPrnIso = normalizarDataIsoSomenteDia(item.webriResumo?.dtExpiraPrn ?? null);
+  const expiraResumoMax =
+    expiraReentradaIso && expiraPrnIso
+      ? expiraReentradaIso > expiraPrnIso
+        ? expiraReentradaIso
+        : expiraPrnIso
+      : expiraReentradaIso ?? expiraPrnIso ?? null;
+  const expiraFontesIso = normalizarDataIsoSomenteDia(fontes.webriDtExpira ?? null);
+  const expiraIso =
+    expiraFontesIso && expiraResumoMax
+      ? expiraFontesIso > expiraResumoMax
+        ? expiraFontesIso
+        : expiraResumoMax
+      : expiraFontesIso ?? expiraResumoMax ?? null;
 
   // 1. Data Previsão oficial do WebRI (prevalece sobre SiplanIA)
   if (prevIso) {
