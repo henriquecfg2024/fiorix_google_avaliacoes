@@ -15,6 +15,7 @@ import {
   type StatusCanonicoQualificacao,
   type TipoAnotacaoQualificacao,
 } from '@/lib/qualificacao-registral/dossie-workspace';
+import { normalizarNaturezaTitulo } from '@/lib/qualificacao-registral/fila-sort';
 
 export const CONCORRENCIA_JANELA_MS = 30 * 60 * 1000;
 export const CONTINGENCIA_PROCESSO_ID_OFFSET = 1_000_000_000;
@@ -243,4 +244,93 @@ export function sanitizeNomeUsuario(user: {
   const e = (user.email || '').trim();
   if (e) return e.slice(0, 140);
   return user.id;
+}
+
+/**
+ * Resolve a Natureza do Título para protocolos com campo em branco no dossiê,
+ * consultando em ordem de confiabilidade:
+ *  1) `public.fiorix_tarefas_dados`
+ *  2) `public.fiorix_metas_dados`
+ *  3) `public.fiorix_bi_data`
+ *  4) `fiorix_ia.ia_pre_qualificacao_fila` (`atosSugeridos[0].descricao`)
+ */
+export async function enriquecerNaturezasEmBrancoPorProtocolo(
+  tenantId: string,
+  protocolosBrutos: readonly string[],
+): Promise<Map<string, string>> {
+  const protoStrs = Array.from(
+    new Set(
+      protocolosBrutos
+        .map((p) => String(p || '').replace(/\D+/g, ''))
+        .filter((p) => p.length > 0),
+    ),
+  );
+  const protoInts = protoStrs
+    .map((p) => Number.parseInt(p, 10))
+    .filter((n) => Number.isInteger(n) && n > 0 && n < 1_000_000_000);
+
+  const out = new Map<string, string>();
+  if (protoStrs.length === 0) return out;
+
+  const [tarefaRows, metasRows, biRows, preQualRows] = await Promise.all([
+    protoInts.length > 0
+      ? prisma
+          .$queryRawUnsafe<Array<{ protocolo: number; natureza: string | null }>>(
+            `SELECT protocolo, natureza
+             FROM public.fiorix_tarefas_dados
+             WHERE tenant_id = $1 AND protocolo = ANY($2::int[]) AND natureza IS NOT NULL
+             ORDER BY id_tarefa DESC`,
+            tenantId,
+            protoInts,
+          )
+          .catch(() => [])
+      : Promise.resolve([]),
+    protoInts.length > 0
+      ? prisma
+          .$queryRawUnsafe<Array<{ protocolo: number; natureza: string | null }>>(
+            `SELECT protocolo, natureza
+             FROM public.fiorix_metas_dados
+             WHERE tenant_id = $1 AND protocolo = ANY($2::int[]) AND natureza IS NOT NULL`,
+            tenantId,
+            protoInts,
+          )
+          .catch(() => [])
+      : Promise.resolve([]),
+    prisma
+      .$queryRawUnsafe<Array<{ protocolo: string; natureza: string | null }>>(
+        `SELECT "Protocolo" AS protocolo, "Natureza" AS natureza
+         FROM public.fiorix_bi_data
+         WHERE tenant_id = $1 AND "Protocolo" = ANY($2::text[]) AND "Natureza" IS NOT NULL
+         ORDER BY "DtAndamento" DESC NULLS LAST`,
+        tenantId,
+        protoStrs,
+      )
+      .catch(() => []),
+    prisma
+      .$queryRawUnsafe<Array<{ protocolo: string; natureza: string | null }>>(
+        `SELECT numero_protocolo AS protocolo,
+                resultado_json->'atosSugeridos'->0->>'descricao' AS natureza
+         FROM fiorix_ia.ia_pre_qualificacao_fila
+         WHERE tenant_id = $1 AND numero_protocolo = ANY($2::text[])`,
+        tenantId,
+        protoStrs,
+      )
+      .catch(() => []),
+  ]);
+
+  const registrar = (rows: ReadonlyArray<{ protocolo: string | number; natureza: string | null }>) => {
+    for (const row of rows) {
+      const key = String(row.protocolo ?? '').replace(/\D+/g, '');
+      if (!key || out.has(key)) continue;
+      const nat = normalizarNaturezaTitulo(row.natureza);
+      if (nat) out.set(key, nat);
+    }
+  };
+
+  registrar(tarefaRows);
+  registrar(metasRows);
+  registrar(biRows);
+  registrar(preQualRows);
+
+  return out;
 }

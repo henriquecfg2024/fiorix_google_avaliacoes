@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { sanitizeNomeUsuario } from '@/lib/qualificacao-registral/dossie-server';
+import {
+  enriquecerNaturezasEmBrancoPorProtocolo,
+  sanitizeNomeUsuario,
+} from '@/lib/qualificacao-registral/dossie-server';
+import {
+  normalizarNaturezaTitulo,
+  resolverNaturezaTituloFila,
+} from '@/lib/qualificacao-registral/fila-sort';
 import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
@@ -111,6 +118,48 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
+    const protocolosSemNatureza = new Set<string>();
+    const registrarSeVazio = (proto: string, nat: string | null | undefined) => {
+      if (!normalizarNaturezaTitulo(nat)) {
+        const key = String(proto || '').replace(/\D+/g, '');
+        if (key) protocolosSemNatureza.add(key);
+      }
+    };
+    for (const a of anotacoesRows) registrarSeVazio(a.dossie.numeroProtocolo, a.dossie.naturezaTitulo);
+    for (const d of dossiesRows) registrarSeVazio(d.numeroProtocolo, d.naturezaTitulo);
+    for (const e of exportacoesRows) registrarSeVazio(e.dossie.numeroProtocolo, e.dossie.naturezaTitulo);
+
+    const naturezasEnriquecidas =
+      protocolosSemNatureza.size > 0
+        ? await enriquecerNaturezasEmBrancoPorProtocolo(
+            ctx.tenantId,
+            Array.from(protocolosSemNatureza),
+          )
+        : new Map<string, string>();
+
+    const resolverNat = (proto: string, natOriginal: string | null | undefined): string | null => {
+      const key = String(proto || '').replace(/\D+/g, '');
+      return resolverNaturezaTituloFila(
+        natOriginal ?? null,
+        key ? naturezasEnriquecidas.get(key) ?? null : null,
+      );
+    };
+
+    if (naturezasEnriquecidas.size > 0) {
+      void Promise.allSettled(
+        Array.from(naturezasEnriquecidas.entries()).map(([protoKey, nat]) =>
+          prisma.fiorixQualificacaoDossie.updateMany({
+            where: {
+              tenantId: ctx.tenantId,
+              numeroProtocolo: protoKey,
+              OR: [{ naturezaTitulo: null }, { naturezaTitulo: '' }],
+            },
+            data: { naturezaTitulo: nat },
+          }),
+        ),
+      ).catch(() => {});
+    }
+
     const produtividade = agregarProdutividadeEscrevente({
       escrevente: {
         id: ctx.user.id,
@@ -123,7 +172,7 @@ export async function GET(req: NextRequest) {
       anotacoes: anotacoesRows.map((a) => ({
         dossieId: a.dossieId,
         numeroProtocolo: a.dossie.numeroProtocolo,
-        naturezaTitulo: a.dossie.naturezaTitulo ?? null,
+        naturezaTitulo: resolverNat(a.dossie.numeroProtocolo, a.dossie.naturezaTitulo),
         matriculas: parseMatriculas(a.dossie.matriculasJson),
         statusCanonico: a.dossie.statusCanonico,
         tipoAnotacao: a.tipoAnotacao,
@@ -133,7 +182,7 @@ export async function GET(req: NextRequest) {
       dossies: dossiesRows.map((d) => ({
         id: d.id,
         numeroProtocolo: d.numeroProtocolo,
-        naturezaTitulo: d.naturezaTitulo ?? null,
+        naturezaTitulo: resolverNat(d.numeroProtocolo, d.naturezaTitulo),
         matriculas: parseMatriculas(d.matriculasJson),
         statusCanonico: d.statusCanonico,
         qualificadorAtualId: d.qualificadorAtualId ?? null,
@@ -144,7 +193,7 @@ export async function GET(req: NextRequest) {
       exportacoes: exportacoesRows.map((e) => ({
         dossieId: e.dossieId,
         numeroProtocolo: e.dossie.numeroProtocolo,
-        naturezaTitulo: e.dossie.naturezaTitulo ?? null,
+        naturezaTitulo: resolverNat(e.dossie.numeroProtocolo, e.dossie.naturezaTitulo),
         matriculas: parseMatriculas(e.dossie.matriculasJson),
         statusCanonico: e.dossie.statusCanonico,
         tipoDocumento: e.tipoDocumento,
