@@ -45,11 +45,11 @@
     "next": "14.2.35",
     "next-auth": "^5.0.0-beta.32",
     "next-themes": "^0.4.6",
-    "nodemailer": "^8.0.11",
+    "nodemailer": "^11.4.1",
     "otplib": "^13.5.0",
     "papaparse": "^5.5.4",
     "pdf-lib": "^1.17.1",
-    "postal-mime": "^3.0.0",
+    "postal-mime": "^4.3.1",
     "postcss": "^8.5.26",
     "qrcode": "^1.5.4",
     "react": "^18",
@@ -57,7 +57,6 @@
     "react-dom": "^18",
     "react-dropzone": "^20.1.1",
     "recharts": "^3.8.0",
-    "shadcn": "^4.16.2",
     "sonner": "^2.0.7",
     "sql.js": "^1.17.0",
     "tailwind-merge": "^3.6.0",
@@ -83,9 +82,13 @@
     "eslint": "^8",
     "eslint-config-next": "14.2.35",
     "prisma": "5.22.0",
+    "shadcn": "^4.16.2",
     "typescript": "^5",
     "vitest": "^4.1.11",
     "vitest-mock-extended": "^5.1.1"
+  },
+  "overrides": {
+    "nodemailer": "$nodemailer"
   },
   "browserslist": [
     "Chrome >= 95",
