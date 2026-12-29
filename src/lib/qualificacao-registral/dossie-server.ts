@@ -151,6 +151,7 @@ export function serializeDossieCompleto(
       ? row.contraditorioConfirmadoEm.toISOString()
       : null,
     gateDecisao: row.gateDecisao ?? null,
+    gateUsuarioId: row.gateUsuarioId ?? null,
     gateUsuarioNome: row.gateUsuarioNome ?? null,
     gatePapelRegistral: row.gatePapelRegistral ?? null,
     gateHashMinutaAprovada: row.gateHashMinutaAprovada ?? null,
@@ -172,6 +173,8 @@ export function serializeDossieResumoFila(
     ultimaAtividadeEm: row.ultimaAtividadeEm.toISOString(),
     contraditorioAoVivoConfirmado: row.contraditorioAoVivoConfirmado,
     gateDecisao: row.gateDecisao ?? null,
+    gateUsuarioId: row.gateUsuarioId ?? null,
+    gateUsuarioNome: row.gateUsuarioNome ?? null,
     qtdExigencias: exigencias.length,
   };
 }

@@ -15,10 +15,12 @@ import {
 } from '@/lib/qualificacao-registral/dossie-server';
 import {
   STATUS_PERMITIDOS_DESISTENCIA,
+  STATUS_PERMITIDOS_ESTORNO_CONFERIDO,
   criarChecklistPadrao,
   normalizarChecklist,
   normalizarExigencias,
   podeDesistirConferenciaDossie,
+  podeEstornarConferidoDossie,
   type StatusCanonicoQualificacao,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import { mesclarChecklistSugeridoSeguro } from '@/lib/qualificacao-registral/dossie-automacao';
@@ -68,8 +70,10 @@ const initSchema = z.object({
 
 const patchSchema = z.object({
   recepcaoProcessoId: z.number().int().positive(),
-  acao: z.enum(['DESISTIR_CONFERENCIA']).optional(),
+  acao: z.enum(['DESISTIR_CONFERENCIA', 'ESTORNAR_CONFERIDO']).optional(),
   motivoDesistencia: z.string().trim().max(500).optional(),
+  motivoEstorno: z.string().trim().max(500).optional(),
+  destinoEstorno: z.enum(['EM_QUALIFICACAO', 'AGUARDANDO_QUALIFICACAO']).optional(),
   statusCanonico: z
     .enum([
       'EM_QUALIFICACAO',
@@ -450,6 +454,123 @@ export async function PATCH(req: Request) {
         dossie: serializeDossieCompleto(updatedDesistencia),
         anotacoes: updatedDesistencia.anotacoes.map(serializeAnotacao),
         exportacoes: updatedDesistencia.exportacoes.map(serializeExportacao),
+        outroQualificadorAtivo: false,
+        avisoConcorrencia: null,
+      });
+    }
+
+    if (data.acao === 'ESTORNAR_CONFERIDO') {
+      const check = podeEstornarConferidoDossie({
+        statusCanonico: existing.statusCanonico,
+        qualificadorAtualId: existing.qualificadorAtualId,
+        gateUsuarioId: existing.gateUsuarioId,
+        usuarioAtualId: ctx.user.id,
+        papelSistema: ctx.papelSistema,
+        papelRegistral: ctx.papelRegistral,
+        canHomologarGate: ctx.canHomologarGate,
+      });
+
+      if (!check.permitido) {
+        const statusBloqueado = !STATUS_PERMITIDOS_ESTORNO_CONFERIDO.includes(
+          String(existing.statusCanonico || '').toUpperCase() as StatusCanonicoQualificacao,
+        );
+        return NextResponse.json(
+          { ok: false, error: check.motivoBloqueio || 'Operação não permitida.' },
+          { status: statusBloqueado ? 409 : 403 },
+        );
+      }
+
+      const novoStatus: StatusCanonicoQualificacao =
+        data.destinoEstorno === 'AGUARDANDO_QUALIFICACAO'
+          ? 'AGUARDANDO_QUALIFICACAO'
+          : 'EM_QUALIFICACAO';
+      const motivoLimpo = data.motivoEstorno?.trim() || '';
+      const statusAnterior = String(existing.statusCanonico || '').toUpperCase();
+      const partesTexto = [
+        `Status Conferido (${statusAnterior}) do protocolo #${existing.numeroProtocolo} estornado por ${userNome} (${ctx.papelRegistral}).`,
+      ];
+      if (existing.gateUsuarioNome) {
+        partesTexto.push(
+          `Aprovação anterior registrada por ${existing.gateUsuarioNome}${existing.gatePapelRegistral ? ` (${existing.gatePapelRegistral})` : ''}.`,
+        );
+      }
+      if (existing.gateHashMinutaAprovada) {
+        partesTexto.push(
+          `Hash SHA-256 da minuta anterior: ${existing.gateHashMinutaAprovada.slice(0, 16)}….`,
+        );
+      }
+      if (motivoLimpo) {
+        partesTexto.push(`Motivo informado: ${motivoLimpo}.`);
+      }
+      partesTexto.push(
+        novoStatus === 'AGUARDANDO_QUALIFICACAO'
+          ? 'Protocolo devolvido para a fila em aberto.'
+          : 'Protocolo reaberto em qualificação para nova análise.',
+      );
+      partesTexto.push(
+        'Confirmação anterior do contraditório ao vivo foi zerada para nova verificação antes de nova homologação.',
+      );
+      const textoEstorno = partesTexto.join(' ');
+
+      const updatedEstorno = await prisma.$transaction(async (tx) => {
+        await tx.fiorixQualificacaoDossie.update({
+          where: { id: existing.id },
+          data: {
+            statusCanonico: novoStatus,
+            qualificadorAtualId:
+              novoStatus === 'AGUARDANDO_QUALIFICACAO' ? null : ctx.user.id,
+            qualificadorAtualNome:
+              novoStatus === 'AGUARDANDO_QUALIFICACAO' ? null : userNome,
+            gateDecisao: null,
+            gateUsuarioId: null,
+            gateUsuarioNome: null,
+            gatePapelRegistral: null,
+            gateHashMinutaAprovada: null,
+            gateJustificativa: null,
+            gateDecididoEm: null,
+            contraditorioAoVivoConfirmado: false,
+            contraditorioConfirmadoPorId: null,
+            contraditorioConfirmadoPorNome: null,
+            contraditorioConfirmadoEm: null,
+            ultimaAtividadeEm: now,
+          },
+        });
+
+        await tx.fiorixQualificacaoAnotacao.create({
+          data: {
+            tenantId: ctx.tenantId,
+            dossieId: existing.id,
+            usuarioId: ctx.user.id,
+            usuarioNome: userNome,
+            papelRegistral: ctx.papelRegistral,
+            etapaDocumento: 'Estorno de Conferência',
+            tipoAnotacao: 'ESTORNO',
+            texto: textoEstorno,
+            hashEventoSha256: buildEventHash({
+              tenantId: ctx.tenantId,
+              dossieId: existing.id,
+              usuarioId: ctx.user.id,
+              tipoAnotacao: 'ESTORNO',
+              texto: textoEstorno,
+              timestampIso: now.toISOString(),
+            }),
+          },
+        });
+
+        return tx.fiorixQualificacaoDossie.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: {
+            anotacoes: { orderBy: { createdAt: 'asc' }, take: 200 },
+            exportacoes: { orderBy: { createdAt: 'desc' }, take: 30 },
+          },
+        });
+      });
+
+      return NextResponse.json({
+        ok: true,
+        dossie: serializeDossieCompleto(updatedEstorno),
+        anotacoes: updatedEstorno.anotacoes.map(serializeAnotacao),
+        exportacoes: updatedEstorno.exportacoes.map(serializeExportacao),
         outroQualificadorAtivo: false,
         avisoConcorrencia: null,
       });

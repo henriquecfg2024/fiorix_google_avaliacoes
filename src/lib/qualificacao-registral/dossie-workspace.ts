@@ -28,6 +28,11 @@ export const STATUS_PERMITIDOS_DESISTENCIA: readonly StatusCanonicoQualificacao[
   'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
 ] as const;
 
+export const STATUS_PERMITIDOS_ESTORNO_CONFERIDO: readonly StatusCanonicoQualificacao[] = [
+  'HOMOLOGADO_PARA_WEBRI',
+  'CONCLUIDO_WEBRI',
+] as const;
+
 export const STATUS_EDITAVEIS_SEM_GATE: readonly StatusCanonicoQualificacao[] = [
   'EM_QUALIFICACAO',
   'PENDENTE_CONFERENCIA_VISUAL',
@@ -164,6 +169,7 @@ export interface ExigenciaNotaDTO {
 export type TipoAnotacaoQualificacao =
   | 'ABERTURA'
   | 'DESISTENCIA'
+  | 'ESTORNO'
   | 'CONFERENCIA'
   | 'DUVIDA'
   | 'EXIGENCIA'
@@ -183,6 +189,11 @@ export const TIPO_ANOTACAO_META: Record<
   },
   DESISTENCIA: {
     label: 'Desistência',
+    badgeClass:
+      'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+  },
+  ESTORNO: {
+    label: 'Estorno',
     badgeClass:
       'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
   },
@@ -232,6 +243,8 @@ export interface DossieFiorixResumoFilaDTO {
   ultimaAtividadeEm: string;
   contraditorioAoVivoConfirmado: boolean;
   gateDecisao: string | null;
+  gateUsuarioId?: string | null;
+  gateUsuarioNome?: string | null;
   qtdExigencias: number;
 }
 
@@ -257,6 +270,7 @@ export interface DossieFiorixCompletoDTO {
   contraditorioConfirmadoPorNome: string | null;
   contraditorioConfirmadoEm: string | null;
   gateDecisao: string | null;
+  gateUsuarioId?: string | null;
   gateUsuarioNome: string | null;
   gatePapelRegistral: string | null;
   gateHashMinutaAprovada: string | null;
@@ -515,6 +529,77 @@ export function podeDesistirConferenciaDossie(params: {
     motivoBloqueio:
       'Apenas o colaborador responsável por esta conferência (ou Oficial/Substituto/Admin) pode devolvê-la à fila.',
     ehLiberacaoGerencial: false,
+  };
+}
+
+export const MOTIVOS_ESTORNO_CONFERIDO_SUGERIDOS: readonly string[] = [
+  'Homologado por engano',
+  'Ajuste necessário na minuta/ato',
+  'Alteração ou reentrada do título',
+  'Emissão de Nota Devolutiva',
+] as const;
+
+export function podeEstornarConferidoDossie(params: {
+  statusCanonico: string | null | undefined;
+  qualificadorAtualId?: string | null | undefined;
+  gateUsuarioId?: string | null | undefined;
+  usuarioAtualId: string | null | undefined;
+  papelSistema: string | null | undefined;
+  papelRegistral?: string | null | undefined;
+  canHomologarGate?: boolean | null | undefined;
+}): {
+  permitido: boolean;
+  motivoBloqueio: string | null;
+  ehEstornoGerencial: boolean;
+} {
+  const status = String(params.statusCanonico || '').trim().toUpperCase();
+  if (
+    !STATUS_PERMITIDOS_ESTORNO_CONFERIDO.includes(
+      status as StatusCanonicoQualificacao,
+    )
+  ) {
+    return {
+      permitido: false,
+      motivoBloqueio:
+        'Apenas protocolos com status Conferido/Homologado podem ser estornados.',
+      ehEstornoGerencial: false,
+    };
+  }
+
+  const userId = (params.usuarioAtualId || '').trim();
+  const gateId = (params.gateUsuarioId || '').trim();
+  const qualifId = (params.qualificadorAtualId || '').trim();
+
+  if (
+    userId &&
+    ((gateId && gateId === userId) || (!gateId && qualifId && qualifId === userId))
+  ) {
+    return {
+      permitido: true,
+      motivoBloqueio: null,
+      ehEstornoGerencial: false,
+    };
+  }
+
+  const papelSys = String(params.papelSistema || '').trim().toUpperCase();
+  const papelReg = String(params.papelRegistral || '').trim().toUpperCase();
+  if (
+    PAPEIS_SISTEMA_LIBERACAO_GERENCIAL.has(papelSys) ||
+    PAPEIS_REGISTRAIS_LIBERACAO_GERENCIAL.has(papelReg) ||
+    Boolean(params.canHomologarGate)
+  ) {
+    return {
+      permitido: true,
+      motivoBloqueio: null,
+      ehEstornoGerencial: true,
+    };
+  }
+
+  return {
+    permitido: false,
+    motivoBloqueio:
+      'Apenas o responsável pela homologação ou usuário com outorga/perfil gerencial pode estornar o status Conferido.',
+    ehEstornoGerencial: false,
   };
 }
 

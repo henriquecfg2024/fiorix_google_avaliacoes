@@ -37,6 +37,7 @@ import {
   normalizarChecklist,
   normalizarExigencias,
   podeDesistirConferenciaDossie,
+  podeEstornarConferidoDossie,
   statusCanonicoMeta,
   statusSeloCorClasses,
 } from '@/lib/qualificacao-registral/dossie-workspace';
@@ -1747,6 +1748,102 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(mesaSrc).toContain('Assumir conferência');
     const modalSlice = mesaSrc.slice(mesaSrc.indexOf('modal-desistencia-titulo'));
     expect(modalSlice).not.toMatch(/\b(WORM|Gate|append-only)\b/i);
+  });
+
+  it('Estornar Conferido — valida RBAC, status permitidos e trilha de auditoria sem delete', () => {
+    // Aprovador pode estornar próprio HOMOLOGADO_PARA_WEBRI ou CONCLUIDO_WEBRI
+    for (const status of ['HOMOLOGADO_PARA_WEBRI', 'CONCLUIDO_WEBRI'] as const) {
+      expect(
+        podeEstornarConferidoDossie({
+          statusCanonico: status,
+          qualificadorAtualId: 'user-1',
+          gateUsuarioId: 'user-1',
+          usuarioAtualId: 'user-1',
+          papelSistema: 'COLABORADOR',
+          papelRegistral: 'AUXILIAR',
+          canHomologarGate: false,
+        }),
+      ).toEqual({
+        permitido: true,
+        motivoBloqueio: null,
+        ehEstornoGerencial: false,
+      });
+    }
+
+    // Perfil gerencial / outorga pode estornar aprovação de outro usuário
+    for (const overrides of [
+      { papelSistema: 'MASTER', papelRegistral: 'AUXILIAR', canHomologarGate: false },
+      { papelSistema: 'ADMIN', papelRegistral: 'AUXILIAR', canHomologarGate: false },
+      { papelSistema: 'COLABORADOR', papelRegistral: 'OFICIAL_SUBSTITUTO', canHomologarGate: false },
+      { papelSistema: 'COLABORADOR', papelRegistral: 'ESCREVENTE_AUTORIZADO', canHomologarGate: true },
+    ]) {
+      expect(
+        podeEstornarConferidoDossie({
+          statusCanonico: 'HOMOLOGADO_PARA_WEBRI',
+          qualificadorAtualId: 'user-1',
+          gateUsuarioId: 'user-1',
+          usuarioAtualId: 'user-2',
+          ...overrides,
+        }),
+      ).toEqual({
+        permitido: true,
+        motivoBloqueio: null,
+        ehEstornoGerencial: true,
+      });
+    }
+
+    // Usuário comum sem outorga não pode estornar aprovação de terceiro
+    const bloqueioTerceiro = podeEstornarConferidoDossie({
+      statusCanonico: 'HOMOLOGADO_PARA_WEBRI',
+      qualificadorAtualId: 'user-1',
+      gateUsuarioId: 'user-1',
+      usuarioAtualId: 'user-2',
+      papelSistema: 'COLABORADOR',
+      papelRegistral: 'AUXILIAR',
+      canHomologarGate: false,
+    });
+    expect(bloqueioTerceiro.permitido).toBe(false);
+    expect(bloqueioTerceiro.ehEstornoGerencial).toBe(false);
+    expect(bloqueioTerceiro.motivoBloqueio).toBeTruthy();
+
+    // Status não conferidos são bloqueados mesmo para MASTER/OFICIAL
+    for (const status of [
+      'AGUARDANDO_QUALIFICACAO',
+      'EM_QUALIFICACAO',
+      'PENDENTE_CONFERENCIA_VISUAL',
+      'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
+      'DEVOLVIDO_NOTA',
+    ] as const) {
+      expect(
+        podeEstornarConferidoDossie({
+          statusCanonico: status,
+          qualificadorAtualId: 'user-1',
+          gateUsuarioId: 'user-1',
+          usuarioAtualId: 'user-1',
+          papelSistema: 'MASTER',
+          papelRegistral: 'OFICIAL',
+          canHomologarGate: true,
+        }).permitido,
+      ).toBe(false);
+    }
+
+    expect(TIPO_ANOTACAO_META.ESTORNO.label).toBe('Estorno');
+
+    const routeSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/app/api/qualificacao-registral/dossie-fiorix/route.ts'),
+      'utf8',
+    );
+    expect(routeSrc).toContain('ESTORNAR_CONFERIDO');
+    expect(routeSrc).toContain("tipoAnotacao: 'ESTORNO'");
+    expect(routeSrc).not.toMatch(/\.delete\s*\(/);
+
+    const mesaSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
+      'utf8',
+    );
+    expect(mesaSrc).toContain('modal-estorno-titulo');
+    expect(mesaSrc).toContain('Confirmar estorno');
+    expect(mesaSrc).toContain('Estornar Conferido');
   });
 
   it('Base Jurídica IA — indexa trechos A_VALIDAR e avalia prontidão sobre trechos ativos', () => {
