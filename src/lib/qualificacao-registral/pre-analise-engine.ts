@@ -3130,7 +3130,7 @@ export function preQualificacaoVereditoMeta(
       };
     case 'BLOQUEIO_PRIORIDADE_OU_ONUS':
       return {
-        shortLabel: 'Pendências',
+        shortLabel: 'Pré-Exigência',
         badgeClass:
           'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200',
         dotClass: 'bg-amber-500',

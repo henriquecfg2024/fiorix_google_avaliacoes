@@ -3155,11 +3155,14 @@ export function MesaQualificacaoClient({
       if (filtroPreQual !== 'todos') {
         const pq = preQualPorProcesso[item.id];
         const vereditoEfetivo = resolverVereditoEfetivoFila(pq, item);
-        if (
-          classificarFiltroPreQualificacao(
-            pq && vereditoEfetivo ? { ...pq, veredito: vereditoEfetivo } : pq,
-          ) !== filtroPreQual
-        ) {
+        const bucketPq = classificarFiltroPreQualificacao(
+          pq && vereditoEfetivo ? { ...pq, veredito: vereditoEfetivo } : pq,
+        );
+        const matchPq =
+          filtroPreQual === 'pre_exigencia'
+            ? bucketPq === 'pre_exigencia' || bucketPq === 'bloqueio'
+            : bucketPq === filtroPreQual;
+        if (!matchPq) {
           return false;
         }
       }
@@ -3616,9 +3619,8 @@ export function MesaQualificacaoClient({
                     <option value="todos">Pré-Análise: Todas</option>
                     <option value="pre_apto">Pré-Apto ({preQualStats.pre_apto})</option>
                     <option value="pre_exigencia">
-                      Pré-Exigência ({preQualStats.pre_exigencia})
+                      Pré-Exigência ({preQualStats.pre_exigencia + preQualStats.bloqueio})
                     </option>
-                    <option value="bloqueio">Pendências ({preQualStats.bloqueio})</option>
                     <option value="conf_visual">Conf. Visual ({preQualStats.conf_visual})</option>
                     <option value="nao_analisado">
                       Sem pré-análise ({preQualStats.nao_analisado})
@@ -3813,7 +3815,7 @@ export function MesaQualificacaoClient({
                     Esta aba exibe apenas títulos validados definitivamente em{' '}
                     <strong>Aprovar para WebRI</strong>. As análises automáticas ficam na aba{' '}
                     <strong>Todos</strong> com o selo <strong>Pré-Apto</strong>,{' '}
-                    <strong>Pré-Exigência</strong>, <strong>Pendências</strong> ou{' '}
+                    <strong>Pré-Exigência</strong> ou{' '}
                     <strong>Conf. Visual</strong>.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -4028,7 +4030,9 @@ export function MesaQualificacaoClient({
                                           <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
                                           <span>
                                             {pqMeta.shortLabel}
-                                            {vereditoEfetivoLinha === 'EXIGENCIAS_DETECTADAS' && pqLinha.exigencias > 0
+                                            {(vereditoEfetivoLinha === 'EXIGENCIAS_DETECTADAS' ||
+                                              vereditoEfetivoLinha === 'BLOQUEIO_PRIORIDADE_OU_ONUS') &&
+                                            pqLinha.exigencias > 0
                                               ? ` · ${pqLinha.exigencias}`
                                               : vereditoEfetivoLinha === 'APTO_PARA_REVISAO'
                                                 ? ` · ${pqLinha.coberturaPct}%`
@@ -6155,7 +6159,7 @@ export function MesaQualificacaoClient({
                                   </span>
                                 </div>
                                 <p className="text-[10.5px] leading-snug opacity-90">
-                                  Na fila este protocolo aparece como <strong>Pendências</strong> para sua conferência técnica. Verifique na matrícula (.KEN) e no WebRI se há impedimento efetivo ao registro ou se trata de prioridade/exigência sanável.
+                                  Na fila este protocolo aparece em <strong>Pré-Exigência</strong> para sua conferência técnica. Verifique na matrícula (.KEN) e no WebRI se há impedimento efetivo ao registro ou se trata de prioridade/exigência sanável.
                                 </p>
                                 {itensUnicos.length > 0 && (
                                   <ul className="list-disc space-y-0.5 pl-4 text-[10.5px] font-medium leading-snug">
