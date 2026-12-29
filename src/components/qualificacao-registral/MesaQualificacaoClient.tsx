@@ -3906,30 +3906,12 @@ export function MesaQualificacaoClient({
                             )}
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
-                            <div className="flex flex-col leading-tight">
-                              <span
-                                title={formatarTooltipPrazoFila(item)}
-                                className="font-mono text-xs font-medium tabular-nums text-slate-800 dark:text-slate-200"
-                              >
-                                {formatDateBr(item.dataLimiteValidade)}
-                                {item.prazoEstimado && (
-                                  <span className="ml-1 font-sans text-[10px] font-medium text-slate-400 dark:text-slate-500">
-                                    est.
-                                  </span>
-                                )}
-                              </span>
-                              {item.prazoExpiraWebri &&
-                              formatDateBr(item.prazoExpiraWebri) !==
-                                formatDateBr(item.dataLimiteValidade) ? (
-                                <span className="font-mono text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
-                                  Exp. {formatDateBr(item.prazoExpiraWebri)}
-                                </span>
-                              ) : item.prazoOrigem === 'WEBRI_EXPIRA' ? (
-                                <span className="font-sans text-[10px] text-slate-400 dark:text-slate-500">
-                                  Expira WebRI
-                                </span>
-                              ) : null}
-                            </div>
+                            <span
+                              title={formatarTooltipPrazoFila(item)}
+                              className="font-mono text-xs font-medium tabular-nums text-slate-800 dark:text-slate-200"
+                            >
+                              {formatDateBr(item.prazoPrevisaoWebri ?? item.dataLimiteValidade)}
+                            </span>
                           </td>
                           <td className="px-3.5 py-2.5 text-right align-middle">
                             <div className="inline-flex items-center justify-end gap-1.5">
@@ -4047,19 +4029,7 @@ export function MesaQualificacaoClient({
                           title={formatarTooltipPrazoFila(item)}
                           className="font-mono tabular-nums"
                         >
-                          Prazo: {formatDateBr(item.dataLimiteValidade)}
-                          {item.prazoEstimado && (
-                            <span className="ml-1 font-sans text-[10px] text-slate-400 dark:text-slate-500">
-                              est.
-                            </span>
-                          )}
-                          {item.prazoExpiraWebri &&
-                            formatDateBr(item.prazoExpiraWebri) !==
-                              formatDateBr(item.dataLimiteValidade) && (
-                              <span className="ml-1 text-[10px] text-slate-400 dark:text-slate-500">
-                                · Exp. {formatDateBr(item.prazoExpiraWebri)}
-                              </span>
-                            )}
+                          Prazo: {formatDateBr(item.prazoPrevisaoWebri ?? item.dataLimiteValidade)}
                         </span>
                       </div>
                     </div>
