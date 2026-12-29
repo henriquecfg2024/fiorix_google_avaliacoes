@@ -234,7 +234,6 @@ function poloBadgeClasses(polo: PoloParticipacao): string {
 
 const FILA_SORT_COLUMNS: ReadonlyArray<{ key: FilaSortKey; label: string }> = [
   { key: 'protocolo', label: 'Protocolo' },
-  { key: 'matricula', label: 'Matrícula LV2' },
   { key: 'natureza', label: 'Natureza do Título' },
   { key: 'prazo', label: 'Prazo' },
 ];
@@ -3870,30 +3869,6 @@ export function MesaQualificacaoClient({
                             </button>
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
-                            {item.matriculas.length > 0 ? (
-                              <div
-                                className="flex flex-wrap items-center gap-1"
-                                title={item.matriculas.map((m) => `Mat. ${m}`).join(', ')}
-                              >
-                                {item.matriculas.slice(0, 2).map((m) => (
-                                  <span
-                                    key={m}
-                                    className="rounded border border-indigo-200 bg-indigo-50/70 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200"
-                                  >
-                                    Mat. {m}
-                                  </span>
-                                ))}
-                                {item.matriculas.length > 2 && (
-                                  <span className="font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                    +{item.matriculas.length - 2}
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-slate-400 dark:text-slate-500">—</span>
-                            )}
-                          </td>
-                          <td className="px-3.5 py-2.5 align-middle">
                             {item.naturezaDescricao ? (
                               <span
                                 title={item.naturezaDescricao}
@@ -4019,12 +3994,6 @@ export function MesaQualificacaoClient({
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        {item.matriculas.length > 0 && (
-                          <span className="font-mono font-semibold text-indigo-700 dark:text-indigo-300">
-                            Mat. {item.matriculas.slice(0, 2).join(', ')}
-                            {item.matriculas.length > 2 ? ` +${item.matriculas.length - 2}` : ''}
-                          </span>
-                        )}
                         <span
                           title={formatarTooltipPrazoFila(item)}
                           className="font-mono tabular-nums"
