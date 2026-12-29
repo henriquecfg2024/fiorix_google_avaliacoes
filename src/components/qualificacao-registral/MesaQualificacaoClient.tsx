@@ -3160,7 +3160,7 @@ export function MesaQualificacaoClient({
         );
         const matchPq =
           filtroPreQual === 'pre_exigencia'
-            ? bucketPq === 'pre_exigencia' || bucketPq === 'bloqueio'
+            ? bucketPq === 'pre_exigencia' || bucketPq === 'bloqueio' || bucketPq === 'conf_visual'
             : bucketPq === filtroPreQual;
         if (!matchPq) {
           return false;
@@ -3619,9 +3619,12 @@ export function MesaQualificacaoClient({
                     <option value="todos">Pré-Análise: Todas</option>
                     <option value="pre_apto">Pré-Apto ({preQualStats.pre_apto})</option>
                     <option value="pre_exigencia">
-                      Pré-Exigência ({preQualStats.pre_exigencia + preQualStats.bloqueio})
+                      Pré-Exigência (
+                      {preQualStats.pre_exigencia +
+                        preQualStats.bloqueio +
+                        preQualStats.conf_visual}
+                      )
                     </option>
-                    <option value="conf_visual">Conf. Visual ({preQualStats.conf_visual})</option>
                     <option value="nao_analisado">
                       Sem pré-análise ({preQualStats.nao_analisado})
                     </option>
@@ -3814,9 +3817,8 @@ export function MesaQualificacaoClient({
                   <p className="mx-auto max-w-md text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
                     Esta aba exibe apenas títulos validados definitivamente em{' '}
                     <strong>Aprovar para WebRI</strong>. As análises automáticas ficam na aba{' '}
-                    <strong>Todos</strong> com o selo <strong>Pré-Apto</strong>,{' '}
-                    <strong>Pré-Exigência</strong> ou{' '}
-                    <strong>Conf. Visual</strong>.
+                    <strong>Todos</strong> com o selo <strong>Pré-Apto</strong> ou{' '}
+                    <strong>Pré-Exigência</strong>.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <button
@@ -4031,7 +4033,8 @@ export function MesaQualificacaoClient({
                                           <span>
                                             {pqMeta.shortLabel}
                                             {(vereditoEfetivoLinha === 'EXIGENCIAS_DETECTADAS' ||
-                                              vereditoEfetivoLinha === 'BLOQUEIO_PRIORIDADE_OU_ONUS') &&
+                                              vereditoEfetivoLinha === 'BLOQUEIO_PRIORIDADE_OU_ONUS' ||
+                                              vereditoEfetivoLinha === 'PENDENTE_CONFERENCIA_VISUAL') &&
                                             pqLinha.exigencias > 0
                                               ? ` · ${pqLinha.exigencias}`
                                               : vereditoEfetivoLinha === 'APTO_PARA_REVISAO'

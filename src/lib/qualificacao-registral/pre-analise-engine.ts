@@ -3138,10 +3138,10 @@ export function preQualificacaoVereditoMeta(
       };
     case 'PENDENTE_CONFERENCIA_VISUAL':
       return {
-        shortLabel: 'Conf. Visual',
+        shortLabel: 'Pré-Exigência',
         badgeClass:
-          'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300',
-        dotClass: 'bg-orange-500',
+          'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200',
+        dotClass: 'bg-amber-500',
         tooltipBase: 'Exige conferência visual direta do PDF original e da imagem .KEN.',
       };
     case 'EXIGENCIAS_DETECTADAS':
