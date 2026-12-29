@@ -21,14 +21,25 @@ export interface SqlContribuinteFormatado {
 
 export type StatusVisualDiagnosticoVvr =
   | 'OK'
+  | 'SUPRIDO_CONFERIDO'
   | 'INFO_AREA_MAIOR_OU_ISENCAO'
   | 'ATENCAO_CONFERENCIA_MANUAL'
   | 'SEM_REGISTRO';
+
+export interface ContextoDiagnosticoVvr {
+  statusCanonico?: string | null;
+  fiscalChecklistStatus?: string | null;
+  webriSituacao?: string | null;
+}
 
 export interface DiagnosticoVvrProtocoloDTO {
   statusVisual: StatusVisualDiagnosticoVvr;
   temErroVvrRobo: boolean;
   ehAreaMaior: boolean;
+  ehAtoSemIncidenciaItbi: boolean;
+  suprido: boolean;
+  qtdPendenciasErroVvr: number;
+  badgeLabel: string;
   sqls: SqlContribuinteFormatado[];
   docIsencaoItbi: QualificacaoDocumentoDTO | null;
   docGuiaItbi: QualificacaoDocumentoDTO | null;
@@ -37,6 +48,32 @@ export interface DiagnosticoVvrProtocoloDTO {
   tituloCurto: string;
   explicacaoClara: string;
   mensagensBrutasRobo: string[];
+}
+
+const REGEX_ATO_SEM_TRANSMISSAO_ITBI =
+  /(RETIFICAC|RERRATIFICAC|CANCELAMENTO|BAIXA|AVERBAC|CASAMENTO|OBITO|DIVORCIO|SEPARAC|CONSTRUC|DEMOLIC|NUMERAC|CERTIDAO|ALTERACAO DE DENOMINAC|PACT[OA] ANTENUPCIAL)/;
+const REGEX_ATO_COM_TRANSMISSAO_ITBI =
+  /(VENDA|COMPRA|DOACAO|PERMUTA|PARTILHA|ADJUDICAC|ARREMATAC|DACAO|CESSAO DE DIREITOS|INTEGRALIZAC|INCORPORAC)/;
+
+function detectarAtoSemIncidenciaItbi(
+  dossie: QualificacaoDossieDTO,
+  extrato?: ExtratoContraditorioParsed | null,
+): boolean {
+  const texto = [
+    dossie.processo.naturezaDescricao || '',
+    extrato?.negocioPrincipal || '',
+    ...dossie.atos.map((a) => `${a.tipoAto || ''} ${a.sequencia || ''}`),
+  ]
+    .join(' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim();
+  if (!texto) return false;
+  return (
+    REGEX_ATO_SEM_TRANSMISSAO_ITBI.test(texto) &&
+    !REGEX_ATO_COM_TRANSMISSAO_ITBI.test(texto)
+  );
 }
 
 export function formatarSqlSp(raw: string | null | undefined): SqlContribuinteFormatado | null {
@@ -91,6 +128,7 @@ function foldDocName(raw: string | null | undefined): string {
 export function diagnosticarVvrDoProtocolo(
   dossie: QualificacaoDossieDTO,
   extrato?: ExtratoContraditorioParsed | null,
+  contexto?: ContextoDiagnosticoVvr | null,
 ): DiagnosticoVvrProtocoloDTO {
   const seenSql = new Set<string>();
   const sqls: SqlContribuinteFormatado[] = [];
@@ -126,6 +164,7 @@ export function diagnosticarVvrDoProtocolo(
     ),
   ].join(' ');
   const ehAreaMaior = /(?:a|á)rea\s+maior|maior\s+por[cç][aã]o|sql\s+englobad/i.test(textoAreaMaior);
+  const ehAtoSemIncidenciaItbi = detectarAtoSemIncidenciaItbi(dossie, extrato);
 
   let docIsencaoItbi: QualificacaoDocumentoDTO | null = null;
   let docGuiaItbi: QualificacaoDocumentoDTO | null = null;
@@ -141,11 +180,11 @@ export function diagnosticarVvrDoProtocolo(
       docIsencaoItbi = doc;
       continue;
     }
-    if (!docGuiaItbi && /(\bitbi\b|guia.*itbi|damsp.*itbi)/.test(name)) {
+    if (!docGuiaItbi && /((?:^|[^a-z0-9])itbi(?:$|[^a-z0-9])|guia.*itbi|damsp.*itbi)/.test(name)) {
       docGuiaItbi = doc;
       continue;
     }
-    if (!docIptuOuVvr && /(\biptu\b|\bvvr\b|valor.*venal)/.test(name)) {
+    if (!docIptuOuVvr && /((?:^|[^a-z0-9])iptu(?:$|[^a-z0-9])|(?:^|[^a-z0-9])vvr(?:$|[^a-z0-9])|valor.*venal)/.test(name)) {
       docIptuOuVvr = doc;
     }
   }
@@ -159,6 +198,7 @@ export function diagnosticarVvrDoProtocolo(
   const pendenciasErroVvr = (dossie.pendencias ?? []).filter(
     (p) => String(p.tipo || '').trim().toUpperCase() === 'ERRO_VVR',
   );
+  const qtdPendenciasErroVvr = pendenciasErroVvr.length;
 
   const mensagensBrutasSet = new Set<string>();
   for (const p of pendenciasErroVvr) {
@@ -170,16 +210,42 @@ export function diagnosticarVvrDoProtocolo(
     if (msg) mensagensBrutasSet.add(msg);
   }
   const mensagensBrutasRobo = Array.from(mensagensBrutasSet);
-  const temErroVvrRobo = pendenciasErroVvr.length > 0 || vvrComErro.length > 0;
+  const temErroVvrRobo = qtdPendenciasErroVvr > 0 || vvrComErro.length > 0;
+
+  const statusCanonicoUpper = String(contexto?.statusCanonico || '').trim().toUpperCase();
+  const webriSituacaoUpper = String(contexto?.webriSituacao || '').trim().toUpperCase();
+  const dossieConcluido =
+    statusCanonicoUpper === 'HOMOLOGADO_PARA_WEBRI' ||
+    statusCanonicoUpper === 'CONCLUIDO_WEBRI' ||
+    webriSituacaoUpper === 'REGISTRADO';
+  const fiscalChecklist = String(contexto?.fiscalChecklistStatus || '').trim().toUpperCase();
+  const fiscalValidadoChecklist = fiscalChecklist === 'OK' || fiscalChecklist === 'N_A';
 
   let statusVisual: StatusVisualDiagnosticoVvr = 'SEM_REGISTRO';
+  let suprido = false;
+  let badgeLabel = temErroVvrRobo ? 'Log externo SiplanIA' : 'Conferência Fiscal';
+
   if (vvrValidos.length > 0) {
     statusVisual = 'OK';
+    suprido = true;
+    badgeLabel = 'VVR OK';
   } else if (temErroVvrRobo) {
-    statusVisual =
-      ehAreaMaior || docIsencaoItbi || docGuiaItbi
-        ? 'INFO_AREA_MAIOR_OU_ISENCAO'
-        : 'ATENCAO_CONFERENCIA_MANUAL';
+    if (dossieConcluido || fiscalValidadoChecklist || ehAtoSemIncidenciaItbi) {
+      statusVisual = 'SUPRIDO_CONFERIDO';
+      suprido = true;
+      badgeLabel =
+        ehAtoSemIncidenciaItbi || fiscalChecklist === 'N_A'
+          ? 'Suprido · Ato sem ITBI'
+          : 'Suprido · Fiscal validado';
+    } else if (ehAreaMaior || docIsencaoItbi || docGuiaItbi || docIptuOuVvr) {
+      statusVisual = 'INFO_AREA_MAIOR_OU_ISENCAO';
+      suprido = true;
+      badgeLabel = 'Log externo SiplanIA';
+    } else {
+      statusVisual = 'ATENCAO_CONFERENCIA_MANUAL';
+      suprido = false;
+      badgeLabel = 'Log externo SiplanIA';
+    }
   }
 
   const sqlTexto =
@@ -196,12 +262,22 @@ export function diagnosticarVvrDoProtocolo(
   if (statusVisual === 'OK') {
     tituloCurto = 'VVR consultado com sucesso';
     explicacaoClara = `Valor Venal de Referência obtido automaticamente (${sqlTexto}).`;
+  } else if (statusVisual === 'SUPRIDO_CONFERIDO') {
+    const semItbi = ehAtoSemIncidenciaItbi || fiscalChecklist === 'N_A';
+    tituloCurto = semItbi
+      ? 'Aviso histórico VVR do robô SiplanIA (ato sem incidência de ITBI)'
+      : 'Aviso histórico VVR do robô SiplanIA (conferência fiscal concluída)';
+    explicacaoClara = semItbi
+      ? `Aviso técnico histórico do robô externo SiplanIA (não é erro do FIORIX e não entra na Nota Devolutiva). A natureza deste ato dispensa incidência típica de ITBI/ITCMD — ${sqlTexto} e o portal oficial da PMSP seguem disponíveis abaixo caso deseje conferir.`
+      : `Aviso técnico histórico do robô externo SiplanIA (não é erro do FIORIX e não entra na Nota Devolutiva). A verificação fiscal já está concluída neste dossiê — ${sqlTexto} e o portal oficial da PMSP seguem disponíveis abaixo para consulta rápida.`;
   } else if (statusVisual === 'INFO_AREA_MAIOR_OU_ISENCAO') {
     tituloCurto = docIsencaoItbi
       ? 'Consulta automática VVR indisponível · Isenção ITBI-IV anexada'
       : ehAreaMaior
         ? 'Consulta automática VVR indisponível · SQL em área maior'
-        : 'Consulta automática VVR indisponível · Guia ITBI anexada';
+        : docGuiaItbi
+          ? 'Consulta automática VVR indisponível · Guia ITBI anexada'
+          : 'Consulta automática VVR indisponível · IPTU / VVR anexado';
 
     const partes: string[] = [
       'Aviso técnico externo do robô SiplanIA (não é erro do FIORIX): o portal VVR da Prefeitura de SP costuma falhar em consultas automatizadas.',
@@ -221,6 +297,10 @@ export function diagnosticarVvrDoProtocolo(
       partes.push(
         `Há anexo de ITBI no protocolo (${docGuiaItbi.nomeArquivo || 'anexo fiscal'}) — confira a base de cálculo diretamente no documento.`,
       );
+    } else if (docIptuOuVvr) {
+      partes.push(
+        `Há documento de IPTU/VVR anexado no protocolo (${docIptuOuVvr.nomeArquivo || 'anexo fiscal'}) — confira o valor venal diretamente no documento.`,
+      );
     }
     explicacaoClara = partes.join(' ');
   } else if (statusVisual === 'ATENCAO_CONFERENCIA_MANUAL') {
@@ -232,6 +312,10 @@ export function diagnosticarVvrDoProtocolo(
     statusVisual,
     temErroVvrRobo,
     ehAreaMaior,
+    ehAtoSemIncidenciaItbi,
+    suprido,
+    qtdPendenciasErroVvr,
+    badgeLabel,
     sqls,
     docIsencaoItbi,
     docGuiaItbi,

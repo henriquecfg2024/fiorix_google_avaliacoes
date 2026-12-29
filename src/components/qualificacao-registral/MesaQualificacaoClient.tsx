@@ -3394,8 +3394,19 @@ export function MesaQualificacaoClient({
   );
 
   const diagnosticoVvr = useMemo(
-    () => (dossie ? diagnosticarVvrDoProtocolo(dossie, extratoContraditorio) : null),
-    [dossie, extratoContraditorio],
+    () =>
+      dossie
+        ? diagnosticarVvrDoProtocolo(dossie, extratoContraditorio, {
+            statusCanonico: dossieFiorix?.statusCanonico ?? null,
+            fiscalChecklistStatus:
+              checklistDraft.find((c) => c.codigo === 'fiscal_emolumentos')?.status ?? null,
+            webriSituacao:
+              contraditorioWebri?.protocoloAtual?.situacao ??
+              dossie.processo.webriResumo?.situacao ??
+              null,
+          })
+        : null,
+    [checklistDraft, contraditorioWebri, dossie, dossieFiorix?.statusCanonico, extratoContraditorio],
   );
 
   const diagnosticoAtosRobo = useMemo(
@@ -5704,7 +5715,9 @@ export function MesaQualificacaoClient({
                               count:
                                 Math.max(
                                   0,
-                                  dossie.pendencias.length - (diagnosticoAtosRobo?.totalSupridos ?? 0),
+                                  dossie.pendencias.length -
+                                    (diagnosticoAtosRobo?.totalSupridos ?? 0) -
+                                    (diagnosticoVvr?.suprido ? diagnosticoVvr.qtdPendenciasErroVvr : 0),
                                 ) +
                                 dossie.vvrResultados.length +
                                 exportacoes.length,
@@ -11054,27 +11067,29 @@ export function MesaQualificacaoClient({
                           {mostrarCardDiagnosticoVvr && diagnosticoVvr && (
                             <div
                               className={`space-y-2.5 rounded-xl border p-3 text-xs ${
-                                diagnosticoVvr.statusVisual === 'INFO_AREA_MAIOR_OU_ISENCAO'
-                                  ? 'border-sky-300 bg-sky-50/80 text-sky-950 dark:border-sky-500/40 dark:bg-sky-950/35 dark:text-sky-100'
-                                  : diagnosticoVvr.statusVisual === 'ATENCAO_CONFERENCIA_MANUAL'
-                                    ? 'border-amber-300 bg-amber-50/85 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-100'
-                                    : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-100'
+                                diagnosticoVvr.statusVisual === 'SUPRIDO_CONFERIDO'
+                                  ? 'border-emerald-300 bg-emerald-50/75 text-emerald-950 dark:border-emerald-500/35 dark:bg-emerald-950/30 dark:text-emerald-100'
+                                  : diagnosticoVvr.statusVisual === 'INFO_AREA_MAIOR_OU_ISENCAO'
+                                    ? 'border-sky-300 bg-sky-50/80 text-sky-950 dark:border-sky-500/40 dark:bg-sky-950/35 dark:text-sky-100'
+                                    : diagnosticoVvr.statusVisual === 'ATENCAO_CONFERENCIA_MANUAL'
+                                      ? 'border-amber-300 bg-amber-50/85 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-100'
+                                      : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-100'
                               }`}
                             >
                               <div className="flex flex-wrap items-center justify-between gap-1.5">
                                 <span className="font-bold">{diagnosticoVvr.tituloCurto}</span>
                                 <span
                                   className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
-                                    diagnosticoVvr.statusVisual === 'INFO_AREA_MAIOR_OU_ISENCAO'
-                                      ? 'border-sky-300 bg-white/80 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/20 dark:text-sky-200'
-                                      : diagnosticoVvr.statusVisual === 'ATENCAO_CONFERENCIA_MANUAL'
-                                        ? 'border-amber-300 bg-white/80 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
-                                        : 'border-slate-300 bg-white/80 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300'
+                                    diagnosticoVvr.statusVisual === 'SUPRIDO_CONFERIDO'
+                                      ? 'border-emerald-300 bg-white/80 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200'
+                                      : diagnosticoVvr.statusVisual === 'INFO_AREA_MAIOR_OU_ISENCAO'
+                                        ? 'border-sky-300 bg-white/80 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/20 dark:text-sky-200'
+                                        : diagnosticoVvr.statusVisual === 'ATENCAO_CONFERENCIA_MANUAL'
+                                          ? 'border-amber-300 bg-white/80 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
+                                          : 'border-slate-300 bg-white/80 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-300'
                                   }`}
                                 >
-                                  {diagnosticoVvr.temErroVvrRobo
-                                    ? 'Log externo SiplanIA'
-                                    : 'Conferência Fiscal'}
+                                  {diagnosticoVvr.badgeLabel}
                                 </span>
                               </div>
 
@@ -11134,6 +11149,38 @@ export function MesaQualificacaoClient({
                                   <ExternalLink className="h-3 w-3" />
                                   <span>Abrir Portal VVR (PMSP)</span>
                                 </a>
+
+                                {diagnosticoVvr.statusVisual === 'ATENCAO_CONFERENCIA_MANUAL' &&
+                                  dossieFiorix &&
+                                  dossieFiorix.statusCanonico !== 'HOMOLOGADO_PARA_WEBRI' &&
+                                  dossieFiorix.statusCanonico !== 'CONCLUIDO_WEBRI' &&
+                                  dossieFiorix.statusCanonico !== 'DEVOLVIDO_NOTA' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextChecklist = checklistDraft.map((c) =>
+                                          c.codigo === 'fiscal_emolumentos'
+                                            ? {
+                                                ...c,
+                                                status: 'OK' as const,
+                                                observacao:
+                                                  'VVR / base fiscal conferida manualmente no Portal PMSP.',
+                                              }
+                                            : c,
+                                        );
+                                        setChecklistDraft(nextChecklist);
+                                        void salvarChecklistSilencioso(nextChecklist);
+                                        showFiorixFeedback(
+                                          'ok',
+                                          'VVR confirmado e marcado como OK no Checklist Fiscal.',
+                                        );
+                                      }}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-600 bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
+                                    >
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      <span>Confirmar VVR conferido</span>
+                                    </button>
+                                  )}
 
                                 {diagnosticoVvr.docIsencaoItbi && (
                                   <button

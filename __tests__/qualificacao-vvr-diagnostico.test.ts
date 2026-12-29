@@ -136,4 +136,88 @@ describe('vvr-diagnostico — diagnóstico inteligente de ERRO_VVR do SiplanIA',
     const diag = diagnosticarVvrDoProtocolo(dossie);
     expect(diag.statusVisual).toBe('OK');
   });
+
+  it('marca ERRO_VVR como SUPRIDO_CONFERIDO quando homologado, checklist fiscal OK/N_A ou ato sem incidência de ITBI', () => {
+    const base = buildDossieBase();
+    const dossieComErro = buildDossieBase({
+      processo: {
+        ...base.processo,
+        naturezaDescricao: 'Venda e Compra Simples - Escritura',
+        resumoEscrituraJson: { imoveis: [{ matricula: '100001', contribuinte: '05308101698' }] },
+      },
+      documentos: [],
+    });
+
+    // Homologado -> SUPRIDO_CONFERIDO
+    const diagHom = diagnosticarVvrDoProtocolo(dossieComErro, null, {
+      statusCanonico: 'HOMOLOGADO_PARA_WEBRI',
+    });
+    expect(diagHom.statusVisual).toBe('SUPRIDO_CONFERIDO');
+    expect(diagHom.suprido).toBe(true);
+    expect(diagHom.qtdPendenciasErroVvr).toBe(1);
+    expect(diagHom.badgeLabel).toBe('Suprido · Fiscal validado');
+
+    // Checklist fiscal OK -> SUPRIDO_CONFERIDO
+    const diagChkOk = diagnosticarVvrDoProtocolo(dossieComErro, null, {
+      fiscalChecklistStatus: 'OK',
+    });
+    expect(diagChkOk.statusVisual).toBe('SUPRIDO_CONFERIDO');
+    expect(diagChkOk.suprido).toBe(true);
+
+    // Checklist fiscal N_A -> SUPRIDO_CONFERIDO
+    const diagChkNa = diagnosticarVvrDoProtocolo(dossieComErro, null, {
+      fiscalChecklistStatus: 'N_A',
+    });
+    expect(diagChkNa.statusVisual).toBe('SUPRIDO_CONFERIDO');
+    expect(diagChkNa.badgeLabel).toBe('Suprido · Ato sem ITBI');
+
+    // Ato sem incidência de ITBI (ex.: Rerratificação 651331) -> SUPRIDO_CONFERIDO e sem alerta na pré-análise
+    const dossieRerrat = buildDossieBase({
+      processo: {
+        ...base.processo,
+        naturezaDescricao: 'Rerratificação de termos de contrato com garantia de imóvel',
+        resumoEscrituraJson: { imoveis: [{ matricula: '166925', contribuinte: '05308101698' }] },
+      },
+      documentos: [],
+    });
+    const diagRerrat = diagnosticarVvrDoProtocolo(dossieRerrat);
+    expect(diagRerrat.ehAtoSemIncidenciaItbi).toBe(true);
+    expect(diagRerrat.statusVisual).toBe('SUPRIDO_CONFERIDO');
+    expect(diagRerrat.suprido).toBe(true);
+    expect(diagRerrat.badgeLabel).toBe('Suprido · Ato sem ITBI');
+
+    const preRerrat = executarPreAnaliseTituloMatricula({ dossie: dossieRerrat });
+    expect(
+      preRerrat.divergencias.some((d) => d.origem === 'FISCAL_VVR' && d.severidade === 'ATENCAO'),
+    ).toBe(false);
+    expect(preRerrat.checagensOk.some((c) => c.origem === 'FISCAL_VVR')).toBe(true);
+  });
+
+  it('reconhece anexo iptu_2026.pdf (docIptuOuVvr) como INFO_AREA_MAIOR_OU_ISENCAO suprido', () => {
+    const base = buildDossieBase();
+    const dossieIptu = buildDossieBase({
+      processo: {
+        ...base.processo,
+        resumoEscrituraJson: { imoveis: [{ matricula: '100001', contribuinte: '05308101698' }] },
+      },
+      documentos: [
+        {
+          id: 99,
+          recepcaoProcessosId: 2040,
+          nomeArquivo: 'iptu_2026.pdf',
+          caminhoArquivo: '\\\\srvfiles\\x\\iptu_2026.pdf',
+          origemArmazenamento: 'srvfiles',
+          isTitulo: false,
+          isReurb: false,
+          entrada: 1,
+          qtdPaginasOcr: 1,
+        },
+      ],
+    });
+    const diag = diagnosticarVvrDoProtocolo(dossieIptu);
+    expect(diag.docIptuOuVvr?.id).toBe(99);
+    expect(diag.statusVisual).toBe('INFO_AREA_MAIOR_OU_ISENCAO');
+    expect(diag.suprido).toBe(true);
+    expect(diag.tituloCurto).toContain('IPTU / VVR anexado');
+  });
 });

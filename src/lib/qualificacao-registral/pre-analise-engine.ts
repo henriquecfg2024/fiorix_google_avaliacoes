@@ -2381,13 +2381,22 @@ export function executarPreAnaliseTituloMatricula(params: {
           ? 'SQL em área maior'
           : null;
 
-    if (diagVvr.docIsencaoItbi || (diagVvr.ehAreaMaior && diagVvr.docGuiaItbi)) {
+    if (
+      diagVvr.docIsencaoItbi ||
+      diagVvr.ehAtoSemIncidenciaItbi ||
+      Boolean(diagVvr.docIptuOuVvr) ||
+      (diagVvr.ehAreaMaior && diagVvr.docGuiaItbi)
+    ) {
       pushOk({
         fator: 'FISCAL_TRIBUTARIO',
         origem: 'FISCAL_VVR',
-        titulo: diagVvr.docIsencaoItbi
-          ? 'Consulta automática VVR indisponível no robô · Isenção ITBI-IV anexada'
-          : 'Consulta automática VVR indisponível no robô · Guia ITBI anexada (área maior)',
+        titulo: diagVvr.ehAtoSemIncidenciaItbi
+          ? 'Consulta automática VVR dispensada · Ato sem incidência típica de ITBI'
+          : diagVvr.docIsencaoItbi
+            ? 'Consulta automática VVR indisponível no robô · Isenção ITBI-IV anexada'
+            : diagVvr.docIptuOuVvr
+              ? 'Consulta automática VVR indisponível no robô · IPTU / VVR anexado'
+              : 'Consulta automática VVR indisponível no robô · Guia ITBI anexada (área maior)',
         detalhe: diagVvr.explicacaoClara,
         baseLegalSugerida: 'LRP art. 289; legislação municipal ITBI-SP',
         referencia: referencia || sqlInfo || undefined,
