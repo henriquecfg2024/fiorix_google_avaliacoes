@@ -35,6 +35,10 @@ import {
   normalizarContraditorioWebri,
 } from '@/lib/qualificacao-registral/webri-contraditorio-normalizer';
 import {
+  agregarProdutividadeEscrevente,
+  resolverJanelaProdutividadeBrt,
+} from '@/lib/qualificacao-registral/produtividade-escrevente-engine';
+import {
   TIPO_ANOTACAO_META,
   classificarAbaOperacional,
   montarTextoNotaDevolutivaLimpa,
@@ -2001,6 +2005,120 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'R. 15',
       'Av. 20',
     ]);
+  });
+
+  it('Produtividade do Escrevente — calcula janelas BRT, KPIs, estorno e garante anti-IDOR', () => {
+    const fixedNow = new Date('2026-12-29T18:00:00.000Z'); // 15:00 BRT
+    const janelaHoje = resolverJanelaProdutividadeBrt({ periodo: 'hoje', now: fixedNow });
+    expect(janelaHoje.modoGrafico).toBe('HORARIO');
+    expect(janelaHoje.dataRef).toBe('2026-12-29');
+    expect(janelaHoje.chavesBuckets).toHaveLength(12);
+    expect(janelaHoje.label).toBe('Hoje (29/12/2026)');
+
+    const janela7d = resolverJanelaProdutividadeBrt({ periodo: '7d', now: fixedNow });
+    expect(janela7d.modoGrafico).toBe('DIARIO');
+    expect(janela7d.chavesBuckets).toHaveLength(7);
+
+    const janelaData = resolverJanelaProdutividadeBrt({
+      periodo: 'data',
+      dataRef: '2026-12-28',
+      now: fixedNow,
+    });
+    expect(janelaData.modoGrafico).toBe('HORARIO');
+    expect(janelaData.label).toBe('Dia 28/12/2026');
+
+    const resultado = agregarProdutividadeEscrevente({
+      escrevente: {
+        id: 'esc-1',
+        nome: 'Maria Escrevente',
+        papelRegistral: 'ESCREVENTE_AUTORIZADO',
+        papelSistema: 'COLABORADOR',
+        tenantNome: '7º RI São Paulo',
+      },
+      janela: janelaHoje,
+      anotacoes: [
+        // Protocolo 651001: homologado hoje às 10:15 BRT
+        {
+          dossieId: 'd-1',
+          numeroProtocolo: '651001',
+          naturezaTitulo: 'Compra e Venda',
+          matriculas: ['12345'],
+          statusCanonico: 'HOMOLOGADO_PARA_WEBRI',
+          tipoAnotacao: 'LIBERACAO',
+          texto: 'Homologado para lavratura.',
+          createdAt: new Date('2026-12-29T13:15:00.000Z'),
+        },
+        // Protocolo 651002: homologado às 09:00 BRT e estornado às 11:00 BRT -> deve contar como Em análise!
+        {
+          dossieId: 'd-2',
+          numeroProtocolo: '651002',
+          naturezaTitulo: 'Escritura',
+          matriculas: ['99999'],
+          statusCanonico: 'EM_QUALIFICACAO',
+          tipoAnotacao: 'LIBERACAO',
+          texto: 'Homologado.',
+          createdAt: new Date('2026-12-29T12:00:00.000Z'),
+        },
+        {
+          dossieId: 'd-2',
+          numeroProtocolo: '651002',
+          naturezaTitulo: 'Escritura',
+          matriculas: ['99999'],
+          statusCanonico: 'EM_QUALIFICACAO',
+          tipoAnotacao: 'ESTORNO',
+          texto: 'Estornado para ajuste.',
+          createdAt: new Date('2026-12-29T14:00:00.000Z'),
+        },
+        // Protocolo 651003: nota devolutiva às 14:20 BRT
+        {
+          dossieId: 'd-3',
+          numeroProtocolo: '651003',
+          naturezaTitulo: 'Partilha',
+          matriculas: ['54321'],
+          statusCanonico: 'DEVOLVIDO_NOTA',
+          tipoAnotacao: 'EXIGENCIA',
+          texto: 'Nota emitida.',
+          createdAt: new Date('2026-12-29T17:20:00.000Z'),
+        },
+      ],
+      dossies: [],
+      exportacoes: [
+        {
+          dossieId: 'd-1',
+          numeroProtocolo: '651001',
+          naturezaTitulo: 'Compra e Venda',
+          matriculas: ['12345'],
+          statusCanonico: 'HOMOLOGADO_PARA_WEBRI',
+          tipoDocumento: 'MINUTA_ATO',
+          createdAt: new Date('2026-12-29T13:20:00.000Z'),
+        },
+      ],
+      now: fixedNow,
+    });
+
+    expect(resultado.kpis.protocolosTrabalhados).toBe(3);
+    expect(resultado.kpis.conferidosHomologados).toBe(1);
+    expect(resultado.kpis.notasDevolutivas).toBe(1);
+    expect(resultado.kpis.emAndamento).toBe(1);
+    expect(resultado.kpis.documentosExportados).toBe(1);
+    expect(resultado.kpis.taxaConclusaoPct).toBe(67);
+    expect(resultado.escrevente.papelRegistralLabel).toBe('Escrevente Autorizado');
+    expect(resultado.serieGrafico.find((p) => p.chave === '10')?.conferidos).toBe(1);
+    expect(resultado.serieGrafico.find((p) => p.chave === '11')?.emAnalise).toBe(1);
+    expect(resultado.serieGrafico.find((p) => p.chave === '14')?.notasDevolutivas).toBe(1);
+
+    // Contrato anti-IDOR da rota pessoal
+    const routeSrc = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        'src/app/api/qualificacao-registral/produtividade-escrevente/route.ts',
+      ),
+      'utf8',
+    );
+    expect(routeSrc).toContain('requireQualificacaoAccess');
+    expect(routeSrc).toContain('usuarioId: ctx.user.id');
+    expect(routeSrc).toContain('tenantId: ctx.tenantId');
+    expect(routeSrc).not.toMatch(/sp\.get\(['"]userId['"]\)/);
   });
 
   it('Base Jurídica IA — indexa trechos A_VALIDAR e avalia prontidão sobre trechos ativos', () => {

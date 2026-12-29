@@ -9,6 +9,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   ArrowUpRight,
+  BarChart3,
   BookOpen,
   Check,
   CheckCircle2,
@@ -195,6 +196,7 @@ import {
   type PoloParticipacao,
 } from '@/lib/qualificacao-registral/partes-extrato-parser';
 import type { QualificacaoRadarNormaDTO } from '@/lib/qualificacao-registral/radar-bridge';
+import { ProdutividadeEscreventeModal } from '@/components/qualificacao-registral/ProdutividadeEscreventeModal';
 
 interface MesaQualificacaoClientProps {
   tenantNome: string;
@@ -454,6 +456,7 @@ export function MesaQualificacaoClient({
 }: MesaQualificacaoClientProps) {
   const [view, setView] = useState<ViewTab>('fila');
   const [copilotTab, setCopilotTab] = useState<CopilotTab>('contraditorio');
+  const [produtividadeAberta, setProdutividadeAberta] = useState(false);
 
   // Fila
   const [fila, setFila] = useState<QualificacaoProcessoFilaDTO[]>([]);
@@ -3610,6 +3613,14 @@ export function MesaQualificacaoClient({
                 <span>Agente Noturno</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setProdutividadeAberta(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 px-3 py-1.5 font-semibold text-indigo-800 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white"
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              <span>Minha Produtividade</span>
+            </button>
             <button
               type="button"
               onClick={() => void carregarFila()}
@@ -11870,6 +11881,11 @@ export function MesaQualificacaoClient({
           </div>
         </section>
       )}
+
+      <ProdutividadeEscreventeModal
+        open={produtividadeAberta}
+        onClose={() => setProdutividadeAberta(false)}
+      />
 
       {/* Modal de confirmação — Desistir da conferência registral */}
       {desistenciaAlvo && (
