@@ -125,7 +125,6 @@ import {
 } from '@/lib/qualificacao-registral/mesa-prefetch';
 import {
   avaliarProntidaoChecklistDossie,
-  checklistEstaVirgem,
   CODIGOS_CONFERENCIA_VISUAL_OBRIGATORIA,
   converterChecklistImpeditivoEmExigencia,
   mesclarChecklistSugeridoSeguro,
@@ -698,7 +697,7 @@ export function MesaQualificacaoClient({
   >('idle');
   const [codigosChecklistIa, setCodigosChecklistIa] = useState<string[]>([]);
   const checklistAutoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const autoPrefillProcessoIdRef = useRef<number | null>(null);
+  const autoPrefillKeyRef = useRef<string | null>(null);
 
   // Formulário de nova exigência (Nota Devolutiva)
   const [newExFator, setNewExFator] = useState<FatorExigenciaNota>('FORMALIDADE');
@@ -1670,7 +1669,7 @@ export function MesaQualificacaoClient({
       setAutoSaveChecklistState('idle');
       setAutoSaveStatusState('idle');
       setCodigosChecklistIa([]);
-      autoPrefillProcessoIdRef.current = null;
+      autoPrefillKeyRef.current = null;
       if (checklistAutoSaveTimerRef.current) {
         clearTimeout(checklistAutoSaveTimerRef.current);
         checklistAutoSaveTimerRef.current = null;
@@ -1701,41 +1700,46 @@ export function MesaQualificacaoClient({
           .catch(() => {});
       }
 
-      // Carrega pré-qualificação salva em segundo plano; se o motor estiver desatualizado,
-      // adia o recálculo para DEPOIS que o dossiê carregar (evita colisão no Connector).
+      // Sempre consulta a pré-qualificação salva; se ausente ou desatualizada,
+      // recalcula automaticamente após o dossiê carregar (evita colisão no Connector).
       let precisaRecalcularMotorAposDossie = false;
-      const preAnaliseSalvaPromise: Promise<void> = preQualPorProcesso[recepcaoProcessoId]
-        ? (() => {
-            setCopilotTab('validacao');
-            const protoKeyOpen = String(protocoloHint || '').replace(/\D+/g, '');
-            const wfOpen = protoKeyOpen ? webriWorkflowPorProtocolo[protoKeyOpen] : undefined;
-            const ehModoConsultaWebri = deveOcultarNaFilaPadraoAberta({
-              statusCanonico: dossiesPorProcesso[recepcaoProcessoId]?.statusCanonico,
-              webriFaseCodigo: wfOpen?.faseCodigo,
-              webriSituacao: hints?.webriSituacao ?? null,
-              webriDataUltimaReentrada: hints?.webriDataUltimaReentrada ?? null,
-              dossieUltimaAtividadeEm:
-                dossiesPorProcesso[recepcaoProcessoId]?.ultimaAtividadeEm ?? null,
-            });
-            return fetch(
-              `/api/qualificacao-registral/pre-analise?recepcaoProcessoId=${recepcaoProcessoId}`,
-              { cache: 'no-store' },
-            )
-              .then(async (r) => {
-                const j = await r.json().catch(() => null);
-                if (activeProcessoIdRef.current !== recepcaoProcessoId || !r.ok || !j?.ok) {
-                  return;
-                }
-                if (j.analise) {
-                  setPreAnalise(j.analise as PreAnaliseResultadoDTO);
-                }
-                if (j.motorDesatualizado && !ehModoConsultaWebri) {
-                  precisaRecalcularMotorAposDossie = true;
-                }
-              })
-              .catch(() => {});
-          })()
-        : Promise.resolve();
+      const preAnaliseSalvaPromise: Promise<void> = (() => {
+        setCopilotTab('validacao');
+        const protoKeyOpen = String(protocoloHint || '').replace(/\D+/g, '');
+        const wfOpen = protoKeyOpen ? webriWorkflowPorProtocolo[protoKeyOpen] : undefined;
+        const ehModoConsultaWebri = deveOcultarNaFilaPadraoAberta({
+          statusCanonico: dossiesPorProcesso[recepcaoProcessoId]?.statusCanonico,
+          webriFaseCodigo: wfOpen?.faseCodigo,
+          webriSituacao: hints?.webriSituacao ?? null,
+          webriDataUltimaReentrada: hints?.webriDataUltimaReentrada ?? null,
+          dossieUltimaAtividadeEm:
+            dossiesPorProcesso[recepcaoProcessoId]?.ultimaAtividadeEm ?? null,
+        });
+        return fetch(
+          `/api/qualificacao-registral/pre-analise?recepcaoProcessoId=${recepcaoProcessoId}`,
+          { cache: 'no-store' },
+        )
+          .then(async (r) => {
+            const j = await r.json().catch(() => null);
+            if (activeProcessoIdRef.current !== recepcaoProcessoId || !r.ok || !j?.ok) {
+              if (activeProcessoIdRef.current === recepcaoProcessoId && !ehModoConsultaWebri) {
+                precisaRecalcularMotorAposDossie = true;
+              }
+              return;
+            }
+            if (j.analise) {
+              setPreAnalise(j.analise as PreAnaliseResultadoDTO);
+            }
+            if ((!j.analise || j.motorDesatualizado) && !ehModoConsultaWebri) {
+              precisaRecalcularMotorAposDossie = true;
+            }
+          })
+          .catch(() => {
+            if (activeProcessoIdRef.current === recepcaoProcessoId && !ehModoConsultaWebri) {
+              precisaRecalcularMotorAposDossie = true;
+            }
+          });
+      })();
 
       const fiorixPromise = fetch(
         `/api/qualificacao-registral/dossie-fiorix?recepcaoProcessoId=${recepcaoProcessoId}${protocoloHint ? `&numeroProtocolo=${encodeURIComponent(protocoloHint)}` : ''}`,
@@ -1844,7 +1848,7 @@ export function MesaQualificacaoClient({
         }
       }
     },
-    [carregarMatriculaKen, dossiesPorProcesso, preQualPorProcesso, revalidarContraditorioWebri, revokeDocBlobUrl, selecionarDocumento, syncFiorixState, webriWorkflowPorProtocolo],
+    [carregarMatriculaKen, dossiesPorProcesso, revalidarContraditorioWebri, revokeDocBlobUrl, selecionarDocumento, syncFiorixState, webriWorkflowPorProtocolo],
   );
 
   const abrirDossie = useCallback(
@@ -2129,15 +2133,19 @@ export function MesaQualificacaoClient({
     setCopilotTab('dossie');
   }, [checklistDraft, dossie, dossieFiorix, patchDossieFiorix, preAnalise, showFiorixFeedback]);
 
-  // Pré-preenchimento automático único ao abrir dossiê com checklist ainda virgem (trava visual preservada)
+  // Pré-preenchimento automático seguro para qualquer dossiê aberto (nunca sobrescreve marcações manuais)
   useEffect(() => {
     if (!dossie || !dossieFiorix || !preAnalise?.checklistSugerido?.length) return;
-    if (autoPrefillProcessoIdRef.current === dossie.processo.id) return;
-    if (!checklistEstaVirgem(checklistDraft)) {
-      autoPrefillProcessoIdRef.current = dossie.processo.id;
+    if (
+      dossieFiorix.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+      dossieFiorix.statusCanonico === 'CONCLUIDO_WEBRI' ||
+      dossieFiorix.statusCanonico === 'DEVOLVIDO_NOTA'
+    ) {
       return;
     }
-    autoPrefillProcessoIdRef.current = dossie.processo.id;
+    const prefillKey = `${dossie.processo.id}:${dossieFiorix.id}:${preAnalise.geradoEm || preAnalise.motorVersao || 'v'}`;
+    if (autoPrefillKeyRef.current === prefillKey) return;
+    autoPrefillKeyRef.current = prefillKey;
     const { merged, atualizados, codigosSugeridosIa } = mesclarChecklistSugeridoSeguro(
       checklistDraft,
       preAnalise.checklistSugerido,
@@ -7344,7 +7352,7 @@ export function MesaQualificacaoClient({
                                       type="button"
                                       disabled={savingFiorix}
                                       onClick={() => void aplicarChecklistPreAnalise()}
-                                      title="Preenche os itens objetivos sem sobrescrever marcações manuais; itens visuais (.KEN e PDF) permanecem pendentes."
+                                      title="Reaplica as sugestões verificadas da IA apenas nos itens ainda pendentes, preservando marcações manuais."
                                       className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10.5px] font-semibold text-purple-800 hover:bg-purple-600 hover:text-white disabled:opacity-60 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-200"
                                     >
                                       <Sparkles className="h-3 w-3" />

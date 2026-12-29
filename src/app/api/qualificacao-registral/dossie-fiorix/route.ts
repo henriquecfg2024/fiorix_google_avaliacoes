@@ -21,10 +21,12 @@ import {
   podeDesistirConferenciaDossie,
   type StatusCanonicoQualificacao,
 } from '@/lib/qualificacao-registral/dossie-workspace';
+import { mesclarChecklistSugeridoSeguro } from '@/lib/qualificacao-registral/dossie-automacao';
 import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
 } from '@/lib/qualificacao-registral/permissions';
+import { carregarPreQualificacaoSalva } from '@/lib/qualificacao-registral/pre-analise-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -176,6 +178,12 @@ export async function POST(req: Request) {
       numeroProtocolo: data.numeroProtocolo,
     });
 
+    const preQualSalva = await carregarPreQualificacaoSalva({
+      tenantId: ctx.tenantId,
+      recepcaoProcessoId: data.recepcaoProcessoId,
+    }).catch(() => null);
+    const sugestoesChecklist = preQualSalva?.analise?.checklistSugerido ?? [];
+
     const conc = existing
       ? evaluateConcorrencia(existing, ctx.user.id)
       : { outroQualificadorAtivo: false, avisoConcorrencia: null };
@@ -186,6 +194,17 @@ export async function POST(req: Request) {
       let row;
       const retomandoDaFila = existing?.statusCanonico === 'AGUARDANDO_QUALIFICACAO';
       if (existing) {
+        const statusFinalizado =
+          existing.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+          existing.statusCanonico === 'CONCLUIDO_WEBRI' ||
+          existing.statusCanonico === 'DEVOLVIDO_NOTA';
+        const checklistMesclado =
+          !statusFinalizado && sugestoesChecklist.length > 0
+            ? mesclarChecklistSugeridoSeguro(
+                normalizarChecklist(existing.checklistJson),
+                sugestoesChecklist,
+              )
+            : null;
         row = await tx.fiorixQualificacaoDossie.update({
           where: { id: existing.id },
           data: {
@@ -199,6 +218,12 @@ export async function POST(req: Request) {
               : existing.qualificadorAtualId
                 ? {}
                 : { qualificadorAtualId: ctx.user.id, qualificadorAtualNome: userNome }),
+            ...(checklistMesclado && checklistMesclado.atualizados > 0
+              ? {
+                  checklistJson:
+                    checklistMesclado.merged as unknown as Prisma.InputJsonValue,
+                }
+              : {}),
             ...(data.matriculas.length > 0 && Array.isArray(existing.matriculasJson) && existing.matriculasJson.length === 0
               ? { matriculasJson: data.matriculas }
               : {}),
@@ -214,6 +239,10 @@ export async function POST(req: Request) {
           },
         });
       } else {
+        const checklistInicial =
+          sugestoesChecklist.length > 0
+            ? mesclarChecklistSugeridoSeguro(criarChecklistPadrao(), sugestoesChecklist).merged
+            : criarChecklistPadrao();
         row = await tx.fiorixQualificacaoDossie.create({
           data: {
             tenantId: ctx.tenantId,
@@ -227,7 +256,7 @@ export async function POST(req: Request) {
             qualificadorAtualNome: userNome,
             iniciadoEm: now,
             ultimaAtividadeEm: now,
-            checklistJson: criarChecklistPadrao() as unknown as Prisma.InputJsonValue,
+            checklistJson: checklistInicial as unknown as Prisma.InputJsonValue,
             exigenciasJson: [] as unknown as Prisma.InputJsonValue,
             minutaTexto: minutaInicialClean,
             minutaHashSha256: minutaInicialClean ? sha256Hex(minutaInicialClean) : null,

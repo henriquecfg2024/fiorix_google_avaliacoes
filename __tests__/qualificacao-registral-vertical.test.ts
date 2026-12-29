@@ -13,6 +13,7 @@ import {
   SERVERS_TOPOLOGY_7RI,
 } from '@/lib/memorial-infraestrutura/catalog';
 import { NAV_CATALOG_GROUPS } from '@/lib/nav-permissions/catalog';
+import type { QualificacaoDossieDTO } from '@/lib/qualificacao-registral/connector-bridge';
 import {
   mapearCaminhoSiplanParaConnector,
   mapearMatriculaLv2ParaConnector,
@@ -1996,11 +1997,25 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       partilhaRes.divergencias.some((d) => d.codigoModelo7Ri === 'FISC-001' && d.titulo.includes('ITCMD')),
     ).toBe(true);
 
-    // 7) Checklist sugerido (7 itens, conferencia_ken_ocr NUNCA OK) e mescla preservando marcações manuais
+    // 7) Checklist sugerido (7 itens): quando há divergência visual (ex.: DV de CPF inválido) ou sem WebRI ao vivo,
+    //    conferencia_ken_ocr permanece travado em PENDENTE com exigeConferenciaVisual=true
     expect(partilhaRes.checklistSugerido).toHaveLength(7);
     const kenItem = partilhaRes.checklistSugerido.find((c) => c.codigo === 'conferencia_ken_ocr');
-    expect(kenItem?.statusSugerido).not.toBe('OK');
+    expect(kenItem?.statusSugerido).toBe('PENDENTE');
     expect(kenItem?.exigeConferenciaVisual).toBe(true);
+
+    const partilhaSemWebri = executarPreAnaliseTituloMatricula({
+      dossie: makeBaseDossie({
+        natureza: 'Escritura de Partilha',
+        docs: [{ nome: 'escritura_partilha.pdf', isTitulo: true, qtdPaginasOcr: 10 }],
+      }),
+      contraditorioWebri: null,
+    });
+    const kenSemWebri = partilhaSemWebri.checklistSugerido.find(
+      (c) => c.codigo === 'conferencia_ken_ocr',
+    );
+    expect(kenSemWebri?.statusSugerido).toBe('PENDENTE');
+    expect(kenSemWebri?.exigeConferenciaVisual).toBe(true);
 
     const checklistAtual = partilhaRes.checklistSugerido.map((c) => ({
       codigo: c.codigo,
@@ -4914,5 +4929,127 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
         roboStatus: 'concluido',
       }),
     ).toBe('APTO_PARA_REVISAO');
+  });
+
+  it('motor v11: preenche automaticamente os 7 itens do checklist com travas seguras e marca N_A fiscal apenas em atos sem transmissão', () => {
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBeGreaterThanOrEqual(11);
+
+    const makeDossie = (natureza: string): QualificacaoDossieDTO => ({
+      processo: {
+        id: 991,
+        webriIdentificador: null,
+        protocoloLocal: 651331,
+        numeroProtocoloExterno: '651331',
+        naturezaDescricao: natureza,
+        roboStatus: 'CONCLUIDO',
+        roboAtualizadoEm: '2026-12-29T10:00:00Z',
+        dataBaseProtocolo: '2026-11-25T08:02:00Z',
+        dataLimiteValidade: '2027-01-05',
+        dataLimiteTemPendencia: false,
+        encerradoEm: null,
+        temResumoEscritura: true,
+        resumoEscrituraJson: {
+          TipoAto: natureza,
+          Vendedores: [],
+          Compradores: [],
+        },
+        verificacoesRoboJson: null,
+        resumoEscrituraExtraidoEm: '2026-12-29T10:00:00Z',
+        matriculas: ['166925'],
+      },
+      documentos: [
+        {
+          id: 1,
+          recepcaoProcessosId: 991,
+          nomeArquivo: 'traslado.pdf',
+          caminhoArquivo: '/docs/traslado.pdf',
+          origemArmazenamento: 'SRVFILES',
+          isTitulo: true,
+          isReurb: false,
+          entrada: 1,
+          qtdPaginasOcr: 4,
+        },
+      ],
+      matriculas: [
+        {
+          numeroMatricula: '166925',
+          matriculaId: 1,
+          ordem: 1,
+          origem: 'LV2',
+          ultimoAtoSequencia: 12,
+          ultimoAtoNumeroTipo: 'Av.12',
+          totalAtos: 12,
+          ultimoAtoSequenciaWebri: 12,
+          dataConsultaWebri: '2026-12-29T12:00:00Z',
+          titulares: [],
+          indisponibilidadesAtivas: [],
+          indisponibilidadesBaixadas: [],
+          filiacoes: [],
+        },
+      ],
+      contraditorios: [],
+      exameMaisRecente: null,
+      pendencias: [],
+      atos: [],
+      vvrResultados: [],
+      avisosDegradacao: [],
+    });
+
+    const webriOk = {
+      webriOk: true,
+      consultadoEm: '2026-12-29T12:00:00Z',
+      duracaoMs: 30,
+      semaforo: 'VERDE' as const,
+      protocoloConsultado: 651331,
+      siplaniaRoboAtualizadoEm: '2026-12-29T10:00:00Z',
+      matriculasConsultadas: [166925],
+      protocoloAtual: null,
+      matriculas: [
+        {
+          matricula: 166925,
+          complemento: null,
+          cnm: null,
+          situacao: 0,
+          temContrLivro: false,
+          bloqueioAtivo: false,
+          dataBloqueio: null,
+          dataBloqueioImovel: null,
+          dataCancelIndisponibilidade: null,
+          encerrada: false,
+          livroEncerradoData: null,
+          ultimoSeqAtoWebri: 12,
+          ultimoCompleAtoWebri: null,
+          ultimaDataAtoWebri: '2026-10-21T15:11:00-03:00',
+          ultimaDataDigitacaoWebri: null,
+          ultimoSeqAtoSiplania: 12,
+          novoAtoAposSiplania: false,
+        },
+      ],
+      concorrentes: [],
+      alertas: [],
+      avisosDegradacao: [],
+    };
+
+    const rerrat = executarPreAnaliseTituloMatricula({
+      dossie: makeDossie('Rerratificação de termos de contrato'),
+      contraditorioWebri: webriOk,
+    });
+    expect(rerrat.checklistSugerido).toHaveLength(7);
+    const byCodeR = new Map(rerrat.checklistSugerido.map((c) => [c.codigo, c]));
+    expect(byCodeR.get('titulo_integridade')?.statusSugerido).toBe('OK');
+    expect(byCodeR.get('conferencia_ken_ocr')?.statusSugerido).toBe('OK');
+    expect(byCodeR.get('cadeia_continuidade')?.statusSugerido).toBe('OK');
+    expect(byCodeR.get('especialidade_obj_subj')?.statusSugerido).toBe('OK');
+    expect(byCodeR.get('estado_civil_representacao')?.statusSugerido).toBe('OK');
+    expect(byCodeR.get('onus_cnib_constrijud')?.statusSugerido).toBe('OK');
+    expect(byCodeR.get('fiscal_emolumentos')?.statusSugerido).toBe('N_A');
+
+    // Compra e venda sem guia/ITBI comprovado continua travada em PENDENTE
+    const cv = executarPreAnaliseTituloMatricula({
+      dossie: makeDossie('Venda e Compra - Escritura'),
+      contraditorioWebri: webriOk,
+    });
+    const fiscalCv = cv.checklistSugerido.find((c) => c.codigo === 'fiscal_emolumentos');
+    expect(fiscalCv?.statusSugerido).toBe('PENDENTE');
   });
 });

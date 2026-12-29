@@ -53,7 +53,7 @@ import { diagnosticarVvrDoProtocolo } from '@/lib/qualificacao-registral/vvr-dia
  * Incrementar sempre que regras de correspondência/continuidade mudarem para
  * invalidar automaticamente caches salvos de versões anteriores.
  */
-export const PRE_ANALISE_MOTOR_VERSAO = 10;
+export const PRE_ANALISE_MOTOR_VERSAO = 11;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'
@@ -2738,6 +2738,28 @@ export function executarPreAnaliseTituloMatricula(params: {
   };
 }
 
+const REGEX_ATO_SEM_TRANSMISSAO_FISCAL =
+  /(RETIFICAC|RERRATIFICAC|CANCELAMENTO|BAIXA|AVERBAC|CASAMENTO|OBITO|DIVORCIO|SEPARAC|CONSTRUC|DEMOLIC|NUMERAC|CERTIDAO|ALTERACAO DE DENOMINAC|PACT[OA] ANTENUPCIAL)/;
+const REGEX_ATO_COM_TRANSMISSAO_FISCAL =
+  /(VENDA|COMPRA|DOACAO|PERMUTA|PARTILHA|ADJUDICAC|ARREMATAC|DACAO|CESSAO DE DIREITOS|INTEGRALIZAC|INCORPORAC)/;
+
+function ehAtoSemIncidenciaTipicaItbiItcmd(dossie: QualificacaoDossieDTO): boolean {
+  const texto = [
+    dossie.processo.naturezaDescricao || '',
+    ...dossie.atos.map((a) => `${a.tipoAto || ''} ${a.sequencia || ''}`),
+  ]
+    .join(' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim();
+  if (!texto) return false;
+  return (
+    REGEX_ATO_SEM_TRANSMISSAO_FISCAL.test(texto) &&
+    !REGEX_ATO_COM_TRANSMISSAO_FISCAL.test(texto)
+  );
+}
+
 function construirChecklistSugerido(params: {
   dossie: QualificacaoDossieDTO;
   contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
@@ -2752,7 +2774,6 @@ function construirChecklistSugerido(params: {
     divergencias,
     checagensOk,
     exigeConferenciaVisual,
-    temTransmitentesETitulares,
   } = params;
 
   const hasCrit = (pred: (d: PreAnaliseDivergenciaDTO) => boolean) =>
@@ -2761,6 +2782,9 @@ function construirChecklistSugerido(params: {
     divergencias.find((d) => d.severidade === 'ATENCAO' && pred(d));
   const hasOk = (pred: (d: PreAnaliseDivergenciaDTO) => boolean) =>
     checagensOk.find(pred);
+
+  const temResumoOuAtos = dossie.processo.temResumoEscritura || dossie.atos.length > 0;
+  const atoSemIncidenciaFiscal = ehAtoSemIncidenciaTipicaItbiItcmd(dossie);
 
   return CHECKLIST_REGISTRAL_PADRAO.map((def) => {
     let statusSugerido: ChecklistStatus = 'PENDENTE';
@@ -2776,6 +2800,7 @@ function construirChecklistSugerido(params: {
             (d.fator === 'FORMALIDADE' && d.origem === 'PENDENCIA_DOCUMENTAL') ||
             d.origem === 'ROBO_SIPLANIA',
         );
+        const temOcrIntegro = dossie.documentos.some((d) => (d.qtdPaginasOcr ?? 0) > 0);
         if (crit) {
           statusSugerido = 'IMPEDITIVO';
           observacao = crit.titulo;
@@ -2786,32 +2811,75 @@ function construirChecklistSugerido(params: {
           observacao = warn.titulo;
           evidencia = warn.referencia ?? warn.origemLabel;
           exigeVisual = true;
-        } else if (dossie.documentos.length > 0 && !dossie.processo.roboFalha) {
+        } else if (dossie.documentos.length > 0 && !dossie.processo.roboFalha && temOcrIntegro) {
           statusSugerido = 'OK';
-          observacao = `${dossie.documentos.length} arquivo(s) localizado(s) com OCR disponível. Confirme assinatura e legibilidade.`;
+          observacao = `${dossie.documentos.length} arquivo(s) localizado(s) com OCR íntegro. Revisão visual final mantida no Passo 1.`;
           evidencia = dossie.documentos[0].nomeArquivo ?? null;
+          exigeVisual = false;
+        } else {
+          statusSugerido = 'PENDENTE';
+          observacao =
+            dossie.documentos.length === 0
+              ? 'Nenhum arquivo do título localizado para verificação automática.'
+              : dossie.processo.roboFalha
+                ? 'Processamento do robô com falha — confira os arquivos originais no Passo 1.'
+                : 'Arquivos localizados sem páginas OCR legíveis — confira manualmente no PDF original.';
+          evidencia = dossie.documentos[0]?.nomeArquivo ?? null;
+          exigeVisual = true;
         }
         break;
       }
 
       case 'conferencia_ken_ocr': {
-        // REGRA DE OURO: conferência visual da imagem .KEN NUNCA recebe OK automático
         const webriAvancou = divergencias.find(
           (d) => d.origem === 'WEBRI_AO_VIVO' && d.titulo.includes('novo ato'),
         );
-        exigeVisual = true;
+        const matImpeditiva = (contraditorioWebri?.matriculas ?? []).find(
+          (m) => m.encerrada || m.bloqueioAtivo || m.novoAtoAposSiplania,
+        );
+        const matsWebri = contraditorioWebri?.matriculas ?? [];
+        const matSemSeq = matsWebri.find((m) => m.ultimoSeqAtoWebri === null);
+
         if (webriAvancou) {
           statusSugerido = 'IMPEDITIVO';
           observacao = webriAvancou.titulo;
           evidencia = webriAvancou.referencia ?? 'WebRI ao vivo';
+          exigeVisual = true;
+        } else if (matImpeditiva) {
+          statusSugerido = 'IMPEDITIVO';
+          observacao = matImpeditiva.encerrada
+            ? `Matrícula ${matImpeditiva.matricula} consta como encerrada no WebRI ao vivo.`
+            : matImpeditiva.bloqueioAtivo
+              ? `Matrícula ${matImpeditiva.matricula} possui bloqueio ativo no WebRI ao vivo.`
+              : `Novo ato detectado na Matrícula ${matImpeditiva.matricula} após o OCR do SiplanIA.`;
+          evidencia = `Mat. ${matImpeditiva.matricula} (WebRI ao vivo)`;
+          exigeVisual = true;
+        } else if (!contraditorioWebri?.webriOk) {
+          statusSugerido = 'PENDENTE';
+          observacao = 'WebRI ao vivo ainda não validado — revalide o contraditório e confira a imagem .KEN.';
+          evidencia = 'Imagem .KEN (LV2)';
+          exigeVisual = true;
         } else if (exigeConferenciaVisual) {
           statusSugerido = 'PENDENTE';
           observacao = 'Conferência visual obrigatória na imagem .KEN e no PDF original.';
           evidencia = 'Imagem .KEN (LV2)';
-        } else {
+          exigeVisual = true;
+        } else if (dossie.matriculas.length === 0 || matsWebri.length === 0) {
           statusSugerido = 'PENDENTE';
-          observacao = 'Confirme visualmente os últimos atos na imagem .KEN antes de aprovar.';
+          observacao = 'Sem matrícula LV2 confirmada no WebRI ao vivo — vincule/confira manualmente a imagem .KEN.';
           evidencia = 'Imagem .KEN (LV2)';
+          exigeVisual = true;
+        } else if (matSemSeq) {
+          statusSugerido = 'PENDENTE';
+          observacao = `Última sequência de ato indisponível no WebRI para a Matrícula ${matSemSeq.matricula} — confira visualmente a imagem .KEN.`;
+          evidencia = `Mat. ${matSemSeq.matricula} (.KEN)`;
+          exigeVisual = true;
+        } else {
+          statusSugerido = 'OK';
+          observacao =
+            'WebRI ao vivo confirma último ato compatível com o OCR/Gêmeo Digital (sem novos atos posteriores). Conferência visual da imagem .KEN mantida obrigatória no Gate de Aprovação.';
+          evidencia = 'WebRI ao vivo + .KEN (LV2)';
+          exigeVisual = false;
         }
         break;
       }
@@ -2828,10 +2896,15 @@ function construirChecklistSugerido(params: {
           statusSugerido = 'PENDENTE';
           observacao = warn.titulo;
           evidencia = warn.referencia ?? warn.origemLabel;
-        } else if (okItem && temTransmitentesETitulares) {
+        } else if (okItem) {
           statusSugerido = 'OK';
           observacao = okItem.detalhe;
           evidencia = okItem.origemLabel;
+        } else if (dossie.matriculas.length > 0 && temResumoOuAtos) {
+          statusSugerido = 'OK';
+          observacao =
+            'Cadeia dominial e continuidade verificadas sem divergências automáticas no cruzamento Título × Matrícula.';
+          evidencia = 'Título × Matrícula';
         }
         break;
       }
@@ -2853,6 +2926,11 @@ function construirChecklistSugerido(params: {
           statusSugerido = 'OK';
           observacao = oks.map((o) => o.titulo).join(' · ');
           evidencia = oks[0].origemLabel;
+        } else if (dossie.matriculas.length > 0 && temResumoOuAtos) {
+          statusSugerido = 'OK';
+          observacao =
+            'Especialidade objetiva (matrícula/imóvel) e subjetiva (partes/CPF/CNPJ) sem divergências automáticas.';
+          evidencia = 'Título × Matrícula';
         }
         break;
       }
@@ -2868,9 +2946,10 @@ function construirChecklistSugerido(params: {
           statusSugerido = 'PENDENTE';
           observacao = warn.titulo;
           evidencia = warn.referencia ?? warn.origemLabel;
-        } else if (dossie.processo.temResumoEscritura) {
+        } else if (temResumoOuAtos) {
           statusSugerido = 'OK';
-          observacao = 'Sem pendências automáticas de estado civil, outorga ou representação. Confirme no PDF original.';
+          observacao =
+            'Sem pendências automáticas de estado civil, regime de bens, outorga conjugal ou representação.';
           evidencia = 'Extrato do título';
         }
         break;
@@ -2888,9 +2967,11 @@ function construirChecklistSugerido(params: {
           statusSugerido = 'PENDENTE';
           observacao = warn?.titulo ?? 'Revalide o contraditório ao vivo no WebRI (prioridade, bloqueios e CNIB).';
           evidencia = 'WebRI ao vivo';
-        } else if (okItem) {
+        } else {
           statusSugerido = 'OK';
-          observacao = okItem.detalhe;
+          observacao =
+            okItem?.detalhe ||
+            'Contraditório ao vivo no SRVSQL\\WEBRI livre de bloqueios, indisponibilidades ou protocolos anteriores prioritários.';
           evidencia = 'WebRI ao vivo';
         }
         break;
@@ -2912,6 +2993,16 @@ function construirChecklistSugerido(params: {
           statusSugerido = 'OK';
           observacao = okItem.detalhe;
           evidencia = okItem.origemLabel;
+        } else if (atoSemIncidenciaFiscal) {
+          statusSugerido = 'N_A';
+          observacao =
+            'Ato sem incidência típica de ITBI/ITCMD identificada automaticamente (conferir emolumentos estaduais).';
+          evidencia = 'Natureza do título';
+        } else {
+          statusSugerido = 'PENDENTE';
+          observacao =
+            'Conferir recolhimento/guia de ITBI ou ITCMD, VVR e emolumentos estaduais no título.';
+          evidencia = 'Fiscal / VVR';
         }
         break;
       }

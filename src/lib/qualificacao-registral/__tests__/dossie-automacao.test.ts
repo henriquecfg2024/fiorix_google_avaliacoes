@@ -15,20 +15,21 @@ import {
 import type { PreAnaliseChecklistSugestaoDTO } from '@/lib/qualificacao-registral/pre-analise-engine';
 
 describe('dossie-automacao — 5 automações seguras da aba Dossiê', () => {
-  it('nunca promove titulo_integridade ou conferencia_ken_ocr para OK automaticamente', () => {
+  it('trava titulo_integridade/conferencia_ken_ocr em PENDENTE quando exigeConferenciaVisual=true e libera OK seguro quando false', () => {
     expect(CODIGOS_CONFERENCIA_VISUAL_OBRIGATORIA.has('titulo_integridade')).toBe(true);
     expect(CODIGOS_CONFERENCIA_VISUAL_OBRIGATORIA.has('conferencia_ken_ocr')).toBe(true);
 
     const atual = criarChecklistPadrao();
+    atual[0] = { ...atual[0], observacao: 'Aguardando conferência visual do escrevente.' };
     const sugerido: PreAnaliseChecklistSugestaoDTO[] = [
       {
         codigo: 'titulo_integridade',
         titulo: CHECKLIST_REGISTRAL_PADRAO[0].titulo,
         baseLegal: CHECKLIST_REGISTRAL_PADRAO[0].baseLegal,
         statusSugerido: 'OK',
-        observacao: 'PDF encontrado.',
+        observacao: 'PDF encontrado com OCR íntegro.',
         evidencia: 'titulo.pdf',
-        exigeConferenciaVisual: true,
+        exigeConferenciaVisual: false,
       },
       {
         codigo: 'conferencia_ken_ocr',
@@ -55,8 +56,8 @@ describe('dossie-automacao — 5 automações seguras da aba Dossiê', () => {
     const item2 = res.merged.find((i) => i.codigo === 'conferencia_ken_ocr')!;
     const item6 = res.merged.find((i) => i.codigo === 'onus_cnib_constrijud')!;
 
-    expect(item1.status).toBe('PENDENTE');
-    expect(item1.observacao).toBe('PDF encontrado.');
+    expect(item1.status).toBe('OK');
+    expect(item1.observacao).toBe('PDF encontrado com OCR íntegro.');
     expect(item2.status).toBe('PENDENTE');
     expect(item6.status).toBe('IMPEDITIVO');
     expect(item6.observacao).toBe('Hipoteca ativa encontrada.');

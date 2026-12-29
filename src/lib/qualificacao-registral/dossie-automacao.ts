@@ -40,10 +40,17 @@ export function checklistEstaVirgem(
   );
 }
 
+const OBS_GENERICAS_SUBSTITUIVEIS = new Set<string>([
+  'aguardando conferência visual do escrevente.',
+  'aguardando conferencia visual do escrevente.',
+]);
+
 /**
  * Mescla sugestões do motor de Pré-Qualificação no checklist do Dossiê com travas de segurança:
  * 1) Nunca sobrescreve item já alterado manualmente pelo escrevente (`status !== 'PENDENTE'`).
- * 2) Nunca marca `titulo_integridade` ou `conferencia_ken_ocr` como `OK` automaticamente.
+ * 2) Para itens visuais (`titulo_integridade` / `conferencia_ken_ocr`), trava em `PENDENTE` sempre
+ *    que `sug.exigeConferenciaVisual === true`; só aplica `OK` quando o Motor v11 comprovar
+ *    integridade objetiva (`exigeConferenciaVisual === false`).
  */
 export function mesclarChecklistSugeridoSeguro(
   atual: readonly ChecklistItemQualificacao[],
@@ -73,13 +80,17 @@ export function mesclarChecklistSugeridoSeguro(
 
     const exigeVisualObrigatoria = CODIGOS_CONFERENCIA_VISUAL_OBRIGATORIA.has(item.codigo);
     const statusSeguro =
-      exigeVisualObrigatoria && sug.statusSugerido === 'OK'
+      exigeVisualObrigatoria && sug.exigeConferenciaVisual && sug.statusSugerido === 'OK'
         ? 'PENDENTE'
         : sug.statusSugerido;
 
-    const novaObs = item.observacao.trim()
-      ? item.observacao
-      : (sug.observacao || '').slice(0, 1000);
+    const obsAtualTrim = item.observacao.trim();
+    const obsAtualEhGenerica =
+      obsAtualTrim.length === 0 ||
+      OBS_GENERICAS_SUBSTITUIVEIS.has(obsAtualTrim.toLowerCase());
+    const novaObs = obsAtualEhGenerica
+      ? (sug.observacao || '').slice(0, 1000)
+      : item.observacao;
 
     const mudou = statusSeguro !== item.status || novaObs !== item.observacao;
     if (mudou) {
