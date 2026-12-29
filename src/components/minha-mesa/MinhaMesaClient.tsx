@@ -700,7 +700,7 @@ export function MinhaMesaClient({
             <div>
               <h2 className={`text-sm font-bold ${titleCls}`}>Qualificação Registral</h2>
               <p className={`text-[11px] ${mutedCls}`}>
-                Mesa do Escrevente · Motor IA 7º RI · Base Jurídica & Acervo
+                Mesa do Escrevente · Qualificação IA 7º RI · Produtividade & Acervo
               </p>
             </div>
           </div>
@@ -739,50 +739,32 @@ export function MinhaMesaClient({
                 <div className={`text-2xl font-black font-mono leading-none ${titleCls}`}>
                   {snapshot.qualificacao.totalPreAnalisados}
                 </div>
-                <div className={`text-[11px] mt-1 ${mutedCls}`}>pré-análises IA registradas</div>
+                <div className={`text-[11px] mt-1 ${mutedCls}`}>análises IA ativas na fila</div>
               </div>
               <div className="flex flex-wrap gap-1 pt-0.5">
                 <span
-                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
                     isDark
                       ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
                       : 'border-emerald-300 bg-emerald-50 text-emerald-800'
                   }`}
                 >
-                  Pré-Apto: {snapshot.qualificacao.preAptoCount}
+                  Aptos: {snapshot.qualificacao.aptosCount}
                 </span>
                 <span
-                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
                     isDark
                       ? 'border-amber-500/35 bg-amber-500/15 text-amber-200'
                       : 'border-amber-300 bg-amber-50 text-amber-900'
                   }`}
                 >
-                  Exig.: {snapshot.qualificacao.preExigenciaCount}
-                </span>
-                <span
-                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                    isDark
-                      ? 'border-orange-500/35 bg-orange-500/15 text-orange-200'
-                      : 'border-orange-300 bg-orange-50 text-orange-900'
-                  }`}
-                >
-                  Visual: {snapshot.qualificacao.confVisualCount}
-                </span>
-                <span
-                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                    snapshot.qualificacao.bloqueioCount > 0
-                      ? isDark
-                        ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
-                        : 'border-rose-300 bg-rose-50 text-rose-800'
-                      : isDark
-                        ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
-                        : 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                  }`}
-                >
-                  Bloq.: {snapshot.qualificacao.bloqueioCount}
+                  Exigências: {snapshot.qualificacao.exigenciasCount}
                 </span>
               </div>
+              <div className={`text-[10.5px] leading-snug ${mutedCls}`}>
+                Produtividade diária (PDF) · WebRI ao vivo
+              </div>
+              <div className={`mt-auto text-[11px] ${indigoLinkCls}`}>Abrir Mesa →</div>
             </Link>
           )}
 
@@ -805,19 +787,46 @@ export function MinhaMesaClient({
               <div>
                 <div
                   className={`text-2xl font-black font-mono leading-none ${
-                    snapshot.qualificacao.webriAguardandoPagamentoCount > 0
+                    snapshot.qualificacao.dossiesTotalAtivosCount > 0
                       ? isDark ? 'text-amber-300' : 'text-amber-700'
                       : isDark ? 'text-emerald-300' : 'text-emerald-600'
                   }`}
                 >
-                  {snapshot.qualificacao.webriAguardandoPagamentoCount}
+                  {snapshot.qualificacao.dossiesTotalAtivosCount}
                 </div>
-                <div className={`text-[11px] mt-1 ${mutedCls}`}>aguard. pagamento WebRI (BI)</div>
+                <div className={`text-[11px] mt-1 ${mutedCls}`}>dossiês na qualificação FIORIX</div>
               </div>
-              <div className={`text-[11px] leading-snug ${mutedCls}`}>
-                {snapshot.qualificacao.dossiesAprovadosCount} aprov. ·{' '}
-                {snapshot.qualificacao.dossiesDevolvidosCount} devolv. ·{' '}
-                {snapshot.qualificacao.dossiesEmAnaliseCount} em conferência
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                <span
+                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    isDark
+                      ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+                      : 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                  }`}
+                >
+                  Conferidos: {snapshot.qualificacao.dossiesAprovadosCount}
+                </span>
+                <span
+                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    isDark
+                      ? 'border-sky-500/35 bg-sky-500/15 text-sky-200'
+                      : 'border-sky-300 bg-sky-50 text-sky-800'
+                  }`}
+                >
+                  Em conf.: {snapshot.qualificacao.dossiesEmAnaliseCount}
+                </span>
+                <span
+                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    isDark
+                      ? 'border-rose-500/35 bg-rose-500/15 text-rose-200'
+                      : 'border-rose-300 bg-rose-50 text-rose-800'
+                  }`}
+                >
+                  Devolvidos: {snapshot.qualificacao.dossiesDevolvidosCount}
+                </span>
+              </div>
+              <div className={`text-[10.5px] leading-snug ${mutedCls}`}>
+                WebRI aguard. pagamento (45d): {snapshot.qualificacao.webriAguardandoPagamentoCount}
               </div>
               <div className={`mt-auto text-[11px] ${amberLinkCls}`}>
                 Abrir Painel do Oficial →

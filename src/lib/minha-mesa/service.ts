@@ -170,10 +170,13 @@ export interface MinhaMesaQualificacaoSummary {
   canBaseIa: boolean;
   canPainelOficial: boolean;
   totalPreAnalisados: number;
+  aptosCount: number;
+  exigenciasCount: number;
   preAptoCount: number;
   preExigenciaCount: number;
   confVisualCount: number;
   bloqueioCount: number;
+  dossiesTotalAtivosCount: number;
   dossiesAprovadosCount: number;
   dossiesDevolvidosCount: number;
   dossiesEmAnaliseCount: number;
@@ -186,6 +189,80 @@ export interface MinhaMesaQualificacaoSummary {
   chunksJuridicosTotal: number;
   chunksVetorizadosCount: number;
   promptsAtos7RiCount: number;
+}
+
+const STATUS_DOSSIE_EM_CONFERENCIA = new Set([
+  'EM_QUALIFICACAO',
+  'PENDENTE_CONFERENCIA_VISUAL',
+  'BLOQUEADO_AGUARDANDO_QUALIFICADOR',
+]);
+
+/**
+ * Consolida os contadores dos cards de Qualificação Registral da tela Início
+ * alinhados às novas regras da Mesa: sem "Pré-", sem "Bloqueio" separado e
+ * sem incluir protocolos estornados/devolvidos à fila (`AGUARDANDO_QUALIFICACAO`).
+ */
+export function consolidarContadoresQualificacaoMinhaMesa(params: {
+  vereditosRows: ReadonlyArray<{ veredito: string; cnt: number }>;
+  dossiesRows: ReadonlyArray<{ statusCanonico: string; count: number }>;
+}): {
+  aptosCount: number;
+  exigenciasCount: number;
+  totalPreAnalisados: number;
+  preAptoCount: number;
+  preExigenciaCount: number;
+  confVisualCount: number;
+  bloqueioCount: number;
+  dossiesAprovadosCount: number;
+  dossiesDevolvidosCount: number;
+  dossiesEmAnaliseCount: number;
+  dossiesTotalAtivosCount: number;
+} {
+  let preAptoCount = 0;
+  let preExigenciaCount = 0;
+  let confVisualCount = 0;
+  let bloqueioCount = 0;
+  for (const row of params.vereditosRows) {
+    const cnt = Number(row.cnt || 0);
+    if (row.veredito === 'APTO_PARA_REVISAO') preAptoCount += cnt;
+    else if (row.veredito === 'EXIGENCIAS_DETECTADAS') preExigenciaCount += cnt;
+    else if (row.veredito === 'PENDENTE_CONFERENCIA_VISUAL') confVisualCount += cnt;
+    else if (row.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS') bloqueioCount += cnt;
+  }
+
+  const aptosCount = preAptoCount;
+  const exigenciasCount = preExigenciaCount + confVisualCount + bloqueioCount;
+  const totalPreAnalisados = aptosCount + exigenciasCount;
+
+  let dossiesAprovadosCount = 0;
+  let dossiesDevolvidosCount = 0;
+  let dossiesEmAnaliseCount = 0;
+  for (const d of params.dossiesRows) {
+    const cnt = Number(d.count || 0);
+    const st = String(d.statusCanonico || '').trim().toUpperCase();
+    if (st === 'HOMOLOGADO_PARA_WEBRI' || st === 'CONCLUIDO_WEBRI') {
+      dossiesAprovadosCount += cnt;
+    } else if (st === 'DEVOLVIDO_NOTA') {
+      dossiesDevolvidosCount += cnt;
+    } else if (STATUS_DOSSIE_EM_CONFERENCIA.has(st)) {
+      dossiesEmAnaliseCount += cnt;
+    }
+  }
+
+  return {
+    aptosCount,
+    exigenciasCount,
+    totalPreAnalisados,
+    preAptoCount,
+    preExigenciaCount,
+    confVisualCount,
+    bloqueioCount,
+    dossiesAprovadosCount,
+    dossiesDevolvidosCount,
+    dossiesEmAnaliseCount,
+    dossiesTotalAtivosCount:
+      dossiesAprovadosCount + dossiesDevolvidosCount + dossiesEmAnaliseCount,
+  };
 }
 
 export interface MinhaMesaDocumentalSummary {
@@ -687,10 +764,15 @@ export async function loadMinhaMesaData(
               canQualificacaoMesa
                 ? prisma
                     .$queryRawUnsafe<Array<{ veredito: string; cnt: number }>>(
-                      `SELECT veredito, COUNT(*)::int AS cnt
-                       FROM fiorix_ia.ia_pre_qualificacao_fila
-                       WHERE tenant_id = $1
-                       GROUP BY veredito`,
+                      `SELECT pq.veredito, COUNT(*)::int AS cnt
+                       FROM fiorix_ia.ia_pre_qualificacao_fila pq
+                       LEFT JOIN public.fiorix_qualificacao_dossies d
+                         ON d.tenant_id = pq.tenant_id
+                        AND d.recepcao_processo_id = pq.recepcao_processo_id
+                       WHERE pq.tenant_id = $1
+                         AND COALESCE(d.status_canonico, '') NOT IN ('HOMOLOGADO_PARA_WEBRI', 'CONCLUIDO_WEBRI', 'DEVOLVIDO_NOTA')
+                         AND COALESCE(pq.resultado_json->'resumoWebri'->>'situacao', '') NOT IN ('REGISTRADO', 'CANCELADO', 'EXPIRADO', 'RETIRADO_EM_EXIGENCIA')
+                       GROUP BY pq.veredito`,
                       tenantId,
                     )
                     .catch(() => [])
@@ -711,7 +793,8 @@ export async function loadMinhaMesaData(
                        FROM public.fiorix_tarefas_dados
                        WHERE tenant_id = $1
                          AND tarefa IN ('AGUARDANDO PAGAMENTO', 'AGUARDADO PAGAMENTO')
-                         AND situacao_tarefa <> 'FINALIZADA'`,
+                         AND situacao_tarefa <> 'FINALIZADA'
+                         AND (data_abertura IS NULL OR data_abertura >= NOW() - INTERVAL '45 days')`,
                       tenantId,
                     )
                     .catch(() => [])
@@ -734,8 +817,8 @@ export async function loadMinhaMesaData(
                     >(
                       `SELECT
                          (SELECT COUNT(*)::int FROM fiorix_ia.ia_norma) AS normas,
-                         (SELECT COUNT(*)::int FROM fiorix_ia.ia_norma_dispositivo_chunk) AS chunks_total,
-                         (SELECT COUNT(embedding)::int FROM fiorix_ia.ia_norma_dispositivo_chunk) AS chunks_vec,
+                         (SELECT COUNT(*)::int FROM fiorix_ia.ia_norma_dispositivo_chunk WHERE status IN ('VIGENTE', 'A_VALIDAR')) AS chunks_total,
+                         (SELECT COUNT(embedding)::int FROM fiorix_ia.ia_norma_dispositivo_chunk WHERE status IN ('VIGENTE', 'A_VALIDAR')) AS chunks_vec,
                          (SELECT COUNT(*)::int FROM fiorix_ia.ia_nota_devolutiva_acervo) AS acervo,
                          (SELECT COUNT(*)::int FROM fiorix_ia.ia_prompt_ato_7ri) AS prompts`,
                     )
@@ -760,32 +843,13 @@ export async function loadMinhaMesaData(
                 : Promise.resolve([]),
             ]);
 
-          let preAptoCount = 0;
-          let preExigenciaCount = 0;
-          let confVisualCount = 0;
-          let bloqueioCount = 0;
-          for (const row of vereditosRows) {
-            const cnt = Number(row.cnt || 0);
-            if (row.veredito === 'APTO_PARA_REVISAO') preAptoCount += cnt;
-            else if (row.veredito === 'EXIGENCIAS_DETECTADAS') preExigenciaCount += cnt;
-            else if (row.veredito === 'PENDENTE_CONFERENCIA_VISUAL') confVisualCount += cnt;
-            else if (row.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS') bloqueioCount += cnt;
-          }
-
-          let dossiesAprovadosCount = 0;
-          let dossiesDevolvidosCount = 0;
-          let dossiesEmAnaliseCount = 0;
-          for (const d of dossiesRows) {
-            const cnt = Number(d._count._all || 0);
-            const st = String(d.statusCanonico || '').toUpperCase();
-            if (st === 'HOMOLOGADO_PARA_WEBRI' || st === 'CONCLUIDO_WEBRI') {
-              dossiesAprovadosCount += cnt;
-            } else if (st === 'DEVOLVIDO_NOTA') {
-              dossiesDevolvidosCount += cnt;
-            } else {
-              dossiesEmAnaliseCount += cnt;
-            }
-          }
+          const contadores = consolidarContadoresQualificacaoMinhaMesa({
+            vereditosRows,
+            dossiesRows: dossiesRows.map((d) => ({
+              statusCanonico: String(d.statusCanonico || ''),
+              count: Number(d._count._all || 0),
+            })),
+          });
 
           const base = baseIaRows[0];
           const aprendizadoWebri = aprendizadosWebriRows[0];
@@ -794,15 +858,7 @@ export async function loadMinhaMesaData(
             canModelos: canQualificacaoModelos,
             canBaseIa: canQualificacaoBaseIa,
             canPainelOficial: canQualificacaoPainelOficial,
-            totalPreAnalisados:
-              preAptoCount + preExigenciaCount + confVisualCount + bloqueioCount,
-            preAptoCount,
-            preExigenciaCount,
-            confVisualCount,
-            bloqueioCount,
-            dossiesAprovadosCount,
-            dossiesDevolvidosCount,
-            dossiesEmAnaliseCount,
+            ...contadores,
             webriAguardandoPagamentoCount: Number(aguardPgtoRows[0]?.cnt || 0),
             modelosNotaAtivosCount,
             acervoNotas7RiCount: Number(base?.acervo || 0),

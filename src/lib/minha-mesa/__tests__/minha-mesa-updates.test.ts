@@ -13,8 +13,13 @@ vi.mock('@/lib/fichas/protocolo-atraso-ativo', () => ({
   queryProtocolosEmAtrasoAtivo: vi.fn().mockResolvedValue({ total: 0, items: [] }),
 }));
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { formatMapaRegistralStatus } from '@/lib/minha-mesa/formatters';
-import { buildQuickShortcutsForPersona } from '@/lib/minha-mesa/service';
+import {
+  buildQuickShortcutsForPersona,
+  consolidarContadoresQualificacaoMinhaMesa,
+} from '@/lib/minha-mesa/service';
 import { ALL_NAV_CATALOG_ITEMS } from '@/lib/nav-permissions/catalog';
 
 describe('formatMapaRegistralStatus', () => {
@@ -57,5 +62,42 @@ describe('buildQuickShortcutsForPersona — inclusão segura de Gestão Document
     const shortcuts = buildQuickShortcutsForPersona('COLABORADOR', allowed, 6);
     expect(shortcuts.some((s) => s.id === 'gestao_documental')).toBe(false);
     expect(shortcuts.map((s) => s.id)).toEqual(['qualificacao_registral_mesa', 'prazos']);
+  });
+});
+
+describe('consolidarContadoresQualificacaoMinhaMesa — alinhamento às regras da Mesa', () => {
+  it('unifica Exigências (sem Pré-Apto/Bloqueio) e exclui AGUARDANDO_QUALIFICACAO de em conferência', () => {
+    const res = consolidarContadoresQualificacaoMinhaMesa({
+      vereditosRows: [
+        { veredito: 'APTO_PARA_REVISAO', cnt: 68 },
+        { veredito: 'EXIGENCIAS_DETECTADAS', cnt: 140 },
+        { veredito: 'PENDENTE_CONFERENCIA_VISUAL', cnt: 91 },
+        { veredito: 'BLOQUEIO_PRIORIDADE_OU_ONUS', cnt: 62 },
+      ],
+      dossiesRows: [
+        { statusCanonico: 'HOMOLOGADO_PARA_WEBRI', count: 2 },
+        { statusCanonico: 'DEVOLVIDO_NOTA', count: 2 },
+        { statusCanonico: 'EM_QUALIFICACAO', count: 2 },
+        { statusCanonico: 'AGUARDANDO_QUALIFICACAO', count: 4 }, // estornados/devolvidos à fila
+      ],
+    });
+
+    expect(res.aptosCount).toBe(68);
+    expect(res.exigenciasCount).toBe(293); // 140 + 91 + 62
+    expect(res.totalPreAnalisados).toBe(361);
+    expect(res.dossiesAprovadosCount).toBe(2);
+    expect(res.dossiesDevolvidosCount).toBe(2);
+    expect(res.dossiesEmAnaliseCount).toBe(2); // exclui os 4 estornados/aguardando
+    expect(res.dossiesTotalAtivosCount).toBe(6);
+
+    const uiSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/minha-mesa/MinhaMesaClient.tsx'),
+      'utf8',
+    );
+    expect(uiSrc).not.toContain('Pré-Apto:');
+    expect(uiSrc).not.toContain('Bloq.:');
+    expect(uiSrc).toContain('Aptos: {snapshot.qualificacao.aptosCount}');
+    expect(uiSrc).toContain('Exigências: {snapshot.qualificacao.exigenciasCount}');
+    expect(uiSrc).toContain('Conferidos: {snapshot.qualificacao.dossiesAprovadosCount}');
   });
 });
