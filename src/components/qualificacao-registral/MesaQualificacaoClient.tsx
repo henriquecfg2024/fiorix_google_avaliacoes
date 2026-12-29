@@ -290,17 +290,21 @@ function classifyRoboStatus(status: string | null | undefined): RoboBucket {
 function obterRotuloAcaoFila(params: {
   dossieAtivoNaFila: boolean;
   statusCanonico?: string | null;
+  webriFaseCodigo?: string | null;
   contingenciaElegivel?: boolean;
 }): string {
-  if (params.dossieAtivoNaFila) return 'Continuar Análise';
   const statusUpper = String(params.statusCanonico || '').toUpperCase();
+  const webriUpper = String(params.webriFaseCodigo || '').toUpperCase();
   if (
     statusUpper === 'HOMOLOGADO_PARA_WEBRI' ||
     statusUpper === 'CONCLUIDO_WEBRI' ||
-    statusUpper === 'DEVOLVIDO_NOTA'
+    statusUpper === 'DEVOLVIDO_NOTA' ||
+    webriUpper === 'REGISTRADO' ||
+    webriUpper === 'ENCERRADO_WEBRI'
   ) {
     return 'Ver Análise';
   }
+  if (params.dossieAtivoNaFila) return 'Continuar Análise';
   if (params.contingenciaElegivel) return 'Qualificar FIORIX';
   return 'Analisar';
 }
@@ -314,9 +318,9 @@ function roboStatusMeta(bucket: RoboBucket): {
   switch (bucket) {
     case 'concluido':
       return {
-        label: 'Lido · Falta analisar',
+        label: 'Lido pela IA',
         tooltip:
-          'O robô SiplanIA terminou de ler os documentos. A prenotação ainda aguarda a análise do escrevente.',
+          'O robô SiplanIA concluiu a leitura dos documentos deste protocolo.',
         pillClass:
           'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
         dotClass: 'bg-emerald-500',
@@ -3621,7 +3625,7 @@ export function MesaQualificacaoClient({
                                 { id: 'todos' as const, label: 'Todos', count: filaStats.total },
                                 {
                                   id: 'concluido' as const,
-                                  label: 'Lidos · Falta analisar',
+                                  label: 'Lidos pela IA',
                                   count: filaStats.concluido,
                                 },
                                 {
@@ -3899,25 +3903,8 @@ export function MesaQualificacaoClient({
                       const wfBadge = protoKeyBadge
                         ? webriWorkflowPorProtocolo[protoKeyBadge]
                         : undefined;
-                      const jaQualificadoOuEncerrado =
-                        (dossieResumo &&
-                          (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
-                            dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
-                            dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA')) ||
-                        wfBadge?.faseCodigo === 'REGISTRADO' ||
-                        wfBadge?.faseCodigo === 'ENCERRADO_WEBRI' ||
-                        wfBadge?.faseCodigo === 'QUALIFICADO' ||
-                        wfBadge?.faseCodigo === 'DEVOLVIDO' ||
-                        wfBadge?.faseCodigo === 'AGUARDANDO_PAGAMENTO';
-                      const statusDisplayLabel =
-                        bucket === 'concluido' && jaQualificadoOuEncerrado
-                          ? 'Lido pela IA'
-                          : meta.label;
-                      const statusDisplayTooltip =
-                        falhaInfo?.tooltipText ||
-                        (bucket === 'concluido' && jaQualificadoOuEncerrado
-                          ? 'O robô SiplanIA concluiu a leitura dos documentos. Confira a situação atual no WebRI/FIORIX ao lado do protocolo.'
-                          : meta.tooltip);
+                      const statusDisplayLabel = meta.label;
+                      const statusDisplayTooltip = falhaInfo?.tooltipText || meta.tooltip;
                       const permissaoDesistir = dossieResumo
                         ? podeDesistirConferenciaDossie({
                             statusCanonico: dossieResumo.statusCanonico,
@@ -4218,6 +4205,7 @@ export function MesaQualificacaoClient({
                                   {obterRotuloAcaoFila({
                                     dossieAtivoNaFila,
                                     statusCanonico: dossieResumo?.statusCanonico,
+                                    webriFaseCodigo: wfBadge?.faseCodigo,
                                     contingenciaElegivel: contingencia?.elegivel,
                                   })}
                                 </span>
@@ -4252,25 +4240,8 @@ export function MesaQualificacaoClient({
                   const wfMobBadge = protoKeyMobBadge
                     ? webriWorkflowPorProtocolo[protoKeyMobBadge]
                     : undefined;
-                  const mobJaQualificadoOuEncerrado =
-                    (dossieResumo &&
-                      (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
-                        dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
-                        dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA')) ||
-                    wfMobBadge?.faseCodigo === 'REGISTRADO' ||
-                    wfMobBadge?.faseCodigo === 'ENCERRADO_WEBRI' ||
-                    wfMobBadge?.faseCodigo === 'QUALIFICADO' ||
-                    wfMobBadge?.faseCodigo === 'DEVOLVIDO' ||
-                    wfMobBadge?.faseCodigo === 'AGUARDANDO_PAGAMENTO';
-                  const mobStatusLabel =
-                    bucket === 'concluido' && mobJaQualificadoOuEncerrado
-                      ? 'Lido pela IA'
-                      : meta.label;
-                  const mobStatusTooltip =
-                    falhaInfo?.tooltipText ||
-                    (bucket === 'concluido' && mobJaQualificadoOuEncerrado
-                      ? 'O robô SiplanIA concluiu a leitura dos documentos. Confira a situação atual no WebRI/FIORIX ao lado do protocolo.'
-                      : meta.tooltip);
+                  const mobStatusLabel = meta.label;
+                  const mobStatusTooltip = falhaInfo?.tooltipText || meta.tooltip;
                   const permissaoDesistir = dossieResumo
                     ? podeDesistirConferenciaDossie({
                         statusCanonico: dossieResumo.statusCanonico,
@@ -4392,6 +4363,7 @@ export function MesaQualificacaoClient({
                               {obterRotuloAcaoFila({
                                 dossieAtivoNaFila,
                                 statusCanonico: dossieResumo?.statusCanonico,
+                                webriFaseCodigo: wfMobBadge?.faseCodigo,
                                 contingenciaElegivel: contingencia?.elegivel,
                               })}
                             </span>
