@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+
+echo "[fiorix pre-push] Executando gate preventivo (ci:hygiene + typecheck + lint:security + test:security)..."
+npm run ci:prepush
