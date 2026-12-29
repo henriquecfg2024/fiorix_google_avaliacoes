@@ -630,6 +630,188 @@ export function formatAtoMetadata(ato: {
   };
 }
 
+export interface ResolucaoSequenciaAtoWebri {
+  atoId: number;
+  matriculaNumero: string | null;
+  sequenciaSiplania: string | null;
+  sequenciaEfetiva: string | null;
+  codigoAtoSiplania: string;
+  codigoAtoEfetivo: string;
+  corrigidoPeloWebri: boolean;
+  ultimoAtoRegistradoWebri: number | null;
+}
+
+/**
+ * Recalcula a numeração sequencial dos atos não assentados usando o `SRVSQL\WEBRI` ao vivo
+ * (último ato efetivamente REGISTRADO, `DataAto != null`) como fonte de verdade,
+ * corrigindo sequências poluídas do SiplanIA (ex.: `R.111`/`R.112` quando há rascunho `110 R.`
+ * sem registro no Editor WebRI e o último ato registrado na matrícula é `12`).
+ */
+export function resolverSequenciaAtosComWebri(
+  atos: ReadonlyArray<{
+    id: number;
+    tipoAto?: string | null;
+    livro?: string | null;
+    sequencia?: string | null;
+    matriculaRef?: string | null;
+    ultimaVersaoOrigem?: string | null;
+    registradoEm?: string | null;
+  }>,
+  opts?: {
+    matriculasWebri?: ReadonlyArray<{
+      matricula: number;
+      ultimoSeqAtoWebri: number | null;
+      ultimaDataAtoWebri: string | null;
+      ultimaDataDigitacaoWebri?: string | null;
+    }> | null;
+    minutasProtocoloWebri?: ReadonlyArray<{
+      matricula: number;
+      seqAto: number;
+    }> | null;
+    matriculaFallback?: string | null;
+  },
+): Record<number, ResolucaoSequenciaAtoWebri> {
+  const result: Record<number, ResolucaoSequenciaAtoWebri> = {};
+
+  const ultimoRegistradoPorMat = new Map<string, number>();
+  for (const m of opts?.matriculasWebri ?? []) {
+    const ehMinutaSemRegistro = !m.ultimaDataAtoWebri && Boolean(m.ultimaDataDigitacaoWebri);
+    if (
+      !ehMinutaSemRegistro &&
+      typeof m.ultimoSeqAtoWebri === 'number' &&
+      Number.isFinite(m.ultimoSeqAtoWebri) &&
+      m.ultimoSeqAtoWebri >= 0
+    ) {
+      ultimoRegistradoPorMat.set(String(m.matricula), Math.trunc(m.ultimoSeqAtoWebri));
+    }
+  }
+
+  const minutasProtoPorMat = new Map<string, number[]>();
+  for (const mn of opts?.minutasProtocoloWebri ?? []) {
+    const matKey = String(mn.matricula);
+    const ultReg = ultimoRegistradoPorMat.get(matKey);
+    if (typeof ultReg === 'number' && mn.seqAto <= ultReg) continue;
+    const list = minutasProtoPorMat.get(matKey) ?? [];
+    if (!list.includes(mn.seqAto)) {
+      list.push(mn.seqAto);
+      list.sort((a, b) => a - b);
+      minutasProtoPorMat.set(matKey, list);
+    }
+  }
+
+  const cursorPorMat = new Map<string, number>(ultimoRegistradoPorMat);
+  const idxMinutaProtoPorMat = new Map<string, number>();
+  const matFallbackDigits = opts?.matriculaFallback
+    ? String(opts.matriculaFallback).replace(/\D+/g, '') || null
+    : null;
+
+  for (const ato of atos) {
+    const metaOrig = formatAtoMetadata(ato);
+    const seqSiplaniaDigits = String(ato.sequencia || '').replace(/\D+/g, '') || null;
+
+    if (ato.registradoEm) {
+      result[ato.id] = {
+        atoId: ato.id,
+        matriculaNumero: metaOrig.matriculaNumero,
+        sequenciaSiplania: seqSiplaniaDigits,
+        sequenciaEfetiva: seqSiplaniaDigits,
+        codigoAtoSiplania: metaOrig.codigoAto,
+        codigoAtoEfetivo: metaOrig.codigoAto,
+        corrigidoPeloWebri: false,
+        ultimoAtoRegistradoWebri: metaOrig.matriculaNumero
+          ? (ultimoRegistradoPorMat.get(metaOrig.matriculaNumero) ?? null)
+          : null,
+      };
+      continue;
+    }
+
+    const matKey = metaOrig.matriculaNumero || matFallbackDigits;
+    if (matKey && ultimoRegistradoPorMat.has(matKey)) {
+      const ultReg = ultimoRegistradoPorMat.get(matKey)!;
+      const cursor = cursorPorMat.get(matKey) ?? ultReg;
+      const minutasDaMat = minutasProtoPorMat.get(matKey) ?? [];
+      const usedIdx = idxMinutaProtoPorMat.get(matKey) ?? 0;
+
+      let nextSeq: number;
+      if (usedIdx < minutasDaMat.length && minutasDaMat[usedIdx] > cursor) {
+        nextSeq = minutasDaMat[usedIdx];
+        idxMinutaProtoPorMat.set(matKey, usedIdx + 1);
+      } else {
+        nextSeq = cursor + 1;
+      }
+      cursorPorMat.set(matKey, nextSeq);
+
+      const metaCorrigida = formatAtoMetadata({ ...ato, sequencia: String(nextSeq) });
+      const seqNumSiplania = seqSiplaniaDigits ? Number.parseInt(seqSiplaniaDigits, 10) : null;
+      const corrigidoPeloWebri = seqNumSiplania !== nextSeq;
+
+      result[ato.id] = {
+        atoId: ato.id,
+        matriculaNumero: matKey,
+        sequenciaSiplania: seqSiplaniaDigits,
+        sequenciaEfetiva: String(nextSeq),
+        codigoAtoSiplania: metaOrig.codigoAto,
+        codigoAtoEfetivo: metaCorrigida.codigoAto,
+        corrigidoPeloWebri,
+        ultimoAtoRegistradoWebri: ultReg,
+      };
+    } else {
+      result[ato.id] = {
+        atoId: ato.id,
+        matriculaNumero: metaOrig.matriculaNumero,
+        sequenciaSiplania: seqSiplaniaDigits,
+        sequenciaEfetiva: seqSiplaniaDigits,
+        codigoAtoSiplania: metaOrig.codigoAto,
+        codigoAtoEfetivo: metaOrig.codigoAto,
+        corrigidoPeloWebri: false,
+        ultimoAtoRegistradoWebri: null,
+      };
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Atualiza com segurança apenas o número do cabeçalho/prefixo do ato no texto legado do SiplanIA
+ * (ex.: `Registro 111/166925` -> `Registro 13/166925`, `R. 111` -> `R. 13`), preservando matrícula,
+ * datas, CPF/CNPJ e demais valores.
+ */
+export function corrigirNumeroAtoNoTextoSiplania(
+  texto: string,
+  resolucao: ResolucaoSequenciaAtoWebri | undefined,
+): string {
+  if (
+    !texto ||
+    !resolucao ||
+    !resolucao.corrigidoPeloWebri ||
+    !resolucao.sequenciaSiplania ||
+    !resolucao.sequenciaEfetiva
+  ) {
+    return texto;
+  }
+  const oldNum = String(Number.parseInt(resolucao.sequenciaSiplania, 10));
+  const newNum = String(Number.parseInt(resolucao.sequenciaEfetiva, 10));
+  if (!oldNum || !newNum || oldNum === newNum || oldNum === 'NaN' || newNum === 'NaN') {
+    return texto;
+  }
+  const newPad = newNum.padStart(2, '0');
+  const escapedOld = oldNum.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return texto
+    .replace(
+      new RegExp(`(Registro\\s+)0*${escapedOld}(\\s*\\/)`, 'gi'),
+      `$1${newNum}$2`,
+    )
+    .replace(
+      new RegExp(`(Averba(?:ç|c)(?:ã|a)o\\s+)0*${escapedOld}(\\s*\\/)`, 'gi'),
+      `$1${newNum}$2`,
+    )
+    .replace(
+      new RegExp(`\\b(R\\.|Av\\.)\\s*0*${escapedOld}\\b`, 'gi'),
+      `$1 ${newPad}`,
+    );
+}
+
 /**
  * Catálogo SREI de atos mais usados no 7º Oficial de Registro de Imóveis de São Paulo
  * (espelha `public.srei_ato_catalogo` do SRVSIPLANIA\SiplanIA).
@@ -757,6 +939,9 @@ export function montarMinutaConsolidadaAtos(
   opts?: {
     negocios?: ReadonlyArray<{ nome?: string | null }>;
     overridesPorAtoId?: Readonly<Record<number, string | undefined>>;
+    resolucaoSequenciaPorAtoId?: Readonly<
+      Record<number, ResolucaoSequenciaAtoWebri | undefined>
+    >;
     partesPorAtoId?: Readonly<
       Record<
         number,
@@ -773,7 +958,10 @@ export function montarMinutaConsolidadaAtos(
   let qtdIncompletos = 0;
 
   atos.forEach((ato, idx) => {
-    const meta = formatAtoMetadata(ato);
+    const resSeq = opts?.resolucaoSequenciaPorAtoId?.[ato.id];
+    const meta = formatAtoMetadata(
+      resSeq?.sequenciaEfetiva ? { ...ato, sequencia: resSeq.sequenciaEfetiva } : ato,
+    );
     const nomeNegocio = resolverNomeAtoSrei(
       ato.sreiAtoCatalogoId,
       opts?.negocios?.[idx]?.nome ?? null,
@@ -787,16 +975,20 @@ export function montarMinutaConsolidadaAtos(
 
     const avisoPendente = `[MINUTA PENDENTE — ${meta.codigoAto}${nomeNegocio ? ` (${nomeNegocio})` : ''}: o robô SiplanIA gravou modelo genérico sem preenchimento. Cole o texto redigido no WebRI ou edite este ato antes de lavrar.]`;
 
+    const rawAjustado =
+      !editadoManualmente && !templateIncompleto && resSeq?.corrigidoPeloWebri
+        ? corrigirNumeroAtoNoTextoSiplania(rawOriginal, resSeq)
+        : rawOriginal;
     const textoOuRtf = editadoManualmente
       ? override
       : templateIncompleto
         ? avisoPendente
-        : rawOriginal;
+        : rawAjustado;
     const textoPlano = editadoManualmente
       ? parseAtoRichText(override).plainText || override
       : templateIncompleto
         ? avisoPendente
-        : parseAtoRichText(rawOriginal).plainText || rawOriginal;
+        : parseAtoRichText(rawAjustado).plainText || rawAjustado;
 
     itens.push({
       id: ato.id,

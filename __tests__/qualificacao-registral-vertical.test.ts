@@ -24,11 +24,13 @@ import {
   parseParticipantesAto,
 } from '@/lib/qualificacao-registral/partes-extrato-parser';
 import {
+  corrigirNumeroAtoNoTextoSiplania,
   formatAtoMetadata,
   isTemplateIncompletoSiplania,
   montarMinutaConsolidadaAtos,
   parseAtoRichText,
   resolverNomeAtoSrei,
+  resolverSequenciaAtosComWebri,
 } from '@/lib/qualificacao-registral/ato-rtf-parser';
 import {
   descreverOutrosAtosEditorWebri,
@@ -2119,6 +2121,213 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(routeSrc).toContain('usuarioId: ctx.user.id');
     expect(routeSrc).toContain('tenantId: ctx.tenantId');
     expect(routeSrc).not.toMatch(/sp\.get\(['"]userId['"]\)/);
+  });
+
+  it('Sequência de atos pelo WebRI ao vivo — corrige R.111/R.112 poluídos para R.13/R.14', () => {
+    const atosSiplania = [
+      {
+        id: 1,
+        tipoAto: 'Registro',
+        livro: '166925',
+        sequencia: '111',
+        origemRegistro: 'IA',
+        sreiAtoCatalogoId: null,
+        dataRegistro: null,
+        registradoEm: null,
+        custas: null,
+        notaRegistroTexto: null,
+        ultimaVersaoTexto:
+          'Registro 111/166925 Em 06 de abril de 2022\nPela Escritura Pública do 1ºTabelião de Notas de São Paulo, datado de 25 de janeiro de 2024,',
+        ultimaVersaoOrigem: 'ia',
+        ultimaVersaoEm: null,
+      },
+      {
+        id: 2,
+        tipoAto: 'Registro',
+        livro: '166925',
+        sequencia: '112',
+        origemRegistro: 'IA',
+        sreiAtoCatalogoId: 20,
+        dataRegistro: null,
+        registradoEm: null,
+        custas: null,
+        notaRegistroTexto: null,
+        ultimaVersaoTexto: 'Registro 112/166925 — Partilha por óbito válida e completa.',
+        ultimaVersaoOrigem: 'ia',
+        ultimaVersaoEm: null,
+      },
+    ];
+
+    const matriculasWebri = [
+      {
+        matricula: 166925,
+        complemento: null,
+        cnm: null,
+        situacao: 0,
+        temContrLivro: false,
+        bloqueioAtivo: false,
+        dataBloqueio: null,
+        dataBloqueioImovel: null,
+        dataCancelIndisponibilidade: null,
+        encerrada: false,
+        livroEncerradoData: null,
+        ultimoSeqAtoWebri: 12,
+        ultimoCompleAtoWebri: null,
+        ultimaDataAtoWebri: '2026-10-01T10:00:00-03:00',
+        ultimaDataDigitacaoWebri: '2026-09-25T10:00:00-03:00',
+        ultimoSeqAtoSiplania: 110,
+        novoAtoAposSiplania: false,
+      },
+    ];
+
+    const minutasProto = [
+      {
+        atoId: 9013,
+        matricula: 166925,
+        seqAto: 13,
+        compleAto: null,
+        dataDigitacao: null,
+        dataVersao: null,
+        versao: 1,
+        impresso: false,
+        valorAtoTotal: 0,
+        conferido: false,
+        verificado: false,
+        registradoUsuario: false,
+      },
+    ];
+
+    const resolucao = resolverSequenciaAtosComWebri(atosSiplania, {
+      matriculasWebri,
+      minutasProtocoloWebri: minutasProto,
+      matriculaFallback: '166925',
+    });
+
+    expect(resolucao[1].codigoAtoSiplania).toBe('R.111');
+    expect(resolucao[1].codigoAtoEfetivo).toBe('R.13');
+    expect(resolucao[1].corrigidoPeloWebri).toBe(true);
+    expect(resolucao[1].ultimoAtoRegistradoWebri).toBe(12);
+
+    expect(resolucao[2].codigoAtoSiplania).toBe('R.112');
+    expect(resolucao[2].codigoAtoEfetivo).toBe('R.14');
+    expect(resolucao[2].corrigidoPeloWebri).toBe(true);
+
+    // Ajusta apenas o número do ato no cabeçalho sem alterar a matrícula 166925
+    expect(
+      corrigirNumeroAtoNoTextoSiplania(
+        'Registro 111/166925 — texto de R. 111 sobre Mat. 166925',
+        resolucao[1],
+      ),
+    ).toBe('Registro 13/166925 — texto de R. 13 sobre Mat. 166925');
+
+    const consolidado = montarMinutaConsolidadaAtos(atosSiplania, {
+      resolucaoSequenciaPorAtoId: resolucao,
+    });
+    expect(consolidado.itens.map((i) => i.codigoAto)).toEqual(['R.13', 'R.14']);
+    expect(consolidado.itens[1].textoPlano).toContain('Registro 14/166925');
+
+    const planejados = planejarAtosDoProtocolo7Ri({
+      dossie: {
+        processo: {
+          id: 651331,
+          webriIdentificador: null,
+          protocoloLocal: 651331,
+          numeroProtocoloExterno: '651331',
+          naturezaDescricao: 'Escritura',
+          roboStatus: 'CONCLUIDO',
+          roboAtualizadoEm: null,
+          dataBaseProtocolo: null,
+          dataLimiteValidade: null,
+          dataLimiteTemPendencia: false,
+          encerradoEm: null,
+          temResumoEscritura: false,
+          matriculas: ['166925'],
+          resumoEscrituraJson: null,
+          verificacoesRoboJson: null,
+          resumoEscrituraExtraidoEm: null,
+        },
+        documentos: [],
+        matriculas: [
+          {
+            numeroMatricula: '166925',
+            matriculaId: 1,
+            ordem: 1,
+            origem: null,
+            ultimoAtoSequencia: 110,
+            ultimoAtoNumeroTipo: 'R. 110',
+            totalAtos: 110,
+            ultimoAtoSequenciaWebri: 110,
+            dataConsultaWebri: null,
+            titulares: [],
+            indisponibilidadesAtivas: [],
+            indisponibilidadesBaixadas: [],
+            filiacoes: [],
+          },
+        ],
+        contraditorios: [],
+        exameMaisRecente: null,
+        pendencias: [],
+        atos: atosSiplania,
+        vvrResultados: [],
+        avisosDegradacao: [],
+      },
+      contraditorioWebri: {
+        webriOk: true,
+        consultadoEm: '2026-12-29T20:30:00.000Z',
+        duracaoMs: 30,
+        semaforo: 'VERDE',
+        protocoloConsultado: 651331,
+        siplaniaRoboAtualizadoEm: null,
+        matriculasConsultadas: [166925],
+        protocoloAtual: {
+          protocolo: 651331,
+          numPrenotacao: 651331,
+          protocoloEntidade: null,
+          situacao: 'ABERTO',
+          minutasEmDigitacao: minutasProto,
+          tipoPrenotacao: 1,
+          tipoPrenotacaoDesc: 'PRENOTADO',
+          nuncaExpira: false,
+          duvida: false,
+          dtRecep: null,
+          dtPrenotacao: null,
+          dtExpiraPrn: null,
+          dtExpiraReentrada: null,
+          dataUltimaReentrada: null,
+          dataLimitePermanenciaContraditorio: null,
+          dtPrevisaoEntrega: null,
+          dtRetirada: null,
+          dtDevolucao: null,
+          dtDevolucaoLimite: null,
+          dtCancelamento: null,
+          dtParalisacao: null,
+          obsParalisacao: null,
+          dtEnvioJudicial: null,
+          dtCancelJudicial: null,
+          dataUltimoRegistro: null,
+          flagRetirada: false,
+          flagRegParcial: false,
+          flagCancelamento: false,
+          flagCancelPedParte: false,
+          flagExpiraPrn: false,
+          deferido: false,
+          aptoQualificacao: false,
+          qtdTitulosLinhas: 1,
+          qtdAtosTotal: 0,
+          qtdAndamentoMax: 0,
+          protocoloAnterior: null,
+          protocoloPosterior: null,
+        },
+        matriculas: matriculasWebri,
+        concorrentes: [],
+        alertas: [],
+        avisosDegradacao: [],
+      },
+    });
+    expect(planejados.filter((p) => p.origem === 'SIPLANIA_EXISTENTE').map((p) => p.codigoPrevisto)).toEqual([
+      'R.13',
+      'R.14',
+    ]);
   });
 
   it('Base Jurídica IA — indexa trechos A_VALIDAR e avalia prontidão sobre trechos ativos', () => {

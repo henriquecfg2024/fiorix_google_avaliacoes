@@ -16,6 +16,7 @@ import {
   isTemplateIncompletoSiplania,
   parseAtoRichText,
   resolverNomeAtoSrei,
+  resolverSequenciaAtosComWebri,
 } from './ato-rtf-parser';
 import type {
   QualificacaoContraditorioWebriDTO,
@@ -210,6 +211,28 @@ function extrairMaiorSequencia(
   dossie: QualificacaoDossieDTO,
   contraditorioWebri: QualificacaoContraditorioWebriDTO | null | undefined,
 ): number {
+  let maxWebriRegistrado: number | null = null;
+  if (contraditorioWebri) {
+    for (const m of contraditorioWebri.matriculas) {
+      const ehMinutaSemRegistro = !m.ultimaDataAtoWebri && Boolean(m.ultimaDataDigitacaoWebri);
+      if (
+        !ehMinutaSemRegistro &&
+        typeof m.ultimoSeqAtoWebri === 'number' &&
+        Number.isFinite(m.ultimoSeqAtoWebri) &&
+        m.ultimoSeqAtoWebri >= 0
+      ) {
+        if (maxWebriRegistrado === null || m.ultimoSeqAtoWebri > maxWebriRegistrado) {
+          maxWebriRegistrado = Math.trunc(m.ultimoSeqAtoWebri);
+        }
+      }
+    }
+  }
+  // Quando o SRVSQL\WEBRI ao vivo informa o último ato efetivamente registrado (DataAto != null),
+  // ele prevalece sobre sequências poluídas do SiplanIA (ex.: rascunho 110 R. sem registro).
+  if (maxWebriRegistrado !== null) {
+    return maxWebriRegistrado;
+  }
+
   let maxSeq = 0;
   for (const m of dossie.matriculas) {
     if (typeof m.ultimoAtoSequencia === 'number' && m.ultimoAtoSequencia > maxSeq) {
@@ -221,14 +244,6 @@ function extrairMaiorSequencia(
   }
   if (contraditorioWebri) {
     for (const m of contraditorioWebri.matriculas) {
-      const ehMinutaSemRegistro = !m.ultimaDataAtoWebri && Boolean(m.ultimaDataDigitacaoWebri);
-      if (
-        !ehMinutaSemRegistro &&
-        typeof m.ultimoSeqAtoWebri === 'number' &&
-        m.ultimoSeqAtoWebri > maxSeq
-      ) {
-        maxSeq = m.ultimoSeqAtoWebri;
-      }
       if (typeof m.ultimoSeqAtoSiplania === 'number' && m.ultimoSeqAtoSiplania > maxSeq) {
         maxSeq = m.ultimoSeqAtoSiplania;
       }
@@ -339,8 +354,17 @@ export function planejarAtosDoProtocolo7Ri(params: {
     null;
 
   const baseSeqExistente = extrairMaiorSequencia(dossie, contraditorioWebri);
-  const jaTemSeqAto = dossie.atos.some((a) => String(a.sequencia || '').replace(/\D+/g, '').length > 0);
-  let nextSeq = jaTemSeqAto ? baseSeqExistente + 1 : baseSeqExistente + 1;
+  const resolucaoSeq = resolverSequenciaAtosComWebri(dossie.atos, {
+    matriculasWebri: contraditorioWebri?.matriculas ?? null,
+    minutasProtocoloWebri: contraditorioWebri?.protocoloAtual?.minutasEmDigitacao ?? null,
+    matriculaFallback: matriculaPrincipal,
+  });
+  let maxSeqAtribuida = baseSeqExistente;
+  for (const res of Object.values(resolucaoSeq)) {
+    const n = res.sequenciaEfetiva ? Number.parseInt(res.sequenciaEfetiva, 10) : NaN;
+    if (Number.isFinite(n) && n > maxSeqAtribuida) maxSeqAtribuida = n;
+  }
+  let nextSeq = maxSeqAtribuida + 1;
 
   const protocoloRealDigitos = String(
     dossie.processo.numeroProtocoloExterno || dossie.processo.protocoloLocal || '',
@@ -348,7 +372,10 @@ export function planejarAtosDoProtocolo7Ri(params: {
 
   const existentesKeys = new Set<string>();
   const atosExistentes: AtoPlanejado7RiDTO[] = dossie.atos.map((ato, idx) => {
-    const meta = formatAtoMetadata(ato);
+    const resSeq = resolucaoSeq[ato.id];
+    const meta = formatAtoMetadata(
+      resSeq?.sequenciaEfetiva ? { ...ato, sequencia: resSeq.sequenciaEfetiva } : ato,
+    );
     const tipoAto: 'REGISTRO' | 'AVERBACAO' =
       meta.tipoRotulo === 'Averbação' ? 'AVERBACAO' : 'REGISTRO';
     const nomeNegocio =

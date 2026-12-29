@@ -57,11 +57,13 @@ import {
 import { construirUrlIframePdf } from '@/lib/documental/visualizadorHelpers';
 import { sanitizeDocumentHtml } from '@/lib/security/html-sanitizer';
 import {
+  corrigirNumeroAtoNoTextoSiplania,
   formatAtoMetadata,
   isTemplateIncompletoSiplania,
   montarMinutaConsolidadaAtos,
   parseAtoRichText,
   resolverNomeAtoSrei,
+  resolverSequenciaAtosComWebri,
   type RtfBlock,
 } from '@/lib/qualificacao-registral/ato-rtf-parser';
 import type { MinutaAtoDocxItem } from '@/lib/qualificacao-registral/generate-qualificacao-docx';
@@ -1892,6 +1894,20 @@ export function MesaQualificacaoClient({
     void abrirDossiePorId(parsedId);
   }, [abrirDossiePorId]);
 
+  const resolucaoSequenciaPorAtoId = useMemo(() => {
+    if (!dossie || dossie.atos.length === 0) return {};
+    return resolverSequenciaAtosComWebri(dossie.atos, {
+      matriculasWebri: contraditorioWebri?.matriculas ?? null,
+      minutasProtocoloWebri: contraditorioWebri?.protocoloAtual?.minutasEmDigitacao ?? null,
+      matriculaFallback:
+        dossie.matriculas[0]?.numeroMatricula ?? dossie.processo.matriculas[0] ?? null,
+    });
+  }, [
+    contraditorioWebri?.matriculas,
+    contraditorioWebri?.protocoloAtual?.minutasEmDigitacao,
+    dossie,
+  ]);
+
   const minutaConsolidada = useMemo(() => {
     if (!dossie || dossie.atos.length === 0) {
       return { itens: [], textoConsolidado: '', qtdIncompletos: 0 };
@@ -1903,8 +1919,9 @@ export function MesaQualificacaoClient({
     return montarMinutaConsolidadaAtos(dossie.atos, {
       negocios,
       overridesPorAtoId: atoTextoEditado,
+      resolucaoSequenciaPorAtoId,
     });
-  }, [atoTextoEditado, dossie]);
+  }, [atoTextoEditado, dossie, resolucaoSequenciaPorAtoId]);
 
   const obterMinutaPrincipalTexto = useCallback((): string => {
     const novosTexto = atosGeradosFiorix
@@ -9360,7 +9377,10 @@ export function MesaQualificacaoClient({
                             const cod = norm(aw.codigoAto);
                             return (
                               dossie.atos.find((a) => {
-                                const m = formatAtoMetadata(a);
+                                const rs = resolucaoSequenciaPorAtoId[a.id];
+                                const m = formatAtoMetadata(
+                                  rs?.sequenciaEfetiva ? { ...a, sequencia: rs.sequenciaEfetiva } : a,
+                                );
                                 return norm(m.codigoAto) === cod || String(m.matriculaNumero || '') === String(aw.matricula);
                               }) ??
                               dossie.atos.find((a) => isTemplateIncompletoSiplania(a.ultimaVersaoTexto || a.notaRegistroTexto || '')) ??
@@ -9620,7 +9640,12 @@ export function MesaQualificacaoClient({
                           </div>
                         ) : (
                           dossie.atos.map((ato, atoIdx) => {
-                            const meta = formatAtoMetadata(ato);
+                            const resSeq = resolucaoSequenciaPorAtoId[ato.id];
+                            const meta = formatAtoMetadata(
+                              resSeq?.sequenciaEfetiva
+                                ? { ...ato, sequencia: resSeq.sequenciaEfetiva }
+                                : ato,
+                            );
                             const nomeNegocioSrei = resolverNomeAtoSrei(
                               ato.sreiAtoCatalogoId,
                               extratoContraditorio?.negocios[atoIdx]?.nome ?? null,
@@ -9643,7 +9668,9 @@ export function MesaQualificacaoClient({
                                 : rawMinuta || rawNota;
                             const overrideAto = atoTextoEditado[ato.id];
                             const hasOverride = Boolean(overrideAto && overrideAto.trim());
-                            const selectedRaw = hasOverride ? overrideAto! : selectedRawBase;
+                            const selectedRaw = hasOverride
+                              ? overrideAto!
+                              : corrigirNumeroAtoNoTextoSiplania(selectedRawBase, resSeq);
                             const templateQuebrado =
                               !hasOverride && isTemplateIncompletoSiplania(selectedRawBase);
                             const parsed = parseAtoRichText(selectedRaw);
@@ -9665,6 +9692,14 @@ export function MesaQualificacaoClient({
                                       <span className="rounded-lg bg-indigo-600 px-2.5 py-1 font-mono text-xs font-bold leading-none text-white dark:bg-indigo-500">
                                         {meta.codigoAto}
                                       </span>
+                                      {resSeq?.corrigidoPeloWebri && (
+                                        <span
+                                          title={`Numeração ajustada pelo último ato registrado no WebRI (${resSeq.ultimoAtoRegistradoWebri}). O robô SiplanIA sugeriu ${resSeq.codigoAtoSiplania} por considerar rascunho ainda não registrado no Editor WebRI.`}
+                                          className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                        >
+                                          Seq. WebRI (era {resSeq.codigoAtoSiplania})
+                                        </span>
+                                      )}
                                       <span className="text-xs font-bold text-slate-900 dark:text-white">
                                         {meta.tipoRotulo}
                                       </span>
@@ -10013,6 +10048,7 @@ export function MesaQualificacaoClient({
                                               {
                                                 negocios: extratoContraditorio?.negocios,
                                                 overridesPorAtoId: atoTextoEditado,
+                                                resolucaoSequenciaPorAtoId,
                                               },
                                             ).textoConsolidado;
                                             setAtoEditandoId(null);
