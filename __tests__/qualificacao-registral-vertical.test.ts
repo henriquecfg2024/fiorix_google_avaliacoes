@@ -2082,6 +2082,28 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
           texto: 'Nota emitida.',
           createdAt: new Date('2026-12-29T17:20:00.000Z'),
         },
+        // Protocolo 651004: em análise ativa às 11:30 BRT -> deve constar!
+        {
+          dossieId: 'd-4',
+          numeroProtocolo: '651004',
+          naturezaTitulo: 'Doação',
+          matriculas: ['77777'],
+          statusCanonico: 'EM_QUALIFICACAO',
+          tipoAnotacao: 'CONFERENCIA',
+          texto: 'Conferindo documentação.',
+          createdAt: new Date('2026-12-29T14:30:00.000Z'),
+        },
+        // Protocolo 651005: devolvido à fila (AGUARDANDO_QUALIFICACAO / DESISTENCIA) -> deve ser excluído!
+        {
+          dossieId: 'd-5',
+          numeroProtocolo: '651005',
+          naturezaTitulo: 'Escritura',
+          matriculas: ['88888'],
+          statusCanonico: 'AGUARDANDO_QUALIFICACAO',
+          tipoAnotacao: 'DESISTENCIA',
+          texto: 'Devolvido à fila.',
+          createdAt: new Date('2026-12-29T15:00:00.000Z'),
+        },
       ],
       dossies: [],
       exportacoes: [
@@ -2098,12 +2120,19 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       now: fixedNow,
     });
 
+    // 651002 (estornado) e 651005 (desistência/aguardando) não constam no relatório
     expect(resultado.kpis.protocolosTrabalhados).toBe(3);
     expect(resultado.kpis.conferidosHomologados).toBe(1);
     expect(resultado.kpis.notasDevolutivas).toBe(1);
     expect(resultado.kpis.emAndamento).toBe(1);
     expect(resultado.kpis.documentosExportados).toBe(1);
+    expect(resultado.kpis.totalEventos).toBe(4);
     expect(resultado.kpis.taxaConclusaoPct).toBe(67);
+    expect(resultado.protocolosDetalhados.map((p) => p.numeroProtocolo)).toEqual([
+      '651003',
+      '651004',
+      '651001',
+    ]);
     expect(resultado.escrevente.papelRegistralLabel).toBe('Escrevente Autorizado');
     expect(resultado.serieGrafico.find((p) => p.chave === '10')?.conferidos).toBe(1);
     expect(resultado.serieGrafico.find((p) => p.chave === '11')?.emAnalise).toBe(1);

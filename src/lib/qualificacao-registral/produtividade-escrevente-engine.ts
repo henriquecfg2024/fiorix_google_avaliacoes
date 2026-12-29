@@ -405,7 +405,9 @@ export function agregarProdutividadeEscrevente(params: {
     matriculas: string[];
     statusCanonico: string;
     acoesNoPeriodo: number;
+    exportacoesNoPeriodo: number;
     ultimaAcaoTipo: string;
+    ultimaAcaoTipoRaw: string;
     ultimaAcaoAt: Date;
     observacaoResumo: string | null;
     ultimaDecisaoEvento: 'LIBERACAO' | 'ESTORNO' | 'DEVOLVIDO' | null;
@@ -433,7 +435,9 @@ export function agregarProdutividadeEscrevente(params: {
         matriculas: item.matriculas,
         statusCanonico: item.statusCanonico,
         acoesNoPeriodo: 0,
+        exportacoesNoPeriodo: 0,
         ultimaAcaoTipo: 'Atividade registrada',
+        ultimaAcaoTipoRaw: '',
         ultimaAcaoAt: item.refDate,
         observacaoResumo: null,
         ultimaDecisaoEvento: null,
@@ -504,6 +508,7 @@ export function agregarProdutividadeEscrevente(params: {
 
     if (ts >= acc.ultimaAcaoAt.getTime()) {
       acc.ultimaAcaoAt = an.createdAt;
+      acc.ultimaAcaoTipoRaw = tipoUpper;
       acc.ultimaAcaoTipo = mapearTipoAcaoRotulo(tipoUpper);
       acc.observacaoResumo = resumirObservacao(an.texto);
     }
@@ -547,6 +552,7 @@ export function agregarProdutividadeEscrevente(params: {
       refDate: exp.createdAt,
     });
     acc.acoesNoPeriodo += 1;
+    acc.exportacoesNoPeriodo += 1;
     const cat =
       String(exp.tipoDocumento || '').toUpperCase() === 'NOTA_DEVOLUTIVA'
         ? 'NOTA_DEVOLUTIVA'
@@ -556,13 +562,25 @@ export function agregarProdutividadeEscrevente(params: {
     markBucket(acc, exp.createdAt, cat);
     if (exp.createdAt.getTime() >= acc.ultimaAcaoAt.getTime()) {
       acc.ultimaAcaoAt = exp.createdAt;
+      acc.ultimaAcaoTipoRaw = String(exp.tipoDocumento || '').toUpperCase();
       acc.ultimaAcaoTipo = mapearTipoAcaoRotulo(exp.tipoDocumento);
     }
   }
 
+  // Exclui do relatório protocolos estornados ou devolvidos/desistidos para a fila
+  const deveExcluirDaProdutividade = (acc: AccProto): boolean => {
+    const statusUpper = String(acc.statusCanonico || '').trim().toUpperCase();
+    if (statusUpper === 'AGUARDANDO_QUALIFICACAO') return true;
+    if (acc.ultimaAcaoTipoRaw === 'ESTORNO') return true;
+    if (acc.ultimaAcaoTipoRaw === 'DESISTENCIA') return true;
+    return false;
+  };
+
   let conferidosHomologados = 0;
   let notasDevolutivas = 0;
   let emAndamento = 0;
+  let documentosExportados = 0;
+  let totalEventos = 0;
 
   const bucketStats = new Map<
     string,
@@ -575,6 +593,11 @@ export function agregarProdutividadeEscrevente(params: {
   const protocolosDetalhados: ProtocoloProdutividadeItemDTO[] = [];
 
   for (const acc of protoMap.values()) {
+    if (deveExcluirDaProdutividade(acc)) continue;
+
+    documentosExportados += acc.exportacoesNoPeriodo;
+    totalEventos += acc.acoesNoPeriodo;
+
     const cat = classificarStatusProtocolo(acc.statusCanonico, {
       ultimaDecisaoEvento: acc.ultimaDecisaoEvento,
     });
@@ -630,7 +653,7 @@ export function agregarProdutividadeEscrevente(params: {
     };
   });
 
-  const protocolosTrabalhados = protoMap.size;
+  const protocolosTrabalhados = protocolosDetalhados.length;
   const concluidos = conferidosHomologados + notasDevolutivas;
   const taxaConclusaoPct =
     protocolosTrabalhados > 0 ? Math.round((concluidos / protocolosTrabalhados) * 100) : 0;
@@ -686,8 +709,8 @@ export function agregarProdutividadeEscrevente(params: {
       conferidosHomologados,
       notasDevolutivas,
       emAndamento,
-      documentosExportados: params.exportacoes.length,
-      totalEventos: params.anotacoes.length + params.exportacoes.length,
+      documentosExportados,
+      totalEventos,
       taxaConclusaoPct,
       mediaDiaria,
     },
