@@ -5,6 +5,7 @@ import {
   loadUnifiedPendenciasForUser,
   type UnifiedPendenciasSummary,
 } from '@/lib/pendencias/service';
+import { formatConnectorVersionTag } from '@/lib/infra-briefing/engine';
 import { loadInfraBriefingDashboard } from '@/lib/infra-briefing/store';
 import { isAgendaEnabled, isAgendaSandboxMode } from '@/lib/agenda/feature-flags';
 import { getAgendaDashboardData } from '@/lib/agenda/service';
@@ -202,6 +203,17 @@ const STATUS_DOSSIE_EM_CONFERENCIA = new Set([
  * alinhados às novas regras da Mesa: sem "Pré-", sem "Bloqueio" separado e
  * sem incluir protocolos estornados/devolvidos à fila (`AGUARDANDO_QUALIFICACAO`).
  */
+export function alinharVersaoConnectorEmHighlights(
+  highlights: readonly string[],
+  connectorVersion: string | null | undefined,
+): string[] {
+  const versionTag = formatConnectorVersionTag(connectorVersion);
+  if (!versionTag) return [...highlights];
+  return highlights.map((item) =>
+    item.replace(/\bConnector\s+v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/gi, `Connector ${versionTag}`),
+  );
+}
+
 export function consolidarContadoresQualificacaoMinhaMesa(params: {
   vereditosRows: ReadonlyArray<{ veredito: string; cnt: number }>;
   dossiesRows: ReadonlyArray<{ statusCanonico: string; count: number }>;
@@ -664,6 +676,9 @@ export async function loadMinhaMesaData(
               },
             ];
 
+            const resolvedConnectorVersion =
+              snap.connectorInstalledVersion ?? b.srvfiles.connectorVersion ?? null;
+
             return {
               overallStatus: b.overallStatus,
               headline: b.executiveHeadline,
@@ -683,11 +698,13 @@ export async function loadMinhaMesaData(
                 currentValue: c.currentValue,
                 recommendation: c.recommendation ?? null,
               })),
-              highlights: (b.highlights ?? []).slice(0, 3),
+              highlights: alinharVersaoConnectorEmHighlights(
+                (b.highlights ?? []).slice(0, 3),
+                resolvedConnectorVersion,
+              ),
               checksOkCount,
               checksTotalCount,
-              connectorVersion:
-                snap.connectorInstalledVersion ?? b.srvfiles.connectorVersion ?? null,
+              connectorVersion: resolvedConnectorVersion,
               canBriefingMatinal,
               canCentralOperacoes,
               canPerformanceSrvsql,

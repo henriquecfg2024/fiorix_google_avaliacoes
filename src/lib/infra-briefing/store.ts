@@ -6,6 +6,7 @@ import { obterStatusBackupLv2 } from '@/lib/qualificacao-registral/lv2-ocr-provi
 import { loadSrvsqlPerformanceSnapshot } from '@/lib/srvsql-performance/store';
 import {
   evaluateInfraMorningBriefing,
+  formatConnectorVersionTag,
   getBrtClock,
   getBrtDateString,
   resumirSaudeFiorixIaBriefing,
@@ -753,18 +754,33 @@ export async function loadInfraBriefingDashboard(
       }));
   }
 
-  const effectiveLiveSample = await enrichSampleLongQueriesFromPerfCache(
-    tenantId,
-    liveSample ?? (await buildFallbackSrvsqlFromPerfCache(tenantId)),
-  );
-  const todayPrevious = await getPreviousBriefingRecord(tenantId, todayDateBrt);
-  const liveBriefing = effectiveLiveSample
+  const [effectiveLiveSample, todayPrevious, { installedVersion, latestReleaseVersion }] =
+    await Promise.all([
+      enrichSampleLongQueriesFromPerfCache(
+        tenantId,
+        liveSample ?? (await buildFallbackSrvsqlFromPerfCache(tenantId)),
+      ),
+      getPreviousBriefingRecord(tenantId, todayDateBrt),
+      resolveConnectorVersionSummary(tenantId),
+    ]);
+  const liveInstalledVersionTag = formatConnectorVersionTag(installedVersion);
+  const liveSampleForEval =
+    effectiveLiveSample?.srvfiles && liveInstalledVersionTag
+      ? {
+          ...effectiveLiveSample,
+          srvfiles: {
+            ...effectiveLiveSample.srvfiles,
+            connectorVersion: liveInstalledVersionTag,
+          },
+        }
+      : effectiveLiveSample;
+  const liveBriefing = liveSampleForEval
     ? evaluateInfraMorningBriefing({
         tenantId,
         briefingDate: todayDateBrt,
         generatedAt: new Date().toISOString(),
-        trigger: effectiveLiveSample.trigger || 'PERIODIC',
-        sample: effectiveLiveSample,
+        trigger: liveSampleForEval.trigger || 'PERIODIC',
+        sample: liveSampleForEval,
         previousBriefing: todayPrevious,
       })
     : null;
@@ -841,13 +857,7 @@ export async function loadInfraBriefingDashboard(
       Date.now() - Date.parse(forceReqIso) < 5 * 60 * 1000,
   );
 
-  const [
-    { installedVersion, latestReleaseVersion },
-    lv2OcrBackup,
-    siplaniaContingencyMode,
-    fiorixIaSaude,
-  ] = await Promise.all([
-    resolveConnectorVersionSummary(tenantId),
+  const [lv2OcrBackup, siplaniaContingencyMode, fiorixIaSaude] = await Promise.all([
     obterStatusBackupLv2(tenantId).catch(() => null),
     resolveSiplaniaContingencyMode(tenantId),
     resolveFiorixIaSaudeSummary(),

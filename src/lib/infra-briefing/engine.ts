@@ -16,6 +16,13 @@ import type {
   SrvsqlBriefingSummary,
 } from './types';
 
+export function formatConnectorVersionTag(version: string | null | undefined): string | null {
+  const trimmed = String(version ?? '').trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.replace(/^[vV]+/, '');
+  return normalized ? `v${normalized}` : null;
+}
+
 export function formatElapsedDurationCompact(seconds: number): string {
   const safeSec = Math.max(0, Math.round(seconds));
   if (safeSec < 3600) {
@@ -1004,7 +1011,8 @@ export function evaluateInfraMorningBriefing(params: {
     srvfiles.fileServerPort = rawFiles.fileServerPort;
     srvfiles.fileServerReachable = rawFiles.fileServerReachable;
     srvfiles.fileServerLatencyMs = rawFiles.fileServerLatencyMs;
-    srvfiles.connectorVersion = rawFiles.connectorVersion;
+    const srvfilesVersionTag = formatConnectorVersionTag(rawFiles.connectorVersion);
+    srvfiles.connectorVersion = srvfilesVersionTag ?? rawFiles.connectorVersion;
     srvfiles.connectorUptimeSeconds = rawFiles.connectorUptimeSeconds;
     srvfiles.connectorOperationalState = rawFiles.connectorOperationalState;
     srvfiles.queuePending = rawFiles.queuePending;
@@ -1106,7 +1114,7 @@ export function evaluateInfraMorningBriefing(params: {
       category: 'FIORIX Connector',
       label: 'Fila SQLite & Estado HA',
       status: queueStatus,
-      currentValue: `${rawFiles.connectorVersion ?? '--'} (${rawFiles.connectorOperationalState ?? 'ACTIVE'}) · Pendente ${rawFiles.queuePending ?? 0} · Falha ${qFailed}`,
+      currentValue: `${srvfilesVersionTag ?? '--'} (${rawFiles.connectorOperationalState ?? 'ACTIVE'}) · Pendente ${rawFiles.queuePending ?? 0} · Falha ${qFailed}`,
       previousValue: null,
       deltaLabel: null,
       recommendation:
@@ -1135,7 +1143,9 @@ export function evaluateInfraMorningBriefing(params: {
 
     if (srvfiles.status === 'HEALTHY') {
       highlights.push(
-        `SRVFILES (${srvfiles.lanIp ?? '10.0.0.40'}) com Connector ${srvfiles.connectorVersion ?? ''} estável e discos com folga.`,
+        srvfilesVersionTag
+          ? `SRVFILES (${srvfiles.lanIp ?? '10.0.0.40'}) com Connector ${srvfilesVersionTag} estável e discos com folga.`
+          : `SRVFILES (${srvfiles.lanIp ?? '10.0.0.40'}) com Connector estável e discos com folga.`,
       );
     }
 
@@ -1150,7 +1160,7 @@ export function evaluateInfraMorningBriefing(params: {
         ? filesCpuStatus === 'WARNING'
           ? 'SRVFILES com atenção preventiva (CPU/rsync, espaço ou serviços)'
           : 'SRVFILES com atenção preventiva (espaço/RAM/serviços)'
-        : `Connector ${srvfiles.connectorVersion ?? ''} · ${formatRamGb(srvfiles.freeRamMb)} livres · Filas zeradas`;
+        : `${srvfilesVersionTag ? `Connector ${srvfilesVersionTag}` : 'Connector ativo'} · ${formatRamGb(srvfiles.freeRamMb)} livres · Filas zeradas`;
   }
 
   // 3. AVALIAÇÃO SRVSIPLANIA

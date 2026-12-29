@@ -15,8 +15,10 @@ vi.mock('@/lib/fichas/protocolo-atraso-ativo', () => ({
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { formatConnectorVersionTag } from '@/lib/infra-briefing/engine';
 import { formatMapaRegistralStatus } from '@/lib/minha-mesa/formatters';
 import {
+  alinharVersaoConnectorEmHighlights,
   buildQuickShortcutsForPersona,
   consolidarContadoresQualificacaoMinhaMesa,
 } from '@/lib/minha-mesa/service';
@@ -99,5 +101,40 @@ describe('consolidarContadoresQualificacaoMinhaMesa — alinhamento às regras d
     expect(uiSrc).toContain('Aptos: {snapshot.qualificacao.aptosCount}');
     expect(uiSrc).toContain('Exigências: {snapshot.qualificacao.exigenciasCount}');
     expect(uiSrc).toContain('Conferidos: {snapshot.qualificacao.dossiesAprovadosCount}');
+  });
+});
+
+describe('formatConnectorVersionTag e alinharVersaoConnectorEmHighlights', () => {
+  it('normaliza a tag de versão do Connector com prefixo v único', () => {
+    expect(formatConnectorVersionTag('2.6.61')).toBe('v2.6.61');
+    expect(formatConnectorVersionTag('v2.6.61')).toBe('v2.6.61');
+    expect(formatConnectorVersionTag('V2.6.61')).toBe('v2.6.61');
+    expect(formatConnectorVersionTag('  ')).toBeNull();
+    expect(formatConnectorVersionTag(null)).toBeNull();
+  });
+
+  it('alinha versão antiga no destaque do SRVFILES preservando os demais itens', () => {
+    const original = [
+      'SRVSQL com PLE saudável em 11.542s e zero pressão de memória.',
+      'Pacote de 11 índices IX_Perf_* ativo no WEBRI (54.607 seeks acumulados).',
+      'SRVFILES (10.0.0.40) com Connector v2.6.58 estável e discos com folga.',
+    ];
+
+    expect(alinharVersaoConnectorEmHighlights(original, 'v2.6.61')).toEqual([
+      original[0],
+      original[1],
+      'SRVFILES (10.0.0.40) com Connector v2.6.61 estável e discos com folga.',
+    ]);
+    expect(alinharVersaoConnectorEmHighlights(original, '2.6.61')).toEqual([
+      original[0],
+      original[1],
+      'SRVFILES (10.0.0.40) com Connector v2.6.61 estável e discos com folga.',
+    ]);
+  });
+
+  it('mantém os destaques intactos quando connectorVersion for nulo ou vazio', () => {
+    const original = ['SRVFILES (10.0.0.40) com Connector v2.6.58 estável e discos com folga.'];
+    expect(alinharVersaoConnectorEmHighlights(original, null)).toEqual(original);
+    expect(alinharVersaoConnectorEmHighlights(original, '   ')).toEqual(original);
   });
 });
