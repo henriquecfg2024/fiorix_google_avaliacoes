@@ -501,6 +501,8 @@ async function executarJobQualificacaoViaConnector<T>(params: {
   const pollIntervalMs = params.pollIntervalMs ?? 350;
   const startedAt = Date.now();
 
+  let currentJobId = jobId;
+  let retryCount = 0;
   let status: 'queued' | 'running' | 'complete' | 'failed' =
     typeof created === 'string' ? 'queued' : created.status;
   let result: unknown = typeof created === 'string' ? null : (created.result ?? null);
@@ -517,8 +519,23 @@ async function executarJobQualificacaoViaConnector<T>(params: {
       };
     }
     await sleep(pollIntervalMs);
-    const fetched = await readSearch(jobId, params.tenantId, params.userId);
+    const fetched = await readSearch(currentJobId, params.tenantId, params.userId);
     if (!fetched) {
+      if (retryCount === 0 && Date.now() - startedAt < maxWaitMs - 3_000) {
+        retryCount += 1;
+        const retried = await createJob(params.tenantId, params.userId, effective.connectorId, {
+          type: params.type,
+          query: JSON.stringify(params.payload),
+          forceFresh: true,
+        });
+        const retryJobId = retried ? (typeof retried === 'string' ? retried : retried.id) : null;
+        if (retryJobId) {
+          currentJobId = retryJobId;
+          status = retried && typeof retried !== 'string' ? retried.status : 'queued';
+          result = retried && typeof retried !== 'string' ? (retried.result ?? null) : null;
+          continue;
+        }
+      }
       return {
         ok: false,
         statusHttp: 503,

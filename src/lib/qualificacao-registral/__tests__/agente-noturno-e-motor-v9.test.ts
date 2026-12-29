@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { shouldPreemptQueuedJob } from '@/lib/documental/store';
 import {
   PRE_ANALISE_MOTOR_VERSAO,
   ehExameAmareloApenasConferenciaInformativa,
@@ -600,5 +601,15 @@ describe('Agente Noturno Engine', () => {
     ]);
     expect(consolidada).toContain('ATO 1: R.06 — Matrícula 141976');
     expect(consolidada).toContain('R.06, em ...');
+  });
+
+  it('nunca permite preempcao/exclusao mutua de jobs qualificacao_* ou read_document_chunk', () => {
+    expect(shouldPreemptQueuedJob('qualificacao_dossie', 'queued')).toBe(false);
+    expect(shouldPreemptQueuedJob('qualificacao_dossie', 'running')).toBe(false);
+    expect(shouldPreemptQueuedJob('qualificacao_contraditorio_webri', 'queued')).toBe(false);
+    expect(shouldPreemptQueuedJob('qualificacao_fila', 'queued')).toBe(false);
+    expect(shouldPreemptQueuedJob('read_document_chunk', 'queued')).toBe(false);
+    expect(shouldPreemptQueuedJob('search', 'queued')).toBe(true);
+    expect(shouldPreemptQueuedJob('list_directory', 'queued')).toBe(true);
   });
 });

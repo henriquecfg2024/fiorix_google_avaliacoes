@@ -58,6 +58,18 @@ export interface CreateJobOptions {
   forceFresh?: boolean;
 }
 
+/**
+ * Define se um novo job pode substituir (deletar) um job anterior ainda ativo do mesmo usuário.
+ * Jobs `qualificacao_*` e `read_document_chunk` jamais se cancelam mutuamente — evita
+ * "A tarefa expirou antes de concluir no Connector." quando o dossiê e a pré-análise rodam juntos.
+ */
+export function shouldPreemptQueuedJob(type: string, status: string): boolean {
+  if (type === 'read_document_chunk' || type.startsWith('qualificacao_')) {
+    return false;
+  }
+  return status === 'queued' || type === 'search' || type === 'list_directory';
+}
+
 export const SEARCH_CACHE_TTL_SECONDS = 45;
 
 /** Só reaproveita cache recente de busca quando houver ao menos 1 arquivo encontrado. */
@@ -333,8 +345,8 @@ export async function createJob(tenantId: string, userId: string, connectorId: s
       }
     }
 
-    // Nunca cancela extrações de petição ou análises de assinatura em execução quando chega
-    // leitura de bloco (chunk), staging ou listagem de diretório do mesmo usuário.
+    // Nunca cancela extrações de petição, análises de assinatura, blocos (chunk) ou jobs
+    // de qualificação registral em execução/fila do mesmo usuário.
     if (type !== 'read_document_chunk') {
       const active = await tx.$queryRaw<Array<{ id: string; type: string; status: string; query: string | null; rootId: string | null; relativePath: string | null; pageStart: number | null; pageEnd: number | null }>>`
         SELECT id, type, status, query, "rootId", "relativePath", "pageStart", "pageEnd" FROM "DocumentSearchRequest"
@@ -356,7 +368,7 @@ export async function createJob(tenantId: string, userId: string, connectorId: s
             newlyInserted: false,
           };
         }
-        if (a.status === 'queued' || type === 'search' || type === 'list_directory') {
+        if (shouldPreemptQueuedJob(type, a.status)) {
           await tx.$executeRaw`DELETE FROM "DocumentSearchRequest" WHERE id = ${a.id}`;
         }
       }

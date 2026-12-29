@@ -1585,6 +1585,11 @@ export function MesaQualificacaoClient({
   }, [carregarMatriculaKen]);
 
   const deepLinkHandledRef = useRef(false);
+  const ultimoAbrirDossieRef = useRef<{
+    recepcaoProcessoId: number;
+    protocoloHint?: string | null;
+    hints?: { matriculas?: string[] | null; webriSituacao?: string | null };
+  } | null>(null);
 
   const abrirDossiePorId = useCallback(
     async (
@@ -1592,6 +1597,8 @@ export function MesaQualificacaoClient({
       protocoloHint?: string | null,
       hints?: { matriculas?: string[] | null; webriSituacao?: string | null },
     ) => {
+      triagemAbortRef.current = true;
+      ultimoAbrirDossieRef.current = { recepcaoProcessoId, protocoloHint, hints };
       docAbortRef.current?.abort();
       kenAbortRef.current?.abort();
       revokeDocBlobUrl();
@@ -1686,66 +1693,38 @@ export function MesaQualificacaoClient({
           .catch(() => {});
       }
 
-      // Carrega pré-qualificação salva em segundo plano (recalcula automaticamente apenas em títulos abertos)
-      if (preQualPorProcesso[recepcaoProcessoId]) {
-        setCopilotTab('validacao');
-        const protoKeyOpen = String(protocoloHint || '').replace(/\D+/g, '');
-        const wfOpen = protoKeyOpen ? webriWorkflowPorProtocolo[protoKeyOpen] : undefined;
-        const ehModoConsultaWebri = deveOcultarNaFilaPadraoAberta({
-          statusCanonico: dossiesPorProcesso[recepcaoProcessoId]?.statusCanonico,
-          webriFaseCodigo: wfOpen?.faseCodigo,
-          webriSituacao: hints?.webriSituacao ?? null,
-        });
-        fetch(`/api/qualificacao-registral/pre-analise?recepcaoProcessoId=${recepcaoProcessoId}`, {
-          cache: 'no-store',
-        })
-          .then(async (r) => {
-            const j = await r.json().catch(() => null);
-            if (activeProcessoIdRef.current !== recepcaoProcessoId || !r.ok || !j?.ok) {
-              return;
-            }
-            if (j.motorDesatualizado && !ehModoConsultaWebri) {
-              setLoadingPreAnalise(true);
-              try {
-                const rr = await fetch('/api/qualificacao-registral/pre-analise', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    mode: 'por_protocolo',
-                    recepcaoProcessoId,
-                    incluirWebri: true,
-                    usarLlm: false,
-                  }),
-                });
-                const jb = await rr.json().catch(() => null);
-                if (
-                  activeProcessoIdRef.current === recepcaoProcessoId &&
-                  rr.ok &&
-                  jb?.ok &&
-                  jb.analise
-                ) {
-                  setPreAnalise(jb.analise as PreAnaliseResultadoDTO);
-                  if (jb.resumo && typeof jb.resumo === 'object') {
-                    const resumoAtualizado = jb.resumo as PreQualificacaoFilaResumoDTO;
-                    setPreQualPorProcesso((prev) => ({
-                      ...prev,
-                      [resumoAtualizado.recepcaoProcessoId]: resumoAtualizado,
-                    }));
-                  }
+      // Carrega pré-qualificação salva em segundo plano; se o motor estiver desatualizado,
+      // adia o recálculo para DEPOIS que o dossiê carregar (evita colisão no Connector).
+      let precisaRecalcularMotorAposDossie = false;
+      const preAnaliseSalvaPromise: Promise<void> = preQualPorProcesso[recepcaoProcessoId]
+        ? (() => {
+            setCopilotTab('validacao');
+            const protoKeyOpen = String(protocoloHint || '').replace(/\D+/g, '');
+            const wfOpen = protoKeyOpen ? webriWorkflowPorProtocolo[protoKeyOpen] : undefined;
+            const ehModoConsultaWebri = deveOcultarNaFilaPadraoAberta({
+              statusCanonico: dossiesPorProcesso[recepcaoProcessoId]?.statusCanonico,
+              webriFaseCodigo: wfOpen?.faseCodigo,
+              webriSituacao: hints?.webriSituacao ?? null,
+            });
+            return fetch(
+              `/api/qualificacao-registral/pre-analise?recepcaoProcessoId=${recepcaoProcessoId}`,
+              { cache: 'no-store' },
+            )
+              .then(async (r) => {
+                const j = await r.json().catch(() => null);
+                if (activeProcessoIdRef.current !== recepcaoProcessoId || !r.ok || !j?.ok) {
+                  return;
                 }
-              } finally {
-                if (activeProcessoIdRef.current === recepcaoProcessoId) {
-                  setLoadingPreAnalise(false);
+                if (j.analise) {
+                  setPreAnalise(j.analise as PreAnaliseResultadoDTO);
                 }
-              }
-              return;
-            }
-            if (j.analise) {
-              setPreAnalise(j.analise as PreAnaliseResultadoDTO);
-            }
-          })
-          .catch(() => {});
-      }
+                if (j.motorDesatualizado && !ehModoConsultaWebri) {
+                  precisaRecalcularMotorAposDossie = true;
+                }
+              })
+              .catch(() => {});
+          })()
+        : Promise.resolve();
 
       const fiorixPromise = fetch(
         `/api/qualificacao-registral/dossie-fiorix?recepcaoProcessoId=${recepcaoProcessoId}${protocoloHint ? `&numeroProtocolo=${encodeURIComponent(protocoloHint)}` : ''}`,
@@ -1793,6 +1772,50 @@ export function MesaQualificacaoClient({
           const docPrincipal = escolherDocumentoPrincipal(loaded.documentos);
           selecionarDocumento(docPrincipal);
         }
+        // Só agora (com o dossiê já carregado) recalcula motor desatualizado sem disputar o Connector
+        void preAnaliseSalvaPromise.then(async () => {
+          if (
+            !precisaRecalcularMotorAposDossie ||
+            activeProcessoIdRef.current !== recepcaoProcessoId
+          ) {
+            return;
+          }
+          setLoadingPreAnalise(true);
+          try {
+            const rr = await fetch('/api/qualificacao-registral/pre-analise', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mode: 'por_protocolo',
+                recepcaoProcessoId,
+                incluirWebri: true,
+                usarLlm: false,
+              }),
+            });
+            const jb = await rr.json().catch(() => null);
+            if (
+              activeProcessoIdRef.current === recepcaoProcessoId &&
+              rr.ok &&
+              jb?.ok &&
+              jb.analise
+            ) {
+              setPreAnalise(jb.analise as PreAnaliseResultadoDTO);
+              if (jb.resumo && typeof jb.resumo === 'object') {
+                const resumoAtualizado = jb.resumo as PreQualificacaoFilaResumoDTO;
+                setPreQualPorProcesso((prev) => ({
+                  ...prev,
+                  [resumoAtualizado.recepcaoProcessoId]: resumoAtualizado,
+                }));
+              }
+            }
+          } catch {
+            // Não interrompe a visualização do dossiê
+          } finally {
+            if (activeProcessoIdRef.current === recepcaoProcessoId) {
+              setLoadingPreAnalise(false);
+            }
+          }
+        });
         const primeiraMatriculaDossie = loaded.matriculas[0]?.numeroMatricula ?? null;
         if (
           primeiraMatriculaDossie &&
@@ -4102,8 +4125,48 @@ export function MesaQualificacaoClient({
               Carregando dossiê completo, documentos, matrículas e exame IA do SiplanIA...
             </div>
           ) : erroDossie ? (
-            <div className="rounded-2xl border border-rose-300 bg-rose-50 p-6 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-              {erroDossie}
+            <div className="space-y-3 rounded-2xl border border-rose-300 bg-rose-50 p-6 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                <div className="space-y-1">
+                  <div className="font-semibold">{erroDossie}</div>
+                  <div className="text-[11px] opacity-85">
+                    Isso pode ocorrer quando há outra consulta simultânea no Connector. Tente abrir novamente em seguida.
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pl-6">
+                {ultimoAbrirDossieRef.current && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const alvo = ultimoAbrirDossieRef.current;
+                      if (alvo) {
+                        void abrirDossiePorId(
+                          alvo.recepcaoProcessoId,
+                          alvo.protocoloHint,
+                          alvo.hints,
+                        );
+                      }
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Tentar novamente</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErroDossie(null);
+                    setView('fila');
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Voltar para a fila</span>
+                </button>
+              </div>
             </div>
           ) : !dossie ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs text-slate-600 dark:border-white/10 dark:bg-[#0B1020] dark:text-slate-400">
