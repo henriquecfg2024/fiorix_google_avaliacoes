@@ -4777,11 +4777,17 @@ export function MesaQualificacaoClient({
                 </div>
               )}
 
-              {dossie.avisosDegradacao.length > 0 && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                  <strong>Degradação parcial informada:</strong> {dossie.avisosDegradacao.join(' | ')}
-                </div>
-              )}
+              {(() => {
+                const avisosReaisDegradacao = dossie.avisosDegradacao.filter(
+                  (av) => !/^OCR do SiplanIA descartado em favor do WebRI:/i.test(av.trim()),
+                );
+                if (avisosReaisDegradacao.length === 0) return null;
+                return (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    <strong>Aviso técnico:</strong> {avisosReaisDegradacao.join(' | ')}
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
                 {/* PAINEL 1: DOCUMENTO ORIGINAL (PDF / TIF / JPG / DOC) + OCR DE APOIO */}
