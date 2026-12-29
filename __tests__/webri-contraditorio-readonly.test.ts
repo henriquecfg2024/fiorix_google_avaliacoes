@@ -16,6 +16,7 @@ function createMockQueryable(handlers: {
   links?: Record<string, unknown>[];
   mats?: Record<string, unknown>[];
   comp?: Record<string, unknown>[];
+  outrosAtosEditor?: Record<string, unknown>[];
   failMats?: Error;
 }): { queryable: WebriContraditorioQueryable; sqlLog: string[] } {
   const sqlLog: string[] = [];
@@ -24,6 +25,9 @@ function createMockQueryable(handlers: {
       sqlLog.push(sqlText);
       if (sqlText.includes('FROM dbo.tblWRIRecepcao rec WITH (NOLOCK)')) {
         return handlers.proto ?? [];
+      }
+      if (sqlText.includes('atVinculo.protocoloVinculado')) {
+        return handlers.outrosAtosEditor ?? [];
       }
       if (sqlText.includes('FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)')) {
         return handlers.minutas ?? [];
@@ -138,8 +142,8 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
     expect(out.protocoloAtual?.dtExpiraReentrada).toBeNull();
     expect(out.matriculas[0]?.novoAtoAposSiplania).toBe(false);
 
-    // Auditoria estrita read-only em TODAS as queries geradas (Queries 1, 5, 6, 2, 3, 4)
-    expect(sqlLog.length).toBe(6);
+    // Auditoria estrita read-only em TODAS as queries geradas (Queries 1, 5, 6, 2, 3, 4, 7)
+    expect(sqlLog.length).toBe(7);
     for (const q of sqlLog) {
       expect(q).toContain('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;');
       expect(q).toContain('SET LOCK_TIMEOUT 2000;');
@@ -1029,5 +1033,116 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
     expect(lote['651331']?.dtExpiraReentrada).toBe('2027-01-05');
     expect(lote['651331']?.dataUltimaReentrada).toBe('2026-12-23T16:15:48-03:00');
     expect(lote['651331']?.dtPrevisaoEntrega).toBe('2027-01-05');
+  });
+
+  it('detecta outros atos em elaboração no Editor WebRI (sem registro) como alerta INFO não bloqueante', async () => {
+    const { queryable } = createMockQueryable({
+      proto: [
+        {
+          PK_FlagRecepcao: 1,
+          PK_Recepcao: 651331,
+          NumPrenotacao: 651331,
+          FlagRetirada: 'N',
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagExpiraPrn: ' ',
+          TipoPrenotacao: 1,
+          NuncaExpira: false,
+          Duvida: false,
+          DtExpiraPrn: new Date('2027-01-05T00:00:00.000Z'),
+          QtdAtos: 0,
+        },
+      ],
+      minutas: [
+        {
+          atoId: 9013,
+          matricula: 166925,
+          seqAto: 13,
+          compleAto: null,
+          dataAto: null,
+          dataDigitacao: new Date('2026-12-21T10:00:00.000Z'),
+          impresso: false,
+          valorAtoTotal: 100,
+          tipoAtoPrefix: 'R.',
+          versao: 1,
+          dataVersao: new Date('2026-12-21T10:00:00.000Z'),
+        },
+      ],
+      links: [{ matricula: 166925 }],
+      mats: [
+        {
+          pkReal: 1001,
+          matricula: 166925,
+          compl: null,
+          Situacao: 0,
+          TemContrLivro: null,
+          ultimoSeqAto: 12,
+          ultimaDataAto: new Date('2026-10-01T10:00:00.000Z'),
+        },
+      ],
+      outrosAtosEditor: [
+        // Duplicata do próprio ato 13 (deve ser ignorada)
+        {
+          atoId: 9013,
+          matricula: 166925,
+          seqAto: 13,
+          compleAto: null,
+          tipoAtoPrefix: 'R.',
+          protocoloVinculado: 651331,
+          versao: 1,
+        },
+        {
+          atoId: 9015,
+          matricula: 166925,
+          seqAto: 15,
+          compleAto: null,
+          tipoAtoPrefix: 'R.',
+          negocioNome: 'Compra e venda',
+          protocoloVinculado: 654579,
+          dataDigitacao: new Date('2026-12-28T09:00:00.000Z'),
+          versao: 1,
+          impresso: false,
+        },
+        {
+          atoId: 9020,
+          matricula: 166925,
+          seqAto: 20,
+          compleAto: null,
+          tipoAtoPrefix: 'Av.',
+          protocoloVinculado: null,
+          versao: 2,
+          impresso: false,
+        },
+        {
+          atoId: 9110,
+          matricula: 166925,
+          seqAto: 110,
+          compleAto: null,
+          tipoAtoPrefix: 'R.',
+          protocoloVinculado: 655000,
+          versao: 1,
+          impresso: false,
+        },
+      ],
+    });
+
+    const res = await consultarContraditorioAoVivoWebriReadOnly(
+      { numeroProtocolo: 651331, matriculas: [166925] },
+      { queryable, now: FIXED_NOW },
+    );
+
+    expect(res.semaforo).toBe('VERDE');
+    expect(res.outrosAtosEditorMatricula?.map((x) => x.codigoAto)).toEqual([
+      'R. 15',
+      'Av. 20',
+      'R. 110',
+    ]);
+    const alerta = res.alertas.find((a) => a.codigo === 'OUTROS_ATOS_EDITOR_WEBRI');
+    expect(alerta).toBeDefined();
+    expect(alerta?.nivel).toBe('INFO');
+    expect(alerta?.matricula).toBe(166925);
+    expect(alerta?.titulo).toContain('3 outros atos em elaboração no Editor WebRI');
+    expect(alerta?.detalhe).toContain('não impedem');
+    expect(alerta?.detalhe).toContain('Lei nº 6.015/1973');
   });
 });

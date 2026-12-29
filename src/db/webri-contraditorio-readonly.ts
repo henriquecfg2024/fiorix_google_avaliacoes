@@ -227,6 +227,21 @@ export interface WebriContraditorioAlertaDTO {
   protocolo?: number;
 }
 
+export interface WebriOutroAtoEditorMatriculaDTO {
+  atoId: number;
+  matricula: number;
+  seqAto: number;
+  compleAto: string | null;
+  tipoAtoPrefix: string | null;
+  codigoAto: string;
+  negocioNome: string | null;
+  protocoloVinculado: number | null;
+  dataDigitacao: string | null;
+  dataVersao: string | null;
+  versao: number | null;
+  impresso: boolean;
+}
+
 export interface WebriContraditorioResultadoDTO {
   webriOk: boolean;
   consultadoEm: string;
@@ -238,6 +253,7 @@ export interface WebriContraditorioResultadoDTO {
   protocoloAtual: WebriContraditorioProtocoloDTO | null;
   matriculas: WebriContraditorioMatriculaDTO[];
   concorrentes: WebriContraditorioConcorrenteDTO[];
+  outrosAtosEditorMatricula?: WebriOutroAtoEditorMatriculaDTO[];
   alertas: WebriContraditorioAlertaDTO[];
   avisosDegradacao: string[];
 }
@@ -1091,6 +1107,7 @@ WHERE tr.FK_tblWRIRecepcaoFlagRecepcao = 1
   const matriculasConsultadas = Array.from(matriculasSet);
   const matriculasDto: WebriContraditorioMatriculaDTO[] = [];
   const concorrentesDto: WebriContraditorioConcorrenteDTO[] = [];
+  const outrosAtosEditorDto: WebriOutroAtoEditorMatriculaDTO[] = [];
 
   if (matriculasConsultadas.length > 0) {
     const matParams: Record<string, WebriContraditorioParam> = {};
@@ -1378,6 +1395,114 @@ ORDER BY rec.PK_Recepcao DESC;`,
     } catch (err) {
       avisosDegradacao.push(sanitizeDegradacaoError('Consulta de protocolos concorrentes', err));
     }
+
+    // Query 7 — Outros atos em elaboração (minutas sem registro) no Editor WebRI nas matrículas consultadas
+    // (100% Read-Only, sem tblWRIUsuarios, zero novos GRANTs — apenas tabelas já autorizadas nas Queries 3 e 5)
+    try {
+      const atosEditorParams: Record<string, WebriContraditorioParam> = {
+        ...matParams,
+        Proto: { type: 'int', value: protocoloAtual ?? 0 },
+      };
+      const outrosAtosRows = await queryable.query(
+        `${SQL_HEADER}
+SELECT TOP (40)
+  a.PK_Id AS atoId,
+  r.PK_Num_Livro AS matricula,
+  a.PK_SeqAto AS seqAto,
+  NULLIF(LTRIM(RTRIM(ISNULL(a.CompleAto, ''))), '') AS compleAto,
+  a.DataDigitacao AS dataDigitacao,
+  a.Impresso AS impresso,
+  neg.negocioNome AS negocioNome,
+  neg.tipoAtoPrefix AS tipoAtoPrefix,
+  v.Versao AS versao,
+  v.Data AS dataVersao,
+  atVinculo.protocoloVinculado AS protocoloVinculado
+FROM dbo.tblWRIReal r WITH (NOLOCK)
+INNER JOIN dbo.tblWRIAtos a WITH (NOLOCK)
+  ON a.FK_tblWRIReal_Id = r.PK_Id
+OUTER APPLY (
+  SELECT TOP (1)
+    at.FK_tblWRIRecepcaoRecepcao AS protocoloVinculado
+  FROM dbo.tblWRIAtosTitulos at WITH (NOLOCK)
+  WHERE at.FK_tblWRIAtos_Id = a.PK_Id
+    AND at.FK_tblWRIRecepcaoFlagRecepcao = 1
+  ORDER BY at.FK_tblWRIRecepcaoRecepcao DESC
+) atVinculo
+OUTER APPLY (
+  SELECT TOP (1)
+    NULLIF(LTRIM(RTRIM(ISNULL(n.Negocio, ''))), '') AS negocioNome,
+    NULLIF(LTRIM(RTRIM(ISNULL(ta.Tipo, ''))), '') AS tipoAtoPrefix
+  FROM dbo.tblWRIAtosNegocios an WITH (NOLOCK)
+  INNER JOIN dbo.tblWRINegocios n WITH (NOLOCK) ON n.PK_Id = an.FK_tblWRINegocios_Id
+  LEFT JOIN dbo.tblWRITipoAtos ta WITH (NOLOCK) ON ta.PK_Id = n.FK_tblWRITipoatos_id
+  WHERE an.FK_tblWRIAtos_Id = a.PK_Id
+  ORDER BY an.PK_ID ASC
+) neg
+OUTER APPLY (
+  SELECT TOP (1)
+    ve.Versao, ve.Data
+  FROM dbo.tblWRIVersoesExtratos ve WITH (NOLOCK)
+  WHERE ve.FK_tblWRIAtos_Id = a.PK_Id
+  ORDER BY ve.Versao DESC, ve.PK_Id DESC
+) v
+WHERE r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro IN (${inClause})
+  AND (a.DataAto IS NULL OR a.DataAto <= '1901-12-31')
+  AND NOT EXISTS (
+    SELECT 1
+    FROM dbo.tblWRIAtosTitulos atAtual WITH (NOLOCK)
+    WHERE atAtual.FK_tblWRIAtos_Id = a.PK_Id
+      AND atAtual.FK_tblWRIRecepcaoFlagRecepcao = 1
+      AND @Proto > 0
+      AND atAtual.FK_tblWRIRecepcaoRecepcao = @Proto
+  )
+ORDER BY r.PK_Num_Livro ASC, a.PK_SeqAto ASC, a.PK_Id ASC;`,
+        atosEditorParams,
+      );
+
+      const atoIdsProprios = new Set<number>();
+      for (const m of protocoloAtualDto?.minutasEmDigitacao ?? []) atoIdsProprios.add(m.atoId);
+      for (const e of protocoloAtualDto?.atosEditorWebri ?? []) atoIdsProprios.add(e.atoId);
+      const seenOutroAtoId = new Set<number>();
+
+      for (const row of outrosAtosRows) {
+        const atoId = toOptInt(row.atoId);
+        const matricula = parsePositiveInt(row.matricula, 9_999_999);
+        const seqAto = toOptInt(row.seqAto);
+        if (atoId === null || matricula === null || seqAto === null) continue;
+        if (seenOutroAtoId.has(atoId) || atoIdsProprios.has(atoId)) continue;
+        const protocoloVinculado = parsePositiveInt(row.protocoloVinculado);
+        if (protocoloAtual !== null && protocoloVinculado === protocoloAtual) continue;
+        seenOutroAtoId.add(atoId);
+
+        const compleAto = toOptString(row.compleAto);
+        const tipoAtoPrefix = toOptString(row.tipoAtoPrefix);
+        outrosAtosEditorDto.push({
+          atoId,
+          matricula,
+          seqAto,
+          compleAto,
+          tipoAtoPrefix,
+          codigoAto: formatCodigoAtoEditor(tipoAtoPrefix, seqAto, compleAto),
+          negocioNome: toOptString(row.negocioNome),
+          protocoloVinculado,
+          dataDigitacao: sanitizeWebriDateTimeBrt(row.dataDigitacao),
+          dataVersao: sanitizeWebriDateTimeBrt(row.dataVersao),
+          versao: toOptInt(row.versao),
+          impresso: toBool(row.impresso),
+        });
+      }
+
+      outrosAtosEditorDto.sort((a, b) => {
+        if (a.matricula !== b.matricula) return a.matricula - b.matricula;
+        if (a.seqAto !== b.seqAto) return a.seqAto - b.seqAto;
+        return a.atoId - b.atoId;
+      });
+    } catch (err) {
+      avisosDegradacao.push(
+        sanitizeDegradacaoError('Consulta de outros atos no Editor WebRI', err),
+      );
+    }
   }
 
   // Avaliação determinística do semáforo e alertas
@@ -1558,6 +1683,31 @@ ORDER BY rec.PK_Recepcao DESC;`,
     }
   }
 
+  // Alerta estritamente informativo (INFO): jamais eleva semáforo nem impede a redação
+  if (outrosAtosEditorDto.length > 0) {
+    const porMatricula = new Map<number, WebriOutroAtoEditorMatriculaDTO[]>();
+    for (const oa of outrosAtosEditorDto) {
+      const list = porMatricula.get(oa.matricula);
+      if (list) list.push(oa);
+      else porMatricula.set(oa.matricula, [oa]);
+    }
+    for (const [matNum, lista] of porMatricula.entries()) {
+      const resumoItens = lista.map((oa) => {
+        const extra: string[] = [];
+        if (oa.protocoloVinculado) extra.push(`Prot. ${oa.protocoloVinculado}`);
+        if (oa.negocioNome) extra.push(oa.negocioNome);
+        return extra.length > 0 ? `${oa.codigoAto} (${extra.join(' · ')})` : oa.codigoAto;
+      });
+      alertas.push({
+        nivel: 'INFO',
+        codigo: 'OUTROS_ATOS_EDITOR_WEBRI',
+        titulo: `Há ${lista.length === 1 ? '1 outro ato' : `${lista.length} outros atos`} em elaboração no Editor WebRI na Matrícula ${matNum}`,
+        detalhe: `Atos em rascunho/minuta (sem registro definitivo): ${resumoItens.join(', ')}. Atenção: estes atos em elaboração não impedem a redação nem a qualificação do texto do ato objeto desta prenotação. Antes da lavratura definitiva, confira a numeração sequencial e a ordem cronológica de prioridade das prenotações (arts. 186 e 191 da Lei nº 6.015/1973).`,
+        matricula: matNum,
+      });
+    }
+  }
+
   const semaforo: SemaforoContraditorioWebri = hasCritico
     ? 'VERMELHO'
     : hasAtencao || !webriOk
@@ -1575,6 +1725,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
     protocoloAtual: protocoloAtualDto,
     matriculas: matriculasDto,
     concorrentes: concorrentesDto,
+    outrosAtosEditorMatricula: outrosAtosEditorDto,
     alertas,
     avisosDegradacao,
   };
