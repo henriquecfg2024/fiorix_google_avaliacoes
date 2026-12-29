@@ -654,7 +654,7 @@ async function enriquecerMatriculasWebriEmLote(
       WHERE tr.FK_tblWRIReal_Id = r.PK_Id
         AND rec.DtCancelamento IS NULL
         AND t.DataUltimoRegistro IS NULL
-        AND (rec.DtExpiraPrn IS NULL OR rec.DtExpiraPrn >= CAST(GETDATE() AS date) OR ISNULL(tp.NuncaExpira, 0) = 1)
+        AND (rec.DtExpiraPrn IS NULL OR rec.DtExpiraPrn >= CAST(GETDATE() AS date) OR (rec.DtExpiraReentrada IS NOT NULL AND rec.DtExpiraReentrada >= CAST(GETDATE() AS date)) OR ISNULL(tp.NuncaExpira, 0) = 1)
       ORDER BY CASE WHEN rec.TipoPrenotacao IN (4, 11, 18) THEN 0 ELSE 1 END ASC, rec.PK_Recepcao DESC
     ) prot
     WHERE r.FK_tblWRILivro_Id = 2

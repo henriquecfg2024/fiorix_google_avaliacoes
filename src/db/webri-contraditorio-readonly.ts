@@ -120,6 +120,9 @@ export interface WebriResumoFilaProtocoloDTO {
   valorComplementoPendente: number;
   enviarCustasArisp: boolean;
   dtExpiraPrn: string | null;
+  dtExpiraReentrada?: string | null;
+  dataUltimaReentrada?: string | null;
+  dtPrevisaoEntrega?: string | null;
   dtDevolucao: string | null;
   dataUltimoRegistro: string | null;
   matriculasWebri?: string[];
@@ -208,6 +211,7 @@ export interface WebriContraditorioConcorrenteDTO {
   dtRecep: string | null;
   dtPrenotacao: string | null;
   dtExpiraPrn: string | null;
+  dtExpiraReentrada?: string | null;
   dtRetirada: string | null;
   dtDevolucao: string | null;
   dataUltimoRegistro: string | null;
@@ -377,6 +381,22 @@ function parseIsoEpochMs(raw: string | null | undefined): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
+/**
+ * Resolve a data efetiva de expiração da prenotação no WebRI usando a maior data válida
+ * entre `DtExpiraPrn` (1ª entrada) e `DtExpiraReentrada` (reentrada).
+ */
+export function resolverDataExpiraEfetivaWebri(
+  dtExpiraPrn: string | null | undefined,
+  dtExpiraReentrada: string | null | undefined,
+): string | null {
+  const prn = sanitizeWebriDateOnly(dtExpiraPrn);
+  const reentrada = sanitizeWebriDateOnly(dtExpiraReentrada);
+  if (prn && reentrada) {
+    return reentrada > prn ? reentrada : prn;
+  }
+  return prn ?? reentrada ?? null;
+}
+
 function classifySituacao(input: {
   flagCancelamento: boolean;
   flagCancelPedParte: boolean;
@@ -387,6 +407,7 @@ function classifySituacao(input: {
   flagExpiraPrn: boolean;
   nuncaExpira: boolean;
   dtExpiraPrn: string | null;
+  dtExpiraReentrada?: string | null;
   dtParalisacao: string | null;
   dtEnvioJudicial: string | null;
   duvida: boolean;
@@ -406,9 +427,17 @@ function classifySituacao(input: {
   if (input.allTitulosRegistrados && input.qtdAtosTotal > 0) {
     return 'REGISTRADO';
   }
+  const dtExpiraEfetiva = resolverDataExpiraEfetivaWebri(
+    input.dtExpiraPrn,
+    input.dtExpiraReentrada,
+  );
+  const reentradaVigente = Boolean(
+    input.dtExpiraReentrada && input.dtExpiraReentrada >= input.hojeBrt,
+  );
   if (
-    input.flagExpiraPrn ||
-    (!input.nuncaExpira && input.dtExpiraPrn !== null && input.dtExpiraPrn < input.hojeBrt)
+    !reentradaVigente &&
+    (input.flagExpiraPrn ||
+      (!input.nuncaExpira && dtExpiraEfetiva !== null && dtExpiraEfetiva < input.hojeBrt))
   ) {
     return 'EXPIRADO';
   }
@@ -651,6 +680,7 @@ function buildProtocoloAtualDto(
     flagExpiraPrn,
     nuncaExpira,
     dtExpiraPrn,
+    dtExpiraReentrada,
     dtParalisacao,
     dtEnvioJudicial,
     duvida,
@@ -1170,6 +1200,8 @@ SELECT TOP (60)
   tp.Prenota,
   tp.Duvida,
   rec.DtExpiraPrn,
+  rec.DtExpiraReentrada,
+  rec.DataUltimaReentrada,
   rec.DtCancelamento,
   rec.FlagCancelamento,
   rec.FlagCancelPedPArte,
@@ -1206,6 +1238,7 @@ WHERE r.FK_tblWRILivro_Id = 2
       AND (
         rec.DtExpiraPrn IS NULL
         OR rec.DtExpiraPrn >= CAST(GETDATE() AS date)
+        OR (rec.DtExpiraReentrada IS NOT NULL AND rec.DtExpiraReentrada >= CAST(GETDATE() AS date))
         OR ISNULL(tp.NuncaExpira, 0) = 1
       )
     )
@@ -1245,6 +1278,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
         const dtRecep = sanitizeWebriDateTimeBrt(first.DtRecep);
         const dtPrenotacao = sanitizeWebriDateTimeBrt(first.DtPrenotacao);
         const dtExpiraPrn = sanitizeWebriDateOnly(first.DtExpiraPrn);
+        const dtExpiraReentrada = sanitizeWebriDateOnly(first.DtExpiraReentrada);
         const dtCancelamento = sanitizeWebriDateTimeBrt(first.DtCancelamento);
         const dtParalisacao = sanitizeWebriDateTimeBrt(first.DtParalisacao);
         const dtEnvioJudicial = sanitizeWebriDateTimeBrt(first.DtEnvioJudicial);
@@ -1279,6 +1313,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
           flagExpiraPrn,
           nuncaExpira,
           dtExpiraPrn,
+          dtExpiraReentrada,
           dtParalisacao,
           dtEnvioJudicial,
           duvida,
@@ -1325,6 +1360,7 @@ ORDER BY rec.PK_Recepcao DESC;`,
           dtRecep,
           dtPrenotacao,
           dtExpiraPrn,
+          dtExpiraReentrada,
           dtRetirada,
           dtDevolucao,
           dataUltimoRegistro,
@@ -1361,13 +1397,17 @@ ORDER BY rec.PK_Recepcao DESC;`,
         protocolo: protocoloAtualDto.protocolo,
       });
     } else if (protocoloAtualDto.situacao === 'EXPIRADO') {
+      const dtExpiraEfetiva = resolverDataExpiraEfetivaWebri(
+        protocoloAtualDto.dtExpiraPrn,
+        protocoloAtualDto.dtExpiraReentrada,
+      );
       hasCritico = true;
       alertas.push({
         nivel: 'CRITICO',
         codigo: 'PROTOCOLO_EXPIRADO',
         titulo: `Prenotação ${protocoloAtualDto.protocolo} EXPIRADA`,
-        detalhe: protocoloAtualDto.dtExpiraPrn
-          ? `Validade encerrada em ${formatDateBrFromIso(protocoloAtualDto.dtExpiraPrn)}.`
+        detalhe: dtExpiraEfetiva
+          ? `Validade encerrada em ${formatDateBrFromIso(dtExpiraEfetiva)}.`
           : 'Flag de expiração de prenotação ativa no WebRI.',
         protocolo: protocoloAtualDto.protocolo,
       });
@@ -1585,6 +1625,8 @@ export async function consultarSituacaoLoteWebriReadOnly(
 SELECT
   rec.PK_Recepcao AS protocolo,
   rec.DtExpiraPrn,
+  rec.DtExpiraReentrada,
+  rec.DataUltimaReentrada,
   rec.DtCancelamento,
   rec.FlagCancelamento,
   rec.FlagCancelPedPArte,
@@ -1601,6 +1643,7 @@ SELECT
   tit.QtdTitulos,
   tit.QtdTitulosReg,
   tit.QtdAtosTotal,
+  tit.DtPrevisaoEntrega,
   tit.DtRetirada,
   tit.DtDevolucao,
   tit.DataUltimoRegistro,
@@ -1614,6 +1657,7 @@ OUTER APPLY (
     COUNT(*) AS QtdTitulos,
     SUM(CASE WHEN t.DataUltimoRegistro IS NOT NULL AND t.DataUltimoRegistro > '1901-12-31' THEN 1 ELSE 0 END) AS QtdTitulosReg,
     SUM(ISNULL(t.QtdAtos, 0)) AS QtdAtosTotal,
+    MAX(CASE WHEN t.DtPrevisaoEntrega > '1901-12-31' THEN t.DtPrevisaoEntrega END) AS DtPrevisaoEntrega,
     MAX(CASE WHEN t.DtRetirada > '1901-12-31' THEN t.DtRetirada END) AS DtRetirada,
     MAX(CASE WHEN t.DtDevolucao > '1901-12-31' THEN t.DtDevolucao END) AS DtDevolucao,
     MAX(CASE WHEN t.DataUltimoRegistro > '1901-12-31' THEN t.DataUltimoRegistro END) AS DataUltimoRegistro
@@ -1683,6 +1727,9 @@ WHERE at.FK_tblWRIRecepcaoFlagRecepcao = 1
       const qtdMinutasSemRegistro = Math.max(0, toOptInt(r.QtdMinutas) ?? 0);
 
       const dtExpiraPrn = sanitizeWebriDateOnly(r.DtExpiraPrn);
+      const dtExpiraReentrada = sanitizeWebriDateOnly(r.DtExpiraReentrada);
+      const dataUltimaReentrada = sanitizeWebriDateTimeBrt(r.DataUltimaReentrada);
+      const dtPrevisaoEntrega = sanitizeWebriDateOnly(r.DtPrevisaoEntrega);
       const dtDevolucao = sanitizeWebriDateOnly(r.DtDevolucao);
       const dtRetirada = sanitizeWebriDateOnly(r.DtRetirada);
       const dataUltimoRegistro = sanitizeWebriDateTimeBrt(r.DataUltimoRegistro);
@@ -1701,6 +1748,7 @@ WHERE at.FK_tblWRIRecepcaoFlagRecepcao = 1
         flagExpiraPrn: normalizeCharFlag(r.FlagExpiraPrn),
         nuncaExpira: toBool(r.NuncaExpira),
         dtExpiraPrn,
+        dtExpiraReentrada,
         dtParalisacao,
         dtEnvioJudicial,
         duvida: toBool(r.Duvida),
@@ -1747,6 +1795,9 @@ WHERE at.FK_tblWRIRecepcaoFlagRecepcao = 1
         valorComplementoPendente,
         enviarCustasArisp,
         dtExpiraPrn,
+        dtExpiraReentrada,
+        dataUltimaReentrada,
+        dtPrevisaoEntrega,
         dtDevolucao,
         dataUltimoRegistro,
         ...(matsByProto.has(protocolo)

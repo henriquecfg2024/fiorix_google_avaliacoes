@@ -4,6 +4,7 @@ import {
   consultarContraditorioAoVivoWebriReadOnly,
   consultarSituacaoLoteWebriReadOnly,
   extrairTextoLimpoNotaDevolutivaWebri,
+  resolverDataExpiraEfetivaWebri,
   sanitizeWebriDateOnly,
   sanitizeWebriDateTimeBrt,
   type WebriContraditorioQueryable,
@@ -872,5 +873,161 @@ describe('webri-contraditorio-readonly — SRVSQL\\WEBRI 100% Read-Only', () => 
     expect(q6Sql).toBeDefined();
     expect(q6Sql).toContain('WITH (NOLOCK)');
     expect(q6Sql).toContain('SET LOCK_TIMEOUT 2000;');
+  });
+
+  it('respeita DtExpiraReentrada em prenotações reentradas (ex.: 651331), lote e contraditório de matrículas', async () => {
+    const nowReentrada = new Date('2026-12-29T18:45:00.000Z');
+
+    // Helper puro: sempre escolhe a maior data válida entre DtExpiraPrn e DtExpiraReentrada
+    expect(resolverDataExpiraEfetivaWebri('2026-12-23', '2027-01-05')).toBe('2027-01-05');
+    expect(resolverDataExpiraEfetivaWebri('2027-01-20', '2027-01-05')).toBe('2027-01-20');
+    expect(resolverDataExpiraEfetivaWebri('2026-12-23', null)).toBe('2026-12-23');
+    expect(resolverDataExpiraEfetivaWebri('1900-01-01', '2027-01-05')).toBe('2027-01-05');
+    expect(resolverDataExpiraEfetivaWebri(null, null)).toBeNull();
+
+    // 1) Protocolo 651331: DtExpiraPrn já passou (23/12/2026), mas reentrou e DtExpiraReentrada = 05/01/2027
+    const { queryable: q651331, sqlLog: sql651331 } = createMockQueryable({
+      proto: [
+        {
+          PK_FlagRecepcao: 1,
+          PK_Recepcao: 651331,
+          NumPrenotacao: 651331,
+          FlagRetirada: 'N',
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagExpiraPrn: ' ',
+          TipoPrenotacao: 1,
+          TipoPrenotacaoDesc: 'PRENOTADO',
+          NuncaExpira: false,
+          Duvida: false,
+          DtRecep: new Date('2026-11-25T08:02:00.000Z'),
+          DtPrenotacao: new Date('2026-11-25T08:02:00.000Z'),
+          DtExpiraPrn: new Date('2026-12-23T00:00:00.000Z'),
+          DtExpiraReentrada: new Date('2027-01-05T16:16:00.000Z'),
+          DataUltimaReentrada: new Date('2026-12-23T16:15:48.000Z'),
+          DtPrevisaoEntrega: new Date('2027-01-05T16:16:00.000Z'),
+          DtRetirada: null,
+          DtDevolucao: null,
+          QtdAtos: 0,
+        },
+      ],
+      links: [{ matricula: 166925 }],
+      mats: [
+        {
+          matricula: 166925,
+          Situacao: 0,
+          TemContrLivro: false,
+          ultimoSeqAto: 5,
+        },
+      ],
+      // Protocolo anterior concorrente válido apenas pela DtExpiraReentrada
+      comp: [
+        {
+          matricula: 166925,
+          protocolo: 651204,
+          numPrenotacao: 651204,
+          FlagRetirada: 'N',
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagExpiraPrn: ' ',
+          TipoPrenotacao: 1,
+          TipoPrenotacaoDesc: 'PRENOTADO',
+          NuncaExpira: false,
+          Duvida: false,
+          DtRecep: new Date('2026-11-24T08:01:00.000Z'),
+          DtPrenotacao: new Date('2026-11-24T08:01:00.000Z'),
+          DtExpiraPrn: new Date('2026-12-22T00:00:00.000Z'),
+          DtExpiraReentrada: new Date('2027-01-04T11:21:00.000Z'),
+          DataUltimaReentrada: new Date('2026-12-22T11:21:10.000Z'),
+          DtRetirada: null,
+          DtDevolucao: null,
+          DataUltimoRegistro: null,
+          QtdAtos: 0,
+        },
+      ],
+    });
+
+    const res651331 = await consultarContraditorioAoVivoWebriReadOnly(
+      { numeroProtocolo: 651331, matriculas: [166925] },
+      { queryable: q651331, now: nowReentrada },
+    );
+
+    expect(res651331.protocoloAtual?.situacao).toBe('ABERTO');
+    expect(res651331.protocoloAtual?.faseOperacionalWebri).toBe('EM_ANALISE');
+    expect(res651331.protocoloAtual?.dtExpiraReentrada).toBe('2027-01-05');
+    expect(res651331.alertas.some((a) => a.codigo === 'PROTOCOLO_EXPIRADO')).toBe(false);
+
+    // Concorrente anterior válido apenas via reentrada deve permanecer ativo e prioritário
+    const conc = res651331.concorrentes.find((c) => c.protocolo === 651204);
+    expect(conc?.situacao).toBe('ABERTO');
+    expect(conc?.ativo).toBe(true);
+    expect(conc?.dtExpiraReentrada).toBe('2027-01-04');
+    expect(res651331.alertas.some((a) => a.codigo === 'CONCORRENTE_ANTERIOR_PRIORITARIO')).toBe(true);
+
+    const q4Sql = sql651331.find((s) => s.includes('DATEADD(DAY, -7, GETDATE())'));
+    expect(q4Sql).toContain('rec.DtExpiraReentrada >= CAST(GETDATE() AS date)');
+
+    // 2) Protocolo reentrado com AMBAS as datas vencidas -> EXPIRADO citando a maior data (26/12/2026)
+    const { queryable: qVencido } = createMockQueryable({
+      proto: [
+        {
+          PK_FlagRecepcao: 1,
+          PK_Recepcao: 650001,
+          NumPrenotacao: 650001,
+          FlagRetirada: 'N',
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagExpiraPrn: ' ',
+          TipoPrenotacao: 1,
+          NuncaExpira: false,
+          Duvida: false,
+          DtExpiraPrn: new Date('2026-12-10T00:00:00.000Z'),
+          DtExpiraReentrada: new Date('2026-12-26T00:00:00.000Z'),
+          DataUltimaReentrada: new Date('2026-12-15T10:00:00.000Z'),
+          QtdAtos: 0,
+        },
+      ],
+    });
+    const resVencido = await consultarContraditorioAoVivoWebriReadOnly(
+      { numeroProtocolo: 650001, matriculas: [166925] },
+      { queryable: qVencido, now: nowReentrada },
+    );
+    expect(resVencido.protocoloAtual?.situacao).toBe('EXPIRADO');
+    const alertaExp = resVencido.alertas.find((a) => a.codigo === 'PROTOCOLO_EXPIRADO');
+    expect(alertaExp?.detalhe).toContain('26/12/2026');
+
+    // 3) Consulta em lote da fila retorna ABERTO + campos de reentrada e previsão
+    const { queryable: qLote } = createMockQueryable({
+      proto: [
+        {
+          protocolo: 651331,
+          DtExpiraPrn: new Date('2026-12-23T00:00:00.000Z'),
+          DtExpiraReentrada: new Date('2027-01-05T16:16:00.000Z'),
+          DataUltimaReentrada: new Date('2026-12-23T16:15:48.000Z'),
+          DtPrevisaoEntrega: new Date('2027-01-05T16:16:00.000Z'),
+          FlagCancelamento: ' ',
+          FlagCancelPedPArte: 'N',
+          FlagRetirada: 'N',
+          FlagExpiraPrn: ' ',
+          NuncaExpira: false,
+          Duvida: false,
+          QtdTitulos: 1,
+          QtdTitulosReg: 0,
+          QtdAtosTotal: 0,
+          QtdMinutas: 0,
+          QtdAtosRegistrados: 0,
+          SomaValorMinutas: 0,
+        },
+      ],
+    });
+    const lote = await consultarSituacaoLoteWebriReadOnly([651331], {
+      queryable: qLote,
+      now: nowReentrada,
+    });
+    expect(lote['651331']?.situacao).toBe('ABERTO');
+    expect(lote['651331']?.faseOperacionalWebri).toBe('EM_ANALISE');
+    expect(lote['651331']?.dtExpiraReentrada).toBe('2027-01-05');
+    expect(lote['651331']?.dataUltimaReentrada).toBe('2026-12-23T16:15:48-03:00');
+    expect(lote['651331']?.dtPrevisaoEntrega).toBe('2027-01-05');
   });
 });

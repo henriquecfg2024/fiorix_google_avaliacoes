@@ -4,6 +4,7 @@ import {
   consultarMatriculasProtocoloWebriReadOnly,
   consultarProtocolosPorMatriculaWebriReadOnly,
   getWebriContraditorioQueryable,
+  resolverDataExpiraEfetivaWebri,
   sanitizeWebriDateOnly,
   sanitizeWebriDateTimeBrt,
   type WebriContraditorioParam,
@@ -92,7 +93,11 @@ function mapRowToFilaItem(r: Record<string, unknown>): SiplanIaProcessoFilaItem 
   if (protocolo === null) return null;
   const dtRecep = sanitizeWebriDateTimeBrt(r.DtRecep);
   const dtPren = sanitizeWebriDateTimeBrt(r.DtPrenotacao);
-  const dtExpira = sanitizeWebriDateOnly(r.DtExpiraPrn);
+  const dtExpiraEfetiva = resolverDataExpiraEfetivaWebri(
+    sanitizeWebriDateOnly(r.DtExpiraPrn),
+    sanitizeWebriDateOnly(r.DtExpiraReentrada),
+  );
+  const dtPrevisao = sanitizeWebriDateOnly(r.DtPrevisaoEntrega);
   const dataUltReg = sanitizeWebriDateTimeBrt(r.DataUltimoRegistro);
   const dtCancel = sanitizeWebriDateTimeBrt(r.DtCancelamento);
 
@@ -105,7 +110,7 @@ function mapRowToFilaItem(r: Record<string, unknown>): SiplanIaProcessoFilaItem 
     roboStatus: 'contingencia_webri',
     roboAtualizadoEm: dtRecep ?? dtPren,
     dataBaseProtocolo: dtPren ?? dtRecep,
-    dataLimiteValidade: dtExpira,
+    dataLimiteValidade: dtPrevisao ?? dtExpiraEfetiva,
     dataLimiteTemPendencia: false,
     encerradoEm: dataUltReg ?? dtCancel ?? null,
     temResumoEscritura: false,
@@ -155,7 +160,7 @@ export async function listarFilaContingenciaWebriReadOnly(
       where.push("ISNULL(rec.FlagCancelPedPArte, 'N') <> 'S'");
       where.push('tit.DataUltimoRegistro IS NULL');
       where.push(
-        '(rec.DtExpiraPrn IS NULL OR rec.DtExpiraPrn >= CAST(GETDATE() AS date) OR ISNULL(tp.NuncaExpira, 0) = 1)',
+        '(rec.DtExpiraPrn IS NULL OR rec.DtExpiraPrn >= CAST(GETDATE() AS date) OR (rec.DtExpiraReentrada IS NOT NULL AND rec.DtExpiraReentrada >= CAST(GETDATE() AS date)) OR ISNULL(tp.NuncaExpira, 0) = 1)',
       );
     }
   }
@@ -169,8 +174,11 @@ SELECT TOP (${limit})
   rec.DtRecep,
   rec.DtPrenotacao,
   rec.DtExpiraPrn,
+  rec.DtExpiraReentrada,
+  rec.DataUltimaReentrada,
   rec.DtCancelamento,
   tp.TipoPrenotacao AS tipoPrenotacaoDesc,
+  tit.DtPrevisaoEntrega,
   tit.DtDevolucao,
   tit.DataUltimoRegistro,
   tit.QtdAtosTotal,
@@ -179,6 +187,7 @@ FROM dbo.tblWRIRecepcao rec WITH (NOLOCK)
 LEFT JOIN dbo.tblWRITipoPrenotacao tp WITH (NOLOCK) ON tp.PK_ID = rec.TipoPrenotacao
 OUTER APPLY (
   SELECT
+    MAX(CASE WHEN t.DtPrevisaoEntrega > '1901-12-31' THEN t.DtPrevisaoEntrega END) AS DtPrevisaoEntrega,
     MAX(CASE WHEN t.DtDevolucao > '1901-12-31' THEN t.DtDevolucao END) AS DtDevolucao,
     MAX(CASE WHEN t.DataUltimoRegistro > '1901-12-31' THEN t.DataUltimoRegistro END) AS DataUltimoRegistro,
     SUM(ISNULL(t.QtdAtos, 0)) AS QtdAtosTotal,
@@ -219,8 +228,11 @@ SELECT TOP (${limit})
   rec.DtRecep,
   rec.DtPrenotacao,
   rec.DtExpiraPrn,
+  rec.DtExpiraReentrada,
+  rec.DataUltimaReentrada,
   rec.DtCancelamento,
   tp.TipoPrenotacao AS tipoPrenotacaoDesc,
+  tit.DtPrevisaoEntrega,
   tit.DtDevolucao,
   tit.DataUltimoRegistro,
   tit.QtdAtosTotal,
@@ -229,6 +241,7 @@ FROM dbo.tblWRIRecepcao rec WITH (NOLOCK)
 LEFT JOIN dbo.tblWRITipoPrenotacao tp WITH (NOLOCK) ON tp.PK_ID = rec.TipoPrenotacao
 OUTER APPLY (
   SELECT
+    MAX(CASE WHEN t.DtPrevisaoEntrega > '1901-12-31' THEN t.DtPrevisaoEntrega END) AS DtPrevisaoEntrega,
     MAX(CASE WHEN t.DtDevolucao > '1901-12-31' THEN t.DtDevolucao END) AS DtDevolucao,
     MAX(CASE WHEN t.DataUltimoRegistro > '1901-12-31' THEN t.DataUltimoRegistro END) AS DataUltimoRegistro,
     SUM(ISNULL(t.QtdAtos, 0)) AS QtdAtosTotal,
