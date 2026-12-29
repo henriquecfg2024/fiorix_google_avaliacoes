@@ -3938,6 +3938,9 @@ export function MesaQualificacaoClient({
                     {paginatedFila.map((item) => {
                       const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
                       const dossieResumo = dossiesPorProcesso[item.id];
+                      const conferidoNoFiorix =
+                        dossieResumo?.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+                        dossieResumo?.statusCanonico === 'CONCLUIDO_WEBRI';
                       const permissaoDesistir = dossieResumo
                         ? podeDesistirConferenciaDossie({
                             statusCanonico: dossieResumo.statusCanonico,
@@ -4009,11 +4012,28 @@ export function MesaQualificacaoClient({
                               <button
                                 type="button"
                                 onClick={() => void abrirDossie(item)}
-                                title="Abrir documentos do título (PDF), matrícula e análise do protocolo"
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white"
+                                title={
+                                  conferidoNoFiorix
+                                    ? 'Abrir protocolo já conferido/homologado no FIORIX'
+                                    : 'Abrir documentos do título (PDF), matrícula e análise do protocolo'
+                                }
+                                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                                  conferidoNoFiorix
+                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:border-emerald-500 dark:hover:bg-emerald-500 dark:hover:text-white'
+                                    : 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white'
+                                }`}
                               >
-                                <span>Analisar</span>
-                                <ArrowUpRight className="h-3.5 w-3.5" />
+                                {conferidoNoFiorix ? (
+                                  <>
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    <span>Conferido</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span>Analisar</span>
+                                    <ArrowUpRight className="h-3.5 w-3.5" />
+                                  </>
+                                )}
                               </button>
                             </div>
                           </td>
@@ -4029,6 +4049,9 @@ export function MesaQualificacaoClient({
                 {paginatedFila.map((item) => {
                   const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
                   const dossieResumo = dossiesPorProcesso[item.id];
+                  const conferidoNoFiorix =
+                    dossieResumo?.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+                    dossieResumo?.statusCanonico === 'CONCLUIDO_WEBRI';
                   const permissaoDesistir = dossieResumo
                     ? podeDesistirConferenciaDossie({
                         statusCanonico: dossieResumo.statusCanonico,
@@ -4070,11 +4093,28 @@ export function MesaQualificacaoClient({
                           <button
                             type="button"
                             onClick={() => void abrirDossie(item)}
-                            title="Abrir documentos do título (PDF), matrícula e análise do protocolo"
-                            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300"
+                            title={
+                              conferidoNoFiorix
+                                ? 'Abrir protocolo já conferido/homologado no FIORIX'
+                                : 'Abrir documentos do título (PDF), matrícula e análise do protocolo'
+                            }
+                            className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              conferidoNoFiorix
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                : 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300'
+                            }`}
                           >
-                            <span>Analisar</span>
-                            <ArrowUpRight className="h-3 w-3" />
+                            {conferidoNoFiorix ? (
+                              <>
+                                <CheckCircle2 className="h-3 w-3" />
+                                <span>Conferido</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>Analisar</span>
+                                <ArrowUpRight className="h-3 w-3" />
+                              </>
+                            )}
                           </button>
                         </div>
                       </div>
