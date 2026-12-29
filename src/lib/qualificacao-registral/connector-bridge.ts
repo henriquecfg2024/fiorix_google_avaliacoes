@@ -425,6 +425,21 @@ export interface QualificacaoContraditorioWebriAlertaDTO {
   protocolo?: number;
 }
 
+export interface QualificacaoWebriOutroAtoEditorMatriculaDTO {
+  atoId: number;
+  matricula: number;
+  seqAto: number;
+  compleAto: string | null;
+  tipoAtoPrefix: string | null;
+  codigoAto: string;
+  negocioNome: string | null;
+  protocoloVinculado: number | null;
+  dataDigitacao: string | null;
+  dataVersao: string | null;
+  versao: number | null;
+  impresso: boolean;
+}
+
 export interface QualificacaoContraditorioWebriDTO {
   webriOk: boolean;
   consultadoEm: string;
@@ -436,6 +451,7 @@ export interface QualificacaoContraditorioWebriDTO {
   protocoloAtual: QualificacaoContraditorioWebriProtocoloDTO | null;
   matriculas: QualificacaoContraditorioWebriMatriculaDTO[];
   concorrentes: QualificacaoContraditorioWebriConcorrenteDTO[];
+  outrosAtosEditorMatricula?: QualificacaoWebriOutroAtoEditorMatriculaDTO[];
   alertas: QualificacaoContraditorioWebriAlertaDTO[];
   avisosDegradacao: string[];
   tarefasWebri?: QualificacaoWebriTarefaWorkflowDTO[];

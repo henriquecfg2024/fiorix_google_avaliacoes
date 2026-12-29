@@ -31,6 +31,10 @@ import {
   resolverNomeAtoSrei,
 } from '@/lib/qualificacao-registral/ato-rtf-parser';
 import {
+  descreverOutrosAtosEditorWebri,
+  normalizarContraditorioWebri,
+} from '@/lib/qualificacao-registral/webri-contraditorio-normalizer';
+import {
   TIPO_ANOTACAO_META,
   classificarAbaOperacional,
   montarTextoNotaDevolutivaLimpa,
@@ -1844,6 +1848,159 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(mesaSrc).toContain('modal-estorno-titulo');
     expect(mesaSrc).toContain('Confirmar estorno');
     expect(mesaSrc).toContain('Estornar Conferido');
+  });
+
+  it('Outros atos no Editor WebRI — descreve alerta jurídico não bloqueante e preserva semáforo', () => {
+    expect(descreverOutrosAtosEditorWebri([])).toBeNull();
+    expect(descreverOutrosAtosEditorWebri(null)).toBeNull();
+
+    const resumoUm = descreverOutrosAtosEditorWebri([
+      {
+        atoId: 9015,
+        matricula: 166925,
+        seqAto: 15,
+        compleAto: null,
+        tipoAtoPrefix: 'R.',
+        codigoAto: 'R. 15',
+        negocioNome: 'Compra e venda',
+        protocoloVinculado: 654579,
+        dataDigitacao: '2026-12-28T09:00:00-03:00',
+        dataVersao: null,
+        versao: 1,
+        impresso: false,
+      },
+    ]);
+    expect(resumoUm?.titulo).toBe(
+      'Há 1 outro ato em elaboração no Editor WebRI na Matrícula 166925',
+    );
+    expect(resumoUm?.avisoJuridicoDestaque).toContain('não impedem');
+    expect(resumoUm?.orientacaoJuridica).toContain('Lei nº 6.015/1973');
+
+    const normalizado = normalizarContraditorioWebri({
+      webriOk: true,
+      consultadoEm: '2026-12-29T20:00:00.000Z',
+      duracaoMs: 42,
+      semaforo: 'VERDE',
+      protocoloConsultado: 651331,
+      siplaniaRoboAtualizadoEm: null,
+      matriculasConsultadas: [166925],
+      protocoloAtual: {
+        protocolo: 651331,
+        numPrenotacao: 651331,
+        protocoloEntidade: null,
+        situacao: 'ABERTO',
+        minutasEmDigitacao: [
+          {
+            atoId: 9013,
+            matricula: 166925,
+            seqAto: 13,
+            compleAto: null,
+            dataDigitacao: null,
+            dataVersao: null,
+            versao: 1,
+            impresso: false,
+            valorAtoTotal: 0,
+            conferido: false,
+            verificado: false,
+            registradoUsuario: false,
+          },
+        ],
+        tipoPrenotacao: 1,
+        tipoPrenotacaoDesc: 'PRENOTADO',
+        nuncaExpira: false,
+        duvida: false,
+        dtRecep: null,
+        dtPrenotacao: null,
+        dtExpiraPrn: null,
+        dtExpiraReentrada: null,
+        dataUltimaReentrada: null,
+        dataLimitePermanenciaContraditorio: null,
+        dtPrevisaoEntrega: null,
+        dtRetirada: null,
+        dtDevolucao: null,
+        dtDevolucaoLimite: null,
+        dtCancelamento: null,
+        dtParalisacao: null,
+        obsParalisacao: null,
+        dtEnvioJudicial: null,
+        dtCancelJudicial: null,
+        dataUltimoRegistro: null,
+        flagRetirada: false,
+        flagRegParcial: false,
+        flagCancelamento: false,
+        flagCancelPedParte: false,
+        flagExpiraPrn: false,
+        deferido: false,
+        aptoQualificacao: false,
+        qtdTitulosLinhas: 1,
+        qtdAtosTotal: 0,
+        qtdAndamentoMax: 0,
+        protocoloAnterior: null,
+        protocoloPosterior: null,
+      },
+      matriculas: [],
+      concorrentes: [],
+      outrosAtosEditorMatricula: [
+        {
+          atoId: 9013,
+          matricula: 166925,
+          seqAto: 13,
+          compleAto: null,
+          tipoAtoPrefix: 'R.',
+          codigoAto: 'R. 13',
+          negocioNome: null,
+          protocoloVinculado: 651331,
+          dataDigitacao: null,
+          dataVersao: null,
+          versao: 1,
+          impresso: false,
+        },
+        {
+          atoId: 9020,
+          matricula: 166925,
+          seqAto: 20,
+          compleAto: null,
+          tipoAtoPrefix: 'Av.',
+          codigoAto: 'Av. 20',
+          negocioNome: null,
+          protocoloVinculado: null,
+          dataDigitacao: null,
+          dataVersao: null,
+          versao: 1,
+          impresso: false,
+        },
+        {
+          atoId: 9015,
+          matricula: 166925,
+          seqAto: 15,
+          compleAto: null,
+          tipoAtoPrefix: 'R.',
+          codigoAto: 'R. 15',
+          negocioNome: null,
+          protocoloVinculado: 654579,
+          dataDigitacao: null,
+          dataVersao: null,
+          versao: 1,
+          impresso: false,
+        },
+      ],
+      alertas: [
+        {
+          nivel: 'INFO',
+          codigo: 'OUTROS_ATOS_EDITOR_WEBRI',
+          titulo: 'Há 2 outros atos em elaboração no Editor WebRI na Matrícula 166925',
+          detalhe: 'Estes atos não impedem a redação.',
+          matricula: 166925,
+        },
+      ],
+      avisosDegradacao: [],
+    });
+
+    expect(normalizado.semaforo).toBe('VERDE');
+    expect(normalizado.outrosAtosEditorMatricula?.map((x) => x.codigoAto)).toEqual([
+      'R. 15',
+      'Av. 20',
+    ]);
   });
 
   it('Base Jurídica IA — indexa trechos A_VALIDAR e avalia prontidão sobre trechos ativos', () => {

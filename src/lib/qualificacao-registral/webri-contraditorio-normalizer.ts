@@ -6,6 +6,7 @@
 
 import type {
   QualificacaoContraditorioWebriDTO,
+  QualificacaoWebriOutroAtoEditorMatriculaDTO,
   QualificacaoWebriResumoFilaDTO,
   QualificacaoWebriTarefaWorkflowDTO,
   QualificacaoWebriWorkflowResumoFilaDTO,
@@ -349,12 +350,79 @@ export function normalizarContraditorioWebri(
       ? 'AMARELO'
       : 'VERDE';
 
+  const atoIdsProprios = new Set<number>();
+  for (const mn of protocoloAtual?.minutasEmDigitacao ?? []) atoIdsProprios.add(mn.atoId);
+  for (const ed of protocoloAtual?.atosEditorWebri ?? []) atoIdsProprios.add(ed.atoId);
+  const protoAtualNum = protocoloAtual?.protocolo ?? raw.protocoloConsultado ?? null;
+  const seenOutroAto = new Set<number>();
+  const outrosAtosEditorMatricula: QualificacaoWebriOutroAtoEditorMatriculaDTO[] = [];
+  for (const oa of raw.outrosAtosEditorMatricula ?? []) {
+    if (!oa || typeof oa.atoId !== 'number') continue;
+    if (seenOutroAto.has(oa.atoId) || atoIdsProprios.has(oa.atoId)) continue;
+    if (protoAtualNum !== null && oa.protocoloVinculado === protoAtualNum) continue;
+    seenOutroAto.add(oa.atoId);
+    outrosAtosEditorMatricula.push(oa);
+  }
+  outrosAtosEditorMatricula.sort((a, b) => {
+    if (a.matricula !== b.matricula) return a.matricula - b.matricula;
+    if (a.seqAto !== b.seqAto) return a.seqAto - b.seqAto;
+    return a.atoId - b.atoId;
+  });
+
   return {
     ...raw,
     semaforo,
     protocoloAtual,
     matriculas,
+    outrosAtosEditorMatricula,
     alertas: alertasFiltrados,
     ...(tarefasOrdenadas && tarefasOrdenadas.length > 0 ? { tarefasWebri: tarefasOrdenadas } : {}),
+  };
+}
+
+export interface ResumoOutrosAtosEditorWebriDTO {
+  totalAtos: number;
+  matriculas: number[];
+  titulo: string;
+  avisoJuridicoDestaque: string;
+  orientacaoJuridica: string;
+  itens: QualificacaoWebriOutroAtoEditorMatriculaDTO[];
+}
+
+export const AVISO_JURIDICO_DESTAQUE_OUTROS_ATOS_EDITOR =
+  'Estes atos em elaboração não impedem a redação nem a qualificação do texto do ato objeto desta prenotação.';
+
+export const ORIENTACAO_JURIDICA_OUTROS_ATOS_EDITOR =
+  'Antes da lavratura definitiva, confira a numeração sequencial e a ordem cronológica de prioridade das prenotações (arts. 186 e 191 da Lei nº 6.015/1973), evitando colisão de número de ato ou ofensa à continuidade registral.';
+
+/**
+ * Resume de forma objetiva e jurídica os outros atos em elaboração (sem registro definitivo)
+ * encontrados no Editor WebRI nas mesmas matrículas da prenotação atual.
+ */
+export function descreverOutrosAtosEditorWebri(
+  outrosAtos: readonly QualificacaoWebriOutroAtoEditorMatriculaDTO[] | null | undefined,
+): ResumoOutrosAtosEditorWebriDTO | null {
+  if (!outrosAtos || outrosAtos.length === 0) return null;
+  const itens = [...outrosAtos].sort((a, b) => {
+    if (a.matricula !== b.matricula) return a.matricula - b.matricula;
+    if (a.seqAto !== b.seqAto) return a.seqAto - b.seqAto;
+    return a.atoId - b.atoId;
+  });
+  const matriculas = Array.from(new Set(itens.map((i) => i.matricula))).sort((a, b) => a - b);
+  const totalAtos = itens.length;
+  const titulo =
+    matriculas.length === 1
+      ? totalAtos === 1
+        ? `Há 1 outro ato em elaboração no Editor WebRI na Matrícula ${matriculas[0]}`
+        : `Há ${totalAtos} outros atos em elaboração no Editor WebRI na Matrícula ${matriculas[0]}`
+      : `Há ${totalAtos} outros atos em elaboração no Editor WebRI nas matrículas desta prenotação`;
+
+  return {
+    totalAtos,
+    matriculas,
+    titulo,
+    avisoJuridicoDestaque: AVISO_JURIDICO_DESTAQUE_OUTROS_ATOS_EDITOR,
+    orientacaoJuridica: ORIENTACAO_JURIDICA_OUTROS_ATOS_EDITOR,
+    itens,
   };
 }

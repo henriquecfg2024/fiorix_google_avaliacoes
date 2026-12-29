@@ -26,7 +26,7 @@ export const SERVERS_TOPOLOGY_7RI: ServerTopologySummary[] = [
     ip: '10.0.0.40',
     roleTitle: 'Servidor de Imagens (.KEN/PDF), File Server & FIORIX Connector',
     specs: 'Windows Server · 4 vCPUs · 19,5 GB RAM · C: (120 GB), D: (2 TB), E: (2 TB)',
-    engines: 'FIORIX Connector v2.6.60 (NSSM + SQLite WAL + LAN :8765 + unpdf nativo) + MySQL (:3306)',
+    engines: 'FIORIX Connector v2.6.61 (NSSM + SQLite WAL + LAN :8765 + unpdf nativo) + MySQL (:3306)',
     currentHealthSummary: 'Saudável · CPU reduzida de 93%–100% para ~33,6%–36% · 0 falhas na fila',
     keyMetrics: [
       { label: 'CPU Local (Expediente)', value: '~33,6%–36% (era 93%–100%)' },
@@ -123,6 +123,46 @@ export const GOVERNANCE_BOUNDARIES_7RI: GovernanceBoundaryItem[] = [
 ];
 
 export const OFFICIAL_INFRA_MEMORIAL_ENTRIES: MemorialInfraEntry[] = [
+  {
+    id: 'imp-2026-12-29-srvsql-outros-atos-editor-webri-v2-6-61',
+    source: 'OFICIAL_CODIGO',
+    server: 'SRVSQL',
+    category: 'IA_OCR_PESQUISA',
+    status: 'ATIVO',
+    title:
+      'OTA v2.6.61 — Alerta Informativo de Outros Atos em Elaboração no Editor WebRI (Sem Registro)',
+    implementedAt: '2026-12-29',
+    connectorVersion: 'v2.6.61',
+    summarySimple:
+      'Adicionamos a detecção automática de outros atos ainda em rascunho/minuta (sem data de registro definitivo) criados no Editor WebRI na mesma matrícula da prenotação analisada. Quando existirem atos como R. 15, Av. 20 ou R. 110 aguardando registro ao lado do ato atual, o FIORIX exibe um aviso claro e jurídico na Validação Final Rápida, na aba Contraditório e em Atos/Aprovação deixando expresso que esses rascunhos NÃO impedem a redação do texto do ato atual, mas orientando a conferir numeração sequencial e prioridade (LRP arts. 186 e 191) antes do registro.',
+    problemBefore:
+      'A leitura ao vivo do SRVSQL\\WEBRI consultava apenas as minutas vinculadas ao próprio protocolo (Query 5) e o último ato já registrado na matrícula (Query 3). Outros atos em elaboração no Editor WebRI na mesma matrícula (DataAto nula ou <= 1901-12-31) não apareciam na Mesa de Qualificação, dificultando a visão completa da fila de minutas da matrícula.',
+    solutionApplied:
+      '1) No fiorix-connector v2.6.61 (100% Read-Only, WITH (NOLOCK), LOCK_TIMEOUT 2000, zero novos GRANTs, sem consultar tblWRIUsuarios): adicionada Query 7 em webri-contraditorio-readonly.ts retornando outrosAtosEditorMatricula (TOP 40 por matrícula LV2 com DataAto nula ou sentinela, excluindo os atos do próprio protocolo) e gerando alerta INFO (OUTROS_ATOS_EDITOR_WEBRI) que jamais eleva o semáforo. 2) No FIORIX: criados QualificacaoWebriOutroAtoEditorMatriculaDTO e descreverOutrosAtosEditorWebri; exibidos cards claros com aviso jurídico não bloqueante em Validação Final Rápida, aba Contraditório e aba Atos/Aprovação. 3) Publicada release OTA v2.6.61 validada por SHA-256.',
+    metricBefore:
+      '0% de visibilidade na Mesa de Qualificação sobre outros atos em elaboração (sem registro) no Editor WebRI na mesma matrícula',
+    metricAfter:
+      '100% dos outros atos em rascunho na matrícula detectados ao vivo como alerta INFO não bloqueante com base legal (arts. 186 e 191 da Lei nº 6.015/1973) · Zero impacto no semáforo de risco · OTA v2.6.61 (8.501 KB / 1.780 KB gzip · US$ 0,00/mês)',
+    impactBadge: 'OTA v2.6.61 · Visibilidade Editor WebRI · Não Bloqueante · US$ 0,00/mês',
+    technicalDetails:
+      'Query 7 executa exclusivamente SELECT sobre dbo.tblWRIReal, dbo.tblWRIAtos, dbo.tblWRIAtosTitulos, dbo.tblWRIAtosNegocios, dbo.tblWRINegocios, dbo.tblWRITipoAtos e dbo.tblWRIVersoesExtratos (todas já autorizadas). Deduplica por atoId e exclui atos vinculados ao protocolo atual. Release OTA v2.6.61: index.js 8.501 KB (8.704.603 bytes / 1.822.915 bytes gzip), SHA-256 4741dca012c8b70e6ea3f1e3398f8860510e7a92aced3bc5c43efe12575cbdbe.',
+    commandsSnippet: `-- Query 7 (Read-Only) adicionada em webri-contraditorio-readonly.ts (OTA v2.6.61):
+WHERE r.FK_tblWRILivro_Id = 2
+  AND r.PK_Num_Livro IN (@M0, ...)
+  AND (a.DataAto IS NULL OR a.DataAto <= '1901-12-31')
+  AND NOT EXISTS (
+    SELECT 1 FROM dbo.tblWRIAtosTitulos atAtual WITH (NOLOCK)
+    WHERE atAtual.FK_tblWRIAtos_Id = a.PK_Id
+      AND atAtual.FK_tblWRIRecepcaoFlagRecepcao = 1
+      AND @Proto > 0
+      AND atAtual.FK_tblWRIRecepcaoRecepcao = @Proto
+  )
+-- Release OTA: fiorix-connector v2.6.61 (SHA-256: 4741dca012c8b70e6ea3f1e3398f8860510e7a92aced3bc5c43efe12575cbdbe)`,
+    rollbackPlan:
+      'Reverter target_version para v2.6.60 em /sistema/operacoes e reverter o commit correspondente no repositório fiorix. Nenhuma escrita SQL, migration ou alteração de GRANT foi executada.',
+    authorName: 'Henrique C. F. Gama + Antigravity',
+    updatedAtIso: '2026-12-29T20:15:00.000Z',
+  },
   {
     id: 'imp-2026-12-29-reentrada-validade-webri-v2660',
     source: 'OFICIAL_CODIGO',

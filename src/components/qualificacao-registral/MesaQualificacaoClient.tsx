@@ -105,6 +105,7 @@ import {
   type ResultadoReexameAssistidoDTO,
   type SugestaoReexameItemDTO,
 } from '@/lib/qualificacao-registral/reexame-engine';
+import { descreverOutrosAtosEditorWebri } from '@/lib/qualificacao-registral/webri-contraditorio-normalizer';
 import type {
   QualificacaoContraditorioWebriDTO,
   QualificacaoDocumentoDTO,
@@ -2426,6 +2427,11 @@ export function MesaQualificacaoClient({
       showFiorixFeedback,
       syncFiorixState,
     ],
+  );
+
+  const resumoOutrosAtosEditor = useMemo(
+    () => descreverOutrosAtosEditorWebri(contraditorioWebri?.outrosAtosEditorMatricula),
+    [contraditorioWebri?.outrosAtosEditorMatricula],
   );
 
   const validacaoRapida = useMemo(
@@ -6168,6 +6174,51 @@ export function MesaQualificacaoClient({
                           );
                         })()}
 
+                        {resumoOutrosAtosEditor && (
+                          <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/90 p-3 text-[11px] text-amber-950 shadow-sm dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-100">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="flex min-w-0 items-start gap-1.5 font-bold leading-snug">
+                                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+                                <span>{resumoOutrosAtosEditor.titulo}</span>
+                              </div>
+                              <span className="shrink-0 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
+                                Não impede a redação
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap gap-1.5">
+                              {resumoOutrosAtosEditor.itens.map((oa) => (
+                                <button
+                                  key={oa.atoId}
+                                  type="button"
+                                  onClick={() =>
+                                    void carregarMatriculaKen(String(oa.matricula), false)
+                                  }
+                                  title={`${oa.codigoAto}${oa.negocioNome ? ` · ${oa.negocioNome}` : ''}${oa.protocoloVinculado ? ` · Protocolo ${oa.protocoloVinculado}` : ' · Sem protocolo vinculado'}${oa.versao ? ` · Versão ${oa.versao}` : ''} (clique para abrir Mat. ${oa.matricula})`}
+                                  className="inline-flex cursor-pointer flex-wrap items-center gap-1 rounded-md border border-amber-300/90 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-950 transition hover:border-indigo-400 hover:bg-indigo-50 dark:border-amber-500/35 dark:bg-slate-900/60 dark:text-amber-100 dark:hover:bg-indigo-500/20"
+                                >
+                                  <span>{oa.codigoAto}</span>
+                                  <span className="font-sans font-normal opacity-80">
+                                    · Mat. {oa.matricula}
+                                    {oa.protocoloVinculado ? ` · Prot. ${oa.protocoloVinculado}` : ' · S/Prot.'}
+                                    {oa.versao ? ` · v${oa.versao}` : ''}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+
+                            <div className="space-y-1 text-[10.5px] leading-relaxed">
+                              <p>
+                                <strong>Atenção:</strong>{' '}
+                                {resumoOutrosAtosEditor.avisoJuridicoDestaque}
+                              </p>
+                              <p className="opacity-90">
+                                {resumoOutrosAtosEditor.orientacaoJuridica}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
                         {/* Card de Recomendação & Pré-Análise */}
                         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -7008,9 +7059,52 @@ export function MesaQualificacaoClient({
                                 </div>
                               )}
 
+                              {resumoOutrosAtosEditor && (
+                                <div className="space-y-1.5 rounded-lg border border-amber-300 bg-amber-50/90 px-2.5 py-2 text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-100">
+                                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                    <div className="flex items-center gap-1.5 text-[10.5px] font-bold">
+                                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+                                      <span>{resumoOutrosAtosEditor.titulo}</span>
+                                    </div>
+                                    <span className="rounded-full border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
+                                      Não impede a redação
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap gap-1">
+                                    {resumoOutrosAtosEditor.itens.map((oa) => (
+                                      <button
+                                        key={oa.atoId}
+                                        type="button"
+                                        onClick={() =>
+                                          void carregarMatriculaKen(String(oa.matricula), false)
+                                        }
+                                        title={`${oa.codigoAto}${oa.negocioNome ? ` · ${oa.negocioNome}` : ''}${oa.protocoloVinculado ? ` · Protocolo ${oa.protocoloVinculado}` : ' · Sem protocolo vinculado'}`}
+                                        className="cursor-pointer rounded border border-amber-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-950 hover:border-indigo-400 hover:bg-indigo-50 dark:border-amber-500/35 dark:bg-slate-900/60 dark:text-amber-100"
+                                      >
+                                        {oa.codigoAto} · Mat. {oa.matricula}
+                                        {oa.protocoloVinculado ? ` · Prot. ${oa.protocoloVinculado}` : ' · S/Prot.'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <p className="text-[10.5px] leading-relaxed">
+                                    <strong>Atenção:</strong>{' '}
+                                    {resumoOutrosAtosEditor.avisoJuridicoDestaque}{' '}
+                                    {resumoOutrosAtosEditor.orientacaoJuridica}
+                                  </p>
+                                </div>
+                              )}
+
                               {contraditorioWebri.alertas.length > 0 && (
                                 <div className="space-y-1">
-                                  {contraditorioWebri.alertas.map((al, idx) => (
+                                  {contraditorioWebri.alertas
+                                    .filter(
+                                      (al) =>
+                                        !(
+                                          resumoOutrosAtosEditor &&
+                                          al.codigo === 'OUTROS_ATOS_EDITOR_WEBRI'
+                                        ),
+                                    )
+                                    .map((al, idx) => (
                                     <div
                                       key={`${al.codigo}-${idx}`}
                                       className={`rounded-lg border px-2 py-1.5 ${
@@ -9222,6 +9316,19 @@ export function MesaQualificacaoClient({
                                   </div>
                                 </div>
                               ))}
+                          </div>
+                        )}
+
+                        {resumoOutrosAtosEditor && (
+                          <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3 py-2 text-[11px] leading-snug text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-100">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+                            <div>
+                              <strong>Outros atos em elaboração no Editor WebRI</strong> (
+                              {resumoOutrosAtosEditor.itens.map((oa) => oa.codigoAto).join(', ')}) —{' '}
+                              {resumoOutrosAtosEditor.avisoJuridicoDestaque} Confira a numeração
+                              sequencial e a ordem de prioridade (arts. 186 e 191 da Lei nº
+                              6.015/1973) antes da lavratura definitiva.
+                            </div>
                           </div>
                         )}
 
