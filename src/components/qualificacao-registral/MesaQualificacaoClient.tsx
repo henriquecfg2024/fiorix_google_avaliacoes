@@ -6590,9 +6590,18 @@ export function MesaQualificacaoClient({
                                       ? `${contraditorioWebri.protocoloAtual.situacao.replace(/_/g, ' ')}`
                                       : 'NÃO LOCALIZADO'}
                                   </strong>
-                                  {contraditorioWebri.protocoloAtual?.dtExpiraPrn
-                                    ? ` · Val.: ${formatDateBr(contraditorioWebri.protocoloAtual.dtExpiraPrn)}`
-                                    : ''}
+                                  {(() => {
+                                    const prn = contraditorioWebri.protocoloAtual?.dtExpiraPrn ?? null;
+                                    const ree =
+                                      contraditorioWebri.protocoloAtual?.dtExpiraReentrada ?? null;
+                                    const valEfetiva =
+                                      prn && ree ? (ree > prn ? ree : prn) : ree ?? prn;
+                                    if (!valEfetiva) return '';
+                                    const ehReentrada = Boolean(ree && (!prn || ree >= prn));
+                                    return ehReentrada
+                                      ? ` · Val. reentrada: ${formatDateBr(valEfetiva)}`
+                                      : ` · Val.: ${formatDateBr(valEfetiva)}`;
+                                  })()}
                                   {contraditorioWebri.protocoloAtual?.protocoloEntidade
                                     ? ` · ${contraditorioWebri.protocoloAtual.protocoloEntidade}`
                                     : ''}
@@ -6802,21 +6811,34 @@ export function MesaQualificacaoClient({
                                           >
                                             Mat. {cc.matricula}
                                           </button>
-                                          <span
-                                            className={`rounded border px-1 py-0.5 text-[9.5px] font-semibold leading-none ${
-                                              cc.entrouAposRoboSiplania
-                                                ? 'border-rose-300 bg-rose-100 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200'
-                                                : cc.relacaoComAtual === 'ANTERIOR_PRIORITARIO'
-                                                ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
-                                                : 'border-slate-200 bg-slate-100 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                                            }`}
-                                          >
-                                            {cc.entrouAposRoboSiplania
-                                              ? 'Após robô SiplanIA'
-                                              : cc.relacaoComAtual === 'ANTERIOR_PRIORITARIO'
-                                              ? 'Anterior (Prioridade)'
-                                              : 'Posterior'}
-                                          </span>
+                                          {(() => {
+                                            const posteriorComumPosRobo =
+                                              cc.entrouAposRoboSiplania &&
+                                              cc.relacaoComAtual === 'POSTERIOR_CONCORRENTE' &&
+                                              !cc.tipoEspecialBloqueio &&
+                                              cc.situacao !== 'REGISTRADO';
+                                            return (
+                                              <span
+                                                className={`rounded border px-1 py-0.5 text-[9.5px] font-semibold leading-none ${
+                                                  posteriorComumPosRobo
+                                                    ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200'
+                                                    : cc.entrouAposRoboSiplania
+                                                      ? 'border-rose-300 bg-rose-100 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200'
+                                                      : cc.relacaoComAtual === 'ANTERIOR_PRIORITARIO'
+                                                        ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200'
+                                                        : 'border-slate-200 bg-slate-100 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                                }`}
+                                              >
+                                                {posteriorComumPosRobo
+                                                  ? 'Posterior (após robô)'
+                                                  : cc.entrouAposRoboSiplania
+                                                    ? 'Após robô SiplanIA'
+                                                    : cc.relacaoComAtual === 'ANTERIOR_PRIORITARIO'
+                                                      ? 'Anterior (Prioridade)'
+                                                      : 'Posterior'}
+                                              </span>
+                                            );
+                                          })()}
                                         </div>
                                         <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
                                           {cc.situacao.replace(/_/g, ' ')} ·{' '}
@@ -6830,30 +6852,47 @@ export function MesaQualificacaoClient({
 
                               {contraditorioWebri.matriculas.length > 0 && (
                                 <div className="flex flex-wrap gap-1 pt-0.5">
-                                  {contraditorioWebri.matriculas.map((mm) => (
-                                    <button
-                                      key={mm.matricula}
-                                      type="button"
-                                      onClick={() =>
-                                        void carregarMatriculaKen(String(mm.matricula), false)
-                                      }
-                                      className={`cursor-pointer rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                                        mm.novoAtoAposSiplania || mm.bloqueioAtivo || mm.encerrada
-                                          ? 'border-rose-300 bg-rose-100 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200'
-                                          : mm.possuiMinutaNaoRegistrada
-                                            ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200'
-                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-indigo-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                                      }`}
-                                    >
-                                      Mat. {mm.matricula} · Ult. ato WebRI:{' '}
-                                      {mm.possuiMinutaNaoRegistrada && !mm.novoAtoAposSiplania
-                                        ? `${mm.ultimoSeqAtoSiplania ?? mm.ultimoSeqAtoWebri ?? '—'} (Minuta S/Registro: ${mm.ultimoSeqAtoWebri ?? '—'})`
-                                        : mm.ultimoSeqAtoWebri ?? '—'}
-                                      {!mm.possuiMinutaNaoRegistrada && mm.ultimoSeqAtoSiplania !== null
-                                        ? ` (IA: ${mm.ultimoSeqAtoSiplania})`
-                                        : ''}
-                                    </button>
-                                  ))}
+                                  {contraditorioWebri.matriculas.map((mm) => {
+                                    const minutasMat = (
+                                      contraditorioWebri.protocoloAtual?.minutasEmDigitacao ?? []
+                                    )
+                                      .filter((mn) => mn.matricula === mm.matricula)
+                                      .map((mn) => `${mn.seqAto}${mn.compleAto || ''}`);
+                                    const ehLegadoSemDataAto =
+                                      Boolean(mm.possuiMinutaNaoRegistrada) &&
+                                      !mm.ultimaDataAtoWebri &&
+                                      !mm.novoAtoAposSiplania;
+                                    return (
+                                      <button
+                                        key={mm.matricula}
+                                        type="button"
+                                        onClick={() =>
+                                          void carregarMatriculaKen(String(mm.matricula), false)
+                                        }
+                                        className={`cursor-pointer rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                                          mm.novoAtoAposSiplania || mm.bloqueioAtivo || mm.encerrada
+                                            ? 'border-rose-300 bg-rose-100 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200'
+                                            : mm.possuiMinutaNaoRegistrada || minutasMat.length > 0
+                                              ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200'
+                                              : 'border-slate-200 bg-white text-slate-700 hover:bg-indigo-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                        }`}
+                                      >
+                                        Mat. {mm.matricula} · Ult. ato WebRI:{' '}
+                                        {ehLegadoSemDataAto
+                                          ? `${mm.ultimoSeqAtoSiplania ?? mm.ultimoSeqAtoWebri ?? '—'} (Minuta S/Registro: ${mm.ultimoSeqAtoWebri ?? '—'})`
+                                          : mm.ultimoSeqAtoWebri ?? '—'}
+                                        {!ehLegadoSemDataAto && minutasMat.length > 0
+                                          ? ` (Minuta S/Registro: ${minutasMat.join(', ')})`
+                                          : ''}
+                                        {!ehLegadoSemDataAto &&
+                                        minutasMat.length === 0 &&
+                                        mm.ultimoSeqAtoSiplania !== null &&
+                                        mm.ultimoSeqAtoSiplania !== mm.ultimoSeqAtoWebri
+                                          ? ` (IA: ${mm.ultimoSeqAtoSiplania})`
+                                          : ''}
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               )}
 

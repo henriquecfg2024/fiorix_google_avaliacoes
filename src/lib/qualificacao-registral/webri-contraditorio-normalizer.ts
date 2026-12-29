@@ -245,13 +245,49 @@ export function normalizarContraditorioWebri(
     return m;
   });
 
+  const concorrentesByKey = new Map<
+    string,
+    QualificacaoContraditorioWebriDTO['concorrentes'][number]
+  >();
+  const concorrentesByProto = new Map<
+    string,
+    QualificacaoContraditorioWebriDTO['concorrentes'][number]
+  >();
+  for (const cc of raw.concorrentes ?? []) {
+    concorrentesByKey.set(`${cc.matricula}:${cc.protocolo}`, cc);
+    if (!concorrentesByProto.has(String(cc.protocolo))) {
+      concorrentesByProto.set(String(cc.protocolo), cc);
+    }
+  }
+
   const alertasFiltrados = raw.alertas
     .filter((al) => !(al.codigo === 'NOVO_ATO_APOS_SIPLANIA' && al.matricula && rebaixadas.has(al.matricula)))
-    .map((al) => ({
-      ...al,
-      titulo: stripHashAntesProtocolo(al.titulo),
-      detalhe: stripHashAntesProtocolo(al.detalhe),
-    }));
+    .map((al) => {
+      if (al.codigo === 'NOVO_PROTOCOLO_POS_ROBO' && al.protocolo) {
+        const cc =
+          (al.matricula ? concorrentesByKey.get(`${al.matricula}:${al.protocolo}`) : undefined) ??
+          concorrentesByProto.get(String(al.protocolo));
+        if (
+          cc &&
+          cc.relacaoComAtual === 'POSTERIOR_CONCORRENTE' &&
+          !cc.tipoEspecialBloqueio &&
+          cc.situacao !== 'REGISTRADO'
+        ) {
+          return {
+            ...al,
+            nivel: 'ATENCAO' as const,
+            codigo: 'CONCORRENTE_POSTERIOR',
+            titulo: `Protocolo posterior ${cc.protocolo} na fila da Mat. ${cc.matricula}`,
+            detalhe: `Entrada em ${formatDataCurtaBr(cc.dtRecep) ?? 'data recente'} (${cc.tipoPrenotacaoDesc || cc.situacao}). Protocolo posterior não impede a qualificação deste título prioritário (LRP arts. 186 e 191).`,
+          };
+        }
+      }
+      return {
+        ...al,
+        titulo: stripHashAntesProtocolo(al.titulo),
+        detalhe: stripHashAntesProtocolo(al.detalhe),
+      };
+    });
 
   for (const matNum of rebaixadas) {
     const mm = matriculas.find((x) => x.matricula === matNum);
