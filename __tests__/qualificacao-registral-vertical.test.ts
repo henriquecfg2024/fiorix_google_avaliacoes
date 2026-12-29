@@ -3782,12 +3782,17 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
         },
       });
 
-    // 654289: sai de BLOQUEIO para EXIGENCIAS_DETECTADAS com exigência REAL de ITBI (e sem falso OK!)
+    // 654289: Motor v9 (Ajuste 4) rebaixa ITBI declarado no contrato mas sem guia no OCR para ATENCAO interna (sem falso OK!)
     const res654289 = build65628({ corSecaoH: 'Vermelha' });
-    expect(res654289.veredito).toBe('EXIGENCIAS_DETECTADAS');
+    expect(res654289.veredito).toBe('APTO_PARA_REVISAO');
     expect(
       res654289.divergencias.some(
-        (d) => d.origem === 'EXAME_IA' && d.severidade === 'CRITICO' && d.titulo.includes('SEÇÃO H'),
+        (d) =>
+          d.origem === 'EXAME_IA' &&
+          d.severidade === 'ATENCAO' &&
+          d.incluirNaNota === false &&
+          d.titulo.includes('SEÇÃO H') &&
+          d.detalhe.includes('Conferir guia ITBI no arquivo/Prefeitura'),
       ),
     ).toBe(true);
     expect(
@@ -4710,8 +4715,8 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     ).toBe(true);
   });
 
-  it('motor v8: impede veredito APTO_PARA_REVISAO quando há Pendência ou robô ainda não concluiu', () => {
-    expect(PRE_ANALISE_MOTOR_VERSAO).toBeGreaterThanOrEqual(8);
+  it('motor v9: permite APTO_PARA_REVISAO com dataLimiteTemPendencia quando sem exigências, mas mantém trava para robô não concluído e bloqueio real', () => {
+    expect(PRE_ANALISE_MOTOR_VERSAO).toBeGreaterThanOrEqual(9);
 
     const makeBaseDossie = (overrides?: {
       dataLimiteTemPendencia?: boolean;
@@ -4840,13 +4845,12 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       avisosDegradacao: [],
     };
 
-    // 1. Pendência sinalizada -> jamais APTO_PARA_REVISAO
+    // 1. Motor v9: dataLimiteTemPendencia sozinha não impede APTO_PARA_REVISAO (prazo oficial vem do WebRI)
     const resPendencia = executarPreAnaliseTituloMatricula({
       dossie: makeBaseDossie({ dataLimiteTemPendencia: true, roboStatus: 'concluido' }),
       contraditorioWebri: webriOk,
     });
-    expect(resPendencia.veredito).toBe('PENDENTE_CONFERENCIA_VISUAL');
-    expect(resPendencia.vereditoLabel).toContain('Pendência');
+    expect(resPendencia.veredito).toBe('APTO_PARA_REVISAO');
 
     // 2. Na fila do robô sem exameMaisRecente -> jamais APTO_PARA_REVISAO
     const resAguardando = executarPreAnaliseTituloMatricula({
@@ -4896,7 +4900,7 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
         dataLimiteTemPendencia: true,
         roboStatus: 'concluido',
       }),
-    ).toBe('PENDENTE_CONFERENCIA_VISUAL');
+    ).toBe('APTO_PARA_REVISAO');
     expect(
       resolverVereditoEfetivoFila(cacheAntigo, {
         dataLimiteTemPendencia: false,

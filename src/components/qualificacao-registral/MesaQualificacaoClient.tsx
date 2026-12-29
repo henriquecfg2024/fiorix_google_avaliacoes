@@ -29,8 +29,10 @@ import {
   Lock,
   Maximize2,
   Minimize2,
+  Moon,
   PanelRightClose,
   PanelRightOpen,
+  Play,
   Plus,
   RefreshCw,
   RotateCw,
@@ -153,6 +155,10 @@ import {
   type OrigemAprendizadoNotaWebri,
 } from '@/lib/qualificacao-registral/nota-devolutiva-webri-engine';
 import type { FiorixIaRespostaAssistenteDTO } from '@/lib/qualificacao-registral/fiorix-ia-corpus';
+import type {
+  AgenteNoturnoStatusDTO,
+  CicloAgenteNoturnoResult,
+} from '@/lib/qualificacao-registral/agente-noturno-engine';
 import {
   avaliarContingenciaErroRoboSiplanIa,
   classificarFiltroPreQualificacao,
@@ -512,6 +518,79 @@ export function MesaQualificacaoClient({
   const [ocultarCertidoes, setOcultarCertidoes] = useState(false);
   const [filtrosAvancadosAbertos, setFiltrosAvancadosAbertos] = useState(false);
   const filtrosPopoverRef = useRef<HTMLDivElement | null>(null);
+  const podeGerenciarAgenteNoturno = useMemo(
+    () =>
+      papelSistema === 'MASTER' ||
+      papelSistema === 'ADMIN' ||
+      papelRegistral === 'OFICIAL' ||
+      papelRegistral === 'OFICIAL_SUBSTITUTO',
+    [papelSistema, papelRegistral],
+  );
+  const [agenteNoturnoAberto, setAgenteNoturnoAberto] = useState(false);
+  const [agenteNoturnoStatus, setAgenteNoturnoStatus] =
+    useState<AgenteNoturnoStatusDTO | null>(null);
+  const [loadingAgenteNoturno, setLoadingAgenteNoturno] = useState(false);
+  const [executandoAgenteNoturno, setExecutandoAgenteNoturno] = useState(false);
+  const [erroAgenteNoturno, setErroAgenteNoturno] = useState<string | null>(null);
+
+  const carregarStatusAgenteNoturno = useCallback(async () => {
+    if (!podeGerenciarAgenteNoturno) return;
+    setLoadingAgenteNoturno(true);
+    setErroAgenteNoturno(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/agente-noturno', {
+        cache: 'no-store',
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        status?: AgenteNoturnoStatusDTO;
+        error?: string;
+      };
+      if (!res.ok || !json.ok || !json.status) {
+        setErroAgenteNoturno(json.error || 'Não foi possível consultar o Agente Noturno.');
+        return;
+      }
+      setAgenteNoturnoStatus(json.status);
+    } catch {
+      setErroAgenteNoturno('Falha de conexão ao consultar o Agente Noturno.');
+    } finally {
+      setLoadingAgenteNoturno(false);
+    }
+  }, [podeGerenciarAgenteNoturno]);
+
+  const executarLoteAgenteNoturnoAgora = useCallback(async () => {
+    if (!podeGerenciarAgenteNoturno || executandoAgenteNoturno) return;
+    setExecutandoAgenteNoturno(true);
+    setErroAgenteNoturno(null);
+    try {
+      const res = await fetch('/api/qualificacao-registral/agente-noturno', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ maxItensPorCiclo: 2 }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        resultado?: CicloAgenteNoturnoResult;
+        status?: AgenteNoturnoStatusDTO;
+        error?: string;
+      };
+      if (!res.ok || !json.ok || !json.resultado) {
+        setErroAgenteNoturno(json.error || 'Não foi possível executar o lote do Agente Noturno.');
+        return;
+      }
+      if (json.status) setAgenteNoturnoStatus(json.status);
+      const r = json.resultado;
+      setFeedbackFiorix({
+        kind: 'ok',
+        text: `Agente Noturno concluiu ${r.concluidos}/${r.processados} título(s): ${r.aptosComMinuta} apto(s) com minuta e ${r.exigenciasComNota} exigência(s) com nota. Restantes: ${r.restantesEstimados}.`,
+      });
+      void carregarFila();
+    } catch {
+      setErroAgenteNoturno('Falha de conexão ao executar o Agente Noturno.');
+    } finally {
+      setExecutandoAgenteNoturno(false);
+    }
+  }, [podeGerenciarAgenteNoturno, executandoAgenteNoturno]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!filtrosAvancadosAbertos) return;
@@ -3431,6 +3510,24 @@ export function MesaQualificacaoClient({
                 </strong>
               </span>
             </div>
+            {podeGerenciarAgenteNoturno && (
+              <button
+                type="button"
+                onClick={() => {
+                  const proximo = !agenteNoturnoAberto;
+                  setAgenteNoturnoAberto(proximo);
+                  if (proximo) void carregarStatusAgenteNoturno();
+                }}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition ${
+                  agenteNoturnoAberto
+                    ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200'
+                    : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
+                }`}
+              >
+                <Moon className="h-3.5 w-3.5" />
+                <span>Agente Noturno</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void carregarFila()}
@@ -3487,6 +3584,153 @@ export function MesaQualificacaoClient({
       )}
 
       {/* ==================== VIEW 1: FILA ==================== */}
+      {view === 'fila' && podeGerenciarAgenteNoturno && agenteNoturnoAberto && (
+        <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm dark:border-indigo-500/30 dark:bg-[#0B1020]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Moon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Agente Noturno de Qualificação Automatizada
+                </h2>
+                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">
+                  Motor v{agenteNoturnoStatus?.motorVersao ?? 9}
+                </span>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                    agenteNoturnoStatus?.emJanelaNoturna
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                      : 'border-slate-200 bg-slate-100 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                  }`}
+                >
+                  {agenteNoturnoStatus?.emJanelaNoturna
+                    ? 'Janela ativa agora'
+                    : `Próxima janela: ${agenteNoturnoStatus?.janelaLabel ?? '22h00–06h30 (BRT)'}`}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                Prepara análise, checklist, minuta de ato (Aptos) e rascunho de Nota Devolutiva (Exigências) sem sobrescrever dossiês assumidos por escreventes e sem homologação automática (Lei 8.935/94, art. 20).
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void carregarStatusAgenteNoturno()}
+                disabled={loadingAgenteNoturno}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingAgenteNoturno ? 'animate-spin' : ''}`} />
+                <span>Status</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void executarLoteAgenteNoturnoAgora()}
+                disabled={executandoAgenteNoturno}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {executandoAgenteNoturno ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {executandoAgenteNoturno
+                    ? 'Qualificando lote...'
+                    : 'Executar lote agora (2 títulos)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAgenteNoturnoAberto(false)}
+                className="cursor-pointer rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10"
+                aria-label="Fechar painel do Agente Noturno"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {erroAgenteNoturno && (
+            <div className="mt-3 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+              {erroAgenteNoturno}
+            </div>
+          )}
+
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/5">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Processados (ciclo)
+              </div>
+              <div className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">
+                {agenteNoturnoStatus?.resumoCicloAtual.processados ?? 0}
+              </div>
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-500/20 dark:bg-emerald-500/10">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                Aptos c/ Minuta
+              </div>
+              <div className="mt-0.5 text-lg font-bold text-emerald-800 dark:text-emerald-200">
+                {agenteNoturnoStatus?.resumoCicloAtual.aptosComMinuta ?? 0}
+              </div>
+            </div>
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-500/20 dark:bg-amber-500/10">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                Exigências c/ Nota
+              </div>
+              <div className="mt-0.5 text-lg font-bold text-amber-800 dark:text-amber-200">
+                {agenteNoturnoStatus?.resumoCicloAtual.exigenciasComNota ?? 0}
+              </div>
+            </div>
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 dark:border-indigo-500/20 dark:bg-indigo-500/10">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                Teto IA restante
+              </div>
+              <div className="mt-0.5 text-lg font-bold text-indigo-800 dark:text-indigo-200">
+                {agenteNoturnoStatus?.tetoRestanteDia ?? 100}/{agenteNoturnoStatus?.tetoDiarioLlm ?? 100}
+              </div>
+            </div>
+          </div>
+
+          {agenteNoturnoStatus && agenteNoturnoStatus.ultimasExecucoes.length > 0 && (
+            <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
+              <table className="w-full text-left text-[11px]">
+                <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500 dark:bg-white/5 dark:text-slate-400">
+                  <tr>
+                    <th className="px-3 py-1.5">Data/Hora</th>
+                    <th className="px-3 py-1.5">Modo</th>
+                    <th className="px-3 py-1.5">Concluídos</th>
+                    <th className="px-3 py-1.5">Aptos</th>
+                    <th className="px-3 py-1.5">Exigências</th>
+                    <th className="px-3 py-1.5">Restantes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-white/5 dark:text-slate-300">
+                  {agenteNoturnoStatus.ultimasExecucoes.slice(0, 4).map((run) => (
+                    <tr key={run.id}>
+                      <td className="whitespace-nowrap px-3 py-1.5 font-mono">
+                        {formatDateTimeCompactBr(run.iniciadoEm)}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-1.5">
+                        {run.modo === 'MANUAL_SOB_DEMANDA' ? 'Manual' : 'Noturno'}
+                      </td>
+                      <td className="px-3 py-1.5 font-semibold">
+                        {run.concluidos}/{run.processados}
+                      </td>
+                      <td className="px-3 py-1.5 text-emerald-700 dark:text-emerald-300">
+                        {run.aptosComMinuta}
+                      </td>
+                      <td className="px-3 py-1.5 text-amber-700 dark:text-amber-300">
+                        {run.exigenciasComNota}
+                      </td>
+                      <td className="px-3 py-1.5">{run.restantesEstimados}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
       {view === 'fila' && (
         <section className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
           {/* Barra única e inteligente de busca e filtros */}

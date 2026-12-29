@@ -52,7 +52,7 @@ import { diagnosticarVvrDoProtocolo } from '@/lib/qualificacao-registral/vvr-dia
  * Incrementar sempre que regras de correspondência/continuidade mudarem para
  * invalidar automaticamente caches salvos de versões anteriores.
  */
-export const PRE_ANALISE_MOTOR_VERSAO = 8;
+export const PRE_ANALISE_MOTOR_VERSAO = 9;
 
 export type PreAnaliseVeredito =
   | 'APTO_PARA_REVISAO'
@@ -961,6 +961,9 @@ const TIPOS_PENDENCIA_OPERACIONAL_ROBO = new Set([
   'ATOS_PENDENTE',
   'EXAME_PENDENTE',
   'DOCUMENTO_NOVO_PROTOCOLO',
+  'VERSAO_TITULO_AMBIGUA',
+  'ENVIO_CONTRADITORIO',
+  'MATRICULA_BARRADA',
 ]);
 
 export type ClassificacaoOnusAtivo =
@@ -1139,6 +1142,77 @@ export function ehExameSecaoAApenasDiligenciaInterna(params: {
     return false;
   }
   return REGEX_SECAO_A_DILIGENCIA_INTERNA.test(respNorm);
+}
+
+const REGEX_CUSTAS_TITULO =
+  /(CALCULO DE CUSTAS|LEVANTAMENTO PARA CALCULO|CUSTAS E EMOLUMENTOS|EMOLUMENTOS INTERNOS)/;
+const REGEX_CUSTAS_GRAVE =
+  /(NAO RECOLHID|INCOMPLETO.*IMPOSTO|FRAUDE|IRREGULARIDADE GRAVE)/;
+
+/**
+ * Motor v9 (Ajuste 3): itens operacionais de levantamento/cálculo de custas não
+ * devem gerar exigência de Nota Devolutiva nem impedir `APTO_PARA_REVISAO`.
+ */
+export function ehExameItemOperacionalCustas(params: {
+  titulo: string;
+  respostaIa: string | null | undefined;
+}): boolean {
+  const tituloNorm = normalizarNomeComparacao(params.titulo);
+  if (!REGEX_CUSTAS_TITULO.test(tituloNorm)) return false;
+  const respNorm = normalizarNomeComparacao(params.respostaIa);
+  if (REGEX_CUSTAS_GRAVE.test(respNorm)) return false;
+  return true;
+}
+
+const REGEX_NATUREZA_CANCELAMENTO =
+  /(CANCELAMENTO|BAIXA DE HIPOTECA|BAIXA DE ALIENACAO|QUITACAO)/;
+const REGEX_DEFEITO_MATERIAL_OBJETIVO =
+  /(DIVERGENCIA|AUSENCIA DE|FALTA DE|NAO CONSTA ASSINATURA|FIRMA NAO RECONHECIDA|SEM PODERES|INDISPONIBILIDADE|PENHORA|BLOQUEIO|QUEBRA DE CONTINUIDADE|NAO E TITULAR|MATRICULA ENCERRADA)/;
+
+/**
+ * Motor v9 (Ajuste 3): alertas amarelos meramente operacionais/informativos
+ * (incluindo Cancelamentos sem defeito material objetivo) permanecem visíveis
+ * em amarelo no Exame IA, sem virar exigência automática de Nota Devolutiva.
+ */
+export function ehExameAmareloApenasConferenciaInformativa(params: {
+  titulo: string;
+  respostaIa: string | null | undefined;
+  naturezaDescricao?: string | null;
+}): boolean {
+  if (ehExameItemOperacionalCustas(params)) return true;
+  if (ehExameSecaoAApenasDiligenciaInterna(params)) return true;
+  const natNorm = normalizarNomeComparacao(params.naturezaDescricao);
+  if (!REGEX_NATUREZA_CANCELAMENTO.test(natNorm)) return false;
+  const respNorm = normalizarNomeComparacao(params.respostaIa);
+  return !REGEX_DEFEITO_MATERIAL_OBJETIVO.test(respNorm);
+}
+
+const REGEX_SECAO_H_TITULO = /(SECAO H|TRIBUTO|ITBI)/;
+const REGEX_SECAO_H_DECLARADO_NO_TITULO =
+  /(DECLARA.*RECOLH|DECLARA.*QUITAC|DECLARA.*APRESENT|DECLARA.*ISENC|CONST[AO]U? NO TITULO|CONSTA NO CONTRATO|CONSTA NA ESCRITURA|MENCIONA.*ITBI|COMPROVANTE.*MENCIONADO|GUIA.*MENCIONAD|ITBI.*QUITAD|RECOLHIDO.*ITBI|ISENTO DE ITBI|NAO INCIDENCIA)/;
+const REGEX_SECAO_H_GUIA_NAO_LOCALIZADA_OCR =
+  /(NAO LOCALIZAD|NAO FOI LOCALIZAD|NAO ANEXAD|NAO FOI JUNTAD|SEM GUIA ANEX|AUSENCIA DA GUIA|NAO CONSTA NOS ANEXOS|CONFERIR GUIA|ANEXAR GUIA)/;
+const REGEX_SECAO_H_DEFICIENCIA_FISCAL_REAL =
+  /(NAO FOI RECOLHIDO|FALTA DE PAGAMENTO|VALOR INFERIOR|RECOLHIMENTO A MENOR|DIFERENCA DE ITBI|GUIA VENCIDA|DEBITO FISCAL)/;
+
+/**
+ * Motor v9 (Ajuste 4): na Seção H (Tributos/ITBI), quando o próprio título declara
+ * apresentação/quitação/isenção do ITBI e apenas a guia não foi localizada pelo OCR
+ * nos anexos, rebaixa de CRITICO/exigência para ATENCAO/conferência interna.
+ */
+export function ehExameSecaoHItbiDeclaradoNoTitulo(params: {
+  titulo: string;
+  respostaIa: string | null | undefined;
+}): boolean {
+  const tituloNorm = normalizarNomeComparacao(params.titulo);
+  if (!REGEX_SECAO_H_TITULO.test(tituloNorm)) return false;
+  const respNorm = normalizarNomeComparacao(params.respostaIa);
+  if (!respNorm) return false;
+  if (REGEX_SECAO_H_DEFICIENCIA_FISCAL_REAL.test(respNorm)) return false;
+  return (
+    REGEX_SECAO_H_DECLARADO_NO_TITULO.test(respNorm) &&
+    REGEX_SECAO_H_GUIA_NAO_LOCALIZADA_OCR.test(respNorm)
+  );
 }
 
 const REGEX_AVERB_SEG_NEGADO =
@@ -2249,16 +2323,44 @@ export function executarPreAnaliseTituloMatricula(params: {
           titulo: tituloBase,
           respostaIa: p.respostaIa,
         });
+      const itemOperacionalCustas = ehExameItemOperacionalCustas({
+        titulo: tituloBase,
+        respostaIa: p.respostaIa,
+      });
+      const secaoHItbiDeclarado = ehExameSecaoHItbiDeclaradoNoTitulo({
+        titulo: tituloBase,
+        respostaIa: p.respostaIa,
+      });
+      const amareloInformativo =
+        corNorm === 'AMARELO' &&
+        ehExameAmareloApenasConferenciaInformativa({
+          titulo: tituloBase,
+          respostaIa: p.respostaIa,
+          naturezaDescricao: dossie.processo.naturezaDescricao,
+        });
+      const detalheBase = (p.respostaIa || 'Ponto sinalizado no exame prévio para conferência.').trim();
+      const detalheFinal = secaoHItbiDeclarado
+        ? `Conferir guia ITBI no arquivo/Prefeitura — ${detalheBase}`.slice(0, 600)
+        : detalheBase.slice(0, 600);
       pushDiv({
         fator,
         severidade:
-          corNorm === 'VERMELHO' && !apenasGravameRealQuitacao ? 'CRITICO' : 'ATENCAO',
+          corNorm === 'VERMELHO' &&
+          !apenasGravameRealQuitacao &&
+          !itemOperacionalCustas &&
+          !secaoHItbiDeclarado
+            ? 'CRITICO'
+            : 'ATENCAO',
         origem: 'EXAME_IA',
         titulo: tituloBase.slice(0, 180),
-        detalhe: (p.respostaIa || 'Ponto sinalizado no exame prévio para conferência.').slice(0, 600),
+        detalhe: detalheFinal,
         baseLegalSugerida: formatarBaseLegalPadrao(fator),
         referencia: refParts.length > 0 ? refParts.join(', ') : undefined,
-        incluirNaNota: !secaoAApenasInterna,
+        incluirNaNota:
+          !secaoAApenasInterna &&
+          !itemOperacionalCustas &&
+          !secaoHItbiDeclarado &&
+          !amareloInformativo,
       });
     }
   }
@@ -2556,24 +2658,11 @@ export function executarPreAnaliseTituloMatricula(params: {
     exigeConferenciaVisual,
   });
 
-  const temPendenciaSinalizada = Boolean(dossie.processo.dataLimiteTemPendencia);
+  // Motor v9 (Ajuste 1): a flag genérica `dataLimiteTemPendencia` do SiplanIA não rebaixa
+  // `APTO_PARA_REVISAO` (o prazo oficial já vem do WebRI); mantém apenas a trava se o robô não concluiu.
   const roboAindaNaoConcluiu =
     !dossie.exameMaisRecente &&
     classifyRoboStatusBucket(dossie.processo.roboStatus) !== 'concluido';
-
-  if (temPendenciaSinalizada) {
-    pushDiv({
-      fator: 'FORMALIDADE',
-      severidade: 'ATENCAO',
-      origem: 'ROBO_SIPLANIA',
-      titulo: 'Pendência sinalizada no SiplanIA',
-      detalhe:
-        'O prazo ou andamento do protocolo está marcado com pendência no SiplanIA. Não é possível classificar como apto sem conferência visual e regularização prévia.',
-      baseLegalSugerida: 'LRP (Lei nº 6.015/1973), art. 205',
-      referencia: dossie.processo.dataLimiteValidade ?? 'Prazo sinalizado',
-      incluirNaNota: false,
-    });
-  }
 
   // 8) VEREDITO & CONTADORES
   const criticos = divergencias.filter((d) => d.severidade === 'CRITICO').length;
@@ -2606,14 +2695,11 @@ export function executarPreAnaliseTituloMatricula(params: {
     veredito = 'EXIGENCIAS_DETECTADAS';
     vereditoLabel = 'Exigências detectadas';
     vereditoResumo = `Foram encontrados ${criticos} ponto(s) crítico(s) e ${atencao} ponto(s) de atenção. Revise e importe os itens aplicáveis para a Nota Devolutiva.`;
-  } else if (temPendenciaSinalizada || roboAindaNaoConcluiu) {
+  } else if (roboAindaNaoConcluiu) {
     veredito = 'PENDENTE_CONFERENCIA_VISUAL';
-    vereditoLabel = temPendenciaSinalizada
-      ? 'Pendência sinalizada · Conferir'
-      : 'Pré-análise parcial · Conferir';
-    vereditoResumo = temPendenciaSinalizada
-      ? 'O protocolo possui pendência sinalizada no SiplanIA e não pode ser classificado como apto sem conferência visual integral.'
-      : 'O robô SiplanIA ainda não concluiu a leitura completa deste protocolo. O resultado é preliminar e exige conferência visual integral.';
+    vereditoLabel = 'Pré-análise parcial · Conferir';
+    vereditoResumo =
+      'O robô SiplanIA ainda não concluiu a leitura completa deste protocolo. O resultado é preliminar e exige conferência visual integral.';
   }
 
   // 9) CONSULTA SUGERIDA À BASE JURÍDICA IA
@@ -3157,9 +3243,9 @@ export function preQualificacaoVereditoMeta(
 }
 
 /**
- * Proteção de coerência para exibição/filtro na Fila: mesmo que um cache salvo
- * ainda venha com `APTO_PARA_REVISAO` (motor anterior), nunca exibe `Pré-Apto`
- * se o protocolo estiver com `Pendência` sinalizada ou ainda sem leitura concluída.
+ * Proteção de coerência para exibição/filtro na Fila (Motor v9):
+ * não exibe `Apto` se o robô SiplanIA ainda não concluiu a leitura do protocolo.
+ * A flag genérica `dataLimiteTemPendencia` não rebaixa mais o veredito.
  */
 export function resolverVereditoEfetivoFila(
   resumo: PreQualificacaoFilaResumoDTO | null | undefined,
@@ -3168,8 +3254,7 @@ export function resolverVereditoEfetivoFila(
   if (!resumo) return null;
   if (
     resumo.veredito === 'APTO_PARA_REVISAO' &&
-    (Boolean(item.dataLimiteTemPendencia) ||
-      classifyRoboStatusBucket(item.roboStatus) !== 'concluido')
+    classifyRoboStatusBucket(item.roboStatus) !== 'concluido'
   ) {
     return 'PENDENTE_CONFERENCIA_VISUAL';
   }

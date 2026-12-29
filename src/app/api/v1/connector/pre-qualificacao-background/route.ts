@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authenticateConnector } from '@/lib/connectorAuth';
+import {
+  AGENTE_NOTURNO_USER_ID,
+  AGENTE_NOTURNO_USER_NAME,
+  isJanelaNoturnaQualificacaoBrt,
+} from '@/lib/qualificacao-registral/agente-noturno-engine';
+import { executarCicloAgenteNoturnoQualificacao } from '@/lib/qualificacao-registral/agente-noturno-server';
 import { executarCicloPreQualificacaoBackground } from '@/lib/qualificacao-registral/pre-analise-server';
 
 export const dynamic = 'force-dynamic';
@@ -53,13 +59,38 @@ export async function POST(req: Request) {
       );
     }
 
+    if (isJanelaNoturnaQualificacaoBrt()) {
+      const nocturnalResult = await executarCicloAgenteNoturnoQualificacao({
+        tenantId: auth.tenant.id,
+        modo: 'NOTURNO_AUTOMATICO',
+        acionadoPorId: AGENTE_NOTURNO_USER_ID,
+        acionadoPorNome: AGENTE_NOTURNO_USER_NAME,
+        limitFila: parsed.data.limitFila ?? 100,
+        maxItensPorCiclo: Math.min(parsed.data.maxItensPorCiclo ?? 2, 3),
+        maxTempoMs: 42_000,
+      });
+      return reply(
+        {
+          ...nocturnalResult,
+          modoAgente: 'NOTURNO_AUTOMATICO' as const,
+        },
+        200,
+      );
+    }
+
     const result = await executarCicloPreQualificacaoBackground({
       tenantId: auth.tenant.id,
       limitFila: parsed.data.limitFila,
       maxItensPorCiclo: parsed.data.maxItensPorCiclo,
     });
 
-    return reply(result, 200);
+    return reply(
+      {
+        ...result,
+        modoAgente: 'DIURNO_PRE_QUALIFICACAO' as const,
+      },
+      200,
+    );
   } catch (err) {
     const msg =
       err instanceof Error ? err.message : 'Falha interna ao executar ciclo de pré-qualificação.';

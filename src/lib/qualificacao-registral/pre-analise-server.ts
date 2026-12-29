@@ -682,6 +682,8 @@ export async function executarPreQualificacaoPorProtocolo(params: {
       analise: PreAnaliseResultadoDTO | null;
       resumo: PreQualificacaoFilaResumoDTO | null;
       usadoPreRobo: boolean;
+      dossie?: QualificacaoDossieDTO | null;
+      contraditorioWebri?: QualificacaoContraditorioWebriDTO | null;
     }
   | {
       ok: false;
@@ -837,6 +839,8 @@ export async function executarPreQualificacaoPorProtocolo(params: {
     analise,
     resumo,
     usadoPreRobo,
+    dossie,
+    contraditorioWebri,
   };
 }
 
