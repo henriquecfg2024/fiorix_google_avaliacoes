@@ -126,7 +126,7 @@ export function avaliarProntidaoValidacaoFinal(params: {
   if (params.webriSemaforo === 'VERMELHO') {
     passo2Status = 'ALERTA';
     passo2Alerta =
-      'O WebRI ao vivo sinalizou prioridade anterior, bloqueio ou impedimento ativo nesta matrícula.';
+      'O WebRI ao vivo sinalizou pendência de prioridade anterior, ônus ou bloqueio ativo nesta matrícula. Confira na aba Contrad. antes de confirmar.';
   } else if (params.webriSemaforo === 'AMARELO' && !params.contraditorioAoVivoConfirmado) {
     passo2Status = 'ALERTA';
     passo2Alerta =
@@ -222,9 +222,14 @@ export function avaliarProntidaoValidacaoFinal(params: {
     params.preAnalise?.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS'
   ) {
     recomendacao = 'EMITIR_NOTA';
-    recomendacaoLabel = 'Indício de Nota Devolutiva';
+    recomendacaoLabel =
+      exigenciasAtivas === 0 &&
+      checklistImpeditivos === 0 &&
+      params.preAnalise?.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS'
+        ? 'Pendências para conferir'
+        : 'Indício de Nota Devolutiva';
     recomendacaoDescricao =
-      'Foram identificados impedimentos ou exigências pendentes. Revise antes de devolver ao apresentante.';
+      'Foram identificadas pendências de prioridade, ônus ou exigências. Confira a observação abaixo antes de aprovar ou devolver ao apresentante.';
   } else if (params.preAnalise?.veredito === 'APTO_PARA_REVISAO') {
     recomendacao = 'APROVAR_WEBRI';
     recomendacaoLabel = 'Pronto para validação final';

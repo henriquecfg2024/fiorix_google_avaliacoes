@@ -3618,7 +3618,7 @@ export function MesaQualificacaoClient({
                     <option value="pre_exigencia">
                       Pré-Exigência ({preQualStats.pre_exigencia})
                     </option>
-                    <option value="bloqueio">Bloqueio ({preQualStats.bloqueio})</option>
+                    <option value="bloqueio">Pendências ({preQualStats.bloqueio})</option>
                     <option value="conf_visual">Conf. Visual ({preQualStats.conf_visual})</option>
                     <option value="nao_analisado">
                       Sem pré-análise ({preQualStats.nao_analisado})
@@ -3813,7 +3813,7 @@ export function MesaQualificacaoClient({
                     Esta aba exibe apenas títulos validados definitivamente em{' '}
                     <strong>Aprovar para WebRI</strong>. As análises automáticas ficam na aba{' '}
                     <strong>Todos</strong> com o selo <strong>Pré-Apto</strong>,{' '}
-                    <strong>Pré-Exigência</strong>, <strong>Bloqueio</strong> ou{' '}
+                    <strong>Pré-Exigência</strong>, <strong>Pendências</strong> ou{' '}
                     <strong>Conf. Visual</strong>.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -3960,13 +3960,6 @@ export function MesaQualificacaoClient({
                         exibirPreAnaliseLinha && pqLinha
                           ? (resolverVereditoEfetivoFila(pqLinha, item) ?? pqLinha.veredito)
                           : null;
-                      const mostrarSeloPendencia = Boolean(
-                        item.dataLimiteTemPendencia &&
-                          !finalizadoHumanoLinha &&
-                          !encerradoWebriLinha &&
-                          vereditoEfetivoLinha !== 'EXIGENCIAS_DETECTADAS' &&
-                          vereditoEfetivoLinha !== 'BLOQUEIO_PRIORIDADE_OU_ONUS',
-                      );
                       const permissaoDesistir = dossieResumo
                         ? podeDesistirConferenciaDossie({
                             statusCanonico: dossieResumo.statusCanonico,
@@ -3998,14 +3991,6 @@ export function MesaQualificacaoClient({
                                     className="rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 font-mono text-[10px] font-bold leading-none text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
                                   >
                                     IA
-                                  </span>
-                                )}
-                                {mostrarSeloPendencia && (
-                                  <span
-                                    title="Prazo sinalizado com pendência no SiplanIA"
-                                    className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
-                                  >
-                                    Pendência
                                   </span>
                                 )}
                               </div>
@@ -6121,6 +6106,83 @@ export function MesaQualificacaoClient({
                               )}
                             </div>
                           )}
+
+                          {(() => {
+                            const divergenciasDisponibilidade = (
+                              preAnalise?.divergencias ?? []
+                            ).filter(
+                              (d) =>
+                                d.fator === 'DISPONIBILIDADE' && d.severidade === 'CRITICO',
+                            );
+                            const matriculasBloqueioReal = (
+                              contraditorioWebri?.matriculas ?? []
+                            ).filter((m) => m.bloqueioAtivo || m.encerrada);
+                            const mostrarObservacaoPendencias =
+                              preAnalise?.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS' ||
+                              divergenciasDisponibilidade.length > 0 ||
+                              matriculasBloqueioReal.length > 0;
+                            if (!mostrarObservacaoPendencias) return null;
+                            const temBloqueioRealWebri = matriculasBloqueioReal.length > 0;
+                            const itensResumo: string[] = [
+                              ...matriculasBloqueioReal.map((m) =>
+                                m.encerrada
+                                  ? `Mat. ${m.matricula} encerrada no WebRI`
+                                  : `Mat. ${m.matricula} com bloqueio ativo no WebRI`,
+                              ),
+                              ...divergenciasDisponibilidade
+                                .map((d) => d.titulo)
+                                .filter((t) => Boolean(t)),
+                            ];
+                            const itensUnicos = Array.from(new Set(itensResumo)).slice(0, 4);
+                            return (
+                              <div
+                                className={`space-y-1.5 rounded-lg border p-2.5 text-[11px] ${
+                                  temBloqueioRealWebri
+                                    ? 'border-rose-300 bg-rose-50/80 text-rose-950 dark:border-rose-500/35 dark:bg-rose-500/10 dark:text-rose-100'
+                                    : 'border-amber-300 bg-amber-50/80 text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-100'
+                                }`}
+                              >
+                                <div className="flex items-center gap-1.5 font-bold">
+                                  {temBloqueioRealWebri ? (
+                                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-rose-700 dark:text-rose-300" />
+                                  ) : (
+                                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+                                  )}
+                                  <span>
+                                    {temBloqueioRealWebri
+                                      ? 'Observação de Pendências · Bloqueio/Encerramento real no WebRI'
+                                      : 'Observação de Pendências (Prioridade, Ônus ou Disponibilidade)'}
+                                  </span>
+                                </div>
+                                <p className="text-[10.5px] leading-snug opacity-90">
+                                  Na fila este protocolo aparece como <strong>Pendências</strong> para sua conferência técnica. Verifique na matrícula (.KEN) e no WebRI se há impedimento efetivo ao registro ou se trata de prioridade/exigência sanável.
+                                </p>
+                                {itensUnicos.length > 0 && (
+                                  <ul className="list-disc space-y-0.5 pl-4 text-[10.5px] font-medium leading-snug">
+                                    {itensUnicos.map((titulo, idx) => (
+                                      <li key={`${idx}-${titulo}`}>{titulo}</li>
+                                    ))}
+                                  </ul>
+                                )}
+                                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setCopilotTab('contraditorio')}
+                                    className="cursor-pointer rounded-md border border-current/25 bg-white/70 px-2 py-0.5 text-[10px] font-semibold transition hover:bg-white dark:bg-white/10 dark:hover:bg-white/20"
+                                  >
+                                    Ver em Contrad.
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setCopilotTab('exame')}
+                                    className="cursor-pointer rounded-md border border-current/25 bg-white/70 px-2 py-0.5 text-[10px] font-semibold transition hover:bg-white dark:bg-white/10 dark:hover:bg-white/20"
+                                  >
+                                    Ver em Exame IA
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {/* Iniciar ou assumir conferência se ainda não estiver atribuído */}
@@ -7670,11 +7732,13 @@ export function MesaQualificacaoClient({
                                       preAnalise.veredito === 'APTO_PARA_REVISAO'
                                         ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
                                         : preAnalise.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS'
-                                          ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
+                                          ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200'
                                           : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200'
                                     }`}
                                   >
-                                    {preAnalise.vereditoLabel}
+                                    {preAnalise.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS'
+                                      ? 'Pendências de prioridade ou disponibilidade'
+                                      : preAnalise.vereditoLabel}
                                   </span>
                                   {preAnalise.nivelConfianca && (
                                     <span

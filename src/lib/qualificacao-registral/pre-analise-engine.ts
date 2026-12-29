@@ -2599,9 +2599,9 @@ export function executarPreAnaliseTituloMatricula(params: {
       'Há desatualização, dado documental inválido ou análise automática incompleta. A conferência visual integral do título e da matrícula original (.KEN) é indispensável.';
   } else if (temBloqueioDisponibilidade) {
     veredito = 'BLOQUEIO_PRIORIDADE_OU_ONUS';
-    vereditoLabel = 'Bloqueio por prioridade ou ônus';
+    vereditoLabel = 'Pendências de prioridade ou disponibilidade';
     vereditoResumo =
-      'Foram detectados protocolo anterior prioritário, bloqueio, fração indisponível ou indisponibilidade ativa sobre a matrícula.';
+      'Foram detectadas pendências de prioridade anterior, ônus, indisponibilidade ou fração sobre a matrícula. Confira a observação na Validação Final Rápida antes de decidir.';
   } else if (temExigenciaNota) {
     veredito = 'EXIGENCIAS_DETECTADAS';
     vereditoLabel = 'Exigências detectadas';
@@ -3130,11 +3130,11 @@ export function preQualificacaoVereditoMeta(
       };
     case 'BLOQUEIO_PRIORIDADE_OU_ONUS':
       return {
-        shortLabel: 'Bloqueio',
+        shortLabel: 'Pendências',
         badgeClass:
-          'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
-        dotClass: 'bg-rose-500',
-        tooltipBase: 'Alerta de prioridade, bloqueio, fração ou ônus ativo — confira no WebRI e na matrícula.',
+          'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200',
+        dotClass: 'bg-amber-500',
+        tooltipBase: 'Pendências de prioridade, ônus ou disponibilidade detectadas — confira a observação em Validação Final Rápida.',
       };
     case 'PENDENTE_CONFERENCIA_VISUAL':
       return {
