@@ -289,6 +289,45 @@ export interface ExportacaoQualificacaoDTO {
   createdAt: string;
 }
 
+export const FASES_WEBRI_FORA_FILA_PADRAO = new Set([
+  'REGISTRADO',
+  'DEVOLVIDO',
+  'ENCERRADO_WEBRI',
+]);
+
+export const SITUACOES_WEBRI_FINALIZADAS_SEM_IA = new Set([
+  'REGISTRADO',
+  'RETIRADO_EM_EXIGENCIA',
+  'CANCELADO',
+  'EXPIRADO',
+  'PARALISADO_OU_JUDICIAL',
+]);
+
+export const STATUS_CANONICOS_FORA_FILA_PADRAO = new Set([
+  'CONCLUIDO_WEBRI',
+  'DEVOLVIDO_NOTA',
+]);
+
+/**
+ * Define se um protocolo já está finalizado/devolvido/encerrado no WebRI ou FIORIX
+ * e deve ficar fora da fila padrão (`Apenas abertos`) e da IA automática do FIORIX.
+ * Se houver Reentrada aberta no WebRI, o WebRI retorna situação `ABERTO`, fazendo
+ * o protocolo voltar automaticamente para a fila e para a pré-qualificação.
+ */
+export function deveOcultarNaFilaPadraoAberta(params: {
+  statusCanonico?: string | null;
+  webriFaseCodigo?: string | null;
+  webriSituacao?: string | null;
+}): boolean {
+  const s = String(params.statusCanonico || '').trim().toUpperCase();
+  if (s && STATUS_CANONICOS_FORA_FILA_PADRAO.has(s)) return true;
+  const wf = String(params.webriFaseCodigo || '').trim().toUpperCase();
+  if (wf && FASES_WEBRI_FORA_FILA_PADRAO.has(wf)) return true;
+  const sit = String(params.webriSituacao || '').trim().toUpperCase();
+  if (sit && SITUACOES_WEBRI_FINALIZADAS_SEM_IA.has(sit)) return true;
+  return false;
+}
+
 export function classificarAbaOperacional(
   statusCanonico: string | null | undefined,
   webriFaseCodigo?: string | null,

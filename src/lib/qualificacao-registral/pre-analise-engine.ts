@@ -25,6 +25,7 @@ import { classifyRoboStatusBucket } from '@/lib/qualificacao-registral/fila-sort
 import {
   CHECKLIST_REGISTRAL_PADRAO,
   FATORES_EXIGENCIA_META,
+  SITUACOES_WEBRI_FINALIZADAS_SEM_IA,
   type ChecklistItemQualificacao,
   type ChecklistStatus,
   type ExigenciaNotaDTO,
@@ -3323,6 +3324,15 @@ export function selecionarCandidatosTriagemLote(params: {
       params.dossiesPorProcesso[item.id]?.statusCanonico || '',
     ).toUpperCase();
     if (STATUS_FINAIS_EXCLUIDOS_TRIAGEM.has(dossieStatus)) continue;
+
+    const sitWebri = String(item.webriResumo?.situacao || '').trim().toUpperCase();
+    const faseWebriResumo = String(item.webriResumo?.faseOperacionalWebri || '').trim().toUpperCase();
+    if (
+      (sitWebri && SITUACOES_WEBRI_FINALIZADAS_SEM_IA.has(sitWebri)) ||
+      (faseWebriResumo && SITUACOES_WEBRI_FINALIZADAS_SEM_IA.has(faseWebriResumo))
+    ) {
+      continue;
+    }
 
     if (params.webriWorkflowPorProtocolo) {
       const protoKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(

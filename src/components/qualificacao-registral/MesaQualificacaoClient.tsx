@@ -74,6 +74,7 @@ import {
   TIPO_ANOTACAO_META,
   classificarAbaOperacional,
   criarChecklistPadrao,
+  deveOcultarNaFilaPadraoAberta,
   montarTextoNotaDevolutivaLimpa,
   podeDesistirConferenciaDossie,
   statusCanonicoMeta,
@@ -1551,7 +1552,7 @@ export function MesaQualificacaoClient({
     async (
       recepcaoProcessoId: number,
       protocoloHint?: string | null,
-      hints?: { matriculas?: string[] | null },
+      hints?: { matriculas?: string[] | null; webriSituacao?: string | null },
     ) => {
       docAbortRef.current?.abort();
       kenAbortRef.current?.abort();
@@ -1647,9 +1648,16 @@ export function MesaQualificacaoClient({
           .catch(() => {});
       }
 
-      // Carrega pré-qualificação salva em segundo plano (recalcula automaticamente se cache for de motor anterior)
+      // Carrega pré-qualificação salva em segundo plano (recalcula automaticamente apenas em títulos abertos)
       if (preQualPorProcesso[recepcaoProcessoId]) {
         setCopilotTab('validacao');
+        const protoKeyOpen = String(protocoloHint || '').replace(/\D+/g, '');
+        const wfOpen = protoKeyOpen ? webriWorkflowPorProtocolo[protoKeyOpen] : undefined;
+        const ehModoConsultaWebri = deveOcultarNaFilaPadraoAberta({
+          statusCanonico: dossiesPorProcesso[recepcaoProcessoId]?.statusCanonico,
+          webriFaseCodigo: wfOpen?.faseCodigo,
+          webriSituacao: hints?.webriSituacao ?? null,
+        });
         fetch(`/api/qualificacao-registral/pre-analise?recepcaoProcessoId=${recepcaoProcessoId}`, {
           cache: 'no-store',
         })
@@ -1658,7 +1666,7 @@ export function MesaQualificacaoClient({
             if (activeProcessoIdRef.current !== recepcaoProcessoId || !r.ok || !j?.ok) {
               return;
             }
-            if (j.motorDesatualizado) {
+            if (j.motorDesatualizado && !ehModoConsultaWebri) {
               setLoadingPreAnalise(true);
               try {
                 const rr = await fetch('/api/qualificacao-registral/pre-analise', {
@@ -1764,7 +1772,7 @@ export function MesaQualificacaoClient({
         }
       }
     },
-    [carregarMatriculaKen, preQualPorProcesso, revalidarContraditorioWebri, revokeDocBlobUrl, selecionarDocumento, syncFiorixState],
+    [carregarMatriculaKen, dossiesPorProcesso, preQualPorProcesso, revalidarContraditorioWebri, revokeDocBlobUrl, selecionarDocumento, syncFiorixState, webriWorkflowPorProtocolo],
   );
 
   const abrirDossie = useCallback(
@@ -1772,7 +1780,7 @@ export function MesaQualificacaoClient({
       abrirDossiePorId(
         item.id,
         item.numeroProtocoloExterno || (item.protocoloLocal ? String(item.protocoloLocal) : null),
-        { matriculas: item.matriculas },
+        { matriculas: item.matriculas, webriSituacao: item.webriResumo?.situacao ?? null },
       ),
     [abrirDossiePorId],
   );
@@ -3697,8 +3705,13 @@ export function MesaQualificacaoClient({
                         </div>
 
                         <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-white/10">
-                          <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-200">
-                            <span>Apenas abertos</span>
+                          <label className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                            <span className="flex flex-col leading-tight">
+                              <span>Apenas abertos</span>
+                              <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500">
+                                Oculta registrados, devolvidos e encerrados no WebRI
+                              </span>
+                            </span>
                             <input
                               type="checkbox"
                               checked={apenasAbertos}
@@ -3706,7 +3719,7 @@ export function MesaQualificacaoClient({
                                 setApenasAbertos(e.target.checked);
                                 setCurrentPage(1);
                               }}
-                              className="h-3.5 w-3.5 accent-indigo-600"
+                              className="h-3.5 w-3.5 shrink-0 accent-indigo-600"
                             />
                           </label>
                           <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-200">
@@ -7582,7 +7595,24 @@ export function MesaQualificacaoClient({
                       </div>
                     )}
 
-                    {copilotTab === 'exame' && (
+                    {copilotTab === 'exame' && (() => {
+                      const protoKeyAtivo = String(
+                        dossie?.processo.numeroProtocoloExterno ||
+                          dossie?.processo.protocoloLocal ||
+                          '',
+                      ).replace(/\D+/g, '');
+                      const wfAtivo = protoKeyAtivo
+                        ? webriWorkflowPorProtocolo[protoKeyAtivo]
+                        : undefined;
+                      const protocoloEmModoConsultaWebri = deveOcultarNaFilaPadraoAberta({
+                        statusCanonico: dossieFiorix?.statusCanonico,
+                        webriFaseCodigo: wfAtivo?.faseCodigo,
+                        webriSituacao:
+                          contraditorioWebri?.protocoloAtual?.situacao ??
+                          dossie?.processo.webriResumo?.situacao ??
+                          null,
+                      });
+                      return (
                       <>
                         {/* Assistente de Pré-Qualificação 1-Clique (Título × Matrícula) */}
                         <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-white p-3 shadow-sm dark:border-indigo-500/30 dark:bg-[#0B1020]">
@@ -7608,10 +7638,22 @@ export function MesaQualificacaoClient({
                                 <Sparkles className="h-3.5 w-3.5" />
                               )}
                               <span>
-                                {preAnalise ? 'Reanalisar' : 'Analisar Título × Matrícula'}
+                                {preAnalise
+                                  ? protocoloEmModoConsultaWebri
+                                    ? 'Reanalisar (exceção)'
+                                    : 'Reanalisar'
+                                  : protocoloEmModoConsultaWebri
+                                    ? 'Analisar (exceção)'
+                                    : 'Analisar Título × Matrícula'}
                               </span>
                             </button>
                           </div>
+
+                          {protocoloEmModoConsultaWebri && (
+                            <div className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10.5px] leading-snug text-slate-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
+                              Modo consulta — protocolo já registrado, devolvido ou encerrado no WebRI. A IA do FIORIX não é executada automaticamente para economizar tempo e custo.
+                            </div>
+                          )}
 
                           {erroPreAnalise && (
                             <div className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[10.5px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
@@ -8462,7 +8504,8 @@ export function MesaQualificacaoClient({
                           )}
                         </div>
                       </>
-                    )}
+                      );
+                    })()}
 
                     {copilotTab === 'atos' && (
                       <>

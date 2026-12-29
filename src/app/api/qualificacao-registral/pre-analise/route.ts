@@ -27,6 +27,7 @@ const porProtocoloSchema = z.object({
   incluirWebri: z.boolean().optional().default(true),
   usarLlm: z.boolean().optional().default(false),
   permitirPreRobo: z.boolean().optional().default(true),
+  forcarExecucaoManual: z.boolean().optional().default(false),
 });
 
 const preAnaliseSchema = z.object({
@@ -140,6 +141,7 @@ export async function POST(req: NextRequest) {
         incluirWebri: parsedProto.data.incluirWebri,
         usarLlm: parsedProto.data.usarLlm,
         permitirPreRobo: parsedProto.data.permitirPreRobo,
+        permitirEmFinalizadoWebri: parsedProto.data.forcarExecucaoManual,
       });
       if (!outcome.ok) {
         return NextResponse.json(
@@ -150,6 +152,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: true,
+          skipped: Boolean(outcome.skipped),
+          motivoSkip: outcome.motivoSkip ?? null,
           analise: outcome.analise,
           resumo: outcome.resumo,
           usadoPreRobo: outcome.usadoPreRobo,

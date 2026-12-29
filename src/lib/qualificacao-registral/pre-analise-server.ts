@@ -12,9 +12,11 @@ import {
   type QualificacaoWebriWorkflowResumoFilaDTO,
 } from '@/lib/qualificacao-registral/connector-bridge';
 import { serializeDossieResumoFila } from '@/lib/qualificacao-registral/dossie-server';
-import type {
-  DossieFiorixResumoFilaDTO,
-  FatorExigenciaNota,
+import {
+  deveOcultarNaFilaPadraoAberta,
+  SITUACOES_WEBRI_FINALIZADAS_SEM_IA,
+  type DossieFiorixResumoFilaDTO,
+  type FatorExigenciaNota,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
   validarCitacoesClosedBook,
@@ -670,12 +672,15 @@ export async function executarPreQualificacaoPorProtocolo(params: {
   incluirWebri?: boolean;
   usarLlm?: boolean;
   permitirPreRobo?: boolean;
+  permitirEmFinalizadoWebri?: boolean;
 }): Promise<
   | {
       ok: true;
       statusHttp: 200;
-      analise: PreAnaliseResultadoDTO;
-      resumo: PreQualificacaoFilaResumoDTO;
+      skipped?: boolean;
+      motivoSkip?: string | null;
+      analise: PreAnaliseResultadoDTO | null;
+      resumo: PreQualificacaoFilaResumoDTO | null;
       usadoPreRobo: boolean;
     }
   | {
@@ -699,25 +704,32 @@ export async function executarPreQualificacaoPorProtocolo(params: {
   }
 
   let dossie = dossieRes.data.dossie;
-  let usadoPreRobo = false;
-  if (params.permitirPreRobo !== false && precisaExtracaoPreRobo(dossie)) {
-    const enr = await enriquecerDossiePreRoboInstantaneo({
+  const sitResumo = String(dossie.processo.webriResumo?.situacao || '').trim().toUpperCase();
+  if (!params.permitirEmFinalizadoWebri && sitResumo && SITUACOES_WEBRI_FINALIZADAS_SEM_IA.has(sitResumo)) {
+    const saved = await carregarPreQualificacaoSalva({
       tenantId: params.tenantId,
-      userId: params.userId,
-      dossie,
-      usarLlm: Boolean(params.usarLlm),
+      recepcaoProcessoId: params.recepcaoProcessoId,
     }).catch(() => null);
-    if (enr?.aplicado) {
-      dossie = enr.dossieEnriquecido;
-      usadoPreRobo = true;
-    }
+    return {
+      ok: true,
+      statusHttp: 200,
+      skipped: true,
+      motivoSkip:
+        'Protocolo já registrado, devolvido ou encerrado no WebRI — modo consulta (IA automática pausada).',
+      analise: saved?.analise ?? null,
+      resumo: saved?.resumo ?? null,
+      usadoPreRobo: false,
+    };
   }
+
+  let usadoPreRobo = false;
   let contraditorioWebri: QualificacaoContraditorioWebriDTO | null = null;
   const protoRaw =
     dossie.processo.numeroProtocoloExterno ||
     dossie.processo.protocoloLocal ||
     null;
 
+  // Consulta WebRI ANTES de rodar Pré-Robô/IA para economizar tempo e custo em finalizados/devolvidos
   if (params.incluirWebri !== false && (dossie.matriculas.length > 0 || Boolean(protoRaw))) {
     const ultimosAtosSiplania: Record<string, number | null> = {};
     for (const m of dossie.matriculas) {
@@ -734,6 +746,29 @@ export async function executarPreQualificacaoPorProtocolo(params: {
 
     if (webriRes?.ok && webriRes.data?.contraditorioWebri) {
       contraditorioWebri = webriRes.data.contraditorioWebri;
+      const sitLive = String(contraditorioWebri.protocoloAtual?.situacao || '')
+        .trim()
+        .toUpperCase();
+      if (
+        !params.permitirEmFinalizadoWebri &&
+        sitLive &&
+        SITUACOES_WEBRI_FINALIZADAS_SEM_IA.has(sitLive)
+      ) {
+        const saved = await carregarPreQualificacaoSalva({
+          tenantId: params.tenantId,
+          recepcaoProcessoId: params.recepcaoProcessoId,
+        }).catch(() => null);
+        return {
+          ok: true,
+          statusHttp: 200,
+          skipped: true,
+          motivoSkip:
+            'Protocolo já registrado, devolvido ou encerrado no WebRI — modo consulta (IA automática pausada).',
+          analise: saved?.analise ?? null,
+          resumo: saved?.resumo ?? null,
+          usadoPreRobo: false,
+        };
+      }
       if (
         dossie.matriculas.length === 0 &&
         Array.isArray(contraditorioWebri.matriculasConsultadas) &&
@@ -757,6 +792,19 @@ export async function executarPreQualificacaoPorProtocolo(params: {
         }));
         dossie.processo.matriculas = descobertas;
       }
+    }
+  }
+
+  if (params.permitirPreRobo !== false && precisaExtracaoPreRobo(dossie)) {
+    const enr = await enriquecerDossiePreRoboInstantaneo({
+      tenantId: params.tenantId,
+      userId: params.userId,
+      dossie,
+      usarLlm: Boolean(params.usarLlm),
+    }).catch(() => null);
+    if (enr?.aplicado) {
+      dossie = enr.dossieEnriquecido;
+      usadoPreRobo = true;
     }
   }
 
@@ -971,8 +1019,21 @@ export async function executarCicloPreQualificacaoBackground(params: {
     }
   }
 
+  const filaElegiveisAbertos = filaItems.filter((item) => {
+    const key = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
+      /\D+/g,
+      '',
+    );
+    const wf = key ? webriWorkflowPorProtocolo[key] : undefined;
+    return !deveOcultarNaFilaPadraoAberta({
+      statusCanonico: dossiesPorProcesso[item.id]?.statusCanonico,
+      webriFaseCodigo: wf?.faseCodigo,
+      webriSituacao: item.webriResumo?.situacao,
+    });
+  });
+
   const lidos = selecionarCandidatosTriagemLote({
-    fila: filaItems,
+    fila: filaElegiveisAbertos,
     dossiesPorProcesso,
     preQualPorProcesso: preQualMap,
     webriWorkflowPorProtocolo,
@@ -982,7 +1043,7 @@ export async function executarCicloPreQualificacaoBackground(params: {
     maxItens: 50,
   });
   const comPreRobo = selecionarCandidatosTriagemLote({
-    fila: filaItems,
+    fila: filaElegiveisAbertos,
     dossiesPorProcesso,
     preQualPorProcesso: preQualMap,
     webriWorkflowPorProtocolo,
@@ -1019,8 +1080,10 @@ export async function executarCicloPreQualificacaoBackground(params: {
         permitirPreRobo: true,
       });
       if (outcome.ok) {
-        concluidos += 1;
-        if (outcome.usadoPreRobo) usadosPreRobo += 1;
+        if (!outcome.skipped) {
+          concluidos += 1;
+          if (outcome.usadoPreRobo) usadosPreRobo += 1;
+        }
       } else {
         falhas += 1;
       }

@@ -8,7 +8,7 @@ import {
 } from '@/lib/qualificacao-registral/connector-bridge';
 import { serializeDossieResumoFila } from '@/lib/qualificacao-registral/dossie-server';
 import {
-  classificarAbaOperacional,
+  deveOcultarNaFilaPadraoAberta,
   type DossieFiorixResumoFilaDTO,
 } from '@/lib/qualificacao-registral/dossie-workspace';
 import {
@@ -294,10 +294,11 @@ export async function GET(req: Request) {
             '',
           );
           const wf = protoKey ? webriWorkflowPorProtocolo[protoKey] : undefined;
-          return (
-            classificarAbaOperacional(dossiesPorProcesso[item.id]?.statusCanonico, wf?.faseCodigo) !==
-            'encerrados_webri'
-          );
+          return !deveOcultarNaFilaPadraoAberta({
+            statusCanonico: dossiesPorProcesso[item.id]?.statusCanonico,
+            webriFaseCodigo: wf?.faseCodigo,
+            webriSituacao: item.webriResumo?.situacao,
+          });
         });
       }
     } catch {
