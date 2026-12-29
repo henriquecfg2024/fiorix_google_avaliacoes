@@ -2202,7 +2202,8 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
       'utf8',
     );
     expect(mesaSrc).toContain('autoPreQualTentadosRef');
-    expect(mesaSrc).toContain('Pré-qualificando novos protocolos');
+    expect(mesaSrc).not.toContain('Pré-qualificando novos protocolos');
+    expect(mesaSrc).toContain('Situação do Protocolo');
     expect(mesaSrc).not.toContain('Pré-Qualificar Pré-Robô');
     expect(mesaSrc).not.toContain('Pré-Qualificar Lidos');
     expect(

@@ -58,11 +58,8 @@ describe('Busca direta de protocolo na Mesa de Qualificação Registral (caso 65
       'utf8',
     );
     expect(src).toContain('buildFilaQueryParams({');
-    expect(src).toContain('shouldShowPreQualFilterBar(preQualStats.totalAnalisados, filtroPreQual)');
     expect(src).toContain('limparFiltrosLocaisFila');
     expect(src).toContain('Mostrar protocolo encontrado');
-    expect(src).toMatch(
-      /if \(term\) \{\s*setAbaOperacional\('todos'\);\s*setStatusFilter\('todos'\);\s*setFiltroPreQual\('todos'\);\s*setOcultarCertidoes\(false\);\s*\}/,
-    );
+    expect(src).toMatch(/if \(term\) \{\s*setOcultarCertidoes\(false\);\s*\}/);
   });
 });

@@ -74,14 +74,12 @@ import {
   MOTIVOS_DESISTENCIA_SUGERIDOS,
   STATUS_EDITAVEIS_SEM_GATE,
   TIPO_ANOTACAO_META,
-  classificarAbaOperacional,
   criarChecklistPadrao,
   deveOcultarNaFilaPadraoAberta,
   montarTextoNotaDevolutivaLimpa,
   podeDesistirConferenciaDossie,
   statusCanonicoMeta,
   statusSeloCorClasses,
-  type AbaOperacionalFila,
   type AnotacaoQualificacaoDTO,
   type ChecklistItemQualificacao,
   type ChecklistStatus,
@@ -161,7 +159,6 @@ import type {
 } from '@/lib/qualificacao-registral/agente-noturno-engine';
 import {
   avaliarContingenciaErroRoboSiplanIa,
-  classificarFiltroPreQualificacao,
   formatarResumoParecerParaTrilha,
   isPreQualificacaoDesatualizada,
   formatarSeloFontesLidas,
@@ -169,7 +166,6 @@ import {
   preQualificacaoVereditoMeta,
   resolverVereditoEfetivoFila,
   selecionarCandidatosTriagemLote,
-  type FiltroPreQualificacaoFila,
   type PreAnaliseResultadoDTO,
   type PreQualificacaoFilaResumoDTO,
 } from '@/lib/qualificacao-registral/pre-analise-engine';
@@ -238,7 +234,6 @@ function poloBadgeClasses(polo: PoloParticipacao): string {
 
 const FILA_SORT_COLUMNS: ReadonlyArray<{ key: FilaSortKey; label: string }> = [
   { key: 'protocolo', label: 'Protocolo' },
-  { key: 'status', label: 'Leitura da IA' },
   { key: 'matricula', label: 'Matrícula LV2' },
   { key: 'natureza', label: 'Natureza do Título' },
   { key: 'prazo', label: 'Prazo' },
@@ -317,28 +312,6 @@ function formatDateTimeCompactBr(raw: string | null | undefined): string {
 
 function classifyRoboStatus(status: string | null | undefined): RoboBucket {
   return classifyRoboStatusBucket(status);
-}
-
-function obterRotuloAcaoFila(params: {
-  dossieAtivoNaFila: boolean;
-  statusCanonico?: string | null;
-  webriFaseCodigo?: string | null;
-  contingenciaElegivel?: boolean;
-}): string {
-  const statusUpper = String(params.statusCanonico || '').toUpperCase();
-  const webriUpper = String(params.webriFaseCodigo || '').toUpperCase();
-  if (
-    statusUpper === 'HOMOLOGADO_PARA_WEBRI' ||
-    statusUpper === 'CONCLUIDO_WEBRI' ||
-    statusUpper === 'DEVOLVIDO_NOTA' ||
-    webriUpper === 'REGISTRADO' ||
-    webriUpper === 'ENCERRADO_WEBRI'
-  ) {
-    return 'Ver Análise';
-  }
-  if (params.dossieAtivoNaFila) return 'Continuar Análise';
-  if (params.contingenciaElegivel) return 'Qualificar FIORIX';
-  return 'Analisar';
 }
 
 function roboStatusMeta(bucket: RoboBucket): {
@@ -484,7 +457,6 @@ export function MesaQualificacaoClient({
   // Fila
   const [fila, setFila] = useState<QualificacaoProcessoFilaDTO[]>([]);
   const [dossiesPorProcesso, setDossiesPorProcesso] = useState<Record<number, DossieFiorixResumoFilaDTO>>({});
-  const [abaOperacional, setAbaOperacional] = useState<AbaOperacionalFila>('todos');
   const [normas, setNormas] = useState<QualificacaoRadarNormaDTO[]>(normasIniciais);
   const [loadingFila, setLoadingFila] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -497,20 +469,11 @@ export function MesaQualificacaoClient({
   const [apenasAbertos, setApenasAbertos] = useState(true);
   const [searchProtocolo, setSearchProtocolo] = useState('');
   const [remoteSearchTerm, setRemoteSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'todos' | RoboBucket>('todos');
-  const [filtroPreQual, setFiltroPreQual] = useState<FiltroPreQualificacaoFila>('todos');
   const [preQualPorProcesso, setPreQualPorProcesso] = useState<Record<number, PreQualificacaoFilaResumoDTO>>({});
   const [webriWorkflowPorProtocolo, setWebriWorkflowPorProtocolo] = useState<
     Record<string, QualificacaoWebriWorkflowResumoFilaDTO>
   >({});
   const [triagemLoteAtiva, setTriagemLoteAtiva] = useState(false);
-  const [triagemProgresso, setTriagemProgresso] = useState<{
-    atual: number;
-    total: number;
-    protocoloAtual: string | null;
-    concluidos: number;
-    falhas: number;
-  } | null>(null);
   const triagemAbortRef = useRef(false);
   const autoPreQualTentadosRef = useRef<Set<number>>(new Set());
   const [tabVisibleTick, setTabVisibleTick] = useState(0);
@@ -1348,9 +1311,6 @@ export function MesaQualificacaoClient({
         );
       }
       if (term) {
-        setAbaOperacional('todos');
-        setStatusFilter('todos');
-        setFiltroPreQual('todos');
         setOcultarCertidoes(false);
       }
       setRemoteSearchTerm(term);
@@ -2927,69 +2887,17 @@ export function MesaQualificacaoClient({
   );
 
   const filaStats = useMemo(() => {
-    const stats = {
-      total: fila.length,
-      concluido: 0,
-      em_andamento: 0,
-      aguardando: 0,
-      erro: 0,
-      certidoes: 0,
-    };
+    let certidoes = 0;
     for (const item of fila) {
-      const bucket = classifyRoboStatus(item.roboStatus);
-      stats[bucket] += 1;
-      if (isCertidaoItem(item)) stats.certidoes += 1;
+      if (isCertidaoItem(item)) certidoes += 1;
     }
-    return stats;
+    return { certidoes };
   }, [fila]);
-
-  const abaOperacionalStats = useMemo(() => {
-    const stats = {
-      todos: fila.length,
-      sem_qualificacao: 0,
-      aguardando_pagamento: 0,
-      aptos: 0,
-      exigencias: 0,
-      encerrados_webri: 0,
-    };
-    for (const item of fila) {
-      const resumo = dossiesPorProcesso[item.id];
-      const protoKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
-        /\D+/g,
-        '',
-      );
-      const wf = protoKey ? webriWorkflowPorProtocolo[protoKey] : undefined;
-      const bucket = classificarAbaOperacional(resumo?.statusCanonico, wf?.faseCodigo);
-      stats[bucket] += 1;
-    }
-    return stats;
-  }, [dossiesPorProcesso, fila, webriWorkflowPorProtocolo]);
 
   const checklistImpeditivos = useMemo(
     () => checklistDraft.filter((i) => i.status === 'IMPEDITIVO').length,
     [checklistDraft],
   );
-
-  const preQualStats = useMemo(() => {
-    const stats = {
-      totalAnalisados: 0,
-      pre_apto: 0,
-      pre_exigencia: 0,
-      bloqueio: 0,
-      conf_visual: 0,
-      nao_analisado: 0,
-    };
-    for (const item of fila) {
-      const resumo = preQualPorProcesso[item.id];
-      const vereditoEfetivo = resolverVereditoEfetivoFila(resumo, item);
-      const bucket = classificarFiltroPreQualificacao(
-        resumo && vereditoEfetivo ? { ...resumo, veredito: vereditoEfetivo } : resumo,
-      );
-      stats[bucket] += 1;
-      if (resumo) stats.totalAnalisados += 1;
-    }
-    return stats;
-  }, [fila, preQualPorProcesso]);
 
   const candidatosAutoPreQual = useMemo(() => {
     const lidos = selecionarCandidatosTriagemLote({
@@ -3028,16 +2936,6 @@ export function MesaQualificacaoClient({
 
       triagemAbortRef.current = false;
       setTriagemLoteAtiva(true);
-      setTriagemProgresso({
-        atual: 0,
-        total: lista.length,
-        protocoloAtual: null,
-        concluidos: 0,
-        falhas: 0,
-      });
-
-      let concluidos = 0;
-      let falhas = 0;
 
       try {
         for (let i = 0; i < lista.length; i += 1) {
@@ -3051,16 +2949,6 @@ export function MesaQualificacaoClient({
             break;
           }
           const item = lista[i];
-          const protoLabel = String(
-            item.numeroProtocoloExterno || item.protocoloLocal || item.id,
-          );
-          setTriagemProgresso({
-            atual: i + 1,
-            total: lista.length,
-            protocoloAtual: protoLabel,
-            concluidos,
-            falhas,
-          });
 
           try {
             const res = await fetch('/api/qualificacao-registral/pre-analise', {
@@ -3081,12 +2969,9 @@ export function MesaQualificacaoClient({
                 ...prev,
                 [resumo.recepcaoProcessoId]: resumo,
               }));
-              concluidos += 1;
-            } else {
-              falhas += 1;
             }
           } catch {
-            falhas += 1;
+            // Silencioso: processamento em segundo plano sem poluir a Fila
           }
 
           if (i < lista.length - 1 && !triagemAbortRef.current) {
@@ -3095,7 +2980,6 @@ export function MesaQualificacaoClient({
         }
       } finally {
         setTriagemLoteAtiva(false);
-        setTriagemProgresso(null);
       }
     },
     [triagemLoteAtiva],
@@ -3217,34 +3101,6 @@ export function MesaQualificacaoClient({
     const applyLocalText = Boolean(q && q !== remoteSearchTerm.trim().toLowerCase());
 
     const list = fila.filter((item) => {
-      if (abaOperacional !== 'todos') {
-        const resumo = dossiesPorProcesso[item.id];
-        const protoKey = String(item.numeroProtocoloExterno || item.protocoloLocal || '').replace(
-          /\D+/g,
-          '',
-        );
-        const wf = protoKey ? webriWorkflowPorProtocolo[protoKey] : undefined;
-        if (classificarAbaOperacional(resumo?.statusCanonico, wf?.faseCodigo) !== abaOperacional) {
-          return false;
-        }
-      }
-      if (statusFilter !== 'todos' && classifyRoboStatus(item.roboStatus) !== statusFilter) {
-        return false;
-      }
-      if (filtroPreQual !== 'todos') {
-        const pq = preQualPorProcesso[item.id];
-        const vereditoEfetivo = resolverVereditoEfetivoFila(pq, item);
-        const bucketPq = classificarFiltroPreQualificacao(
-          pq && vereditoEfetivo ? { ...pq, veredito: vereditoEfetivo } : pq,
-        );
-        const matchPq =
-          filtroPreQual === 'pre_exigencia'
-            ? bucketPq === 'pre_exigencia' || bucketPq === 'bloqueio' || bucketPq === 'conf_visual'
-            : bucketPq === filtroPreQual;
-        if (!matchPq) {
-          return false;
-        }
-      }
       if (ocultarCertidoes && isCertidaoItem(item)) {
         return false;
       }
@@ -3264,7 +3120,7 @@ export function MesaQualificacaoClient({
     });
 
     return sortFilaQualificacao(list, sortState);
-  }, [abaOperacional, dossiesPorProcesso, fila, filtroPreQual, ocultarCertidoes, preQualPorProcesso, remoteSearchTerm, searchProtocolo, sortState, statusFilter, webriWorkflowPorProtocolo]);
+  }, [fila, ocultarCertidoes, remoteSearchTerm, searchProtocolo, sortState]);
 
   const handleSortColumn = useCallback((key: FilaSortKey) => {
     setSortState((prev) =>
@@ -3285,26 +3141,19 @@ export function MesaQualificacaoClient({
   const showStart = filteredFila.length === 0 ? 0 : pageStartIdx + 1;
   const showEnd = Math.min(filteredFila.length, pageStartIdx + pageSize);
   const hasActiveFilters =
-    abaOperacional !== 'todos' ||
-    statusFilter !== 'todos' ||
-    filtroPreQual !== 'todos' ||
     ocultarCertidoes ||
+    !apenasAbertos ||
     Boolean(searchProtocolo.trim()) ||
     Boolean(remoteSearchTerm.trim());
 
   const limparFiltrosLocaisFila = useCallback(() => {
-    setAbaOperacional('todos');
-    setStatusFilter('todos');
-    setFiltroPreQual('todos');
     setOcultarCertidoes(false);
     setCurrentPage(1);
   }, []);
 
   const limparFiltrosFila = useCallback(() => {
-    setAbaOperacional('todos');
-    setStatusFilter('todos');
-    setFiltroPreQual('todos');
     setOcultarCertidoes(false);
+    setApenasAbertos(true);
     setSearchProtocolo('');
     setCurrentPage(1);
     if (remoteSearchTerm) {
@@ -3733,22 +3582,14 @@ export function MesaQualificacaoClient({
       )}
       {view === 'fila' && (
         <section className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
-          {/* Barra única e inteligente de busca e filtros */}
+          {/* Barra única e objetiva de busca e filtros */}
           {(() => {
             const filtrosSecundariosAtivos =
-              (statusFilter !== 'todos' ? 1 : 0) +
-              (!apenasAbertos ? 1 : 0) +
-              (ocultarCertidoes ? 1 : 0);
+              (!apenasAbertos ? 1 : 0) + (ocultarCertidoes ? 1 : 0);
             const temAlgumFiltroAtivo =
-              abaOperacional !== 'todos' ||
-              filtroPreQual !== 'todos' ||
-              filtrosSecundariosAtivos > 0 ||
-              Boolean(remoteSearchTerm);
+              filtrosSecundariosAtivos > 0 || Boolean(remoteSearchTerm);
 
             const limparTodosFiltrosFila = () => {
-              setAbaOperacional('todos');
-              setFiltroPreQual('todos');
-              setStatusFilter('todos');
               setApenasAbertos(true);
               setOcultarCertidoes(false);
               setSearchProtocolo('');
@@ -3805,76 +3646,7 @@ export function MesaQualificacaoClient({
                     </button>
                   </form>
 
-                  {/* Select Fase (substitui as abas operacionais) */}
-                  <select
-                    aria-label="Filtrar por fase do protocolo"
-                    value={abaOperacional}
-                    onChange={(e) => {
-                      setAbaOperacional(e.target.value as AbaOperacionalFila);
-                      setCurrentPage(1);
-                    }}
-                    className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus:border-indigo-500 focus:outline-none ${
-                      abaOperacional !== 'todos'
-                        ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-200'
-                        : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
-                    }`}
-                  >
-                    <option value="todos">Fase: Todas ({abaOperacionalStats.todos})</option>
-                    <option value="sem_qualificacao">
-                      Sem Qualificação ({abaOperacionalStats.sem_qualificacao})
-                    </option>
-                    <option value="aguardando_pagamento">
-                      Aguard. Pagamento ({abaOperacionalStats.aguardando_pagamento})
-                    </option>
-                    <option value="aptos">
-                      Qualificados / Aprovados ({abaOperacionalStats.aptos})
-                    </option>
-                    <option value="exigencias">
-                      Nota de Exigências ({abaOperacionalStats.exigencias})
-                    </option>
-                    {abaOperacionalStats.encerrados_webri > 0 && (
-                      <option value="encerrados_webri">
-                        Encerrados WebRI ({abaOperacionalStats.encerrados_webri})
-                      </option>
-                    )}
-                  </select>
-
-                  {/* Select Pré-Análise (substitui a fileira de pílulas de pré-qualificação) */}
-                  <select
-                    aria-label="Filtrar por resultado da análise"
-                    value={filtroPreQual}
-                    onChange={(e) => {
-                      const next = e.target.value as typeof filtroPreQual;
-                      setFiltroPreQual(next);
-                      if (
-                        next !== 'todos' &&
-                        (abaOperacional === 'aptos' || abaOperacional === 'exigencias')
-                      ) {
-                        setAbaOperacional('todos');
-                      }
-                      setCurrentPage(1);
-                    }}
-                    className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus:border-indigo-500 focus:outline-none ${
-                      filtroPreQual !== 'todos'
-                        ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-200'
-                        : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
-                    }`}
-                  >
-                    <option value="todos">Análise: Todas</option>
-                    <option value="pre_apto">Apto ({preQualStats.pre_apto})</option>
-                    <option value="pre_exigencia">
-                      Exigência (
-                      {preQualStats.pre_exigencia +
-                        preQualStats.bloqueio +
-                        preQualStats.conf_visual}
-                      )
-                    </option>
-                    <option value="nao_analisado">
-                      Sem análise ({preQualStats.nao_analisado})
-                    </option>
-                  </select>
-
-                  {/* Popover Filtros (Leitura da IA, Apenas abertos, Ocultar Certidões) */}
+                  {/* Popover Filtros (apenas opções objetivas: Apenas abertos e Ocultar Certidões) */}
                   <div ref={filtrosPopoverRef} className="relative shrink-0">
                     <button
                       type="button"
@@ -3897,63 +3669,7 @@ export function MesaQualificacaoClient({
 
                     {filtrosAvancadosAbertos && (
                       <div className="absolute right-0 top-full z-30 mt-1.5 w-72 space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-xl dark:border-white/15 dark:bg-[#0D1424]">
-                        <div className="space-y-1.5">
-                          <div className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                            Leitura da IA
-                          </div>
-                          <div className="flex flex-wrap gap-1">
-                            {(
-                              [
-                                { id: 'todos' as const, label: 'Todos', count: filaStats.total },
-                                {
-                                  id: 'concluido' as const,
-                                  label: 'Lidos pela IA',
-                                  count: filaStats.concluido,
-                                },
-                                {
-                                  id: 'em_andamento' as const,
-                                  label: 'Lendo documentos',
-                                  count: filaStats.em_andamento,
-                                },
-                                {
-                                  id: 'aguardando' as const,
-                                  label: 'Na fila do robô',
-                                  count: filaStats.aguardando,
-                                },
-                                ...(filaStats.erro > 0
-                                  ? [
-                                      {
-                                        id: 'erro' as const,
-                                        label: 'Contingência / Erro',
-                                        count: filaStats.erro,
-                                      },
-                                    ]
-                                  : []),
-                              ]
-                            ).map((chip) => {
-                              const active = statusFilter === chip.id;
-                              return (
-                                <button
-                                  key={chip.id}
-                                  type="button"
-                                  onClick={() => {
-                                    setStatusFilter(chip.id);
-                                    setCurrentPage(1);
-                                  }}
-                                  className={`cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition ${
-                                    active
-                                      ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500'
-                                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                                  }`}
-                                >
-                                  {chip.label} ({chip.count})
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-white/10">
+                        <div className="space-y-2">
                           <label className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
                             <span className="flex flex-col leading-tight">
                               <span>Apenas abertos</span>
@@ -4027,16 +3743,6 @@ export function MesaQualificacaoClient({
                         : 'Connector offline'}
                     </span>
                   )}
-
-                  {triagemLoteAtiva && triagemProgresso && (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 text-[10.5px] font-medium text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                      <span>
-                        Pré-qualificando novos protocolos ({triagemProgresso.atual}/
-                        {triagemProgresso.total})…
-                      </span>
-                    </span>
-                  )}
                 </div>
               </div>
             );
@@ -4053,72 +3759,38 @@ export function MesaQualificacaoClient({
             </div>
           ) : filteredFila.length === 0 ? (
             <div className="space-y-3 px-4 py-12 text-center text-xs text-slate-600 dark:text-slate-400">
-              {abaOperacional === 'aptos' && abaOperacionalStats.aptos === 0 ? (
-                <>
-                  <p className="font-semibold text-slate-800 dark:text-slate-200">
-                    Nenhum protocolo aprovado por escrevente autorizado ainda.
-                  </p>
-                  <p className="mx-auto max-w-md text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-                    Esta aba exibe apenas títulos validados definitivamente em{' '}
-                    <strong>Aprovar para WebRI</strong>. As análises automáticas ficam na aba{' '}
-                    <strong>Todos</strong> com o selo <strong>Apto</strong> ou{' '}
-                    <strong>Exigência</strong>.
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <p>Nenhum protocolo entre os {fila.length} carregados corresponde aos filtros atuais.</p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {remoteSearchTerm.trim() && ocultarCertidoes && (
+                  <button
+                    type="button"
+                    onClick={limparFiltrosLocaisFila}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                  >
+                    <span>Mostrar protocolo encontrado</span>
+                  </button>
+                )}
+                {searchProtocolo.trim() &&
+                  searchProtocolo.trim().toLowerCase() !== remoteSearchTerm.trim().toLowerCase() && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setAbaOperacional('todos');
-                        setCurrentPage(1);
-                      }}
-                      className="cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                      onClick={() => void carregarFila(searchProtocolo)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400"
                     >
-                      {preQualStats.totalAnalisados > 0
-                        ? `Ver protocolos pré-qualificados (${preQualStats.totalAnalisados})`
-                        : 'Ver protocolos na fila'}
+                      <Search className="h-3.5 w-3.5" />
+                      <span>Buscar &ldquo;{searchProtocolo.trim()}&rdquo;</span>
                     </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p>Nenhum protocolo entre os {fila.length} carregados corresponde aos filtros atuais.</p>
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    {remoteSearchTerm.trim() &&
-                      (abaOperacional !== 'todos' ||
-                        statusFilter !== 'todos' ||
-                        filtroPreQual !== 'todos' ||
-                        ocultarCertidoes) && (
-                        <button
-                          type="button"
-                          onClick={limparFiltrosLocaisFila}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-                        >
-                          <span>Mostrar protocolo encontrado</span>
-                        </button>
-                      )}
-                    {searchProtocolo.trim() &&
-                      searchProtocolo.trim().toLowerCase() !== remoteSearchTerm.trim().toLowerCase() && (
-                        <button
-                          type="button"
-                          onClick={() => void carregarFila(searchProtocolo)}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-                        >
-                          <Search className="h-3.5 w-3.5" />
-                          <span>Buscar &ldquo;{searchProtocolo.trim()}&rdquo;</span>
-                        </button>
-                      )}
-                    {hasActiveFilters && (
-                      <button
-                        type="button"
-                        onClick={limparFiltrosFila}
-                        className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
-                      >
-                        Limpar filtros
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
+                  )}
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={limparFiltrosFila}
+                    className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <>
@@ -4171,43 +3843,8 @@ export function MesaQualificacaoClient({
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {paginatedFila.map((item) => {
-                      const bucket = classifyRoboStatus(item.roboStatus);
-                      const meta = roboStatusMeta(bucket);
                       const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
-                      const certidao = isCertidaoItem(item);
-                      const falhaInfo = bucket === 'erro' ? formatarResumoFalhaRobo(item.roboFalha) : null;
-                      const contingencia =
-                        bucket === 'erro' ? avaliarContingenciaErroRoboSiplanIa(item) : null;
                       const dossieResumo = dossiesPorProcesso[item.id];
-                      const dossieAtivoNaFila =
-                        Boolean(dossieResumo) &&
-                        dossieResumo.statusCanonico !== 'AGUARDANDO_QUALIFICACAO';
-                      const statusFiorix = dossieResumo
-                        ? statusCanonicoMeta(dossieResumo.statusCanonico)
-                        : null;
-                      const protoKeyBadge = String(protoLabel || '').replace(/\D+/g, '');
-                      const wfBadge = protoKeyBadge
-                        ? webriWorkflowPorProtocolo[protoKeyBadge]
-                        : undefined;
-                      const statusDisplayLabel = meta.label;
-                      const statusDisplayTooltip = falhaInfo?.tooltipText || meta.tooltip;
-                      const pqLinha = preQualPorProcesso[item.id];
-                      const finalizadoHumanoLinha = Boolean(
-                        dossieResumo &&
-                          (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
-                            dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
-                            dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA'),
-                      );
-                      const encerradoWebriLinha =
-                        wfBadge?.faseCodigo === 'REGISTRADO' ||
-                        wfBadge?.faseCodigo === 'ENCERRADO_WEBRI';
-                      const exibirPreAnaliseLinha = Boolean(
-                        pqLinha && !finalizadoHumanoLinha && !encerradoWebriLinha,
-                      );
-                      const vereditoEfetivoLinha =
-                        exibirPreAnaliseLinha && pqLinha
-                          ? (resolverVereditoEfetivoFila(pqLinha, item) ?? pqLinha.veredito)
-                          : null;
                       const permissaoDesistir = dossieResumo
                         ? podeDesistirConferenciaDossie({
                             statusCanonico: dossieResumo.statusCanonico,
@@ -4224,173 +3861,13 @@ export function MesaQualificacaoClient({
                           className="transition-colors hover:bg-slate-50/90 dark:hover:bg-white/[0.03]"
                         >
                           <td className="px-3.5 py-2.5 align-middle">
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => void abrirDossie(item)}
-                                  className="cursor-pointer font-mono text-[13px] font-bold text-slate-900 transition hover:text-indigo-600 dark:text-white dark:hover:text-indigo-300"
-                                >
-                                  {protoLabel}
-                                </button>
-                                {item.temResumoEscritura && (
-                                  <span
-                                    title="Resumo de escritura extraído por IA"
-                                    className="rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 font-mono text-[10px] font-bold leading-none text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
-                                  >
-                                    IA
-                                  </span>
-                                )}
-                              </div>
-                              {(() => {
-                                const protoKeyRow = String(protoLabel || '').replace(/\D+/g, '');
-                                const wfRow = protoKeyRow
-                                  ? webriWorkflowPorProtocolo[protoKeyRow]
-                                  : undefined;
-                                if (!statusFiorix && !preQualPorProcesso[item.id] && !wfRow) {
-                                  return null;
-                                }
-                                return (
-                                  <div className="flex flex-wrap items-center gap-1">
-                                    {statusFiorix && (
-                                      <span
-                                        className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${statusFiorix.badgeClass}`}
-                                      >
-                                        {statusFiorix.shortLabel}
-                                      </span>
-                                    )}
-                                    {(() => {
-                                      if (!exibirPreAnaliseLinha || !pqLinha || !vereditoEfetivoLinha) {
-                                        return null;
-                                      }
-                                      const pqMeta = preQualificacaoVereditoMeta(vereditoEfetivoLinha);
-                                      const desat = isPreQualificacaoDesatualizada(
-                                        pqLinha,
-                                        item.roboAtualizadoEm,
-                                      );
-                                      return (
-                                        <span
-                                          title={`${pqMeta.tooltipBase}${item.dataLimiteTemPendencia ? ' Inclui pendência sinalizada no SiplanIA.' : ''} Fontes lidas: ${pqLinha.coberturaPct}%.${desat ? ' (Robô atualizado após esta pré-análise.)' : ''}`}
-                                          className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${pqMeta.badgeClass}`}
-                                        >
-                                          <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
-                                          <span>
-                                            {pqMeta.shortLabel}
-                                            {(vereditoEfetivoLinha === 'EXIGENCIAS_DETECTADAS' ||
-                                              vereditoEfetivoLinha === 'BLOQUEIO_PRIORIDADE_OU_ONUS' ||
-                                              vereditoEfetivoLinha === 'PENDENTE_CONFERENCIA_VISUAL') &&
-                                            pqLinha.exigencias > 0
-                                              ? ` · ${pqLinha.exigencias}`
-                                              : vereditoEfetivoLinha === 'APTO_PARA_REVISAO'
-                                                ? ` · ${pqLinha.coberturaPct}%`
-                                                : ''}
-                                            {desat ? ' ↻' : ''}
-                                          </span>
-                                        </span>
-                                      );
-                                    })()}
-                                    {wfRow && (() => {
-                                      const wfClass =
-                                        wfRow.faseCodigo === 'AGUARDANDO_PAGAMENTO'
-                                          ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
-                                          : wfRow.faseCodigo === 'DEPOSITO_COBERTO' ||
-                                              wfRow.faseCodigo === 'REGISTRADO' ||
-                                              wfRow.faseCodigo === 'QUALIFICADO'
-                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200'
-                                            : wfRow.faseCodigo === 'DEVOLVIDO'
-                                              ? 'border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200'
-                                              : wfRow.faseCodigo === 'ENCERRADO_WEBRI'
-                                                ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200'
-                                                : 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200';
-                                      const complLabel =
-                                        wfRow.faseCodigo === 'AGUARDANDO_PAGAMENTO' &&
-                                        typeof wfRow.valorComplementoPendente === 'number' &&
-                                        wfRow.valorComplementoPendente > 0
-                                          ? ` · ${wfRow.valorComplementoPendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
-                                          : '';
-                                      return (
-                                        <span
-                                          title={`Status real no WebRI (${wfRow.origem === 'SRVSQL_AO_VIVO' ? 'SRVSQL ao vivo' : 'BI Tarefas'})${wfRow.responsavel ? ` · Responsável: ${wfRow.responsavel}` : ''}`}
-                                          className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${wfClass}`}
-                                        >
-                                          {wfRow.faseLabel}
-                                          {complLabel}
-                                        </span>
-                                      );
-                                    })()}
-                                    {dossieResumo?.qualificadorAtualNome && (
-                                      <span className="max-w-[120px] truncate text-[10px] text-slate-500 dark:text-slate-400">
-                                        {dossieResumo.qualificadorAtualNome}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-                            </div>
-                          </td>
-                          <td className="px-3.5 py-2.5 align-middle">
-                            <div className="flex flex-col items-start gap-1">
-                              {contingencia?.elegivel ? (
-                                <>
-                                  <span
-                                    title={contingencia.detalhe}
-                                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold leading-none text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
-                                  >
-                                    <CheckCircle2 className="h-3 w-3 shrink-0" />
-                                    <span>Assumido pelo FIORIX</span>
-                                  </span>
-                                  <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
-                                    {item.roboAtualizadoEm
-                                      ? formatDateTimeCompactBr(item.roboAtualizadoEm)
-                                      : 'Aguardando ciclo'}
-                                  </span>
-                                  {falhaInfo && (
-                                    <details className="max-w-[260px] rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] leading-snug text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
-                                      <summary className="cursor-pointer font-medium text-amber-800 hover:underline dark:text-amber-300">
-                                        Robô SiplanIA expirou · ver detalhe
-                                      </summary>
-                                      <div className="mt-1 space-y-0.5 text-[10px]">
-                                        <div className="font-semibold text-slate-700 dark:text-slate-200">
-                                          Etapa: {falhaInfo.etapaLabel}
-                                        </div>
-                                        <div>{falhaInfo.mensagemCompleta}</div>
-                                        <div className="text-emerald-700 dark:text-emerald-300">
-                                          OCR, Resumo e LV2 já disponíveis no FIORIX.
-                                        </div>
-                                      </div>
-                                    </details>
-                                  )}
-                                </>
-                              ) : (
-                                <>
-                                  <span
-                                    title={statusDisplayTooltip}
-                                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none ${meta.pillClass} ${
-                                      falhaInfo ? 'cursor-help' : ''
-                                    }`}
-                                  >
-                                    <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-                                    <span>{statusDisplayLabel}</span>
-                                  </span>
-                                  <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
-                                    {item.roboAtualizadoEm
-                                      ? formatDateTimeCompactBr(item.roboAtualizadoEm)
-                                      : 'Aguardando ciclo'}
-                                  </span>
-                                  {falhaInfo && (
-                                    <div
-                                      title={falhaInfo.tooltipText}
-                                      className="max-w-[260px] rounded-md border border-rose-200 bg-rose-50/80 px-2 py-1 text-[10.5px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
-                                    >
-                                      <div className="font-bold">Etapa: {falhaInfo.etapaLabel}</div>
-                                      <div className="line-clamp-2 opacity-90">
-                                        {falhaInfo.mensagemCompleta}
-                                      </div>
-                                    </div>
-                                  )}
-                                </>
-                              )}
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void abrirDossie(item)}
+                              className="cursor-pointer font-mono text-[13px] font-bold text-slate-900 transition hover:text-indigo-600 dark:text-white dark:hover:text-indigo-300"
+                            >
+                              {protoLabel}
+                            </button>
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
                             {item.matriculas.length > 0 ? (
@@ -4418,34 +3895,21 @@ export function MesaQualificacaoClient({
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
                             {item.naturezaDescricao ? (
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  title={item.naturezaDescricao}
-                                  className="max-w-[340px] truncate text-xs font-medium text-slate-800 dark:text-slate-200"
-                                >
-                                  {item.naturezaDescricao}
-                                </span>
-                                {certidao && (
-                                  <span className="shrink-0 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
-                                    Certidão
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-xs italic text-slate-400 dark:text-slate-500">
-                                Aguardando classificação do robô
+                              <span
+                                title={item.naturezaDescricao}
+                                className="block max-w-[380px] truncate text-xs font-medium text-slate-800 dark:text-slate-200"
+                              >
+                                {item.naturezaDescricao}
                               </span>
+                            ) : (
+                              <span className="text-xs text-slate-400 dark:text-slate-500">—</span>
                             )}
                           </td>
                           <td className="px-3.5 py-2.5 align-middle">
                             <div className="flex flex-col leading-tight">
                               <span
                                 title={formatarTooltipPrazoFila(item)}
-                                className={`font-mono text-xs tabular-nums ${
-                                  item.dataLimiteTemPendencia
-                                    ? 'font-semibold text-amber-700 dark:text-amber-300'
-                                    : 'text-slate-600 dark:text-slate-300'
-                                }`}
+                                className="font-mono text-xs font-medium tabular-nums text-slate-800 dark:text-slate-200"
                               >
                                 {formatDateBr(item.dataLimiteValidade)}
                                 {item.prazoEstimado && (
@@ -4495,20 +3959,9 @@ export function MesaQualificacaoClient({
                                 type="button"
                                 onClick={() => void abrirDossie(item)}
                                 title="Abrir documentos do título (PDF), matrícula e análise do protocolo"
-                                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                                  !dossieAtivoNaFila && contingencia?.elegivel
-                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:border-emerald-500 dark:hover:bg-emerald-500 dark:hover:text-white'
-                                    : 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white'
-                                }`}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:border-indigo-500 dark:hover:bg-indigo-500 dark:hover:text-white"
                               >
-                                <span>
-                                  {obterRotuloAcaoFila({
-                                    dossieAtivoNaFila,
-                                    statusCanonico: dossieResumo?.statusCanonico,
-                                    webriFaseCodigo: wfBadge?.faseCodigo,
-                                    contingenciaElegivel: contingencia?.elegivel,
-                                  })}
-                                </span>
+                                <span>Analisar</span>
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                               </button>
                             </div>
@@ -4520,28 +3973,11 @@ export function MesaQualificacaoClient({
                 </table>
               </div>
 
-              {/* Cards Mobile */}
+              {/* Cards Mobile (5 campos objetivos, sem juízos de valor) */}
               <div className="divide-y divide-slate-100 md:hidden dark:divide-white/10">
                 {paginatedFila.map((item) => {
-                  const bucket = classifyRoboStatus(item.roboStatus);
-                  const meta = roboStatusMeta(bucket);
-                  const falhaInfo = bucket === 'erro' ? formatarResumoFalhaRobo(item.roboFalha) : null;
-                  const contingencia =
-                    bucket === 'erro' ? avaliarContingenciaErroRoboSiplanIa(item) : null;
                   const protoLabel = item.numeroProtocoloExterno || item.protocoloLocal || item.id;
                   const dossieResumo = dossiesPorProcesso[item.id];
-                  const dossieAtivoNaFila =
-                    Boolean(dossieResumo) &&
-                    dossieResumo.statusCanonico !== 'AGUARDANDO_QUALIFICACAO';
-                  const statusFiorix = dossieResumo
-                    ? statusCanonicoMeta(dossieResumo.statusCanonico)
-                    : null;
-                  const protoKeyMobBadge = String(protoLabel || '').replace(/\D+/g, '');
-                  const wfMobBadge = protoKeyMobBadge
-                    ? webriWorkflowPorProtocolo[protoKeyMobBadge]
-                    : undefined;
-                  const mobStatusLabel = meta.label;
-                  const mobStatusTooltip = falhaInfo?.tooltipText || meta.tooltip;
                   const permissaoDesistir = dossieResumo
                     ? podeDesistirConferenciaDossie({
                         statusCanonico: dossieResumo.statusCanonico,
@@ -4554,78 +3990,9 @@ export function MesaQualificacaoClient({
                   return (
                     <div key={item.id} className="space-y-2 p-3.5">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
-                            {protoLabel}
-                          </span>
-                          <span
-                            title={mobStatusTooltip}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${meta.pillClass}`}
-                          >
-                            <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-                            <span>{mobStatusLabel}</span>
-                          </span>
-                          {statusFiorix && (
-                            <span
-                              className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${statusFiorix.badgeClass}`}
-                            >
-                              {statusFiorix.shortLabel}
-                            </span>
-                          )}
-                          {(() => {
-                            const pq = preQualPorProcesso[item.id];
-                            const finalizadoHumano =
-                              dossieResumo &&
-                              (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
-                                dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
-                                dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA');
-                            if (!pq || finalizadoHumano) return null;
-                            const vereditoEfetivo = resolverVereditoEfetivoFila(pq, item) ?? pq.veredito;
-                            const pqMeta = preQualificacaoVereditoMeta(vereditoEfetivo);
-                            return (
-                              <span
-                                title={`${pqMeta.tooltipBase} Fontes lidas: ${pq.coberturaPct}%.`}
-                                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${pqMeta.badgeClass}`}
-                              >
-                                <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
-                                <span>{pqMeta.shortLabel}</span>
-                              </span>
-                            );
-                          })()}
-                          {(() => {
-                            const protoKeyMob = String(protoLabel || '').replace(/\D+/g, '');
-                            const wfMob = protoKeyMob
-                              ? webriWorkflowPorProtocolo[protoKeyMob]
-                              : undefined;
-                            if (!wfMob) return null;
-                            const wfClass =
-                              wfMob.faseCodigo === 'AGUARDANDO_PAGAMENTO'
-                                ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
-                                : wfMob.faseCodigo === 'DEPOSITO_COBERTO' ||
-                                    wfMob.faseCodigo === 'REGISTRADO' ||
-                                    wfMob.faseCodigo === 'QUALIFICADO'
-                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200'
-                                  : wfMob.faseCodigo === 'DEVOLVIDO'
-                                    ? 'border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200'
-                                    : wfMob.faseCodigo === 'ENCERRADO_WEBRI'
-                                      ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200'
-                                      : 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200';
-                            const complLabel =
-                              wfMob.faseCodigo === 'AGUARDANDO_PAGAMENTO' &&
-                              typeof wfMob.valorComplementoPendente === 'number' &&
-                              wfMob.valorComplementoPendente > 0
-                                ? ` · ${wfMob.valorComplementoPendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
-                                : '';
-                            return (
-                              <span
-                                className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${wfClass}`}
-                              >
-                                {wfMob.faseLabel}
-                                {complLabel}
-                              </span>
-                            );
-                          })()}
-                        </div>
+                        <span className="font-mono text-sm font-bold text-slate-900 dark:text-white">
+                          {protoLabel}
+                        </span>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {dossieResumo && permissaoDesistir?.permitido && (
                             <button
@@ -4653,61 +4020,20 @@ export function MesaQualificacaoClient({
                             type="button"
                             onClick={() => void abrirDossie(item)}
                             title="Abrir documentos do título (PDF), matrícula e análise do protocolo"
-                            className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                              !dossieAtivoNaFila && contingencia?.elegivel
-                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
-                                : 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300'
-                            }`}
+                            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-600 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300"
                           >
-                            <span>
-                              {obterRotuloAcaoFila({
-                                dossieAtivoNaFila,
-                                statusCanonico: dossieResumo?.statusCanonico,
-                                webriFaseCodigo: wfMobBadge?.faseCodigo,
-                                contingenciaElegivel: contingencia?.elegivel,
-                              })}
-                            </span>
+                            <span>Analisar</span>
                             <ArrowUpRight className="h-3 w-3" />
                           </button>
                         </div>
                       </div>
-                      {dossieResumo?.qualificadorAtualNome && (
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Responsável: <strong>{dossieResumo.qualificadorAtualNome}</strong>
-                        </div>
-                      )}
-                      {contingencia?.elegivel ? (
-                        <div className="space-y-1.5">
-                          <div className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
-                            <CheckCircle2 className="h-3 w-3 shrink-0" />
-                            <span>Assumido pelo FIORIX (OCR + Resumo + LV2)</span>
-                          </div>
-                          {falhaInfo && (
-                            <details className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] leading-snug text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
-                              <summary className="cursor-pointer font-medium text-amber-800 dark:text-amber-300">
-                                Robô SiplanIA expirou · ver detalhe
-                              </summary>
-                              <div className="mt-1">
-                                <strong>Etapa: {falhaInfo.etapaLabel}</strong> — {falhaInfo.mensagemCompleta}
-                              </div>
-                            </details>
-                          )}
-                        </div>
-                      ) : falhaInfo ? (
-                        <div className="rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1.5 text-[11px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-                          <div className="font-bold">Etapa: {falhaInfo.etapaLabel}</div>
-                          <div>{falhaInfo.mensagemCompleta}</div>
-                        </div>
-                      ) : null}
                       <div className="text-xs">
                         {item.naturezaDescricao ? (
                           <span className="font-medium text-slate-800 dark:text-slate-200">
                             {item.naturezaDescricao}
                           </span>
                         ) : (
-                          <span className="italic text-slate-400 dark:text-slate-500">
-                            Aguardando classificação do robô
-                          </span>
+                          <span className="text-slate-400 dark:text-slate-500">—</span>
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
@@ -4734,11 +4060,6 @@ export function MesaQualificacaoClient({
                                 · Exp. {formatDateBr(item.prazoExpiraWebri)}
                               </span>
                             )}
-                        </span>
-                        <span className="font-mono">
-                          {item.roboAtualizadoEm
-                            ? formatDateTimeCompactBr(item.roboAtualizadoEm)
-                            : 'Aguardando ciclo'}
                         </span>
                       </div>
                     </div>
@@ -6250,6 +5571,184 @@ export function MesaQualificacaoClient({
                     <div className="flex-1 space-y-3 overflow-auto p-3 text-xs">
                     {copilotTab === 'validacao' && (
                       <div className="space-y-2.5">
+                        {/* Card Situação do Protocolo (consolida os indicadores removidos da Fila) */}
+                        {(() => {
+                          const filaItemAtual =
+                            fila.find((f) => f.id === dossie.processo.id) ?? null;
+                          const protoKeyAtual = String(
+                            dossie.processo.numeroProtocoloExterno ||
+                              dossie.processo.protocoloLocal ||
+                              '',
+                          ).replace(/\D+/g, '');
+                          const wfAtual = protoKeyAtual
+                            ? webriWorkflowPorProtocolo[protoKeyAtual]
+                            : undefined;
+                          const wfSituacaoFallback =
+                            !wfAtual && dossie.processo.webriResumo?.situacao
+                              ? dossie.processo.webriResumo.situacao
+                              : null;
+                          const pqAtual = preQualPorProcesso[dossie.processo.id] ?? null;
+                          const bucketRoboAtual = classifyRoboStatus(dossie.processo.roboStatus);
+                          const metaRoboAtual = roboStatusMeta(bucketRoboAtual);
+                          const falhaRoboAtual =
+                            bucketRoboAtual === 'erro'
+                              ? formatarResumoFalhaRobo(filaItemAtual?.roboFalha)
+                              : null;
+                          const contingenciaAtual =
+                            bucketRoboAtual === 'erro' && filaItemAtual
+                              ? avaliarContingenciaErroRoboSiplanIa(filaItemAtual)
+                              : null;
+                          const statusDossieAtual = dossieFiorix
+                            ? statusCanonicoMeta(dossieFiorix.statusCanonico)
+                            : null;
+                          const vereditoEfetivoAtual =
+                            preAnalise?.veredito ??
+                            resolverVereditoEfetivoFila(pqAtual, dossie.processo);
+                          const pqMetaAtual = vereditoEfetivoAtual
+                            ? preQualificacaoVereditoMeta(vereditoEfetivoAtual)
+                            : null;
+                          const pqDesatualizada = pqAtual
+                            ? isPreQualificacaoDesatualizada(
+                                pqAtual,
+                                dossie.processo.roboAtualizadoEm,
+                              )
+                            : false;
+                          const wfClassAtual = wfAtual
+                            ? wfAtual.faseCodigo === 'AGUARDANDO_PAGAMENTO'
+                              ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
+                              : wfAtual.faseCodigo === 'DEPOSITO_COBERTO' ||
+                                  wfAtual.faseCodigo === 'REGISTRADO' ||
+                                  wfAtual.faseCodigo === 'QUALIFICADO'
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                : wfAtual.faseCodigo === 'DEVOLVIDO'
+                                  ? 'border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200'
+                                  : wfAtual.faseCodigo === 'ENCERRADO_WEBRI'
+                                    ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200'
+                                    : 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200'
+                            : 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-200';
+                          const complLabelAtual =
+                            wfAtual?.faseCodigo === 'AGUARDANDO_PAGAMENTO' &&
+                            typeof wfAtual.valorComplementoPendente === 'number' &&
+                            wfAtual.valorComplementoPendente > 0
+                              ? ` · ${wfAtual.valorComplementoPendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                              : '';
+
+                          return (
+                            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                                  Situação do Protocolo
+                                </span>
+                                <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                  {dossie.processo.roboAtualizadoEm
+                                    ? `Leitura: ${formatDateTimeCompactBr(dossie.processo.roboAtualizadoEm)}`
+                                    : 'Aguardando ciclo do robô'}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {contingenciaAtual?.elegivel ? (
+                                  <span
+                                    title={contingenciaAtual.detalhe}
+                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                  >
+                                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                    <span>Assumido pelo FIORIX</span>
+                                  </span>
+                                ) : (
+                                  <span
+                                    title={falhaRoboAtual?.tooltipText || metaRoboAtual.tooltip}
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${metaRoboAtual.pillClass}`}
+                                  >
+                                    <span className={`h-1.5 w-1.5 rounded-full ${metaRoboAtual.dotClass}`} />
+                                    <span>{metaRoboAtual.label}</span>
+                                  </span>
+                                )}
+
+                                {dossie.processo.temResumoEscritura && (
+                                  <span
+                                    title="Resumo de escritura extraído por IA"
+                                    className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                                  >
+                                    Resumo IA
+                                  </span>
+                                )}
+
+                                {pqMetaAtual && (
+                                  <span
+                                    title={`${pqMetaAtual.tooltipBase}${pqAtual ? ` Fontes lidas: ${pqAtual.coberturaPct}%.` : ''}${pqDesatualizada ? ' (Robô atualizado após esta análise.)' : ''}`}
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${pqMetaAtual.badgeClass}`}
+                                  >
+                                    <span className={`h-1.5 w-1.5 rounded-full ${pqMetaAtual.dotClass}`} />
+                                    <span>
+                                      {pqMetaAtual.shortLabel}
+                                      {pqAtual &&
+                                      (vereditoEfetivoAtual === 'EXIGENCIAS_DETECTADAS' ||
+                                        vereditoEfetivoAtual === 'BLOQUEIO_PRIORIDADE_OU_ONUS' ||
+                                        vereditoEfetivoAtual === 'PENDENTE_CONFERENCIA_VISUAL') &&
+                                      pqAtual.exigencias > 0
+                                        ? ` · ${pqAtual.exigencias}`
+                                        : vereditoEfetivoAtual === 'APTO_PARA_REVISAO' && pqAtual
+                                          ? ` · ${pqAtual.coberturaPct}%`
+                                          : ''}
+                                      {pqDesatualizada ? ' ↻' : ''}
+                                    </span>
+                                  </span>
+                                )}
+
+                                {wfAtual ? (
+                                  <span
+                                    title={`Status real no WebRI (${wfAtual.origem === 'SRVSQL_AO_VIVO' ? 'SRVSQL ao vivo' : 'BI Tarefas'})${wfAtual.responsavel ? ` · Responsável: ${wfAtual.responsavel}` : ''}`}
+                                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${wfClassAtual}`}
+                                  >
+                                    {wfAtual.faseLabel}
+                                    {complLabelAtual}
+                                  </span>
+                                ) : wfSituacaoFallback ? (
+                                  <span
+                                    title="Situação registrada no WebRI"
+                                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${wfClassAtual}`}
+                                  >
+                                    WebRI: {wfSituacaoFallback}
+                                  </span>
+                                ) : null}
+
+                                {statusDossieAtual && (
+                                  <span
+                                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${statusDossieAtual.badgeClass}`}
+                                  >
+                                    {statusDossieAtual.shortLabel}
+                                    {dossieFiorix?.qualificadorAtualNome
+                                      ? ` · ${dossieFiorix.qualificadorAtualNome}`
+                                      : ''}
+                                  </span>
+                                )}
+                              </div>
+
+                              {falhaRoboAtual && (
+                                <details className="rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1.5 text-[10.5px] leading-snug text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                                  <summary className="cursor-pointer font-semibold">
+                                    {contingenciaAtual?.elegivel
+                                      ? 'Robô SiplanIA expirou · ver detalhe'
+                                      : `Falha no robô · Etapa: ${falhaRoboAtual.etapaLabel}`}
+                                  </summary>
+                                  <div className="mt-1 space-y-0.5 text-[10px]">
+                                    <div className="font-semibold">
+                                      Etapa: {falhaRoboAtual.etapaLabel}
+                                    </div>
+                                    <div>{falhaRoboAtual.mensagemCompleta}</div>
+                                    {contingenciaAtual?.elegivel && (
+                                      <div className="text-emerald-700 dark:text-emerald-300">
+                                        OCR, Resumo e LV2 já disponíveis no FIORIX.
+                                      </div>
+                                    )}
+                                  </div>
+                                </details>
+                              )}
+                            </div>
+                          );
+                        })()}
+
                         {/* Card de Recomendação & Pré-Análise */}
                         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-white/[0.03]">
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -6406,7 +5905,7 @@ export function MesaQualificacaoClient({
                                   </span>
                                 </div>
                                 <p className="text-[10.5px] leading-snug opacity-90">
-                                  Na fila este protocolo aparece em <strong>Exigência</strong> para sua conferência técnica. Verifique na matrícula (.KEN) e no WebRI se há impedimento efetivo ao registro ou se trata de prioridade/exigência sanável.
+                                  Este protocolo possui pendência(s) sinalizada(s) para sua conferência técnica. Verifique na matrícula (.KEN) e no WebRI se há impedimento efetivo ao registro ou se trata de prioridade/exigência sanável.
                                 </p>
                                 {itensUnicos.length > 0 && (
                                   <ul className="list-disc space-y-0.5 pl-4 text-[10.5px] font-medium leading-snug">
