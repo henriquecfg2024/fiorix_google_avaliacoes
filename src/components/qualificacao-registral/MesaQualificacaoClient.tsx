@@ -4549,7 +4549,7 @@ export function MesaQualificacaoClient({
                     onClick={() => setView('fila')}
                     title="Voltar para a Fila de Protocolos"
                     aria-label="Voltar para a Fila de Protocolos"
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900 bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.99] dark:border-indigo-400/50 dark:bg-indigo-600 dark:text-white dark:hover:bg-indigo-500"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.99] dark:border-blue-400/50 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
                   >
                     <ArrowLeft className="h-4 w-4 stroke-[2.25]" />
                     <span>Voltar à Fila</span>
