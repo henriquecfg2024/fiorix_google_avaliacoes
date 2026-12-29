@@ -3,6 +3,8 @@ import {
   calcularPrazoEstimadoPrenotacao,
   enriquecerPrazoFilaItem,
   normalizarDataIsoSomenteDia,
+  normalizarNaturezaTitulo,
+  resolverNaturezaTituloFila,
   sortFilaQualificacao,
 } from '../fila-sort';
 
@@ -177,5 +179,36 @@ describe('fila-prazo-enriquecimento', () => {
     expect(
       sortFilaQualificacao(items, { key: 'prazo', dir: 'asc' }).map((i) => i.id),
     ).toEqual([12, 10, 11]);
+  });
+
+  it('normaliza e resolve natureza do título com fallback do WebRI sem sobrescrever SiplanIA', () => {
+    // Normalização de espaços internos e placeholders
+    expect(normalizarNaturezaTitulo('  Venda   e  Compra  ')).toBe('Venda e Compra');
+    expect(normalizarNaturezaTitulo('—')).toBeNull();
+    expect(normalizarNaturezaTitulo('-')).toBeNull();
+    expect(normalizarNaturezaTitulo('–')).toBeNull();
+    expect(normalizarNaturezaTitulo('n/a')).toBeNull();
+    expect(normalizarNaturezaTitulo('NA')).toBeNull();
+    expect(normalizarNaturezaTitulo('   ')).toBeNull();
+    expect(normalizarNaturezaTitulo(null)).toBeNull();
+
+    // Fallback para WebRI quando SiplanIA estiver vazio/placeholder
+    expect(resolverNaturezaTituloFila(null, 'Escritura')).toBe('Escritura');
+    expect(resolverNaturezaTituloFila('', 'Escritura')).toBe('Escritura');
+    expect(resolverNaturezaTituloFila('   ', 'Escritura')).toBe('Escritura');
+    expect(resolverNaturezaTituloFila('—', 'Escritura')).toBe('Escritura');
+    expect(resolverNaturezaTituloFila('-', 'Escritura')).toBe('Escritura');
+
+    // Preserva natureza já informada pelo SiplanIA
+    expect(
+      resolverNaturezaTituloFila(
+        'Incorporação Imobiliária',
+        'Instrumento Particular - Condomínios',
+      ),
+    ).toBe('Incorporação Imobiliária');
+
+    // Ambos vazios ou placeholders retornam null
+    expect(resolverNaturezaTituloFila('—', 'N/A')).toBeNull();
+    expect(resolverNaturezaTituloFila(undefined, '')).toBeNull();
   });
 });

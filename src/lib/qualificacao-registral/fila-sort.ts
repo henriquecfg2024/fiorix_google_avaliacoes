@@ -344,3 +344,27 @@ export function enriquecerPrazoFilaItem<
 
   return item;
 }
+
+const NATUREZA_PLACEHOLDERS = new Set(['-', '—', '–', 'N/A', 'NA']);
+
+/**
+ * Normaliza a descrição da natureza do título, removendo espaços excedentes e
+ * descartando valores vazios ou placeholders (`-`, `—`, `–`, `N/A`, `NA`).
+ */
+export function normalizarNaturezaTitulo(raw: string | null | undefined): string | null {
+  const normalized = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!normalized) return null;
+  if (NATUREZA_PLACEHOLDERS.has(normalized.toUpperCase())) return null;
+  return normalized;
+}
+
+/**
+ * Resolve a natureza do título exibida na fila preservando sempre o valor já
+ * informado pelo SiplanIA e usando o fallback oficial do WebRI quando ausente.
+ */
+export function resolverNaturezaTituloFila(
+  naturezaSiplania: string | null | undefined,
+  naturezaWebri: string | null | undefined,
+): string | null {
+  return normalizarNaturezaTitulo(naturezaSiplania) ?? normalizarNaturezaTitulo(naturezaWebri) ?? null;
+}

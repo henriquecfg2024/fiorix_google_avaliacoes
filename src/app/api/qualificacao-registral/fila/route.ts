@@ -14,6 +14,8 @@ import {
 import {
   enriquecerPrazoFilaItem,
   normalizarDataIsoSomenteDia,
+  normalizarNaturezaTitulo,
+  resolverNaturezaTituloFila,
 } from '@/lib/qualificacao-registral/fila-sort';
 import {
   QualificacaoAccessError,
@@ -114,9 +116,10 @@ export async function GET(req: Request) {
                     data_abertura: Date | string | null;
                     data_finalizacao: Date | string | null;
                     dt_previsao: Date | string | null;
+                    natureza: string | null;
                   }>
                 >(
-                  `SELECT protocolo, id_tarefa, tarefa, situacao_tarefa, responsavel, data_abertura, data_finalizacao, dt_previsao
+                  `SELECT protocolo, id_tarefa, tarefa, situacao_tarefa, responsavel, data_abertura, data_finalizacao, dt_previsao, natureza
                    FROM public.fiorix_tarefas_dados
                    WHERE tenant_id = $1 AND protocolo = ANY($2::int[])
                    ORDER BY protocolo ASC, id_tarefa ASC`,
@@ -131,11 +134,12 @@ export async function GET(req: Request) {
                   Array<{
                     protocolo: number;
                     dt_previsao: Date | string | null;
+                    natureza: string | null;
                   }>
                 >(
-                  `SELECT protocolo, dt_previsao
+                  `SELECT protocolo, dt_previsao, natureza
                    FROM public.fiorix_metas_dados
-                   WHERE tenant_id = $1 AND protocolo = ANY($2::int[]) AND dt_previsao IS NOT NULL`,
+                   WHERE tenant_id = $1 AND protocolo = ANY($2::int[]) AND (dt_previsao IS NOT NULL OR natureza IS NOT NULL)`,
                   ctx.tenantId,
                   protoInts,
                 )
@@ -147,11 +151,12 @@ export async function GET(req: Request) {
                   Array<{
                     protocolo: string;
                     dt_previsao: Date | string | null;
+                    natureza: string | null;
                   }>
                 >(
-                  `SELECT "Protocolo" AS protocolo, "DtPrevisaoEntrega" AS dt_previsao
+                  `SELECT "Protocolo" AS protocolo, "DtPrevisaoEntrega" AS dt_previsao, "Natureza" AS natureza
                    FROM public.fiorix_bi_data
-                   WHERE tenant_id = $1 AND "Protocolo" = ANY($2::text[]) AND "DtPrevisaoEntrega" IS NOT NULL
+                   WHERE tenant_id = $1 AND "Protocolo" = ANY($2::text[]) AND ("DtPrevisaoEntrega" IS NOT NULL OR "Natureza" IS NOT NULL)
                    ORDER BY "DtAndamento" DESC NULLS LAST`,
                   ctx.tenantId,
                   protoStrs,
@@ -190,11 +195,18 @@ export async function GET(req: Request) {
       const tarefasPorProto = new Map<string, QualificacaoWebriTarefaWorkflowDTO[]>();
       const earliestAberturaByProto = new Map<string, string>();
       const dtPrevisaoByProto = new Map<string, string>();
+      const naturezaWebriByProto = new Map<string, string>();
       for (const tr of tarefaRows) {
         const pKeyPrevisao = String(tr.protocolo);
         const prevTarefaIso = normalizarDataIsoSomenteDia(tr.dt_previsao);
         if (prevTarefaIso) {
           dtPrevisaoByProto.set(pKeyPrevisao, prevTarefaIso);
+        }
+        if (!naturezaWebriByProto.has(pKeyPrevisao)) {
+          const natTarefa = normalizarNaturezaTitulo(tr.natureza);
+          if (natTarefa) {
+            naturezaWebriByProto.set(pKeyPrevisao, natTarefa);
+          }
         }
         const aberturaIso =
           tr.data_abertura instanceof Date
@@ -229,18 +241,34 @@ export async function GET(req: Request) {
       }
       for (const mr of metasPrevisaoRows) {
         const pKey = String(mr.protocolo).replace(/\D+/g, '');
-        if (!pKey || dtPrevisaoByProto.has(pKey)) continue;
-        const prevMetaIso = normalizarDataIsoSomenteDia(mr.dt_previsao);
-        if (prevMetaIso) {
-          dtPrevisaoByProto.set(pKey, prevMetaIso);
+        if (!pKey) continue;
+        if (!dtPrevisaoByProto.has(pKey)) {
+          const prevMetaIso = normalizarDataIsoSomenteDia(mr.dt_previsao);
+          if (prevMetaIso) {
+            dtPrevisaoByProto.set(pKey, prevMetaIso);
+          }
+        }
+        if (!naturezaWebriByProto.has(pKey)) {
+          const natMeta = normalizarNaturezaTitulo(mr.natureza);
+          if (natMeta) {
+            naturezaWebriByProto.set(pKey, natMeta);
+          }
         }
       }
       for (const br of biPrevisaoRows) {
         const pKey = String(br.protocolo || '').replace(/\D+/g, '');
-        if (!pKey || dtPrevisaoByProto.has(pKey)) continue;
-        const prevBiIso = normalizarDataIsoSomenteDia(br.dt_previsao);
-        if (prevBiIso) {
-          dtPrevisaoByProto.set(pKey, prevBiIso);
+        if (!pKey) continue;
+        if (!dtPrevisaoByProto.has(pKey)) {
+          const prevBiIso = normalizarDataIsoSomenteDia(br.dt_previsao);
+          if (prevBiIso) {
+            dtPrevisaoByProto.set(pKey, prevBiIso);
+          }
+        }
+        if (!naturezaWebriByProto.has(pKey)) {
+          const natBi = normalizarNaturezaTitulo(br.natureza);
+          if (natBi) {
+            naturezaWebriByProto.set(pKey, natBi);
+          }
         }
       }
       const tarefasResumoPorProto = new Map<string, QualificacaoWebriWorkflowResumoFilaDTO>();
@@ -276,7 +304,7 @@ export async function GET(req: Request) {
           /\D+/g,
           '',
         );
-        return enriquecerPrazoFilaItem(item, {
+        const enriquecido = enriquecerPrazoFilaItem(item, {
           webriDtPrevisao:
             item.webriResumo?.dtPrevisaoEntrega ??
             (protoKey ? dtPrevisaoByProto.get(protoKey) ?? null : null),
@@ -285,6 +313,13 @@ export async function GET(req: Request) {
           dossieDataLimite: dossieDataLimitePorProcesso.get(item.id) ?? null,
           tarefaDataAberturaMaisAntiga: protoKey ? earliestAberturaByProto.get(protoKey) ?? null : null,
         });
+        return {
+          ...enriquecido,
+          naturezaDescricao: resolverNaturezaTituloFila(
+            enriquecido.naturezaDescricao,
+            protoKey ? naturezaWebriByProto.get(protoKey) ?? null : null,
+          ),
+        };
       });
 
       if (apenasAbertos && !searchProtocolo) {
