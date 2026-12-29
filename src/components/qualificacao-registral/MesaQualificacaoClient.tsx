@@ -235,7 +235,7 @@ function poloBadgeClasses(polo: PoloParticipacao): string {
 const FILA_SORT_COLUMNS: ReadonlyArray<{ key: FilaSortKey; label: string }> = [
   { key: 'protocolo', label: 'Protocolo' },
   { key: 'natureza', label: 'Natureza do Título' },
-  { key: 'prazo', label: 'Prazo' },
+  { key: 'prazo', label: 'Previsão' },
 ];
 
 function formatFileSize(bytes: number | undefined): string {
@@ -3998,7 +3998,7 @@ export function MesaQualificacaoClient({
                           title={formatarTooltipPrazoFila(item)}
                           className="font-mono tabular-nums"
                         >
-                          Prazo: {formatDateBr(item.prazoPrevisaoWebri ?? item.dataLimiteValidade)}
+                          Previsão: {formatDateBr(item.prazoPrevisaoWebri ?? item.dataLimiteValidade)}
                         </span>
                       </div>
                     </div>
