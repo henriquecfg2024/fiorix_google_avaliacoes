@@ -3905,6 +3905,30 @@ export function MesaQualificacaoClient({
                         : undefined;
                       const statusDisplayLabel = meta.label;
                       const statusDisplayTooltip = falhaInfo?.tooltipText || meta.tooltip;
+                      const pqLinha = preQualPorProcesso[item.id];
+                      const finalizadoHumanoLinha = Boolean(
+                        dossieResumo &&
+                          (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
+                            dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
+                            dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA'),
+                      );
+                      const encerradoWebriLinha =
+                        wfBadge?.faseCodigo === 'REGISTRADO' ||
+                        wfBadge?.faseCodigo === 'ENCERRADO_WEBRI';
+                      const exibirPreAnaliseLinha = Boolean(
+                        pqLinha && !finalizadoHumanoLinha && !encerradoWebriLinha,
+                      );
+                      const vereditoEfetivoLinha =
+                        exibirPreAnaliseLinha && pqLinha
+                          ? (resolverVereditoEfetivoFila(pqLinha, item) ?? pqLinha.veredito)
+                          : null;
+                      const mostrarSeloPendencia = Boolean(
+                        item.dataLimiteTemPendencia &&
+                          !finalizadoHumanoLinha &&
+                          !encerradoWebriLinha &&
+                          vereditoEfetivoLinha !== 'EXIGENCIAS_DETECTADAS' &&
+                          vereditoEfetivoLinha !== 'BLOQUEIO_PRIORIDADE_OU_ONUS',
+                      );
                       const permissaoDesistir = dossieResumo
                         ? podeDesistirConferenciaDossie({
                             statusCanonico: dossieResumo.statusCanonico,
@@ -3938,7 +3962,7 @@ export function MesaQualificacaoClient({
                                     IA
                                   </span>
                                 )}
-                                {item.dataLimiteTemPendencia && (
+                                {mostrarSeloPendencia && (
                                   <span
                                     title="Prazo sinalizado com pendência no SiplanIA"
                                     className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
@@ -3965,33 +3989,26 @@ export function MesaQualificacaoClient({
                                       </span>
                                     )}
                                     {(() => {
-                                      const pq = preQualPorProcesso[item.id];
-                                      const finalizadoHumano =
-                                        dossieResumo &&
-                                        (dossieResumo.statusCanonico === 'HOMOLOGADO_PARA_WEBRI' ||
-                                          dossieResumo.statusCanonico === 'CONCLUIDO_WEBRI' ||
-                                          dossieResumo.statusCanonico === 'DEVOLVIDO_NOTA');
-                                      if (!pq || finalizadoHumano || wfRow?.faseCodigo === 'REGISTRADO' || wfRow?.faseCodigo === 'ENCERRADO_WEBRI') {
+                                      if (!exibirPreAnaliseLinha || !pqLinha || !vereditoEfetivoLinha) {
                                         return null;
                                       }
-                                      const vereditoEfetivo = resolverVereditoEfetivoFila(pq, item) ?? pq.veredito;
-                                      const pqMeta = preQualificacaoVereditoMeta(vereditoEfetivo);
+                                      const pqMeta = preQualificacaoVereditoMeta(vereditoEfetivoLinha);
                                       const desat = isPreQualificacaoDesatualizada(
-                                        pq,
+                                        pqLinha,
                                         item.roboAtualizadoEm,
                                       );
                                       return (
                                         <span
-                                          title={`${pqMeta.tooltipBase} Fontes lidas: ${pq.coberturaPct}%.${desat ? ' (Robô atualizado após esta pré-análise.)' : ''}`}
+                                          title={`${pqMeta.tooltipBase}${item.dataLimiteTemPendencia ? ' Inclui pendência sinalizada no SiplanIA.' : ''} Fontes lidas: ${pqLinha.coberturaPct}%.${desat ? ' (Robô atualizado após esta pré-análise.)' : ''}`}
                                           className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${pqMeta.badgeClass}`}
                                         >
                                           <span className={`h-1.5 w-1.5 rounded-full ${pqMeta.dotClass}`} />
                                           <span>
                                             {pqMeta.shortLabel}
-                                            {vereditoEfetivo === 'EXIGENCIAS_DETECTADAS' && pq.exigencias > 0
-                                              ? ` · ${pq.exigencias}`
-                                              : vereditoEfetivo === 'APTO_PARA_REVISAO'
-                                                ? ` · ${pq.coberturaPct}%`
+                                            {vereditoEfetivoLinha === 'EXIGENCIAS_DETECTADAS' && pqLinha.exigencias > 0
+                                              ? ` · ${pqLinha.exigencias}`
+                                              : vereditoEfetivoLinha === 'APTO_PARA_REVISAO'
+                                                ? ` · ${pqLinha.coberturaPct}%`
                                                 : ''}
                                             {desat ? ' ↻' : ''}
                                           </span>
