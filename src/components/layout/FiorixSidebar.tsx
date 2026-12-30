@@ -476,7 +476,7 @@ export function FiorixSidebar() {
         </div>
 
         {/* Atalho Busca Global Ctrl+K */}
-        <div className={`shrink-0 border-b border-slate-200 dark:border-white/[0.06] ${isCollapsed ? "px-2 py-2" : "px-3 py-2"}`}>
+        <div className={`shrink-0 border-b border-slate-200 dark:border-white/[0.06] ${isCollapsed ? "flex justify-center px-2 py-2" : "px-3 py-2"}`}>
           {isCollapsed ? (
             <Tooltip>
               {/* @ts-expect-error Radix UI asChild type mismatch */}
@@ -485,7 +485,7 @@ export function FiorixSidebar() {
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent("fiorix:open-command-palette"))}
                   aria-label="Busca rápida (Ctrl+K)"
-                  className="flex h-9 w-full items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-50 text-cyan-700 hover:border-cyan-500/70 hover:bg-cyan-100 hover:text-cyan-900 dark:border-cyan-400/40 dark:bg-[#0E172A] dark:bg-gradient-to-r dark:from-cyan-500/15 dark:via-blue-500/10 dark:to-indigo-500/15 dark:text-cyan-300 dark:hover:border-cyan-300/70 dark:hover:bg-[#13203A] dark:hover:text-white transition cursor-pointer shadow-sm"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-50 text-cyan-700 hover:border-cyan-500/70 hover:bg-cyan-100 hover:text-cyan-900 dark:border-cyan-400/40 dark:bg-[#0E172A] dark:bg-gradient-to-r dark:from-cyan-500/15 dark:via-blue-500/10 dark:to-indigo-500/15 dark:text-cyan-300 dark:hover:border-cyan-300/70 dark:hover:bg-[#13203A] dark:hover:text-white transition cursor-pointer shadow-sm shrink-0"
                 >
                   <Search className="h-4 w-4" />
                 </button>
@@ -510,7 +510,11 @@ export function FiorixSidebar() {
         </div>
 
         {/* Navigation Section */}
-        <div className="flex-1 overflow-y-auto py-3 px-3 space-y-1.5 scrollbar-thin scrollbar-thumb-white/10">
+        <div
+          className={`flex-1 overflow-y-auto py-3 scrollbar-thin scrollbar-thumb-white/10 ${
+            isCollapsed ? "flex flex-col items-center gap-1.5 px-2" : "px-3 space-y-1.5"
+          }`}
+        >
           {showInicioLink && (
             <>
               {isCollapsed ? (
@@ -519,7 +523,7 @@ export function FiorixSidebar() {
                   <TooltipTrigger asChild>
                     <Link
                       href={homeRoute}
-                      className={`flex items-center justify-center h-10 w-full rounded-lg transition-colors ${
+                      className={`flex items-center justify-center h-10 w-10 shrink-0 rounded-lg transition-colors ${
                         isActive(homeRoute)
                           ? "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20"
                           : "text-slate-600 dark:text-white/60 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white"
@@ -574,7 +578,7 @@ export function FiorixSidebar() {
                       <Link
                         href={groupHref}
                         onClick={() => handleNavClick(groupHref)}
-                        className={`flex items-center justify-center h-10 w-full rounded-lg transition-colors cursor-pointer ${
+                        className={`flex items-center justify-center h-10 w-10 shrink-0 rounded-lg transition-colors cursor-pointer ${
                           isDirectActive
                             ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-white/[0.05] dark:text-slate-200 dark:border-white/[0.08]"
                             : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400/80 dark:hover:bg-white/[0.03] dark:hover:text-slate-200 border border-transparent"
@@ -593,7 +597,9 @@ export function FiorixSidebar() {
                   {/* @ts-expect-error Radix UI asChild type mismatch */}
                   <PopoverTrigger asChild>
                     <button
-                      className={`flex items-center justify-center h-10 w-full rounded-lg transition-colors cursor-pointer ${
+                      type="button"
+                      aria-label={group.label}
+                      className={`flex items-center justify-center h-10 w-10 shrink-0 rounded-lg transition-colors cursor-pointer ${
                         isGroupActive
                           ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-white/[0.05] dark:text-slate-200 dark:border-white/[0.08]"
                           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400/80 dark:hover:bg-white/[0.03] dark:hover:text-slate-200 border border-transparent"

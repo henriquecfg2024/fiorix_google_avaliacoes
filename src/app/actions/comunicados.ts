@@ -67,7 +67,7 @@ function formatAutorLabel(autor?: {
 export async function getComunicadosRH(): Promise<ComunicadoItem[]> {
   const user = await requireRole('ADMIN', 'RH', 'MASTER', 'GESTOR', 'SUBSTITUTO');
 
-  const [comunicados, usuariosTenant] = await Promise.all([
+  const [comunicados, usuariosTenant, blockedStatusRows] = await Promise.all([
     prisma.fiorixComunicado.findMany({
       where: {
         tenantId: user.tenantId,
@@ -105,7 +105,21 @@ export async function getComunicadosRH(): Promise<ComunicadoItem[]> {
         name: 'asc',
       },
     }),
+    prisma
+      .$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT id
+         FROM public."User"
+         WHERE "tenantId" = $1
+           AND LOWER(COALESCE(status, 'ativo')) IN ('inativo', 'suspenso', 'revogado')`,
+        user.tenantId,
+      )
+      .catch(() => []),
   ]);
+
+  const blockedUserIds = new Set(blockedStatusRows.map((r) => r.id));
+  const usuariosElegiveis = usuariosTenant.filter((u) => !blockedUserIds.has(u.id));
+  const baseUsuarios =
+    usuariosElegiveis.length > 0 || blockedUserIds.size === 0 ? usuariosElegiveis : usuariosTenant;
 
   const comunicadoIds = comunicados.map((c) => c.id);
   const logsAcesso =
@@ -141,7 +155,7 @@ export async function getComunicadosRH(): Promise<ComunicadoItem[]> {
     }
   }
 
-  const totalColaboradores = usuariosTenant.length;
+  const totalColaboradores = baseUsuarios.length;
 
   return comunicados.map((c) => {
     const dataFmt = c.dataPublicacao
@@ -168,14 +182,14 @@ export async function getComunicadosRH(): Promise<ComunicadoItem[]> {
     const isTodos = !c.destinatarios || c.destinatarios.length === 0 || c.destinatarios.includes('TODOS');
     const alvosUpper = new Set((c.destinatarios || []).map((d) => d.trim().toUpperCase()));
     const filtrados = isTodos
-      ? usuariosTenant
-      : usuariosTenant.filter(
+      ? baseUsuarios
+      : baseUsuarios.filter(
           (u) =>
             alvosUpper.has(u.id.toUpperCase()) ||
             (u.departamento && alvosUpper.has(u.departamento.trim().toUpperCase())) ||
             (u.role && alvosUpper.has(u.role.trim().toUpperCase()))
         );
-    const destinatariosUsers = filtrados.length > 0 ? filtrados : usuariosTenant;
+    const destinatariosUsers = filtrados.length > 0 ? filtrados : baseUsuarios;
 
     const cienciaPorUsuario = new Map(
       (c.ciencias || []).map((ci) => [ci.usuarioId, ci])
@@ -222,8 +236,11 @@ export async function getComunicadosRH(): Promise<ComunicadoItem[]> {
       return a.colaboradorNome.localeCompare(b.colaboradorNome, 'pt-BR');
     });
 
+    const destinatarioIds = new Set(destinatariosUsers.map((u) => u.id));
     const cienciasCount = c.ciencias
-      ? c.ciencias.filter((ci) => Boolean(ci.dataCiencia)).length || c.ciencias.length
+      ? c.ciencias.filter(
+          (ci) => Boolean(ci.dataCiencia) && destinatarioIds.has(ci.usuarioId),
+        ).length
       : 0;
     const viewsCount = Math.max(
       cienciasCount,

@@ -39,6 +39,8 @@ export async function loadPainelRHData(options?: { skipComunicados?: boolean }) 
   };
 
   let allowedTabs: RhHubTabId[] = ["comunicados", "ferias", "holerites"];
+  const isRhOperator = ["RH", "ADMIN", "MASTER"].includes(String(userRole).toUpperCase());
+  let canAtivacaoAcesso = isRhOperator;
   let canMeuEspaco = true;
 
   try {
@@ -69,6 +71,7 @@ export async function loadPainelRHData(options?: { skipComunicados?: boolean }) 
       if (allowedSet.has("rh_ferias")) nextTabs.push("ferias");
       if (allowedSet.has("rh_holerites")) nextTabs.push("holerites");
       allowedTabs = nextTabs;
+      canAtivacaoAcesso = isRhOperator && allowedSet.has("rh_ativacao_acesso");
       canMeuEspaco = [
         "minha_central",
         "comunicados",
@@ -88,6 +91,7 @@ export async function loadPainelRHData(options?: { skipComunicados?: boolean }) 
     initialComunicados,
     initialStats,
     allowedTabs,
+    canAtivacaoAcesso,
     canMeuEspaco,
   };
 }

@@ -51,6 +51,7 @@ interface PainelRHClientProps {
   initialComunicados?: ComunicadoItem[];
   initialStats?: IndicadoresRH;
   allowedTabs?: Array<"comunicados" | "ferias" | "holerites">;
+  canAtivacaoAcesso?: boolean;
   canMeuEspaco?: boolean;
 }
 
@@ -88,6 +89,7 @@ export function PainelRHClient({
   initialComunicados = [],
   initialStats,
   allowedTabs = ["comunicados", "ferias", "holerites"],
+  canAtivacaoAcesso = false,
   canMeuEspaco = true,
 }: PainelRHClientProps) {
   const searchParams = useSearchParams();
@@ -473,27 +475,27 @@ export function PainelRHClient({
   const totalAvisosEmitidos = avisosEmitidos.length;
 
   return (
-    <div className="w-full flex-1 min-h-full bg-[#070A12] text-white relative overflow-hidden pb-16 font-sans selection:bg-indigo-500 selection:text-white">
+    <div className="w-full flex-1 min-h-full bg-slate-50 text-slate-900 dark:bg-[#070A12] dark:text-white relative overflow-hidden pb-16 font-sans selection:bg-indigo-500 selection:text-white">
       {/* Ambient Glow */}
       <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-32 left-1/2 h-72 w-[90vw] max-w-[48rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/10 via-cyan-500/8 to-emerald-500/8 blur-3xl opacity-60" />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+        <div className="absolute -top-32 left-1/2 h-72 w-[90vw] max-w-[48rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/8 via-cyan-500/6 to-emerald-500/6 dark:from-indigo-500/10 dark:via-cyan-500/8 dark:to-emerald-500/8 blur-3xl opacity-60" />
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-slate-300/70 dark:via-white/10 to-transparent" />
       </div>
 
       <div className="relative mx-auto w-full max-w-[1880px] px-5 py-6 sm:px-8 space-y-6">
         {/* BARRA DE NAVEGAÇÃO COMPACTA EM LINHA ÚNICA (PADRÃO FIORIX) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1 pb-2.5 border-b border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1 pb-2.5 border-b border-slate-200 dark:border-white/10">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 text-xs font-mono">
-              <span className="text-slate-400 tracking-wider">RECURSOS HUMANOS</span>
-              <span className="text-slate-600">/</span>
-              <span className="text-cyan-400 font-extrabold tracking-wider">
+              <span className="text-slate-500 dark:text-slate-400 tracking-wider">RECURSOS HUMANOS</span>
+              <span className="text-slate-300 dark:text-slate-600">/</span>
+              <span className="text-cyan-700 dark:text-cyan-400 font-extrabold tracking-wider">
                 {currentTab === "comunicados" && "COMUNICADOS"}
                 {currentTab === "ferias" && "FÉRIAS"}
                 {currentTab === "holerites" && "HOLERITES"}
                 {currentTab === "geral" && "PAINEL DE RH"}
               </span>
-              <span className="hidden sm:inline-flex items-center rounded-md border border-indigo-400/30 bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-indigo-300">
+              <span className="hidden sm:inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-300">
                 Gestão de RH
               </span>
               <h1 className="sr-only">
@@ -504,10 +506,10 @@ export function PainelRHClient({
               </h1>
             </div>
 
-            {allowedTabs.length > 0 && (
+            {(allowedTabs.length > 0 || canAtivacaoAcesso) && (
               <nav
                 aria-label="Abas de Recursos Humanos"
-                className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.04] p-1 shadow-2xs"
               >
                 {(
                   [
@@ -526,14 +528,22 @@ export function PainelRHClient({
                         aria-current={isActive ? "page" : undefined}
                         className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                           isActive
-                            ? "bg-cyan-500/20 text-cyan-200 border border-cyan-500/40"
-                            : "text-slate-400 hover:text-white border border-transparent"
+                            ? "bg-cyan-50 text-cyan-800 border border-cyan-300 dark:bg-cyan-500/20 dark:text-cyan-200 dark:border-cyan-500/40"
+                            : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white border border-transparent"
                         }`}
                       >
                         {tab.label}
                       </Link>
                     );
                   })}
+                {canAtivacaoAcesso && (
+                  <Link
+                    href="/sistema/pessoas/ativacao-acesso"
+                    className="rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 dark:text-slate-400 dark:hover:text-indigo-200 dark:hover:bg-indigo-500/15 border border-transparent"
+                  >
+                    Ativação de Acesso
+                  </Link>
+                )}
               </nav>
             )}
           </div>
@@ -541,10 +551,10 @@ export function PainelRHClient({
           {canMeuEspaco && (
             <Link
               href="/pessoas"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:text-slate-200 transition-colors whitespace-nowrap shadow-2xs"
             >
               <span>Meu Espaço</span>
-              <ArrowRight className="h-3.5 w-3.5 text-cyan-400" />
+              <ArrowRight className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
             </Link>
           )}
         </div>
@@ -566,33 +576,33 @@ export function PainelRHClient({
               onClick={handleToggleFiltroVigentes}
               aria-pressed={filtroVigentesAtivo}
               aria-label="Filtrar tabela por comunicados publicados no mural"
-              className={`w-full text-left rounded-[24px] border bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4 cursor-pointer group transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
+              className={`w-full text-left rounded-[24px] border bg-white dark:bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4 cursor-pointer group transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
                 filtroVigentesAtivo
-                  ? "border-cyan-400/60 ring-1 ring-cyan-400/30 bg-[#0F1A30]/95"
-                  : "border-white/15 hover:border-cyan-400/50 hover:bg-[#10182E]/95"
+                  ? "border-cyan-500 ring-1 ring-cyan-400/40 bg-cyan-50/40 dark:border-cyan-400/60 dark:ring-cyan-400/30 dark:bg-[#0F1A30]/95"
+                  : "border-slate-200/90 hover:border-cyan-400/70 hover:bg-slate-50/60 dark:border-white/15 dark:hover:border-cyan-400/50 dark:hover:bg-[#10182E]/95"
               }`}
             >
               <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                     Comunicados Vigentes
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase border ${
                       filtroVigentesAtivo
-                        ? "bg-cyan-500/25 text-cyan-200 border-cyan-400/45"
-                        : "bg-cyan-500/15 text-cyan-300 border-cyan-500/25"
+                        ? "bg-cyan-100 text-cyan-900 border-cyan-400 dark:bg-cyan-500/25 dark:text-cyan-200 dark:border-cyan-400/45"
+                        : "bg-cyan-50 text-cyan-800 border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/25"
                     }`}
                   >
                     {filtroVigentesAtivo ? "FILTRO ATIVO" : "MURAL OFICIAL"}
                   </span>
                 </div>
-                <div className="text-2xl font-black text-white leading-tight">
+                <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight">
                   {`${comunicadosPublicados.length} ${
                     comunicadosPublicados.length === 1 ? "comunicado ativo" : "comunicados ativos"
                   }`}
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   {comunicadosPublicados.length > 0
                     ? `Publicados no mural • ${totalVisualizacoes} ${
                         totalVisualizacoes === 1 ? "visualização" : "visualizações"
@@ -603,13 +613,15 @@ export function PainelRHClient({
                       }`
                     : "Nenhum comunicado publicado no momento"}
                 </p>
-                <div className="pt-1 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-sky-400 transition-all duration-300"
-                    style={{ width: `${percentPublicadosAtivos}%` }}
-                  />
+                <div className="pt-1">
+                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-cyan-600 to-sky-500 dark:from-cyan-500 dark:to-sky-400 transition-all duration-300"
+                      style={{ width: `${percentPublicadosAtivos}%` }}
+                    />
+                  </div>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold mt-1 text-cyan-300/90 group-hover:text-cyan-200 transition-colors">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold mt-1 text-cyan-700 group-hover:text-cyan-900 dark:text-cyan-300/90 dark:group-hover:text-cyan-200 transition-colors">
                   <span>
                     {filtroVigentesAtivo
                       ? "Mostrando apenas publicados • Clique para ver todos"
@@ -618,7 +630,7 @@ export function PainelRHClient({
                   <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </span>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0 shadow-inner transition-transform group-hover:scale-105">
+              <div className="w-12 h-12 rounded-2xl bg-cyan-50 border border-cyan-200 text-cyan-700 dark:bg-cyan-500/15 dark:border-cyan-500/30 dark:text-cyan-400 flex items-center justify-center shrink-0 shadow-inner transition-transform group-hover:scale-105">
                 <FileText className="w-6 h-6" />
               </div>
             </button>
@@ -628,32 +640,36 @@ export function PainelRHClient({
               type="button"
               onClick={() => setConfirmadosModalOpen(true)}
               aria-label="Visualizar adesão e colaboradores que confirmaram ciência"
-              className="w-full text-left rounded-[24px] border border-white/15 bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4 cursor-pointer group transition-all duration-200 hover:border-emerald-400/50 hover:bg-[#10182E]/95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+              className="w-full text-left rounded-[24px] border border-slate-200/90 bg-white dark:border-white/15 dark:bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4 cursor-pointer group transition-all duration-200 hover:border-emerald-400/70 hover:bg-slate-50/60 dark:hover:border-emerald-400/50 dark:hover:bg-[#10182E]/95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
             >
               <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                     Taxa Geral de Ciência
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25">
                     ADESÃO
                   </span>
                 </div>
-                <div className="text-2xl font-black text-white leading-tight">
+                <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight">
                   {`${taxaGeral}% confirmada`}
                 </div>
-                <p className="text-xs text-emerald-400/90 font-medium">
+                <p className="text-xs text-emerald-700 dark:text-emerald-400/90 font-medium">
                   {`${totalCiencias} de ${totalEsperado} ${
                     totalEsperado === 1 ? "ciência confirmada" : "ciências confirmadas"
                   }`}
                 </p>
-                <div className="pt-1 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-300"
-                    style={{ width: `${taxaGeral}%` }}
-                  />
+                <div className="pt-1">
+                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-r from-emerald-600 to-cyan-500 dark:from-emerald-500 dark:to-cyan-400 transition-all duration-300 ${
+                        taxaGeral > 0 ? "min-w-[6px]" : ""
+                      }`}
+                      style={{ width: `${taxaGeral}%` }}
+                    />
+                  </div>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold mt-1 text-emerald-300/90 group-hover:text-emerald-200 transition-colors">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold mt-1 text-emerald-700 group-hover:text-emerald-900 dark:text-emerald-300/90 dark:group-hover:text-emerald-200 transition-colors">
                   <span>
                     {totalCiencias > 0
                       ? "Ver colaboradores que confirmaram"
@@ -662,7 +678,7 @@ export function PainelRHClient({
                   <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </span>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0 shadow-inner transition-transform group-hover:scale-105">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-inner transition-transform group-hover:scale-105">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
             </button>
@@ -672,56 +688,60 @@ export function PainelRHClient({
               type="button"
               onClick={() => setPendentesModalOpen(true)}
               aria-label="Visualizar colaboradores com ciências pendentes"
-              className={`w-full text-left rounded-[24px] border border-white/15 bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4 cursor-pointer group transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 ${
+              className={`w-full text-left rounded-[24px] border border-slate-200/90 bg-white dark:border-white/15 dark:bg-[#0B1020]/90 p-5 backdrop-blur-xl shadow-sm flex items-center justify-between gap-4 cursor-pointer group transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 ${
                 pendentesCriticos > 0
-                  ? "hover:border-amber-400/50 hover:bg-[#10182E]/95"
-                  : "hover:border-indigo-400/40 hover:bg-[#10182E]/95"
+                  ? "hover:border-amber-400/70 hover:bg-slate-50/60 dark:hover:border-amber-400/50 dark:hover:bg-[#10182E]/95"
+                  : "hover:border-indigo-400/70 hover:bg-slate-50/60 dark:hover:border-indigo-400/40 dark:hover:bg-[#10182E]/95"
               }`}
             >
               <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                     Ciências Pendentes
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase border ${
                       pendentesCriticos > 0
-                        ? "bg-amber-500/15 text-amber-300 border-amber-500/25"
-                        : "bg-indigo-500/15 text-indigo-300 border-indigo-500/25"
+                        ? "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/25"
+                        : "bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/25"
                     }`}
                   >
                     {pendentesCriticos > 0 ? "ATENÇÃO" : "EM DIA"}
                   </span>
                 </div>
-                <div className="text-2xl font-black text-white leading-tight">
+                <div className="text-2xl font-black text-slate-900 dark:text-white leading-tight">
                   {`${pendentesCriticos} ${
                     pendentesCriticos === 1 ? "pendente" : "pendentes"
                   }`}
                 </div>
                 <p
                   className={`text-xs ${
-                    pendentesCriticos > 0 ? "text-amber-400/90 font-medium" : "text-slate-400"
+                    pendentesCriticos > 0
+                      ? "text-amber-800 dark:text-amber-400/90 font-medium"
+                      : "text-slate-600 dark:text-slate-400"
                   }`}
                 >
                   {pendentesCriticos > 0
                     ? "Aguardando leitura e confirmação no mural"
                     : "Todos os destinatários confirmaram ciência"}
                 </p>
-                <div className="pt-1 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      pendentesCriticos > 0
-                        ? "bg-gradient-to-r from-amber-500 to-orange-400"
-                        : "bg-indigo-400"
-                    }`}
-                    style={{ width: `${pendentesCriticos > 0 ? percentPendentes : 100}%` }}
-                  />
+                <div className="pt-1">
+                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        pendentesCriticos > 0
+                          ? "bg-gradient-to-r from-amber-500 to-orange-500 dark:from-amber-500 dark:to-orange-400"
+                          : "bg-indigo-500 dark:bg-indigo-400"
+                      }`}
+                      style={{ width: `${pendentesCriticos > 0 ? percentPendentes : 100}%` }}
+                    />
+                  </div>
                 </div>
                 <span
                   className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-1 transition-colors ${
                     pendentesCriticos > 0
-                      ? "text-amber-300/90 group-hover:text-amber-200"
-                      : "text-indigo-300/90 group-hover:text-indigo-200"
+                      ? "text-amber-800 group-hover:text-amber-950 dark:text-amber-300/90 dark:group-hover:text-amber-200"
+                      : "text-indigo-700 group-hover:text-indigo-900 dark:text-indigo-300/90 dark:group-hover:text-indigo-200"
                   }`}
                 >
                   <span>
@@ -733,8 +753,8 @@ export function PainelRHClient({
               <div
                 className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-inner transition-transform group-hover:scale-105 ${
                   pendentesCriticos > 0
-                    ? "bg-amber-500/15 border-amber-500/30 text-amber-400"
-                    : "bg-indigo-500/15 border-indigo-500/30 text-indigo-400"
+                    ? "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-400"
+                    : "bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-500/15 dark:border-indigo-500/30 dark:text-indigo-400"
                 }`}
               >
                 {pendentesCriticos > 0 ? (
@@ -924,19 +944,19 @@ export function PainelRHClient({
         {currentTab === "comunicados" && (
           <div
             ref={comunicadosTableRef}
-            className="scroll-mt-6 rounded-[24px] border border-white/15 bg-[#0B1020]/90 backdrop-blur-xl shadow-sm overflow-hidden"
+            className="scroll-mt-6 rounded-[24px] border border-slate-200/90 bg-white dark:border-white/15 dark:bg-[#0B1020]/90 backdrop-blur-xl shadow-sm overflow-hidden"
           >
             {/* Cabeçalho Padronizado FIORIX */}
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between px-6 py-5 gap-4 border-b border-white/10 bg-[#0B1020]/80">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between px-6 py-5 gap-4 border-b border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-[#0B1020]/80">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-700 dark:bg-cyan-500/15 dark:border-cyan-500/30 dark:text-cyan-400 flex items-center justify-center shrink-0">
                   <FileText className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
                     Gestão de Comunicados Internos
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                     Monitore publicações, visualizações e ciências nominais por colaborador (Prov. 213/2026)
                   </p>
                 </div>
@@ -950,7 +970,7 @@ export function PainelRHClient({
                     value={searchComunicados}
                     onChange={(e) => setSearchComunicados(e.target.value)}
                     placeholder="Buscar comunicado..."
-                    className="bg-[#080D1A] border border-white/15 pl-9 text-xs h-9 rounded-xl text-white placeholder:text-slate-500 focus:border-cyan-500/50"
+                    className="bg-white border border-slate-300 pl-9 text-xs h-9 rounded-xl text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 dark:bg-[#080D1A] dark:border-white/15 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-cyan-500/50"
                   />
                 </div>
 
@@ -958,12 +978,12 @@ export function PainelRHClient({
                 <select
                   value={filterStatusComunicados}
                   onChange={(e) => setFilterStatusComunicados(e.target.value)}
-                  className="h-9 bg-[#080D1A] border border-white/15 text-white text-xs rounded-xl px-3.5 outline-none font-semibold focus:border-cyan-500/50 cursor-pointer"
+                  className="h-9 bg-white border border-slate-300 text-slate-900 text-xs rounded-xl px-3.5 outline-none font-semibold focus:border-cyan-500 cursor-pointer dark:bg-[#080D1A] dark:border-white/15 dark:text-white dark:focus:border-cyan-500/50"
                 >
-                  <option value="TODOS" className="bg-[#0B1020] text-white">Todos os status</option>
-                  <option value="PUBLICADO" className="bg-[#0B1020] text-white">Publicado</option>
-                  <option value="ARQUIVADO" className="bg-[#0B1020] text-white">Arquivado</option>
-                  <option value="EXCLUIDO" className="bg-[#0B1020] text-white">Excluído</option>
+                  <option value="TODOS" className="bg-white text-slate-900 dark:bg-[#0B1020] dark:text-white">Todos os status</option>
+                  <option value="PUBLICADO" className="bg-white text-slate-900 dark:bg-[#0B1020] dark:text-white">Publicado</option>
+                  <option value="ARQUIVADO" className="bg-white text-slate-900 dark:bg-[#0B1020] dark:text-white">Arquivado</option>
+                  <option value="EXCLUIDO" className="bg-white text-slate-900 dark:bg-[#0B1020] dark:text-white">Excluído</option>
                 </select>
 
                 {filtroComunicadosAtivo && (
@@ -973,7 +993,7 @@ export function PainelRHClient({
                       setFilterStatusComunicados("TODOS");
                       setSearchComunicados("");
                     }}
-                    className="h-9 px-3 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                    className="h-9 px-3 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-white/15 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white transition cursor-pointer"
                   >
                     Limpar filtro
                   </button>
@@ -990,9 +1010,9 @@ export function PainelRHClient({
             </div>
 
             <div className="p-6">
-              <div className="border border-white/10 rounded-2xl overflow-x-auto bg-[#080D1A]">
+              <div className="border border-slate-200 rounded-2xl overflow-x-auto bg-white dark:border-white/10 dark:bg-[#080D1A]">
                 <table className="w-full text-left text-xs min-w-[950px]">
-                  <thead className="bg-[#0E1528] text-slate-400 uppercase font-mono text-[11px] tracking-wider border-b border-white/10">
+                  <thead className="bg-slate-50 text-slate-600 uppercase font-mono text-[11px] tracking-wider border-b border-slate-200 dark:bg-[#0E1528] dark:text-slate-400 dark:border-white/10">
                     <tr>
                       <th className="px-5 py-3.5 font-bold">Título</th>
                       <th className="px-5 py-3.5 font-bold">Data</th>
@@ -1003,12 +1023,12 @@ export function PainelRHClient({
                       <th className="px-5 py-3.5 font-bold text-right">Ações</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/8 text-slate-200">
+                  <tbody className="divide-y divide-slate-200/80 text-slate-800 dark:divide-white/8 dark:text-slate-200">
                     {filteredComunicados.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
-                          <FileText className="w-8 h-8 mx-auto text-slate-600 mb-2" />
-                          <p className="font-semibold text-sm text-slate-300">Nenhum comunicado encontrado</p>
+                        <td colSpan={7} className="px-5 py-12 text-center text-slate-500 dark:text-slate-400">
+                          <FileText className="w-8 h-8 mx-auto text-slate-400 dark:text-slate-600 mb-2" />
+                          <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">Nenhum comunicado encontrado</p>
                           <p className="text-xs text-slate-500 mt-0.5">
                             Clique em &quot;+ Criar Novo Comunicado&quot; para publicar o primeiro comunicado oficial.
                           </p>
@@ -1023,8 +1043,8 @@ export function PainelRHClient({
                         return (
                           <tr
                             key={item.id}
-                            className={`hover:bg-white/[0.03] transition-colors ${
-                              isExcluido ? "opacity-60 bg-rose-950/10" : ""
+                            className={`hover:bg-slate-50/90 dark:hover:bg-white/[0.03] transition-colors ${
+                              isExcluido ? "opacity-60 bg-rose-50/60 dark:bg-rose-950/10" : ""
                             }`}
                           >
                             <td className="px-5 py-4">
@@ -1033,9 +1053,9 @@ export function PainelRHClient({
                                   type="button"
                                   onClick={() => setViewComunicadoModal(item)}
                                   title="Clique para visualizar este comunicado"
-                                  className="inline-flex items-center gap-2 text-left text-sm font-bold text-white hover:text-cyan-400 transition-colors cursor-pointer group/comtitle"
+                                  className="inline-flex items-center gap-2 text-left text-sm font-bold text-slate-900 hover:text-cyan-700 dark:text-white dark:hover:text-cyan-400 transition-colors cursor-pointer group/comtitle"
                                 >
-                                  <FileText className="w-4 h-4 text-cyan-400 shrink-0 transition-colors" />
+                                  <FileText className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0 transition-colors" />
                                   <span className="group-hover/comtitle:underline">{item.titulo}</span>
                                 </button>
                                 {item.anexos && item.anexos.length > 0 && (
@@ -1044,56 +1064,61 @@ export function PainelRHClient({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     title={`Abrir PDF Oficial: ${item.anexos[0].nomeOriginal}`}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-[10px] font-mono font-bold text-rose-300 hover:bg-rose-500/25 transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-mono font-bold text-rose-700 hover:bg-rose-100 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/25 transition-colors cursor-pointer"
                                   >
-                                    <FileText className="w-3 h-3 text-rose-400" />
+                                    <FileText className="w-3 h-3 text-rose-600 dark:text-rose-400" />
                                     <span>PDF Anexo</span>
                                   </a>
                                 )}
                               </div>
-                              <div className="text-[11px] font-normal text-slate-400 mt-1 ml-6">
+                              <div className="text-[11px] font-normal text-slate-600 dark:text-slate-400 mt-1 ml-6">
                                 {item.ultimaAlteracaoPor ? (
-                                  <span className="text-amber-300/85">
+                                  <span className="text-amber-800 dark:text-amber-300/85">
                                     Editado por <strong>{item.ultimaAlteracaoPor}</strong> em {item.dataUltimaAlteracao}
                                   </span>
                                 ) : (
                                   <span>
-                                    Publicado por <strong className="text-slate-300">{item.autor}</strong> em {item.data}
+                                    Publicado por <strong className="text-slate-800 dark:text-slate-300">{item.autor}</strong> em {item.data}
                                   </span>
                                 )}
                               </div>
                             </td>
-                            <td className="px-5 py-4 font-mono text-xs text-slate-400">{item.data}</td>
-                            <td className="px-5 py-4 text-xs font-medium text-slate-300">{item.autor}</td>
-                            <td className="px-5 py-4 text-xs text-slate-400">{item.destinatarios}</td>
+                            <td className="px-5 py-4 font-mono text-xs text-slate-600 dark:text-slate-400">{item.data}</td>
+                            <td className="px-5 py-4 text-xs font-medium text-slate-700 dark:text-slate-300">{item.autor}</td>
+                            <td className="px-5 py-4 text-xs text-slate-600 dark:text-slate-400">{item.destinatarios}</td>
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-2">
-                                <span className="font-mono text-cyan-400 font-bold text-xs">
+                                <span className="font-mono text-cyan-700 dark:text-cyan-400 font-bold text-xs">
                                   {item.ciencias}/{item.total}
                                 </span>
-                                <span className="text-[11px] text-slate-400">({percent}%)</span>
+                                <span className="text-[11px] text-slate-600 dark:text-slate-400">({percent}%)</span>
                               </div>
-                              <div className="w-28 bg-slate-800 h-1.5 rounded-full mt-1.5 overflow-hidden">
-                                <div className="bg-cyan-400 h-full" style={{ width: `${percent}%` }} />
+                              <div className="w-28 bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full mt-1.5 overflow-hidden">
+                                <div
+                                  className={`bg-cyan-600 dark:bg-cyan-400 h-full rounded-full ${
+                                    percent > 0 ? "min-w-[4px]" : ""
+                                  }`}
+                                  style={{ width: `${percent}%` }}
+                                />
                               </div>
                             </td>
                             <td className="px-5 py-4">
                               <span
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
                                   item.status === "PUBLICADO"
-                                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                    ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30"
                                     : item.status === "EXCLUIDO"
-                                    ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
-                                    : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                                    ? "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40"
+                                    : "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
                                 }`}
                               >
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full ${
                                     item.status === "PUBLICADO"
-                                      ? "bg-emerald-400"
+                                      ? "bg-emerald-600 dark:bg-emerald-400"
                                       : item.status === "EXCLUIDO"
-                                      ? "bg-rose-400"
-                                      : "bg-amber-400"
+                                      ? "bg-rose-600 dark:bg-rose-400"
+                                      : "bg-amber-600 dark:bg-amber-400"
                                   }`}
                                 />
                                 {item.status === "PUBLICADO"
@@ -1108,14 +1133,14 @@ export function PainelRHClient({
                                 <button
                                   onClick={() => setViewComunicadoModal(item)}
                                   title="Visualizar Comunicado"
-                                  className="p-1.5 text-slate-400 hover:text-cyan-400 hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-slate-500 hover:text-cyan-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-cyan-400 dark:hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
                                 >
                                   <Eye className="w-4 h-4" />
                                 </button>
                                 <button
                                   onClick={() => setEditComunicadoModal(item)}
                                   title="Editar Comunicado"
-                                  className="p-1.5 text-slate-400 hover:text-indigo-400 hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-indigo-400 dark:hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
                                 >
                                   <Pencil className="w-4 h-4" />
                                 </button>
@@ -1123,7 +1148,7 @@ export function PainelRHClient({
                                   type="button"
                                   onClick={() => setAuditComunicado(item)}
                                   title={`Trilha de Auditoria e Ciências (${item.ciencias}/${item.total})`}
-                                  className="p-1.5 text-slate-400 hover:text-emerald-400 hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-emerald-400 dark:hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
                                 >
                                   <ScrollText className="w-4 h-4" />
                                 </button>
@@ -1133,7 +1158,7 @@ export function PainelRHClient({
                                     setDeleteComunicadoModal(true);
                                   }}
                                   title="Excluir e Arquivar"
-                                  className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-slate-500 hover:text-rose-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-rose-400 dark:hover:bg-white/8 rounded-lg transition-colors cursor-pointer"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>

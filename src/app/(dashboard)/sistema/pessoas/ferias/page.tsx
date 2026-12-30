@@ -9,7 +9,7 @@ export const metadata = {
 };
 
 export default async function RHFeriasPage() {
-  const { userRole, userName, initialStats, allowedTabs, canMeuEspaco } =
+  const { userRole, userName, initialStats, allowedTabs, canAtivacaoAcesso, canMeuEspaco } =
     await loadPainelRHData({ skipComunicados: true });
 
   return (
@@ -21,6 +21,7 @@ export default async function RHFeriasPage() {
         initialComunicados={[]}
         initialStats={initialStats}
         allowedTabs={allowedTabs}
+        canAtivacaoAcesso={canAtivacaoAcesso}
         canMeuEspaco={canMeuEspaco}
       />
     </Suspense>

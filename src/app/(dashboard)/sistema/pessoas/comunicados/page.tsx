@@ -15,6 +15,7 @@ export default async function RHComunicadosPage() {
     initialComunicados,
     initialStats,
     allowedTabs,
+    canAtivacaoAcesso,
     canMeuEspaco,
   } = await loadPainelRHData();
 
@@ -27,6 +28,7 @@ export default async function RHComunicadosPage() {
         initialComunicados={initialComunicados}
         initialStats={initialStats}
         allowedTabs={allowedTabs}
+        canAtivacaoAcesso={canAtivacaoAcesso}
         canMeuEspaco={canMeuEspaco}
       />
     </Suspense>
