@@ -96,9 +96,13 @@ describe('Fase 4 — Integridade e Anti-Regressão do Inventário de Acesso (Cam
     expect(publicAuthKeys).toEqual([
       'app/actions/auth.ts',
       'app/api/auth/[...nextauth]/route.ts',
+      'app/api/auth/ativar-acesso/route.ts',
       'app/api/auth/callback/google/route.ts',
+      'app/api/auth/confirmar-email/route.ts',
       'app/api/auth/google/route.ts',
       'app/api/v1/connector/install.ps1/route.ts',
+      'app/ativar-acesso/page.tsx',
+      'app/confirmar-email/page.tsx',
       'app/login/page.tsx',
       'app/verifica/[hash]/page.tsx',
     ]);

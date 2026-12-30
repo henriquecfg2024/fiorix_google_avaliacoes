@@ -1,0 +1,382 @@
+/**
+ * Motor puro de domínio, RBAC e validações para Ativação de Acesso dos Colaboradores
+ * e Correção / Troca de E-mail (browser + server safe, sem Prisma nem `node:*`).
+ */
+
+export const PAPEIS_OPERADOR_ATIVACAO: ReadonlySet<string> = new Set([
+  'RH',
+  'ADMIN',
+  'MASTER',
+]);
+
+export const PAPEIS_APROVADOR_TROCA_EMAIL: ReadonlySet<string> = new Set([
+  'ADMIN',
+  'MASTER',
+]);
+
+export const PAPEIS_PERMITIDOS_ALVO_RH: ReadonlySet<string> = new Set([
+  'COLABORADOR',
+  'USER',
+  'VISITANTE',
+]);
+
+export const PAPEIS_PROTEGIDOS_CONTRA_RH: ReadonlySet<string> = new Set([
+  'MASTER',
+  'ADMIN',
+  'SUBSTITUTO',
+  'FINANCEIRO',
+  'RH',
+]);
+
+export const MASTER_PROTECTED_EMAIL = 'admin@fiorix.com.br';
+
+export const INVITE_TTL_HOURS = 24;
+export const EMAIL_CHANGE_TTL_HOURS = 24;
+export const MIN_RESEND_COOLDOWN_SECONDS = 60;
+export const MAX_DAILY_INVITES_PER_USER = 5;
+export const MIN_MOTIVO_TROCA_ATIVA_LENGTH = 10;
+
+export type EstadoAtivacaoConta = 'PENDENTE_ATIVACAO' | 'ATIVADA' | 'INATIVA';
+
+export type ModoGestaoEmail =
+  | 'CORRECAO_DIRETA_PENDENTE'
+  | 'SOLICITACAO_DUPLA_ALCADA'
+  | 'APROVACAO_DIRETA_ADMIN_CONTA_ATIVA';
+
+export type InviteStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
+
+export type EmailChangeStatus =
+  | 'PENDING_APPROVAL'
+  | 'APPROVED_AWAITING_CONFIRMATION'
+  | 'CONFIRMED'
+  | 'REJECTED'
+  | 'REVOKED'
+  | 'EXPIRED';
+
+const EMAIL_RFC_REGEX =
+  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+
+export function normalizarEmailSeguro(raw: string | null | undefined): string {
+  return String(raw ?? '').trim().toLowerCase();
+}
+
+export function validarFormatoEmail(raw: string | null | undefined): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const normalized = normalizarEmailSeguro(raw);
+  if (!normalized) {
+    return { valid: false, normalized, error: 'Informe um endereço de e-mail.' };
+  }
+  if (normalized.length > 254) {
+    return { valid: false, normalized, error: 'O endereço de e-mail excede o limite máximo permitido.' };
+  }
+  if (/\s/.test(normalized)) {
+    return { valid: false, normalized, error: 'O endereço de e-mail não pode conter espaços.' };
+  }
+  const atIndex = normalized.indexOf('@');
+  if (atIndex <= 0 || atIndex !== normalized.lastIndexOf('@')) {
+    return { valid: false, normalized, error: 'Formato de e-mail inválido.' };
+  }
+  const localPart = normalized.slice(0, atIndex);
+  const domainPart = normalized.slice(atIndex + 1);
+  if (
+    localPart.length > 64 ||
+    localPart.startsWith('.') ||
+    localPart.endsWith('.') ||
+    localPart.includes('..') ||
+    domainPart.includes('..') ||
+    !EMAIL_RFC_REGEX.test(normalized)
+  ) {
+    return { valid: false, normalized, error: 'Formato de e-mail inválido.' };
+  }
+  const tld = domainPart.split('.').pop() || '';
+  if (tld.length < 2) {
+    return { valid: false, normalized, error: 'Domínio de e-mail inválido.' };
+  }
+  return { valid: true, normalized };
+}
+
+export function validarSenhaAtivacao(senha: string | null | undefined): {
+  valid: boolean;
+  error?: string;
+} {
+  const value = String(senha ?? '');
+  if (value.length < 8) {
+    return { valid: false, error: 'A senha deve ter no mínimo 8 caracteres.' };
+  }
+  if (value.length > 128) {
+    return { valid: false, error: 'A senha excede o limite máximo permitido.' };
+  }
+  if (!/[A-Za-z]/.test(value) || !/[0-9]/.test(value)) {
+    return {
+      valid: false,
+      error: 'A senha deve conter pelo menos uma letra e um número.',
+    };
+  }
+  return { valid: true };
+}
+
+export function classificarEstadoAtivacaoConta(params: {
+  statusUsuario?: string | null;
+  possuiConviteAceito?: boolean;
+}): EstadoAtivacaoConta {
+  const st = String(params.statusUsuario ?? 'ativo').trim().toLowerCase();
+  if (st === 'inativo') return 'INATIVA';
+  if (st === 'pendente_ativacao' && !params.possuiConviteAceito) {
+    return 'PENDENTE_ATIVACAO';
+  }
+  return 'ATIVADA';
+}
+
+export function avaliarPermissaoGestaoEmailColaborador(params: {
+  actorId: string;
+  actorRole: string;
+  actorTenantId: string;
+  targetId: string;
+  targetRole: string;
+  targetEmail: string;
+  targetTenantId: string;
+  estadoConta: EstadoAtivacaoConta;
+}): {
+  permitido: boolean;
+  modo: ModoGestaoEmail | null;
+  contaProtegida: boolean;
+  motivoBloqueio: string | null;
+} {
+  const actorRole = String(params.actorRole ?? '').trim().toUpperCase();
+  const targetRole = String(params.targetRole ?? '').trim().toUpperCase();
+  const targetEmail = normalizarEmailSeguro(params.targetEmail);
+
+  if (!PAPEIS_OPERADOR_ATIVACAO.has(actorRole)) {
+    return {
+      permitido: false,
+      modo: null,
+      contaProtegida: false,
+      motivoBloqueio: 'Perfil sem permissão para gerenciar ativação ou e-mail de colaboradores.',
+    };
+  }
+
+  if (
+    !params.actorTenantId ||
+    !params.targetTenantId ||
+    params.actorTenantId !== params.targetTenantId
+  ) {
+    return {
+      permitido: false,
+      modo: null,
+      contaProtegida: true,
+      motivoBloqueio: 'Operação não permitida entre serventias diferentes.',
+    };
+  }
+
+  if (targetRole === 'MASTER' || targetEmail === MASTER_PROTECTED_EMAIL) {
+    return {
+      permitido: false,
+      modo: null,
+      contaProtegida: true,
+      motivoBloqueio: 'Conta MASTER protegida — não pode ser alterada.',
+    };
+  }
+
+  if (params.actorId && params.targetId && params.actorId === params.targetId) {
+    return {
+      permitido: false,
+      modo: null,
+      contaProtegida: true,
+      motivoBloqueio: 'Não é permitido alterar o próprio e-mail por esta tela.',
+    };
+  }
+
+  if (actorRole === 'RH' && !PAPEIS_PERMITIDOS_ALVO_RH.has(targetRole)) {
+    return {
+      permitido: false,
+      modo: null,
+      contaProtegida: true,
+      motivoBloqueio:
+        'Contas administrativas, de substituição, financeiro ou RH são protegidas e só podem ser alteradas pela administração.',
+    };
+  }
+
+  if (actorRole === 'ADMIN' && targetRole === 'ADMIN') {
+    return {
+      permitido: false,
+      modo: null,
+      contaProtegida: true,
+      motivoBloqueio: 'Apenas o MASTER da plataforma pode alterar outra conta ADMIN.',
+    };
+  }
+
+  if (params.estadoConta === 'INATIVA') {
+    return {
+      permitido: false,
+      modo: null,
+      contaProtegida: false,
+      motivoBloqueio: 'Conta inativa. Reative o colaborador antes de alterar o e-mail.',
+    };
+  }
+
+  if (params.estadoConta === 'PENDENTE_ATIVACAO') {
+    return {
+      permitido: true,
+      modo: 'CORRECAO_DIRETA_PENDENTE',
+      contaProtegida: false,
+      motivoBloqueio: null,
+    };
+  }
+
+  if (actorRole === 'RH') {
+    return {
+      permitido: true,
+      modo: 'SOLICITACAO_DUPLA_ALCADA',
+      contaProtegida: false,
+      motivoBloqueio: null,
+    };
+  }
+
+  return {
+    permitido: true,
+    modo: 'APROVACAO_DIRETA_ADMIN_CONTA_ATIVA',
+    contaProtegida: false,
+    motivoBloqueio: null,
+  };
+}
+
+export function avaliarPermissaoAprovarTrocaEmail(params: {
+  approverId: string;
+  approverRole: string;
+  approverTenantId: string;
+  requesterId: string;
+  targetRole: string;
+  targetEmail: string;
+  targetTenantId: string;
+}): {
+  permitido: boolean;
+  motivoBloqueio: string | null;
+} {
+  const approverRole = String(params.approverRole ?? '').trim().toUpperCase();
+  const targetRole = String(params.targetRole ?? '').trim().toUpperCase();
+  const targetEmail = normalizarEmailSeguro(params.targetEmail);
+
+  if (!PAPEIS_APROVADOR_TROCA_EMAIL.has(approverRole)) {
+    return {
+      permitido: false,
+      motivoBloqueio: 'Apenas ADMIN ou MASTER podem aprovar trocas de e-mail em contas ativadas.',
+    };
+  }
+
+  if (
+    !params.approverTenantId ||
+    !params.targetTenantId ||
+    params.approverTenantId !== params.targetTenantId
+  ) {
+    return {
+      permitido: false,
+      motivoBloqueio: 'Aprovação não permitida entre serventias diferentes.',
+    };
+  }
+
+  if (targetRole === 'MASTER' || targetEmail === MASTER_PROTECTED_EMAIL) {
+    return {
+      permitido: false,
+      motivoBloqueio: 'Conta MASTER protegida — não pode ser alterada.',
+    };
+  }
+
+  if (approverRole === 'ADMIN' && targetRole === 'ADMIN') {
+    return {
+      permitido: false,
+      motivoBloqueio: 'Apenas o MASTER da plataforma pode aprovar alterações em contas ADMIN.',
+    };
+  }
+
+  if (params.approverId && params.requesterId && params.approverId === params.requesterId) {
+    return {
+      permitido: false,
+      motivoBloqueio: 'Segregação de função: o aprovador deve ser diferente do solicitante.',
+    };
+  }
+
+  return {
+    permitido: true,
+    motivoBloqueio: null,
+  };
+}
+
+export function normalizarDigitosCpf(raw: string | null | undefined): string {
+  return String(raw ?? '').replace(/\D+/g, '');
+}
+
+export function compararCpfCadastrado(
+  cpfInformado: string | null | undefined,
+  cpfCadastrado: string | null | undefined,
+): boolean {
+  const cad = normalizarDigitosCpf(cpfCadastrado);
+  if (cad.length !== 11) return true;
+  const inf = normalizarDigitosCpf(cpfInformado);
+  if (inf.length !== 11) return false;
+  return inf === cad;
+}
+
+export function mascararCpfSeguro(cpf: string | null | undefined): string | null {
+  const d = normalizarDigitosCpf(cpf);
+  if (d.length !== 11) return null;
+  return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
+}
+
+export function mascararEmailSeguro(email: string | null | undefined): string {
+  const normalized = normalizarEmailSeguro(email);
+  const atIndex = normalized.indexOf('@');
+  if (atIndex <= 0) return '***';
+  const local = normalized.slice(0, atIndex);
+  const domain = normalized.slice(atIndex + 1);
+  if (local.length <= 2) {
+    return `${local.charAt(0)}***@${domain}`;
+  }
+  return `${local.slice(0, 2)}***${local.slice(-1)}@${domain}`;
+}
+
+export function avaliarRateLimitReenvio(params: {
+  ultimoEnvioEm: Date | string | null | undefined;
+  enviosUltimas24h: number;
+  agoraMs?: number;
+}): {
+  permitido: boolean;
+  aguardarSegundos: number;
+  motivo: string | null;
+} {
+  const agora = params.agoraMs ?? Date.now();
+
+  if (params.enviosUltimas24h >= MAX_DAILY_INVITES_PER_USER) {
+    return {
+      permitido: false,
+      aguardarSegundos: 0,
+      motivo: `Limite diário atingido (${MAX_DAILY_INVITES_PER_USER} convites nas últimas 24 horas). Tente novamente mais tarde.`,
+    };
+  }
+
+  if (params.ultimoEnvioEm) {
+    const lastMs =
+      params.ultimoEnvioEm instanceof Date
+        ? params.ultimoEnvioEm.getTime()
+        : Date.parse(String(params.ultimoEnvioEm));
+    if (Number.isFinite(lastMs)) {
+      const decorridoSeg = Math.floor((agora - lastMs) / 1000);
+      if (decorridoSeg >= 0 && decorridoSeg < MIN_RESEND_COOLDOWN_SECONDS) {
+        const aguardarSegundos = MIN_RESEND_COOLDOWN_SECONDS - decorridoSeg;
+        return {
+          permitido: false,
+          aguardarSegundos,
+          motivo: `Aguarde ${aguardarSegundos}s antes de enviar um novo convite para este colaborador.`,
+        };
+      }
+    }
+  }
+
+  return {
+    permitido: true,
+    aguardarSegundos: 0,
+    motivo: null,
+  };
+}

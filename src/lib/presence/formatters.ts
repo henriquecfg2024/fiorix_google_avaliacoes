@@ -48,6 +48,7 @@ const EXACT_OR_PREFIX_LABELS: Array<[string, string]> = [
   ['/sistema/briefing-matinal', 'Briefing Matinal'],
   ['/sistema/operacoes', 'Central de Operações'],
   ['/sistema/performance-srvsql', 'Performance SRVSQL'],
+  ['/sistema/pessoas/ativacao-acesso', 'Ativação de Acesso'],
   ['/sistema/pessoas', 'Pessoas & RH'],
   ['/master/memorial-infraestrutura', 'Memorial de Infraestrutura'],
   ['/dashboard', 'Início (Minha Mesa)'],

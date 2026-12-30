@@ -48,12 +48,19 @@ export default async function UsuariosConfigPage() {
             </div>
           </div>
 
-          <Link href="/configuracoes">
-            <Button variant="outline" className="gap-2 border-white/12 bg-white/[0.04] text-white hover:bg-white/[0.08] text-xs">
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Voltar para Configurações
-            </Button>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/sistema/pessoas/ativacao-acesso">
+              <Button variant="outline" className="gap-2 border-indigo-400/30 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20 text-xs">
+                Ativação de Acesso
+              </Button>
+            </Link>
+            <Link href="/configuracoes">
+              <Button variant="outline" className="gap-2 border-white/12 bg-white/[0.04] text-white hover:bg-white/[0.08] text-xs">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Voltar para Configurações
+              </Button>
+            </Link>
+          </div>
         </div>
 
         {/* Card Informativo Origem dos Dados */}

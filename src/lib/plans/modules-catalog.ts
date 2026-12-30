@@ -351,7 +351,7 @@ export const CANONICAL_MODULES: Record<string, ModuleDefinition> = {
     categoryLabel: 'GESTÃO DE PESSOAS',
     description: 'Cadastro de equipe, cargos, setores e relatórios de RH',
     route: '/sistema/pessoas',
-    routes: ['/sistema/pessoas', '/administracao/rh', '/relatorios/imprimir-colaboradores'],
+    routes: ['/sistema/pessoas', '/sistema/pessoas/ativacao-acesso', '/administracao/rh', '/relatorios/imprimir-colaboradores'],
     apiPrefix: '/api/rh',
     apiEndpoints: ['/api/rh'],
     defaultPlanTier: 'PRO',

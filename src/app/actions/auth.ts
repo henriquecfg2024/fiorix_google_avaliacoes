@@ -134,6 +134,13 @@ export async function checkCredentials(email: string, password: string): Promise
           error: 'Sua conta está desativada. Contate a administração do cartório.',
         };
       }
+      if (statusRows[0]?.status?.trim().toLowerCase() === 'pendente_ativacao') {
+        return {
+          valid: false,
+          requires2FA: false,
+          error: 'Sua conta ainda aguarda ativação. Utilize o link enviado para o seu e-mail.',
+        };
+      }
     } catch {
       // Ignora em ambientes sem coluna status
     }

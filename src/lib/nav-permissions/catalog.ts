@@ -583,6 +583,17 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
         keywords: ['rh', 'upload', 'holerites', 'contracheque', 'lote'],
         structuralRoles: ['MASTER', 'ADMIN', 'RH', 'SUBSTITUTO', 'VISITANTE'],
       },
+      {
+        id: 'rh_ativacao_acesso',
+        label: 'Ativação de Acesso',
+        href: '/sistema/pessoas/ativacao-acesso',
+        groupId: 'trabalho',
+        groupLabel: 'RECURSOS HUMANOS',
+        iconName: 'ShieldCheck',
+        description: 'Ativação de acesso dos colaboradores, convites seguros e correção de e-mail com dupla alçada',
+        keywords: ['rh', 'ativação', 'ativacao', 'convite', 'e-mail', 'email', 'corrigir', 'acesso'],
+        structuralRoles: ['MASTER', 'ADMIN', 'RH'],
+      },
     ],
   },
   {
