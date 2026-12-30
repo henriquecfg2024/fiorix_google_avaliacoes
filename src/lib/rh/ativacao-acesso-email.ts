@@ -7,6 +7,9 @@ export interface EmailTransactionalResult {
   errorMessage: string | null;
 }
 
+const EMAIL_FONT = "'Segoe UI', Tahoma, Arial, Helvetica, sans-serif";
+const CANONICAL_APP_URL = 'https://fiorix.app';
+
 function escapeHtml(raw: string): string {
   return String(raw ?? '')
     .replace(/&/g, '&amp;')
@@ -16,25 +19,37 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function getSafeBaseUrl(): string {
+export function resolverBaseUrlEmailTransacional(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const isPreview = String(env.VERCEL_ENV ?? '').trim().toLowerCase() === 'preview';
   const candidates = [
-    process.env.NEXT_PUBLIC_APP_URL,
-    process.env.AUTH_URL,
-    process.env.NEXTAUTH_URL,
+    env.FIORIX_PUBLIC_APP_URL,
+    env.NEXT_PUBLIC_APP_URL,
+    env.AUTH_URL,
+    env.NEXTAUTH_URL,
   ];
   for (const raw of candidates) {
     const trimmed = String(raw ?? '').trim().replace(/\/+$/, '');
     if (!trimmed) continue;
     try {
       const parsed = new URL(trimmed);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        return parsed.origin;
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        continue;
       }
+      if (parsed.hostname.toLowerCase().endsWith('.vercel.app') && !isPreview) {
+        continue;
+      }
+      return parsed.origin;
     } catch {
       // ignora URL inválida
     }
   }
-  return 'https://fiorix.app';
+  return CANONICAL_APP_URL;
+}
+
+function getSafeBaseUrl(): string {
+  return resolverBaseUrlEmailTransacional(process.env);
 }
 
 function formatExpirationBrt(isoOrDate: Date | string): string {
@@ -50,59 +65,209 @@ function formatExpirationBrt(isoOrDate: Date | string): string {
   });
 }
 
+function buildInfoCardRow(params: {
+  label: string;
+  valueHtml: string;
+  isLast?: boolean;
+}): string {
+  const borderStyle = params.isLast ? '' : 'border-bottom:1px solid #e2e8f0;';
+  return `<tr>
+    <td width="38%" valign="top" style="padding:10px 14px;${borderStyle}font-family:${EMAIL_FONT};font-size:12.5px;font-weight:700;color:#475569;line-height:1.45;">
+      ${escapeHtml(params.label)}
+    </td>
+    <td width="62%" valign="top" style="padding:10px 14px;${borderStyle}font-family:${EMAIL_FONT};font-size:13px;color:#0f172a;line-height:1.45;word-break:break-word;">
+      ${params.valueHtml}
+    </td>
+  </tr>`;
+}
+
+function buildSecurityStepRow(params: {
+  accentColor: string;
+  title: string;
+  descriptionHtml: string;
+  isLast?: boolean;
+}): string {
+  const spacingBottom = params.isLast ? '0' : '12px';
+  return `<tr>
+    <td style="padding:0 0 ${spacingBottom} 0;font-family:${EMAIL_FONT};">
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+        <tr>
+          <td width="4" bgcolor="${params.accentColor}" style="width:4px;background-color:${params.accentColor};font-size:1px;line-height:1px;">&nbsp;</td>
+          <td style="padding:2px 0 2px 12px;font-family:${EMAIL_FONT};">
+            <div style="font-family:${EMAIL_FONT};font-size:13px;font-weight:700;color:#0f172a;line-height:1.4;margin-bottom:2px;">
+              ${escapeHtml(params.title)}
+            </div>
+            <div style="font-family:${EMAIL_FONT};font-size:12.5px;color:#475569;line-height:1.5;">
+              ${params.descriptionHtml}
+            </div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>`;
+}
+
+function buildCtaBlock(ctaLabel: string, ctaUrl: string): {
+  buttonHtml: string;
+  fallbackCardHtml: string;
+} {
+  const safeLabel = escapeHtml(ctaLabel);
+  const safeUrl = escapeHtml(ctaUrl);
+
+  const buttonHtml = `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:24px 0 22px 0;">
+    <tr>
+      <td align="left" style="font-family:${EMAIL_FONT};">
+        <!--[if mso]>
+        <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${safeUrl}" style="height:46px;v-text-anchor:middle;width:260px;" arcsize="20%" strokecolor="#4338ca" fillcolor="#4f46e5">
+          <w:anchorlock/>
+          <center style="color:#ffffff;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;">${safeLabel}</center>
+        </v:roundrect>
+        <![endif]-->
+        <!--[if !mso]><!-->
+        <table role="presentation" border="0" cellspacing="0" cellpadding="0">
+          <tr>
+            <td align="center" bgcolor="#4f46e5" style="background-color:#4f46e5;border:1px solid #4338ca;border-radius:10px;font-family:${EMAIL_FONT};">
+              <a href="${safeUrl}" target="_blank" style="display:inline-block;padding:13px 32px;font-family:${EMAIL_FONT};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;mso-line-height-rule:exactly;line-height:20px;">
+                ${safeLabel}
+              </a>
+            </td>
+          </tr>
+        </table>
+        <!--<![endif]-->
+      </td>
+    </tr>
+  </table>`;
+
+  const fallbackCardHtml = `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#f8fafc" style="margin:20px 0 0 0;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+    <tr>
+      <td style="padding:12px 16px;font-family:${EMAIL_FONT};font-size:12px;color:#475569;line-height:1.55;word-break:break-all;">
+        <span style="font-family:${EMAIL_FONT};font-weight:700;color:#334155;">Botão não abriu?</span> Copie e cole o endereço abaixo no seu navegador:<br />
+        <a href="${safeUrl}" target="_blank" style="font-family:${EMAIL_FONT};color:#4338ca;text-decoration:underline;word-break:break-all;">${safeUrl}</a>
+      </td>
+    </tr>
+  </table>`;
+
+  return { buttonHtml, fallbackCardHtml };
+}
+
 function buildInstitutionalShell(params: {
   serventiaNome: string;
+  preheader?: string;
   badgeText: string;
   badgeBg: string;
+  badgeBorder: string;
   badgeColor: string;
   title: string;
   bodyHtml: string;
   ctaLabel?: string;
   ctaUrl?: string;
+  afterCtaHtml?: string;
   footerNote: string;
 }): string {
-  const ctaBlock =
+  const cta =
     params.ctaLabel && params.ctaUrl
-      ? `<div style="margin:24px 0;">
-          <a href="${escapeHtml(params.ctaUrl)}" style="display:inline-block;padding:12px 24px;border-radius:10px;background:#4f46e5;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;">
-            ${escapeHtml(params.ctaLabel)}
-          </a>
-        </div>
-        <p style="margin:0 0 16px 0;font-size:12px;color:#64748b;word-break:break-all;">
-          Se o botão não abrir, copie e cole este link no navegador:<br />
-          <a href="${escapeHtml(params.ctaUrl)}" style="color:#4f46e5;">${escapeHtml(params.ctaUrl)}</a>
-        </p>`
-      : '';
+      ? buildCtaBlock(params.ctaLabel, params.ctaUrl)
+      : null;
 
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
+  const preheaderBlock = params.preheader
+    ? `<div style="display:none;font-size:1px;color:#eef2f7;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">${escapeHtml(params.preheader)}&#847; &#847; &#847; &#847; &#847; &#847;</div>`
+    : '';
+
+  return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" lang="pt-BR">
 <head>
-  <meta charset="utf-8" />
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="x-apple-disable-message-reformatting" />
   <title>${escapeHtml(params.title)}</title>
+  <!--[if mso]>
+  <xml>
+    <o:OfficeDocumentSettings>
+      <o:AllowPNG/>
+      <o:PixelsPerInch>96</o:PixelsPerInch>
+    </o:OfficeDocumentSettings>
+  </xml>
+  <style type="text/css">
+    body, table, td, p, a, span, div, h1, h2, h3 {
+      font-family: 'Segoe UI', Tahoma, Arial, Helvetica, sans-serif !important;
+    }
+    table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+  </style>
+  <![endif]-->
 </head>
-<body style="margin:0;padding:24px;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
-  <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+<body style="margin:0;padding:0;background-color:#eef2f7;font-family:${EMAIL_FONT};color:#0f172a;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+  ${preheaderBlock}
+  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#eef2f7" style="background-color:#eef2f7;width:100%;">
     <tr>
-      <td style="padding:22px 24px;background:linear-gradient(135deg,#0f172a 0%,#312e81 100%);color:#ffffff;">
-        <div style="font-size:18px;font-weight:800;letter-spacing:-0.3px;">FIORIX</div>
-        <div style="font-size:12px;color:#c7d2fe;margin-top:2px;">${escapeHtml(params.serventiaNome)}</div>
-        <div style="margin-top:12px;">
-          <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${params.badgeBg};color:${params.badgeColor};font-size:11px;font-weight:700;">
-            ${escapeHtml(params.badgeText)}
-          </span>
-        </div>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:26px 24px;">
-        <h1 style="margin:0 0 12px 0;font-size:19px;font-weight:700;color:#0f172a;">${escapeHtml(params.title)}</h1>
-        ${params.bodyHtml}
-        ${ctaBlock}
-        <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0 14px 0;" />
-        <p style="margin:0;font-size:11px;color:#64748b;line-height:1.5;">
-          ${escapeHtml(params.footerNote)}
-        </p>
+      <td align="center" style="padding:28px 14px;font-family:${EMAIL_FONT};">
+        <!--[if mso]>
+        <table role="presentation" width="600" align="center" border="0" cellspacing="0" cellpadding="0">
+          <tr>
+            <td>
+        <![endif]-->
+        <table role="presentation" width="100%" align="center" border="0" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:600px;width:100%;margin:0 auto;background-color:#ffffff;border:1px solid #cbd5e1;border-radius:14px;overflow:hidden;">
+          <tr>
+            <td height="5" bgcolor="#4f46e5" style="height:5px;background-color:#4f46e5;font-size:1px;line-height:1px;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td bgcolor="#0f172a" style="background-color:#0f172a;padding:24px 28px;font-family:${EMAIL_FONT};">
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="font-family:${EMAIL_FONT};vertical-align:middle;">
+                    <span style="font-family:${EMAIL_FONT};font-size:22px;font-weight:800;color:#ffffff;letter-spacing:0.3px;">FIORIX</span>
+                    <span style="font-family:${EMAIL_FONT};font-size:14px;color:#475569;padding:0 8px;">|</span>
+                    <span style="font-family:${EMAIL_FONT};font-size:10.5px;font-weight:700;color:#94a3b8;letter-spacing:1px;text-transform:uppercase;">GESTÃO DE QUALIDADE</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding-top:6px;font-family:${EMAIL_FONT};font-size:13px;font-weight:600;color:#e2e8f0;line-height:1.4;">
+                    ${escapeHtml(params.serventiaNome)}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding-top:14px;font-family:${EMAIL_FONT};">
+                    <table role="presentation" border="0" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td bgcolor="${params.badgeBg}" style="background-color:${params.badgeBg};border:1px solid ${params.badgeBorder};border-radius:999px;padding:4px 12px;font-family:${EMAIL_FONT};font-size:10.5px;font-weight:700;color:${params.badgeColor};letter-spacing:0.6px;text-transform:uppercase;">
+                          ${escapeHtml(params.badgeText)}
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td bgcolor="#ffffff" style="background-color:#ffffff;padding:28px 28px 24px 28px;font-family:${EMAIL_FONT};color:#0f172a;">
+              <h1 style="margin:0 0 14px 0;font-family:${EMAIL_FONT};font-size:21px;font-weight:800;color:#0f172a;line-height:1.3;">
+                ${escapeHtml(params.title)}
+              </h1>
+              ${params.bodyHtml}
+              ${cta ? cta.buttonHtml : ''}
+              ${params.afterCtaHtml ?? ''}
+              ${cta ? cta.fallbackCardHtml : ''}
+            </td>
+          </tr>
+          <tr>
+            <td bgcolor="#f8fafc" style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;font-family:${EMAIL_FONT};">
+              <p style="margin:0 0 4px 0;font-family:${EMAIL_FONT};font-size:12.5px;font-weight:600;color:#334155;line-height:1.5;">
+                Em caso de dúvida, procure o setor de Recursos Humanos ou a equipe de TI.
+              </p>
+              <p style="margin:0;font-family:${EMAIL_FONT};font-size:12px;color:#475569;line-height:1.5;">
+                Recursos Humanos &middot; ${escapeHtml(params.serventiaNome)}
+              </p>
+              <p style="margin:12px 0 0 0;padding-top:10px;border-top:1px solid #e2e8f0;font-family:${EMAIL_FONT};font-size:11px;color:#64748b;line-height:1.5;">
+                ${escapeHtml(params.footerNote)}
+              </p>
+            </td>
+          </tr>
+        </table>
+        <!--[if mso]>
+            </td>
+          </tr>
+        </table>
+        <![endif]-->
       </td>
     </tr>
   </table>
@@ -229,6 +394,105 @@ async function dispatchTransactionalEmail(params: {
   }
 }
 
+export function renderEmailConviteAtivacaoHtml(params: {
+  serventiaNome: string;
+  destinatarioNome: string;
+  destinatarioEmail: string;
+  baseUrl: string;
+  activationUrl: string;
+  exigeCpf: boolean;
+  validadeLabel: string;
+}): string {
+  const nome = params.destinatarioNome.trim() || 'Colaborador';
+  const safeBaseUrl = escapeHtml(params.baseUrl);
+  const safeEmail = escapeHtml(params.destinatarioEmail);
+  const safeValidade = escapeHtml(params.validadeLabel);
+
+  const bodyHtml = `
+    <p style="margin:0 0 18px 0;font-family:${EMAIL_FONT};font-size:14.5px;line-height:1.65;color:#334155;">
+      A serventia <strong style="color:#0f172a;">${escapeHtml(params.serventiaNome)}</strong> disponibilizou o seu acesso oficial ao <strong style="color:#0f172a;">FIORIX</strong> para consulta de comunicados internos, documentos e recursos da equipe.
+    </p>
+    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#f8fafc" style="background-color:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #4f46e5;border-radius:10px;">
+      <tr>
+        <td style="padding:12px 14px 6px 14px;border-bottom:1px solid #e2e8f0;font-family:${EMAIL_FONT};font-size:11px;font-weight:800;color:#4338ca;letter-spacing:0.8px;text-transform:uppercase;">
+          DADOS DO SEU ACESSO
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:0;">
+          <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+            ${buildInfoCardRow({
+              label: 'Login (e-mail)',
+              valueHtml: `<strong style="color:#0f172a;font-family:${EMAIL_FONT};">${safeEmail}</strong>`,
+            })}
+            ${buildInfoCardRow({
+              label: 'Portal oficial',
+              valueHtml: `<a href="${safeBaseUrl}" target="_blank" style="color:#4338ca;font-weight:700;text-decoration:none;font-family:${EMAIL_FONT};">${safeBaseUrl}</a>`,
+            })}
+            ${buildInfoCardRow({
+              label: 'Validade do link',
+              valueHtml: `até <strong style="color:#0f172a;font-family:${EMAIL_FONT};">${safeValidade}</strong> (horário de Brasília) &middot; uso único`,
+              isLast: true,
+            })}
+          </table>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const afterCtaHtml = `
+    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="background-color:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">
+      <tr>
+        <td style="padding:14px 16px 10px 16px;border-bottom:1px solid #f1f5f9;font-family:${EMAIL_FONT};font-size:11px;font-weight:800;color:#0f172a;letter-spacing:0.8px;text-transform:uppercase;">
+          COMO FUNCIONA A ATIVAÇÃO
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 16px;">
+          <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+            ${buildSecurityStepRow({
+              accentColor: '#0d9488',
+              title: '1. Seguro e individual',
+              descriptionHtml: `Link exclusivo de uso único para o seu e-mail institucional${
+                params.exigeCpf ? ', com confirmação do seu CPF cadastrado' : ''
+              }.`,
+            })}
+            ${buildSecurityStepRow({
+              accentColor: '#4f46e5',
+              title: '2. Senha pessoal criada por você',
+              descriptionHtml:
+                'Defina sua própria senha no primeiro acesso (mínimo de 8 caracteres com letras e números). <em>Nenhuma senha é enviada por e-mail.</em>',
+            })}
+            ${buildSecurityStepRow({
+              accentColor: '#0f766e',
+              title: '3. Prazo de ativação (24 horas)',
+              descriptionHtml:
+                'Para reduzir a exposição, este link expira em 24 horas. Se expirar, solicite um novo convite ao RH.',
+              isLast: true,
+            })}
+          </table>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  return buildInstitutionalShell({
+    serventiaNome: params.serventiaNome,
+    preheader: `Seu acesso oficial ao FIORIX (${params.serventiaNome}) está pronto. Link individual válido por 24 horas.`,
+    badgeText: 'PRIMEIRO ACESSO · ATIVAÇÃO',
+    badgeBg: '#064e3b',
+    badgeBorder: '#10b981',
+    badgeColor: '#d1fae5',
+    title: `Olá, ${nome}!`,
+    bodyHtml,
+    ctaLabel: 'Ativar meu acesso',
+    ctaUrl: params.activationUrl,
+    afterCtaHtml,
+    footerNote:
+      'Se você não reconhece este convite ou não integra a equipe desta serventia, ignore esta mensagem e não informe nenhum dado pessoal. Eventuais convites anteriores foram automaticamente invalidados.',
+  });
+}
+
 export async function enviarEmailConviteAtivacao(params: {
   tenantId: string;
   serventiaNome: string;
@@ -244,41 +508,39 @@ export async function enviarEmailConviteAtivacao(params: {
   const nome = params.destinatarioNome.trim() || 'Colaborador';
 
   const subject = `FIORIX | Ative seu acesso — ${params.serventiaNome}`;
-  const html = buildInstitutionalShell({
+  const html = renderEmailConviteAtivacaoHtml({
     serventiaNome: params.serventiaNome,
-    badgeText: 'ATIVAÇÃO DE ACESSO',
-    badgeBg: 'rgba(16,185,129,0.2)',
-    badgeColor: '#a7f3d0',
-    title: `Olá, ${nome}!`,
-    bodyHtml: `
-      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
-        Seu cadastro de acesso ao <strong>FIORIX</strong> na serventia <strong>${escapeHtml(params.serventiaNome)}</strong> está pronto para ativação.
-      </p>
-      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
-        Clique no botão abaixo para definir sua senha pessoal${params.exigeCpf ? ' (será solicitada a confirmação do seu CPF cadastrado para sua segurança)' : ''}.
-      </p>
-      <p style="margin:0;font-size:12px;color:#475569;">
-        <strong>Validade deste link:</strong> até ${escapeHtml(validadeLabel)} (horário de Brasília) · uso único.
-      </p>
-    `,
-    ctaLabel: 'Ativar meu acesso',
-    ctaUrl: activationUrl,
-    footerNote:
-      'Se você não reconhece este convite ou não trabalha nesta serventia, ignore esta mensagem e não informe nenhum dado pessoal. Convites anteriores foram automaticamente invalidados.',
+    destinatarioNome: nome,
+    destinatarioEmail: params.destinatarioEmail,
+    baseUrl,
+    activationUrl,
+    exigeCpf: params.exigeCpf,
+    validadeLabel,
   });
 
   const text = [
+    `FIORIX — ${params.serventiaNome}`,
+    '',
     `Olá, ${nome}!`,
     '',
-    `Seu acesso ao FIORIX (${params.serventiaNome}) está pronto para ativação.`,
-    params.exigeCpf
-      ? 'Ao abrir o link, confirme seu CPF cadastrado e defina sua senha pessoal.'
-      : 'Ao abrir o link, defina sua senha pessoal.',
+    `A serventia ${params.serventiaNome} disponibilizou o seu acesso oficial ao FIORIX para consulta de comunicados internos, documentos e recursos da equipe.`,
     '',
-    `Ativar acesso: ${activationUrl}`,
-    `Validade: até ${validadeLabel} (horário de Brasília) — uso único.`,
+    'DADOS DO SEU ACESSO',
+    `- Login (e-mail): ${params.destinatarioEmail}`,
+    `- Portal oficial: ${baseUrl}`,
+    `- Validade do link: até ${validadeLabel} (horário de Brasília) — uso único`,
     '',
-    'Se você não reconhece este convite, ignore esta mensagem.',
+    `Ativar meu acesso: ${activationUrl}`,
+    '',
+    'COMO FUNCIONA A ATIVAÇÃO',
+    `1. Seguro e individual: link exclusivo de uso único${params.exigeCpf ? ', com confirmação do seu CPF cadastrado' : ''}.`,
+    '2. Senha pessoal criada por você: mínimo de 8 caracteres com letras e números. Nenhuma senha é enviada por e-mail.',
+    '3. Prazo de ativação: válido por 24 horas. Se expirar, solicite um novo convite ao RH.',
+    '',
+    'Em caso de dúvida, procure o setor de Recursos Humanos ou a equipe de TI.',
+    `Recursos Humanos · ${params.serventiaNome}`,
+    '',
+    'Se você não reconhece este convite, ignore esta mensagem. Convites anteriores foram automaticamente invalidados.',
   ].join('\n');
 
   return dispatchTransactionalEmail({
@@ -308,20 +570,44 @@ export async function enviarEmailConfirmacaoTrocaEmail(params: {
   const subject = `FIORIX | Confirme seu novo e-mail de acesso — ${params.serventiaNome}`;
   const html = buildInstitutionalShell({
     serventiaNome: params.serventiaNome,
+    preheader: `Confirme a atualização do seu e-mail de acesso ao FIORIX (${params.serventiaNome}).`,
     badgeText: 'CONFIRMAÇÃO DE E-MAIL',
-    badgeBg: 'rgba(99,102,241,0.25)',
-    badgeColor: '#c7d2fe',
+    badgeBg: '#312e81',
+    badgeBorder: '#818cf8',
+    badgeColor: '#e0e7ff',
     title: 'Confirme a atualização do seu e-mail',
     bodyHtml: `
-      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
-        Olá, <strong>${escapeHtml(nome)}</strong>. A administração da serventia <strong>${escapeHtml(params.serventiaNome)}</strong> autorizou a alteração do seu e-mail de acesso ao FIORIX para este endereço.
+      <p style="margin:0 0 18px 0;font-family:${EMAIL_FONT};font-size:14.5px;line-height:1.65;color:#334155;">
+        Olá, <strong style="color:#0f172a;">${escapeHtml(nome)}</strong>. A administração da serventia <strong style="color:#0f172a;">${escapeHtml(params.serventiaNome)}</strong> autorizou a alteração do seu e-mail de acesso ao FIORIX para este endereço.
       </p>
-      <p style="margin:0 0 12px 0;font-size:13px;line-height:1.6;color:#475569;">
-        Ao confirmar${params.exigeCpf ? ' (mediante conferência do seu CPF)' : ''}, todas as sessões abertas serão encerradas por segurança e seu 2FA (TOTP) permanecerá preservado.
-      </p>
-      <p style="margin:0;font-size:12px;color:#475569;">
-        <strong>Validade deste link:</strong> até ${escapeHtml(validadeLabel)} (horário de Brasília) · uso único.
-      </p>
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#f8fafc" style="background-color:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #4f46e5;border-radius:10px;">
+        <tr>
+          <td style="padding:12px 14px 6px 14px;border-bottom:1px solid #e2e8f0;font-family:${EMAIL_FONT};font-size:11px;font-weight:800;color:#4338ca;letter-spacing:0.8px;text-transform:uppercase;">
+            RESUMO DA ALTERAÇÃO
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0;">
+            <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+              ${buildInfoCardRow({
+                label: 'Novo e-mail',
+                valueHtml: `<strong style="color:#0f172a;font-family:${EMAIL_FONT};">${escapeHtml(params.novoEmail)}</strong>`,
+              })}
+              ${buildInfoCardRow({
+                label: 'Validade do link',
+                valueHtml: `até <strong style="color:#0f172a;font-family:${EMAIL_FONT};">${escapeHtml(validadeLabel)}</strong> (horário de Brasília) &middot; uso único`,
+              })}
+              ${buildInfoCardRow({
+                label: 'Segurança da conta',
+                valueHtml: `Sessões abertas serão encerradas e seu 2FA (TOTP) permanecerá preservado${
+                  params.exigeCpf ? ' (com conferência do CPF)' : ''
+                }.`,
+                isLast: true,
+              })}
+            </table>
+          </td>
+        </tr>
+      </table>
     `,
     ctaLabel: 'Confirmar novo e-mail',
     ctaUrl: confirmUrl,
@@ -332,7 +618,7 @@ export async function enviarEmailConfirmacaoTrocaEmail(params: {
   const text = [
     `Olá, ${nome}.`,
     '',
-    `A administração da serventia ${params.serventiaNome} autorizou a alteração do seu e-mail de acesso ao FIORIX para este endereço.`,
+    `A administração da serventia ${params.serventiaNome} autorizou a alteração do seu e-mail de acesso ao FIORIX para este endereço (${params.novoEmail}).`,
     `Para concluir a alteração, acesse: ${confirmUrl}`,
     `Validade: até ${validadeLabel} (horário de Brasília) — uso único.`,
     '',
@@ -362,22 +648,49 @@ export async function enviarEmailAlertaSegurancaTrocaEmail(params: {
   const subject = `FIORIX | Alerta de segurança: alteração de e-mail autorizada`;
   const html = buildInstitutionalShell({
     serventiaNome: params.serventiaNome,
+    preheader: 'Uma alteração de e-mail da sua conta FIORIX foi autorizada pela administração.',
     badgeText: 'ALERTA DE SEGURANÇA',
-    badgeBg: 'rgba(245,158,11,0.25)',
-    badgeColor: '#fde68a',
+    badgeBg: '#78350f',
+    badgeBorder: '#f59e0b',
+    badgeColor: '#fef3c7',
     title: 'Alteração de e-mail em andamento',
     bodyHtml: `
-      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
-        Olá, <strong>${escapeHtml(nome)}</strong>. Informamos que foi autorizada uma solicitação de alteração do e-mail da sua conta no <strong>FIORIX</strong> (${escapeHtml(params.serventiaNome)}).
+      <p style="margin:0 0 18px 0;font-family:${EMAIL_FONT};font-size:14.5px;line-height:1.65;color:#334155;">
+        Olá, <strong style="color:#0f172a;">${escapeHtml(nome)}</strong>. Informamos que foi autorizada uma solicitação de alteração do e-mail da sua conta no <strong style="color:#0f172a;">FIORIX</strong> (${escapeHtml(params.serventiaNome)}).
       </p>
-      <table width="100%" border="0" cellspacing="0" cellpadding="8" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:13px;color:#334155;margin-bottom:14px;">
-        <tr><td width="40%" style="font-weight:600;border-bottom:1px solid #e2e8f0;">Novo e-mail:</td><td style="border-bottom:1px solid #e2e8f0;">${escapeHtml(params.novoEmailMascarado)}</td></tr>
-        <tr><td style="font-weight:600;border-bottom:1px solid #e2e8f0;">Solicitado por:</td><td style="border-bottom:1px solid #e2e8f0;">${escapeHtml(params.solicitanteNome)}</td></tr>
-        <tr><td style="font-weight:600;">Autorizado por:</td><td>${escapeHtml(params.aprovadorNome)}</td></tr>
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#f8fafc" style="background-color:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #d97706;border-radius:10px;margin-bottom:16px;">
+        <tr>
+          <td style="padding:12px 14px 6px 14px;border-bottom:1px solid #e2e8f0;font-family:${EMAIL_FONT};font-size:11px;font-weight:800;color:#b45309;letter-spacing:0.8px;text-transform:uppercase;">
+            DETALHES DA SOLICITAÇÃO
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0;">
+            <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+              ${buildInfoCardRow({
+                label: 'Novo e-mail',
+                valueHtml: `<strong style="color:#0f172a;font-family:${EMAIL_FONT};">${escapeHtml(params.novoEmailMascarado)}</strong>`,
+              })}
+              ${buildInfoCardRow({
+                label: 'Solicitado por',
+                valueHtml: escapeHtml(params.solicitanteNome),
+              })}
+              ${buildInfoCardRow({
+                label: 'Autorizado por',
+                valueHtml: escapeHtml(params.aprovadorNome),
+                isLast: true,
+              })}
+            </table>
+          </td>
+        </tr>
       </table>
-      <p style="margin:0;font-size:13px;line-height:1.6;color:#92400e;">
-        Caso você <strong>não reconheça</strong> esta solicitação, procure imediatamente a administração do cartório para cancelar o link de confirmação.
-      </p>
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#fffbeb" style="background-color:#fffbeb;border:1px solid #fcd34d;border-left:4px solid #d97706;border-radius:8px;">
+        <tr>
+          <td style="padding:12px 16px;font-family:${EMAIL_FONT};font-size:13px;line-height:1.55;color:#92400e;">
+            Caso você <strong>não reconheça</strong> esta solicitação, procure imediatamente a administração do cartório para cancelar o link de confirmação.
+          </td>
+        </tr>
+      </table>
     `,
     footerNote:
       'A alteração somente será efetivada após a confirmação no novo endereço. Ao concluir, suas sessões abertas serão encerradas e o 2FA será preservado.',
@@ -421,20 +734,48 @@ export async function enviarEmailRecuperacaoSenha(params: {
   const subject = `FIORIX | Redefinição de senha — ${params.serventiaNome}`;
   const html = buildInstitutionalShell({
     serventiaNome: params.serventiaNome,
+    preheader: `Link individual para redefinição de senha no FIORIX (${params.serventiaNome}).`,
     badgeText: 'RECUPERAÇÃO DE SENHA',
-    badgeBg: 'rgba(99,102,241,0.25)',
-    badgeColor: '#c7d2fe',
+    badgeBg: '#312e81',
+    badgeBorder: '#818cf8',
+    badgeColor: '#e0e7ff',
     title: `Redefina sua senha, ${nome}`,
     bodyHtml: `
-      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
-        O setor autorizado (${escapeHtml(params.solicitadoPorNome)}) enviou um link de redefinição de senha para o seu acesso ao <strong>FIORIX</strong> (${escapeHtml(params.serventiaNome)}).
+      <p style="margin:0 0 18px 0;font-family:${EMAIL_FONT};font-size:14.5px;line-height:1.65;color:#334155;">
+        A equipe autorizada enviou um link seguro para redefinição de senha do seu acesso ao <strong style="color:#0f172a;">FIORIX</strong> (${escapeHtml(params.serventiaNome)}).
       </p>
-      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
-        Clique no botão abaixo para cadastrar uma nova senha pessoal${params.exigeCpf ? ' (mediante confirmação do seu CPF cadastrado)' : ''}. Por segurança, todas as sessões abertas serão encerradas e seu 2FA (TOTP) permanecerá preservado.
-      </p>
-      <p style="margin:0;font-size:12px;color:#475569;">
-        <strong>Validade deste link:</strong> até ${escapeHtml(validadeLabel)} (horário de Brasília) · uso único.
-      </p>
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#f8fafc" style="background-color:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #4f46e5;border-radius:10px;">
+        <tr>
+          <td style="padding:12px 14px 6px 14px;border-bottom:1px solid #e2e8f0;font-family:${EMAIL_FONT};font-size:11px;font-weight:800;color:#4338ca;letter-spacing:0.8px;text-transform:uppercase;">
+            DADOS DA RECUPERAÇÃO
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0;">
+            <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+              ${buildInfoCardRow({
+                label: 'Login (e-mail)',
+                valueHtml: `<strong style="color:#0f172a;font-family:${EMAIL_FONT};">${escapeHtml(params.destinatarioEmail)}</strong>`,
+              })}
+              ${buildInfoCardRow({
+                label: 'Solicitado por',
+                valueHtml: escapeHtml(params.solicitadoPorNome),
+              })}
+              ${buildInfoCardRow({
+                label: 'Validade do link',
+                valueHtml: `até <strong style="color:#0f172a;font-family:${EMAIL_FONT};">${escapeHtml(validadeLabel)}</strong> (horário de Brasília) &middot; uso único`,
+              })}
+              ${buildInfoCardRow({
+                label: 'Segurança da conta',
+                valueHtml: `Sessões abertas serão encerradas e seu 2FA (TOTP) será mantido${
+                  params.exigeCpf ? ' (com confirmação do CPF)' : ''
+                }.`,
+                isLast: true,
+              })}
+            </table>
+          </td>
+        </tr>
+      </table>
     `,
     ctaLabel: 'Redefinir minha senha',
     ctaUrl: resetUrl,
@@ -480,8 +821,13 @@ export async function enviarEmailAvisoStatusAcesso(params: {
       ? {
           subject: `FIORIX | Aviso de suspensão temporária de acesso — ${params.serventiaNome}`,
           badgeText: 'ACESSO SUSPENSO',
-          badgeBg: 'rgba(245,158,11,0.25)',
-          badgeColor: '#fde68a',
+          badgeBg: '#78350f',
+          badgeBorder: '#f59e0b',
+          badgeColor: '#fef3c7',
+          cardBg: '#fffbeb',
+          cardBorder: '#fcd34d',
+          cardAccent: '#d97706',
+          cardText: '#92400e',
           title: 'Seu acesso ao FIORIX foi suspenso temporariamente',
           body: `Informamos que seu acesso ao <strong>FIORIX</strong> na serventia <strong>${escapeHtml(params.serventiaNome)}</strong> foi temporariamente suspenso pela equipe autorizada. Eventuais sessões abertas foram encerradas por segurança.`,
           textLine: `Seu acesso ao FIORIX (${params.serventiaNome}) foi suspenso temporariamente.`,
@@ -490,8 +836,13 @@ export async function enviarEmailAvisoStatusAcesso(params: {
         ? {
             subject: `FIORIX | Aviso de revogação de acesso — ${params.serventiaNome}`,
             badgeText: 'ACESSO REVOGADO',
-            badgeBg: 'rgba(244,63,94,0.25)',
-            badgeColor: '#fecdd3',
+            badgeBg: '#881337',
+            badgeBorder: '#fb7185',
+            badgeColor: '#ffe4e6',
+            cardBg: '#fff1f2',
+            cardBorder: '#fda4af',
+            cardAccent: '#e11d48',
+            cardText: '#9f1239',
             title: 'Seu acesso ao FIORIX foi revogado',
             body: `Informamos que seu acesso ao <strong>FIORIX</strong> na serventia <strong>${escapeHtml(params.serventiaNome)}</strong> foi revogado pela equipe autorizada. Todas as sessões ativas e links pendentes foram encerrados por segurança.`,
             textLine: `Seu acesso ao FIORIX (${params.serventiaNome}) foi revogado.`,
@@ -499,8 +850,13 @@ export async function enviarEmailAvisoStatusAcesso(params: {
         : {
             subject: `FIORIX | Acesso restabelecido — ${params.serventiaNome}`,
             badgeText: 'ACESSO RESTABELECIDO',
-            badgeBg: 'rgba(16,185,129,0.2)',
-            badgeColor: '#a7f3d0',
+            badgeBg: '#064e3b',
+            badgeBorder: '#10b981',
+            badgeColor: '#d1fae5',
+            cardBg: '#ecfdf5',
+            cardBorder: '#6ee7b7',
+            cardAccent: '#059669',
+            cardText: '#065f46',
             title: 'Seu acesso ao FIORIX foi restabelecido',
             body: `Informamos que seu acesso ao <strong>FIORIX</strong> na serventia <strong>${escapeHtml(params.serventiaNome)}</strong> foi restabelecido pela equipe autorizada. Caso ainda não tenha ativado sua senha ou precise redefini-la, procure o RH.`,
             textLine: `Seu acesso ao FIORIX (${params.serventiaNome}) foi restabelecido.`,
@@ -508,17 +864,23 @@ export async function enviarEmailAvisoStatusAcesso(params: {
 
   const html = buildInstitutionalShell({
     serventiaNome: params.serventiaNome,
+    preheader: meta.textLine,
     badgeText: meta.badgeText,
     badgeBg: meta.badgeBg,
+    badgeBorder: meta.badgeBorder,
     badgeColor: meta.badgeColor,
     title: meta.title,
     bodyHtml: `
-      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
-        Olá, <strong>${escapeHtml(nome)}</strong>.
+      <p style="margin:0 0 16px 0;font-family:${EMAIL_FONT};font-size:14.5px;line-height:1.65;color:#334155;">
+        Olá, <strong style="color:#0f172a;">${escapeHtml(nome)}</strong>.
       </p>
-      <p style="margin:0;font-size:14px;line-height:1.6;color:#334155;">
-        ${meta.body}
-      </p>
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="${meta.cardBg}" style="background-color:${meta.cardBg};border:1px solid ${meta.cardBorder};border-left:4px solid ${meta.cardAccent};border-radius:10px;">
+        <tr>
+          <td style="padding:14px 16px;font-family:${EMAIL_FONT};font-size:14px;line-height:1.6;color:${meta.cardText};">
+            ${meta.body}
+          </td>
+        </tr>
+      </table>
     `,
     footerNote:
       'Em caso de dúvida, entre em contato com o setor de Recursos Humanos ou a administração da serventia.',
