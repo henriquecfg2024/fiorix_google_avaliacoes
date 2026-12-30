@@ -8,6 +8,7 @@ import {
   Ban,
   CheckCircle2,
   Clock,
+  FileSearch,
   KeyRound,
   Loader2,
   Lock,
@@ -20,6 +21,12 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import {
+  auditarEmailColaborador,
+  detectarDominioPredominante,
+  type EmailAuditResult,
+} from '@/lib/rh/ativacao-acesso-email-audit';
+import { ConferenciaEmailsZimbraModal } from './ConferenciaEmailsZimbraModal';
 import type {
   ColaboradorAtivacaoItemDTO,
   PainelAtivacaoAcessoDTO,
@@ -154,6 +161,8 @@ export function AtivacaoAcessoClient({
   const [painel, setPainel] = useState<PainelAtivacaoAcessoDTO>(painelInicial);
   const [aba, setAba] = useState<'colaboradores' | 'solicitacoes'>('colaboradores');
   const [filtroEstado, setFiltroEstado] = useState<'TODOS' | EstadoAtivacaoConta>('TODOS');
+  const [somenteSuspeitos, setSomenteSuspeitos] = useState(false);
+  const [modalZimbraAberto, setModalZimbraAberto] = useState(false);
   const [busca, setBusca] = useState('');
   const [atualizando, setAtualizando] = useState(false);
   const [reenviandoId, setReenviandoId] = useState<string | null>(null);
@@ -231,10 +240,35 @@ export function AtivacaoAcessoClient({
     }
   }, []);
 
+  const dominioPredominante = useMemo(
+    () => detectarDominioPredominante(painel.colaboradores.map((c) => c.email)),
+    [painel.colaboradores],
+  );
+
+  const auditoriaPorId = useMemo(() => {
+    const map = new Map<string, EmailAuditResult>();
+    for (const c of painel.colaboradores) {
+      map.set(
+        c.id,
+        auditarEmailColaborador({ nome: c.nome, email: c.email }, { dominioPredominante }),
+      );
+    }
+    return map;
+  }, [dominioPredominante, painel.colaboradores]);
+
+  const totalSuspeitos = useMemo(() => {
+    let count = 0;
+    for (const res of auditoriaPorId.values()) {
+      if (res.suspeito) count += 1;
+    }
+    return count;
+  }, [auditoriaPorId]);
+
   const colaboradoresFiltrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return painel.colaboradores.filter((c) => {
       if (filtroEstado !== 'TODOS' && c.estadoConta !== filtroEstado) return false;
+      if (somenteSuspeitos && !auditoriaPorId.get(c.id)?.suspeito) return false;
       if (!q) return true;
       return (
         c.nome.toLowerCase().includes(q) ||
@@ -243,7 +277,12 @@ export function AtivacaoAcessoClient({
         c.role.toLowerCase().includes(q)
       );
     });
-  }, [busca, filtroEstado, painel.colaboradores]);
+  }, [auditoriaPorId, busca, filtroEstado, painel.colaboradores, somenteSuspeitos]);
+
+  const selecionadosSuspeitosCount = useMemo(
+    () => selecionadosIds.filter((id) => auditoriaPorId.get(id)?.suspeito).length,
+    [auditoriaPorId, selecionadosIds],
+  );
 
   const elegiveisLoteVisiveis = useMemo(
     () => colaboradoresFiltrados.filter((c) => c.podeEnviarConvite),
@@ -402,16 +441,23 @@ export function AtivacaoAcessoClient({
     [alvoStatus, autorizacaoRef, confirmouStatus, motivoStatus, recarregar, salvandoStatus],
   );
 
-  const abrirModalEmail = useCallback((colab: ColaboradorAtivacaoItemDTO) => {
-    setAlvoEmail(colab);
-    setNovoEmail('');
-    setConfirmacaoEmail('');
-    setCpfConfirmacao('');
-    setMotivoEmail('');
-    setSenhaOperador('');
-    setEnviarNovoConvite(true);
-    setErroModalEmail(null);
-  }, []);
+  const abrirModalEmail = useCallback(
+    (
+      colab: ColaboradorAtivacaoItemDTO,
+      opcoes?: { emailSugerido?: string | null; motivoSugerido?: string },
+    ) => {
+      setAlvoEmail(colab);
+      setNovoEmail(opcoes?.emailSugerido ?? '');
+      // Por segurança, confirmacaoEmail permanece vazio para conferência consciente do operador
+      setConfirmacaoEmail('');
+      setCpfConfirmacao('');
+      setMotivoEmail(opcoes?.motivoSugerido ?? '');
+      setSenhaOperador('');
+      setEnviarNovoConvite(true);
+      setErroModalEmail(null);
+    },
+    [],
+  );
 
   const fecharModalEmail = useCallback(() => {
     if (salvandoEmail) return;
@@ -696,6 +742,14 @@ export function AtivacaoAcessoClient({
             </Link>
             <button
               type="button"
+              onClick={() => setModalZimbraAberto(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25"
+            >
+              <FileSearch className="h-3.5 w-3.5" />
+              Conferir lista Zimbra / CSV
+            </button>
+            <button
+              type="button"
               onClick={() => void recarregar()}
               disabled={atualizando}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
@@ -893,6 +947,20 @@ export function AtivacaoAcessoClient({
               <option value="REVOGADA">Revogados</option>
               <option value="INATIVA">Inativos</option>
             </select>
+            <button
+              type="button"
+              onClick={() => setSomenteSuspeitos((prev) => !prev)}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                somenteSuspeitos
+                  ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
+                  : totalSuspeitos > 0
+                    ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+              }`}
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Possíveis erros ({totalSuspeitos})
+            </button>
             {elegiveisLoteVisiveis.length > 0 && (
               <button
                 type="button"
@@ -973,7 +1041,47 @@ export function AtivacaoAcessoClient({
                         </div>
                       </td>
                       <td className="px-3 py-3 align-middle font-mono text-[11.5px] text-slate-700 dark:text-slate-200">
-                        {c.email}
+                        <div>{c.email}</div>
+                        {(() => {
+                          const audit = auditoriaPorId.get(c.id);
+                          if (!audit?.suspeito) return null;
+                          const primary = audit.alertas[0];
+                          return (
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 font-sans">
+                              <span
+                                title={audit.alertas.map((a) => `${a.titulo}: ${a.detalhe}`).join(' | ')}
+                                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${
+                                  audit.severidade === 'ALTA'
+                                    ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200'
+                                    : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200'
+                                }`}
+                              >
+                                <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                Verificar e-mail
+                              </span>
+                              {c.permissaoEmail.permitido && audit.emailSugerido ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    abrirModalEmail(c, {
+                                      emailSugerido: audit.emailSugerido,
+                                      motivoSugerido: `Correção de erro de digitação (${primary?.titulo || 'verificação preventiva'})`,
+                                    })
+                                  }
+                                  className="cursor-pointer text-[10.5px] font-semibold text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
+                                >
+                                  Sugestão: {audit.emailSugerido}
+                                </button>
+                              ) : (
+                                primary && (
+                                  <span className="text-[10px] text-amber-800 dark:text-amber-300">
+                                    {primary.detalhe}
+                                  </span>
+                                )
+                              )}
+                            </div>
+                          );
+                        })()}
                         {c.solicitacaoTrocaAtiva && (
                           <div className="mt-0.5 font-sans text-[10.5px] font-medium text-indigo-600 dark:text-indigo-300">
                             Troca em andamento → {c.solicitacaoTrocaAtiva.newEmail}
@@ -1682,15 +1790,37 @@ export function AtivacaoAcessoClient({
               Nenhuma senha será enviada por e-mail e eventuais convites pendentes anteriores serão
               invalidados automaticamente.
             </p>
+            {selecionadosSuspeitosCount > 0 && (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <strong>Atenção:</strong> {selecionadosSuspeitosCount} destinatário(s) neste lote
+                  possui(em) alerta de possível erro de digitação no e-mail. Recomendamos conferir
+                  antes de disparar.
+                </span>
+              </div>
+            )}
             <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-white/10 dark:bg-white/5">
-              {selecionadosDetalhes.map((c) => (
-                <div key={c.id} className="flex items-center justify-between gap-2">
-                  <span className="truncate font-semibold text-slate-800 dark:text-slate-100">
-                    {c.nome}
-                  </span>
-                  <span className="truncate font-mono text-[11px] text-slate-500">{c.email}</span>
-                </div>
-              ))}
+              {selecionadosDetalhes.map((c) => {
+                const audit = auditoriaPorId.get(c.id);
+                return (
+                  <div key={c.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-slate-800 dark:text-slate-100">
+                      {c.nome}
+                    </span>
+                    <span
+                      className={`truncate font-mono text-[11px] ${
+                        audit?.suspeito
+                          ? 'font-bold text-amber-700 dark:text-amber-300'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      {audit?.suspeito ? '⚠ ' : ''}
+                      {c.email}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
             <div className="flex justify-end gap-2">
               <button
@@ -2039,6 +2169,16 @@ export function AtivacaoAcessoClient({
             </div>
           </form>
         </div>
+      )}
+      {modalZimbraAberto && (
+        <ConferenciaEmailsZimbraModal
+          colaboradores={painel.colaboradores}
+          onClose={() => setModalZimbraAberto(false)}
+          onRevisarECorrigir={(colab, emailSugerido, motivoSugerido) => {
+            setModalZimbraAberto(false);
+            abrirModalEmail(colab, { emailSugerido, motivoSugerido });
+          }}
+        />
       )}
     </div>
   );
