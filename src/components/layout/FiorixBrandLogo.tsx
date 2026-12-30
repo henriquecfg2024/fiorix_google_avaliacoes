@@ -11,22 +11,25 @@ export interface FiorixBrandLogoProps {
 
 const SIZE_CLASSES: Record<
   NonNullable<FiorixBrandLogoProps['size']>,
-  { icon: string; title: string; subtitle: string; gap: string }
+  { icon: string; iconPx: number; title: string; subtitle: string; gap: string }
 > = {
   sm: {
     icon: 'w-7 h-7',
+    iconPx: 28,
     title: 'text-[15px]',
     subtitle: 'text-[9.5px]',
     gap: 'gap-2',
   },
   md: {
     icon: 'w-8 h-8',
+    iconPx: 32,
     title: 'text-[18px]',
     subtitle: 'text-[10.5px]',
     gap: 'gap-2.5',
   },
   lg: {
-    icon: 'w-13 h-13',
+    icon: 'w-[52px] h-[52px]',
+    iconPx: 52,
     title: 'text-[28px]',
     subtitle: 'text-[14px]',
     gap: 'gap-3.5',
@@ -69,8 +72,8 @@ export function FiorixBrandLogo({
       data-theme-surface={variant === 'dark' ? 'dark-locked' : undefined}
       className={`inline-flex items-center select-none shrink-0 ${s.gap} ${className}`}
     >
-      <FiorixLogoIcon className={s.icon} />
-      <span className="flex flex-col leading-none">
+      <FiorixLogoIcon className={s.icon} size={s.iconPx} />
+      <span className="flex flex-col text-left leading-none">
         <span className={`font-black tracking-[0.06em] leading-none ${s.title} ${v.title}`}>
           FIORIX
         </span>
