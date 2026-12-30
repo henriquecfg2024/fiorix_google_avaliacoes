@@ -1201,19 +1201,21 @@ export function PainelRHClient({
 
       {/* Modal Criar Novo Comunicado */}
       {novoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="relative w-full max-w-2xl bg-[#0B1020] border border-slate-200 dark:border-white/10 rounded-2xl flex flex-col shadow-2xl p-6 space-y-4 text-slate-900 dark:text-white">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 dark:bg-black/80 backdrop-blur-sm p-4 animate-in fade-in">
+          <div className="relative w-full max-w-2xl bg-white dark:bg-[#0B1020] border border-slate-200 dark:border-white/10 rounded-2xl flex flex-col shadow-2xl p-6 space-y-4 text-slate-900 dark:text-white">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/10 pb-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                 Publicar Novo Comunicado com Integridade SHA-256
               </h3>
               <button
+                type="button"
                 onClick={() => {
                   setNovoModalOpen(false);
                   setSelectedPdf(null);
                   setIsDraggingPdf(false);
                 }}
-                className="text-slate-400 hover:text-white"
+                aria-label="Fechar modal"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -1221,41 +1223,41 @@ export function PainelRHClient({
 
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Título do Comunicado *</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">Título do Comunicado *</label>
                 <Input
                   value={novoTitulo}
                   onChange={(e) => setNovoTitulo(e.target.value)}
                   placeholder="Ex: Atualização dos Procedimentos de Balcão e Qualificação"
-                  className="bg-[#080D1A] border-white/15 text-white text-xs rounded-xl"
+                  className="bg-white dark:bg-[#080D1A] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-indigo-500 text-xs rounded-xl"
                 />
               </div>
 
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Prioridade *</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">Prioridade *</label>
                 <select
                   value={novoPrioridade}
                   onChange={(e) => setNovoPrioridade(e.target.value)}
-                  className="w-full bg-[#080D1A] border border-white/15 text-white text-xs rounded-xl p-2.5 font-medium"
+                  className="w-full bg-white dark:bg-[#080D1A] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white focus:border-indigo-500 text-xs rounded-xl p-2.5 font-medium outline-none"
                 >
-                  <option value="NORMAL">NORMAL</option>
-                  <option value="IMPORTANTE">IMPORTANTE</option>
-                  <option value="URGENTE">URGENTE</option>
+                  <option value="NORMAL" className="bg-white text-slate-900 dark:bg-[#0B1020] dark:text-white">NORMAL</option>
+                  <option value="IMPORTANTE" className="bg-white text-slate-900 dark:bg-[#0B1020] dark:text-white">IMPORTANTE</option>
+                  <option value="URGENTE" className="bg-white text-slate-900 dark:bg-[#0B1020] dark:text-white">URGENTE</option>
                 </select>
               </div>
 
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Conteúdo Normativo / Texto *</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">Conteúdo Normativo / Texto *</label>
                 <textarea
                   value={novoConteudo}
                   onChange={(e) => setNovoConteudo(e.target.value)}
                   rows={5}
-                  placeholder="Escreva as determinações administrativas, horários ou diretrizes que exigem ciência formal dos 45 colaboradores..."
-                  className="w-full bg-[#080D1A] border border-white/15 text-white text-xs rounded-xl p-3 focus:border-indigo-500 outline-none"
+                  placeholder="Escreva as determinações administrativas, horários ou diretrizes que exigem ciência formal dos colaboradores..."
+                  className="w-full bg-white dark:bg-[#080D1A] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs rounded-xl p-3 focus:border-indigo-500 outline-none"
                 />
               </div>
 
               <div>
-                <label className="text-xs text-slate-300 block mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
                   Anexo em PDF (Opcional)
                 </label>
                 {!selectedPdf ? (
@@ -1288,8 +1290,8 @@ export function PainelRHClient({
                     }}
                     className={`border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center transition-all duration-200 relative group cursor-pointer ${
                       isDraggingPdf
-                        ? "border-indigo-400 bg-indigo-500/20 scale-[1.01] shadow-lg shadow-indigo-500/25 ring-2 ring-indigo-500/30"
-                        : "border-white/20 hover:border-indigo-500/50 bg-white/[0.02] hover:bg-indigo-500/5"
+                        ? "border-indigo-500 bg-indigo-50 dark:border-indigo-400 dark:bg-indigo-500/20 scale-[1.01] shadow-lg shadow-indigo-500/25 ring-2 ring-indigo-500/30"
+                        : "border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-white/20 dark:bg-white/[0.02] dark:hover:border-indigo-500/50 dark:hover:bg-indigo-500/5"
                     }`}
                   >
                     <input
@@ -1311,29 +1313,29 @@ export function PainelRHClient({
                       <Upload
                         className={`w-7 h-7 mb-2 transition-transform duration-200 ${
                           isDraggingPdf
-                            ? "text-indigo-400 scale-125 animate-bounce"
-                            : "text-slate-400 group-hover:text-indigo-400 group-hover:scale-110"
+                            ? "text-indigo-600 dark:text-indigo-400 scale-125 animate-bounce"
+                            : "text-slate-500 dark:text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:scale-110"
                         }`}
                       />
-                      <span className="text-xs font-semibold text-slate-200">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                         {isDraggingPdf
                           ? "Solte o arquivo PDF aqui para anexar"
                           : "Clique para selecionar ou arraste o PDF oficial"}
                       </span>
-                      <span className="text-[10px] text-slate-400 font-mono mt-1 text-center">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-1 text-center">
                         Limite de 25MB • Cálculo automático de hash SHA-256 e custódia segura
                       </span>
                     </label>
                   </div>
                 ) : (
-                  <div className="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl flex items-center justify-between">
+                  <div className="p-3 bg-indigo-50 border border-indigo-200 dark:bg-indigo-500/10 dark:border-indigo-500/30 rounded-xl flex items-center justify-between">
                     <div className="flex items-center gap-2.5 overflow-hidden">
-                      <div className="p-2 rounded-lg bg-rose-500/20 text-rose-400 shrink-0">
+                      <div className="p-2 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-400 shrink-0">
                         <FileText className="w-4 h-4" />
                       </div>
                       <div className="truncate">
-                        <p className="text-xs font-bold text-white truncate">{selectedPdf.name}</p>
-                        <p className="text-[10px] text-indigo-300 font-mono">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{selectedPdf.name}</p>
+                        <p className="text-[10px] text-indigo-700 dark:text-indigo-300 font-mono">
                           {(selectedPdf.size / 1024).toFixed(1)} KB • Pronto para upload e custódia
                         </p>
                       </div>
@@ -1341,7 +1343,7 @@ export function PainelRHClient({
                     <button
                       type="button"
                       onClick={() => setSelectedPdf(null)}
-                      className="text-slate-400 hover:text-rose-400 p-1 rounded-lg hover:bg-white/5 transition-colors"
+                      className="text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 p-1 rounded-lg hover:bg-slate-200/70 dark:hover:bg-white/5 transition-colors cursor-pointer"
                       title="Remover anexo"
                     >
                       ✕
@@ -1351,22 +1353,23 @@ export function PainelRHClient({
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-2 border-t border-white/10">
+            <div className="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-white/10">
               <Button
+                type="button"
                 variant="ghost"
                 onClick={() => {
                   setNovoModalOpen(false);
                   setSelectedPdf(null);
                   setIsDraggingPdf(false);
                 }}
-                className="text-xs text-slate-400 hover:text-white"
+                className="border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:border-transparent dark:bg-white/10 dark:hover:bg-white/20 dark:text-slate-200 text-xs font-semibold rounded-xl cursor-pointer"
               >
                 Cancelar
               </Button>
               <Button
                 onClick={handlePublicar}
                 disabled={publicando}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-500/25"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-500/25 cursor-pointer"
               >
                 {publicando ? "Publicando e Gerando Hash SHA-256..." : "Publicar com Prova de Integridade"}
               </Button>
@@ -1377,33 +1380,38 @@ export function PainelRHClient({
 
       {/* Modal Visualizar Comunicado */}
       {viewComunicadoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
-          <div className="relative w-full max-w-xl bg-[#0B1020] border border-slate-200 dark:border-white/10 rounded-2xl flex flex-col shadow-2xl p-6 space-y-4 text-slate-900 dark:text-white">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 dark:bg-black/80 backdrop-blur-sm p-4">
+          <div className="relative w-full max-w-xl bg-white dark:bg-[#0B1020] border border-slate-200 dark:border-white/10 rounded-2xl flex flex-col shadow-2xl p-6 space-y-4 text-slate-900 dark:text-white">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/10 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-white">{viewComunicadoModal.titulo}</h3>
-                <p className="text-xs text-slate-400 font-mono">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">{viewComunicadoModal.titulo}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                   {viewComunicadoModal.data} • Autor: {viewComunicadoModal.autor}
                 </p>
               </div>
-              <button onClick={() => setViewComunicadoModal(null)} className="text-slate-400 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setViewComunicadoModal(null)}
+                aria-label="Fechar modal"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
                 ✕
               </button>
             </div>
 
-            <div className="p-4 bg-white/[0.02] border border-white/5 rounded-xl text-xs text-slate-200 leading-relaxed max-h-[260px] overflow-y-auto">
+            <div className="p-4 bg-slate-50 dark:bg-white/[0.02] border border-slate-200 dark:border-white/5 rounded-xl text-xs text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap max-h-[260px] overflow-y-auto">
               {viewComunicadoModal.conteudo || "Sem conteúdo textual disponível."}
             </div>
 
             {viewComunicadoModal.anexos && viewComunicadoModal.anexos.length > 0 && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/25 rounded-xl flex items-center justify-between">
+              <div className="p-3 bg-rose-50/80 border border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/25 rounded-xl flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 overflow-hidden">
-                  <div className="p-2 rounded-lg bg-rose-500/20 text-rose-400 shrink-0">
+                  <div className="p-2 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-400 shrink-0">
                     <FileText className="w-4 h-4" />
                   </div>
                   <div className="truncate">
-                    <p className="text-xs font-bold text-white truncate">{viewComunicadoModal.anexos[0].nomeOriginal}</p>
-                    <p className="text-[10px] text-slate-400 font-mono">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{viewComunicadoModal.anexos[0].nomeOriginal}</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                       {(viewComunicadoModal.anexos[0].tamanhoBytes / 1024).toFixed(1)} KB • Documento PDF oficial
                     </p>
                   </div>
@@ -1420,8 +1428,12 @@ export function PainelRHClient({
               </div>
             )}
 
-            <div className="flex justify-end pt-2">
-              <Button onClick={() => setViewComunicadoModal(null)} className="bg-white/10 hover:bg-white/20 text-xs">
+            <div className="flex justify-end pt-2 border-t border-slate-200 dark:border-white/10">
+              <Button
+                type="button"
+                onClick={() => setViewComunicadoModal(null)}
+                className="border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-800 dark:border-transparent dark:bg-white/10 dark:hover:bg-white/20 dark:text-white font-semibold text-xs rounded-xl cursor-pointer"
+              >
                 Fechar
               </Button>
             </div>
@@ -1431,42 +1443,52 @@ export function PainelRHClient({
 
       {/* Modal Editar Comunicado */}
       {editComunicadoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
-          <div className="relative w-full max-w-xl bg-[#0B1020] border border-white/10 rounded-2xl flex flex-col shadow-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h3 className="text-sm font-bold text-white">Editar Comunicado Institucional</h3>
-              <button onClick={() => setEditComunicadoModal(null)} className="text-slate-400 hover:text-white">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 dark:bg-black/80 backdrop-blur-sm p-4">
+          <div className="relative w-full max-w-xl bg-white dark:bg-[#0B1020] border border-slate-200 dark:border-white/10 rounded-2xl flex flex-col shadow-2xl p-6 space-y-4 text-slate-900 dark:text-white">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/10 pb-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Editar Comunicado Institucional</h3>
+              <button
+                type="button"
+                onClick={() => setEditComunicadoModal(null)}
+                aria-label="Fechar modal"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
                 ✕
               </button>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Título</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">Título</label>
                 <Input
                   value={editComunicadoModal.titulo}
                   onChange={(e) =>
                     setEditComunicadoModal({ ...editComunicadoModal, titulo: e.target.value })
                   }
-                  className="bg-[#080D1A] border-white/15 text-white text-xs rounded-xl"
+                  className="bg-white dark:bg-[#080D1A] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white focus:border-indigo-500 text-xs rounded-xl"
                 />
               </div>
 
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Conteúdo</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">Conteúdo</label>
                 <textarea
                   value={editComunicadoModal.conteudo || ""}
                   onChange={(e) =>
                     setEditComunicadoModal({ ...editComunicadoModal, conteudo: e.target.value })
                   }
                   rows={4}
-                  className="w-full bg-[#080D1A] border border-white/15 text-white text-xs rounded-xl p-3 outline-none"
+                  className="w-full bg-white dark:bg-[#080D1A] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white focus:border-indigo-500 text-xs rounded-xl p-3 outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
-              <Button variant="ghost" onClick={() => setEditComunicadoModal(null)} className="text-xs text-slate-400">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-white/10">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setEditComunicadoModal(null)}
+                className="border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:border-transparent dark:bg-white/10 dark:hover:bg-white/20 dark:text-slate-200 text-xs font-semibold rounded-xl cursor-pointer"
+              >
                 Cancelar
               </Button>
               <Button
@@ -1493,7 +1515,7 @@ export function PainelRHClient({
                     toast.success(`Comunicado alterado por ${userName}.`);
                   }
                 }}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer"
               >
                 Salvar Alterações
               </Button>
@@ -1572,14 +1594,14 @@ export function PainelRHClient({
       )}
       {/* Modal de Confirmação de Publicação / Retirada do ar da Escala Anual */}
       {pubConfirmModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/45 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="relative w-full max-w-md rounded-3xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#0c101c] p-6 shadow-2xl text-slate-900 dark:text-white space-y-4">
             <div className="flex items-center gap-3">
               <div
                 className={`p-3 rounded-2xl border ${
                   pubActionTarget === "PUBLICAR"
-                    ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-                    : "bg-amber-500/10 border-amber-500/20 text-amber-400"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/20 dark:text-emerald-400"
+                    : "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/20 dark:text-amber-400"
                 }`}
               >
                 {pubActionTarget === "PUBLICAR" ? (
@@ -1589,27 +1611,27 @@ export function PainelRHClient({
                 )}
               </div>
               <div>
-                <h3 className="text-base font-bold text-white">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   {pubActionTarget === "PUBLICAR"
                     ? `Publicar Escala ${pubAno}?`
                     : `Retirar Escala ${pubAno} do Ar?`}
                 </h3>
-                <span className="text-xs text-slate-400">Confirmação de Governança RH</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Confirmação de Governança RH</span>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {pubActionTarget === "PUBLICAR"
                 ? `Ao publicar, os colaboradores poderão visualizar somente as próprias férias daquele ano. A homologação será registrada na trilha de auditoria.`
                 : `Ao retirar do ar, as informações deixam de ser exibidas aos colaboradores imediatamente. Todos os lançamentos permanecem rigorosamente preservados para edição pelo RH.`}
             </p>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/8">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-white/8">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setPubConfirmModalOpen(false)}
-                className="rounded-xl border-white/10 text-slate-300 hover:bg-white/10 text-xs"
+                className="rounded-xl border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/10 text-xs cursor-pointer"
               >
                 Cancelar
               </Button>
