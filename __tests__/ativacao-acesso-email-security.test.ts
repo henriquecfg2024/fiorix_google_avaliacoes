@@ -11,6 +11,7 @@ import {
   avaliarElegibilidadePreparacaoContaLegada,
   avaliarPermissaoAlterarStatusAcesso,
   avaliarPermissaoAprovarTrocaEmail,
+  avaliarPermissaoEnviarConviteAtivacao,
   avaliarPermissaoGestaoEmailColaborador,
   avaliarPermissaoRecuperacaoSenha,
   avaliarRateLimitRecuperacaoSenha,
@@ -520,5 +521,108 @@ describe('Ativação de Acesso & Correção de E-mail — motor puro e RBAC', ()
         avaliarElegibilidadePreparacaoContaLegada({ ...base, statusUsuario }).elegivel,
       ).toBe(false);
     }
+  });
+
+  it('permite enviar/reenviar convite para contas PENDENTE_ATIVACAO e ATIVADA respeitando RBAC', () => {
+    for (const actorRole of ['RH', 'ADMIN', 'MASTER']) {
+      for (const targetRole of ['COLABORADOR', 'USER', 'VISITANTE']) {
+        for (const estadoConta of ['PENDENTE_ATIVACAO', 'ATIVADA'] as const) {
+          expect(
+            avaliarPermissaoEnviarConviteAtivacao({
+              actorId: 'op-1',
+              actorRole,
+              actorTenantId: 't1',
+              targetId: 'colab-1',
+              targetRole,
+              targetEmail: 'colab@7risp.com.br',
+              targetTenantId: 't1',
+              estadoConta,
+            }),
+          ).toMatchObject({ permitido: true, contaProtegida: false });
+        }
+      }
+    }
+
+    // Bloqueia contas suspensas, revogadas e inativas
+    for (const estadoConta of ['SUSPENSA', 'REVOGADA', 'INATIVA'] as const) {
+      expect(
+        avaliarPermissaoEnviarConviteAtivacao({
+          actorId: 'admin-1',
+          actorRole: 'ADMIN',
+          actorTenantId: 't1',
+          targetId: 'colab-1',
+          targetRole: 'COLABORADOR',
+          targetEmail: 'colab@7risp.com.br',
+          targetTenantId: 't1',
+          estadoConta,
+        }),
+      ).toMatchObject({ permitido: false, contaProtegida: false });
+    }
+
+    // Bloqueia RH em perfis protegidos
+    for (const targetRole of ['ADMIN', 'MASTER', 'SUBSTITUTO', 'FINANCEIRO', 'RH']) {
+      expect(
+        avaliarPermissaoEnviarConviteAtivacao({
+          actorId: 'rh-1',
+          actorRole: 'RH',
+          actorTenantId: 't1',
+          targetId: 'prot-1',
+          targetRole,
+          targetEmail: 'prot@7risp.com.br',
+          targetTenantId: 't1',
+          estadoConta: 'ATIVADA',
+        }),
+      ).toMatchObject({ permitido: false, contaProtegida: true });
+    }
+
+    // Bloqueia ADMIN em outro ADMIN/MASTER, cross-tenant, autoenvio e e-mail MASTER protegido
+    expect(
+      avaliarPermissaoEnviarConviteAtivacao({
+        actorId: 'admin-1',
+        actorRole: 'ADMIN',
+        actorTenantId: 't1',
+        targetId: 'admin-2',
+        targetRole: 'ADMIN',
+        targetEmail: 'admin2@7risp.com.br',
+        targetTenantId: 't1',
+        estadoConta: 'ATIVADA',
+      }),
+    ).toMatchObject({ permitido: false, contaProtegida: true });
+    expect(
+      avaliarPermissaoEnviarConviteAtivacao({
+        actorId: 'admin-1',
+        actorRole: 'ADMIN',
+        actorTenantId: 't1',
+        targetId: 'colab-2',
+        targetRole: 'COLABORADOR',
+        targetEmail: 'c2@outro.com.br',
+        targetTenantId: 't2',
+        estadoConta: 'ATIVADA',
+      }),
+    ).toMatchObject({ permitido: false, contaProtegida: true });
+    expect(
+      avaliarPermissaoEnviarConviteAtivacao({
+        actorId: 'admin-1',
+        actorRole: 'ADMIN',
+        actorTenantId: 't1',
+        targetId: 'admin-1',
+        targetRole: 'COLABORADOR',
+        targetEmail: 'a@7risp.com.br',
+        targetTenantId: 't1',
+        estadoConta: 'ATIVADA',
+      }),
+    ).toMatchObject({ permitido: false, contaProtegida: true });
+    expect(
+      avaliarPermissaoEnviarConviteAtivacao({
+        actorId: 'master-1',
+        actorRole: 'MASTER',
+        actorTenantId: 't1',
+        targetId: 'm-prot',
+        targetRole: 'USER',
+        targetEmail: MASTER_PROTECTED_EMAIL,
+        targetTenantId: 't1',
+        estadoConta: 'ATIVADA',
+      }),
+    ).toMatchObject({ permitido: false, contaProtegida: true });
   });
 });

@@ -28,6 +28,7 @@ import {
   avaliarElegibilidadePreparacaoContaLegada,
   avaliarPermissaoAlterarStatusAcesso,
   avaliarPermissaoAprovarTrocaEmail,
+  avaliarPermissaoEnviarConviteAtivacao,
   avaliarPermissaoGestaoEmailColaborador,
   avaliarPermissaoRecuperacaoSenha,
   avaliarRateLimitRecuperacaoSenha,
@@ -834,10 +835,19 @@ export async function listarPainelAtivacaoAcesso(
       acao: 'RESTABELECER',
     });
 
+    const permConvite = avaliarPermissaoEnviarConviteAtivacao({
+      actorId: actor.id,
+      actorRole,
+      actorTenantId: actor.tenantId,
+      targetId: u.id,
+      targetRole: u.role,
+      targetEmail: u.email,
+      targetTenantId: u.tenantId,
+      estadoConta,
+    });
     const contaProtegida =
       permissaoEmail.contaProtegida || permSuspender.contaProtegida || permRevogar.contaProtegida;
-    const podeEnviarConvite =
-      permissaoEmail.permitido && permissaoEmail.modo === 'CORRECAO_DIRETA_PENDENTE';
+    const podeEnviarConvite = permConvite.permitido;
 
     const cpfMascarado = mascararCpfSeguro(u.cpf);
 
@@ -1136,7 +1146,7 @@ export async function enviarOuReenviarConviteAtivacao(
     statusUsuario: target.status,
     possuiConviteAceito: await hasAcceptedInvite(target.id),
   });
-  const perm = avaliarPermissaoGestaoEmailColaborador({
+  const perm = avaliarPermissaoEnviarConviteAtivacao({
     actorId: actor.id,
     actorRole: String(actor.role),
     actorTenantId: actor.tenantId,
@@ -1146,11 +1156,13 @@ export async function enviarOuReenviarConviteAtivacao(
     targetTenantId: target.tenantId,
     estadoConta,
   });
-  if (!perm.permitido || perm.modo !== 'CORRECAO_DIRETA_PENDENTE') {
+  if (!perm.permitido) {
     return {
       ok: false,
       status: perm.contaProtegida ? 403 : 409,
-      error: perm.motivoBloqueio || 'Reenvio permitido apenas para contas pendentes de ativação.',
+      error:
+        perm.motivoBloqueio ||
+        'Envio de convite permitido apenas para contas pendentes de ativação ou ativas.',
     };
   }
 
@@ -1215,6 +1227,7 @@ export async function enviarOuReenviarConviteAtivacao(
       serventia: serventiaNome,
       targetUserId: target.id,
       emailDestino: target.email,
+      estadoConta,
       emailEnviado: emailRes.success,
       dataHoraIso: new Date().toISOString(),
     },
@@ -1987,6 +2000,13 @@ export async function consultarTokenAtivacao(rawToken: string): Promise<{
   if (!target || target.tenantId !== invite.tenant_id) {
     return { ok: false, error: 'Cadastro associado não encontrado.' };
   }
+  const targetStatus = String(target.status ?? 'ativo').trim().toLowerCase();
+  if (targetStatus === 'suspenso' || targetStatus === 'revogado' || targetStatus === 'inativo') {
+    return {
+      ok: false,
+      error: 'Esta conta está suspensa, revogada ou inativa. Procure o RH.',
+    };
+  }
   if (normalizarEmailSeguro(target.email) !== normalizarEmailSeguro(invite.email)) {
     return { ok: false, error: 'Este convite foi invalidado após atualização de e-mail.' };
   }
@@ -2065,6 +2085,18 @@ export async function concluirAtivacaoConta(
   if (!target || target.tenantId !== invite.tenant_id) {
     return { ok: false, status: 404, error: 'Cadastro não encontrado.' };
   }
+  const targetStatusAntes = String(target.status ?? 'ativo').trim().toLowerCase();
+  if (
+    targetStatusAntes === 'suspenso' ||
+    targetStatusAntes === 'revogado' ||
+    targetStatusAntes === 'inativo'
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Esta conta está suspensa, revogada ou inativa. Procure o RH.',
+    };
+  }
   if (normalizarEmailSeguro(target.email) !== normalizarEmailSeguro(invite.email)) {
     return { ok: false, status: 409, error: 'Este convite foi invalidado após atualização de e-mail.' };
   }
@@ -2106,6 +2138,9 @@ export async function concluirAtivacaoConta(
     );
   });
 
+  if (targetStatusAntes === 'ativo') {
+    await revokeAllUserSessions(target.id, { reason: 'password_updated_via_invite' });
+  }
   await clearLoginAttempts(rateKey).catch(() => undefined);
   await clearLoginAttempts(target.email).catch(() => undefined);
   invalidateUserMetaCache(target.id);

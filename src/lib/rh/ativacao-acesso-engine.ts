@@ -489,6 +489,35 @@ function avaliarProtecaoAlvoOperador(params: {
   return { permitido: true, contaProtegida: false, motivoBloqueio: null };
 }
 
+export function avaliarPermissaoEnviarConviteAtivacao(params: {
+  actorId: string;
+  actorRole: string;
+  actorTenantId: string;
+  targetId: string;
+  targetRole: string;
+  targetEmail: string;
+  targetTenantId: string;
+  estadoConta: EstadoAtivacaoConta;
+}): {
+  permitido: boolean;
+  contaProtegida: boolean;
+  motivoBloqueio: string | null;
+} {
+  const base = avaliarProtecaoAlvoOperador(params);
+  if (!base.permitido) return base;
+
+  if (params.estadoConta !== 'PENDENTE_ATIVACAO' && params.estadoConta !== 'ATIVADA') {
+    return {
+      permitido: false,
+      contaProtegida: false,
+      motivoBloqueio:
+        'Contas suspensas, revogadas ou inativas não podem receber convite. Restabeleça o acesso primeiro.',
+    };
+  }
+
+  return { permitido: true, contaProtegida: false, motivoBloqueio: null };
+}
+
 export function avaliarPermissaoRecuperacaoSenha(params: {
   actorId: string;
   actorRole: string;

@@ -717,7 +717,9 @@ export function AtivacaoAcessoClient({
         setFeedback({
           kind: body.emailEnviado ? 'ok' : 'err',
           text: body.emailEnviado
-            ? `Novo convite enviado para ${colab.email}. O convite anterior foi invalidado.`
+            ? colab.estadoConta === 'ATIVADA'
+              ? `Novo convite enviado para ${colab.email} (link único válido por 24h; o acesso atual permanece ativo até a conclusão pelo colaborador).`
+              : `Novo convite enviado para ${colab.email}. Convites anteriores pendentes foram invalidados.`
             : `Novo convite gerado, mas houve falha no envio de e-mail: ${body.avisoEmail || 'verifique SMTP/Resend.'}`,
         });
         await recarregar();
@@ -1283,7 +1285,7 @@ export function AtivacaoAcessoClient({
                 onClick={selecionarPendentesVisiveis}
                 className="cursor-pointer rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
               >
-                Selecionar pendentes (máx. {MAX_BATCH_INVITE_SIZE})
+                Selecionar para convite (máx. {MAX_BATCH_INVITE_SIZE})
               </button>
             )}
           </div>
@@ -1488,7 +1490,7 @@ export function AtivacaoAcessoClient({
                               ) : (
                                 <Send className="h-3 w-3" />
                               )}
-                              {c.conviteStatus ? 'Reenviar' : 'Enviar convite'}
+                              {c.estadoConta === 'ATIVADA' || c.conviteStatus ? 'Reenviar convite' : 'Enviar convite'}
                             </button>
                           )}
                           {c.permissaoEmail.permitido && (
