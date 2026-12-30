@@ -184,7 +184,11 @@ export const authConfig = {
 
         // ADMIN tem acesso amplo à organização
         return true;
-      } else if (isLoggedIn && nextUrl.pathname === '/login') {
+      } else if (
+        isLoggedIn &&
+        nextUrl.pathname === '/login' &&
+        nextUrl.searchParams.get('reason') !== 'session_revoked'
+      ) {
         if (process.env.FEATURE_NAV_PERMISSIONS_V1_ENABLED !== 'false') {
           return Response.redirect(new URL('/dashboard', nextUrl));
         }

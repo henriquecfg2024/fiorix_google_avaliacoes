@@ -11,6 +11,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   
   // 2FA State
@@ -31,6 +32,16 @@ export default function LoginPage() {
       }
     } catch {
       // Safari Navegação Privada ou armazenamento restrito
+    }
+    try {
+      const reason = new URLSearchParams(window.location.search).get('reason');
+      if (reason === 'session_revoked') {
+        setSessionNotice(
+          'Sua sessão anterior foi encerrada por segurança (alteração de 2FA, senha ou permissões). Faça login novamente para continuar.',
+        );
+      }
+    } catch {
+      // Ignora indisponibilidade de window
     }
   }, []);
 
@@ -193,6 +204,14 @@ export default function LoginPage() {
 
         {/* Formulário */}
         <form onSubmit={handleSubmit} className="login-form">
+          {sessionNotice && !error && (
+            <div
+              role="status"
+              className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-amber-900"
+            >
+              {sessionNotice}
+            </div>
+          )}
           {error && <div className="login-error">{error}</div>}
 
           {step === 'credentials' ? (

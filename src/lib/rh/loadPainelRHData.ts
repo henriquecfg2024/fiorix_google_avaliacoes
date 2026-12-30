@@ -1,5 +1,5 @@
-import { auth } from "@/auth";
 import { redirect } from "next/navigation";
+import { requireAuth } from "@/lib/auth-helpers";
 import { getComunicadosRH, type ComunicadoItem } from "@/app/actions/comunicados";
 import { getIndicadoresRH, IndicadoresRH } from "@/app/actions/rh";
 import { getAllowedCatalogItemsForUser } from "@/lib/nav-permissions/service";
@@ -9,13 +9,22 @@ const ALLOWED_ROLES = ["ADMIN", "RH", "MASTER", "GESTOR", "SUBSTITUTO", "VISITAN
 export type RhHubTabId = "comunicados" | "ferias" | "holerites";
 
 export async function loadPainelRHData(options?: { skipComunicados?: boolean }) {
-  const session = await auth();
-
-  if (!session?.user) {
+  let currentUser;
+  try {
+    currentUser = await requireAuth();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (
+      msg.includes("Sessão encerrada") ||
+      msg.includes("Sessão expirada") ||
+      msg.includes("revog")
+    ) {
+      redirect("/login?reason=session_revoked");
+    }
     redirect("/login");
   }
 
-  const userRole = session.user.role || "USER";
+  const userRole = currentUser.role || "USER";
 
   if (!ALLOWED_ROLES.includes(userRole)) {
     redirect("/pessoas");
@@ -48,10 +57,10 @@ export async function loadPainelRHData(options?: { skipComunicados?: boolean }) 
       options?.skipComunicados ? Promise.resolve([]) : getComunicadosRH(),
       getIndicadoresRH(),
       getAllowedCatalogItemsForUser({
-        id: session.user.id,
+        id: currentUser.id,
         role: userRole,
-        tenantId: (session.user as { tenantId?: string }).tenantId || "",
-        departamento: (session.user as { departamento?: string | null }).departamento || null,
+        tenantId: currentUser.tenantId || "",
+        departamento: currentUser.departamento || null,
       }),
     ]);
     if (comunicadosRes.status === "fulfilled") {
@@ -85,9 +94,9 @@ export async function loadPainelRHData(options?: { skipComunicados?: boolean }) 
   }
 
   return {
-    session,
+    session: { user: currentUser },
     userRole,
-    userName: session.user.name || "Administrador",
+    userName: currentUser.name || "Administrador",
     initialComunicados,
     initialStats,
     allowedTabs,
