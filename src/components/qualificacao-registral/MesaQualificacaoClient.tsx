@@ -3590,11 +3590,14 @@ export function MesaQualificacaoClient({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              Qualificação Registral · Mesa do Escrevente
+              Qualificação Registral · Apoio ao Escrevente
             </div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Mesa de Qualificação Registral
+              Assistente Registral
             </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Seu apoio na conferência de títulos
+            </p>
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs">

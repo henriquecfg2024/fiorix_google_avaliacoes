@@ -272,7 +272,7 @@ export function ModelosNotaClient({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Mesa de Qualificação</span>
+            <span>Assistente Registral</span>
           </Link>
           {canCurar && (
             <button

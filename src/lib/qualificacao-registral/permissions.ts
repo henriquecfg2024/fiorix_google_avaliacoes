@@ -77,7 +77,7 @@ export async function requireQualificacaoAccess(
     const allowed = await isRouteAllowedForUser(routePath, user);
     if (!allowed) {
       throw new QualificacaoAccessError(
-        'Acesso negado à Mesa de Qualificação Registral. Solicite habilitação ao administrador em Permissões de Navegação.',
+        'Acesso negado ao Assistente Registral. Solicite habilitação ao administrador em Permissões de Navegação.',
         403,
       );
     }

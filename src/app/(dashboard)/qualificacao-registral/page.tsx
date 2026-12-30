@@ -20,7 +20,7 @@ export default async function QualificacaoRegistralPage() {
     const msg =
       err instanceof Error
         ? err.message
-        : 'Acesso negado à Mesa de Qualificação Registral.';
+        : 'Acesso negado ao Assistente Registral.';
     return (
       <div className="mx-auto max-w-xl p-8">
         <div className="rounded-2xl border border-rose-300 bg-rose-50 p-6 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">

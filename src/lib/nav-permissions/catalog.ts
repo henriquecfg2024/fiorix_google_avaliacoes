@@ -77,13 +77,13 @@ export const NAV_CATALOG_GROUPS: NavCatalogGroup[] = [
     items: [
       {
         id: 'qualificacao_registral_mesa',
-        label: 'Mesa de Qualificação',
+        label: 'Assistente Registral',
         href: '/qualificacao-registral',
         groupId: 'qualificacaoRegistral',
         groupLabel: 'QUALIFICAÇÃO REGISTRAL',
         iconName: 'FileCheck2',
-        description: 'Mesa de Qualificação Registral: fila e pré-análise SiplanIA (somente leitura), contraditório ao vivo WebRI, PDF/OCR, LV2 e Radar Normativo',
-        keywords: ['qualificação', 'qualificacao', 'qualificação registral', 'mesa de qualificação', 'nota devolutiva', 'contraditório', 'siplania', 'itn', 'reforma 2027'],
+        description: 'Assistente Registral: seu apoio na conferência de títulos com leitura do SiplanIA, contraditório ao vivo WebRI, PDF/OCR, LV2 e Radar Normativo',
+        keywords: ['assistente registral', 'assistente', 'apoio ao escrevente', 'qualificação', 'qualificacao', 'qualificação registral', 'mesa de qualificação', 'nota devolutiva', 'contraditório', 'siplania', 'itn', 'reforma 2027'],
         structuralRoles: ['MASTER', 'ADMIN', 'SUBSTITUTO', 'USER', 'COLABORADOR'],
       },
       {

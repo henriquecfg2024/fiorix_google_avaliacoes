@@ -529,7 +529,7 @@ export const CANONICAL_MODULES: Record<string, ModuleDefinition> = {
   // ── 8. QUALIFICAÇÃO REGISTRAL (4 módulos) ─────────────────────────────────
   'qualificacao.mesa': {
     id: 'qualificacao.mesa',
-    name: 'Mesa de Qualificação Registral',
+    name: 'Assistente Registral',
     category: 'QUALIFICACAO_REGISTRAL',
     categoryLabel: 'QUALIFICAÇÃO REGISTRAL',
     description: 'Fila read-only SiplanIA/WebRI, pré-qualificação IA, extrator Pré-Robô, redator multi-ato e Gate Nominal',

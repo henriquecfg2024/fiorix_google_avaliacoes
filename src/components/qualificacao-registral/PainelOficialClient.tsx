@@ -592,7 +592,7 @@ export function PainelOficialClient({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  Mesa de Qualificação
+                  Assistente Registral
                 </Link>
                 <Link
                   href="/qualificacao-registral/modelos-nota"
@@ -1037,7 +1037,7 @@ export function PainelOficialClient({
                   Nenhum dossiê encontrado para o período e filtros selecionados.
                 </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Abra protocolos na Mesa de Qualificação para iniciar dossiês de qualificação e acompanhá-los aqui.
+                  Abra protocolos no Assistente Registral para iniciar dossiês de qualificação e acompanhá-los aqui.
                 </p>
               </div>
             ) : (
@@ -1784,7 +1784,7 @@ export function PainelOficialClient({
                   {totalUsosModelos === 0 && (
                     <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs leading-relaxed text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
                       Nenhum texto pronto foi utilizado em Notas Devolutivas ainda. Abaixo estão
-                      exemplos já disponíveis para acelerar a redação na Mesa de Qualificação.
+                      exemplos já disponíveis para acelerar a redação no Assistente Registral.
                     </div>
                   )}
 

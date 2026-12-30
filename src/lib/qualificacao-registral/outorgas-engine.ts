@@ -192,8 +192,8 @@ export function avaliarProntidaoProducao(
 
   // 4. Primeiro ciclo completo
   let cicloStatus: ProntidaoMarcoStatus = 'PENDENTE';
-  let cicloResumo = 'Nenhum dossiê iniciado ainda na Mesa de Qualificação.';
-  let cicloAcao: string | null = 'Abra um protocolo real na Mesa de Qualificação para validar o fluxo completo.';
+  let cicloResumo = 'Nenhum dossiê iniciado ainda no Assistente Registral.';
+  let cicloAcao: string | null = 'Abra um protocolo real no Assistente Registral para validar o fluxo completo.';
 
   if (input.dossiesComContraditorioConfirmado >= 1 && input.dossiesFinalizados >= 1) {
     cicloStatus = 'CONCLUIDO';

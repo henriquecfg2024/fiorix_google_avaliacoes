@@ -246,7 +246,7 @@ export function ConnectorClusterSection({
     if (nextMode === siplaniaMode) return;
     if (nextMode === 'WEBRI_ONLY') {
       const ok = window.confirm(
-        'Ativar Modo Contingência (WebRI + SRVFILES + Backup OCR) para toda a Mesa de Qualificação?\n\nUse durante manutenção ou queda do SRVSIPLANIA. Você pode voltar para Automático a qualquer momento.',
+        'Ativar Modo Contingência (WebRI + SRVFILES + Backup OCR) para todo o Assistente Registral?\n\nUse durante manutenção ou queda do SRVSIPLANIA. Você pode voltar para Automático a qualquer momento.',
       );
       if (!ok) return;
     }
@@ -262,8 +262,8 @@ export function ConnectorClusterSection({
         {
           description:
             nextMode === 'WEBRI_ONLY'
-              ? 'A Mesa de Qualificação agora lê fila e dossiês direto do WebRI e SRVFILES (zero dependência do SRVSIPLANIA).'
-              : 'A Mesa volta a usar o SRVSIPLANIA normalmente, com fallback automático se ficar indisponível.',
+              ? 'O Assistente Registral agora lê fila e dossiês direto do WebRI e SRVFILES (zero dependência do SRVSIPLANIA).'
+              : 'O Assistente volta a usar o SRVSIPLANIA normalmente, com fallback automático se ficar indisponível.',
         },
       );
     } catch (err: unknown) {
@@ -567,7 +567,7 @@ export function ConnectorClusterSection({
                   ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
                   : 'text-slate-400 hover:text-white border border-transparent'
               }`}
-              title="Força a Mesa de Qualificação a operar apenas com SRVSQL\\WEBRI + SRVFILES + Backup OCR"
+              title="Força o Assistente Registral a operar apenas com SRVSQL\\WEBRI + SRVFILES + Backup OCR"
             >
               Contingência WebRI
             </button>

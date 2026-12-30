@@ -98,6 +98,8 @@ describe('consolidarContadoresQualificacaoMinhaMesa — alinhamento às regras d
     expect(uiSrc).not.toContain('Aptos:');
     expect(uiSrc).not.toContain('Exigências:');
     expect(uiSrc).not.toContain('análises IA ativas na fila');
+    expect(uiSrc).not.toContain('Mesa de Qualificação');
+    expect(uiSrc).toContain('Assistente Registral');
     expect(uiSrc).toContain('snapshot.qualificacao.disponiveisConferenciaCount');
     expect(uiSrc).toContain('disponíveis para conferência');
     expect(uiSrc).toContain('Conferidos: {snapshot.qualificacao.dossiesAprovadosCount}');

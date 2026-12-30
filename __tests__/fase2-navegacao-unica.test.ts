@@ -51,7 +51,7 @@ describe('Fase 2 — Breadcrumbs Automáticos', () => {
     });
     expect(resolveNavigationBreadcrumb('/qualificacao-registral')).toMatchObject({
       groupLabel: 'QUALIFICAÇÃO REGISTRAL',
-      itemLabel: 'Mesa de Qualificação',
+      itemLabel: 'Assistente Registral',
       itemHref: '/qualificacao-registral',
     });
     expect(resolveNavigationBreadcrumb('/master/memorial-infraestrutura')).toMatchObject({

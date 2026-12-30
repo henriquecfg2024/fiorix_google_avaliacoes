@@ -32,7 +32,7 @@ const EXACT_OR_PREFIX_LABELS: Array<[string, string]> = [
   ['/qualificacao-registral/painel-oficial', 'Painel do Oficial'],
   ['/qualificacao-registral/modelos-nota', 'Modelos de Nota'],
   ['/qualificacao-registral/base-ia', 'Base Jurídica IA'],
-  ['/qualificacao-registral', 'Mesa de Qualificação'],
+  ['/qualificacao-registral', 'Assistente Registral'],
   ['/gestao-documental/pesquisa', 'Pesquisa Registral'],
   ['/gestao-documental/visualizador', 'Visualizador Documental'],
   ['/gestao-documental/conferencia', 'Em Conferência'],

@@ -700,14 +700,14 @@ export function MinhaMesaClient({
             <div>
               <h2 className={`text-sm font-bold ${titleCls}`}>Qualificação Registral</h2>
               <p className={`text-[11px] ${mutedCls}`}>
-                Mesa do Escrevente · Conferência Registral · Produtividade & Acervo
+                Assistente Registral · Conferência de Títulos · Produtividade & Acervo
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs">
             {snapshot.qualificacao.canMesa && (
               <Link href="/qualificacao-registral" className={indigoLinkCls}>
-                Abrir Mesa →
+                Abrir Assistente →
               </Link>
             )}
             {snapshot.qualificacao.canPainelOficial && (
@@ -729,7 +729,7 @@ export function MinhaMesaClient({
               <div className="flex items-center justify-between gap-1.5">
                 <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wide ${mutedCls}`}>
                   <FileCheck2 className="h-3.5 w-3.5 text-indigo-500" />
-                  Mesa de Qualificação
+                  Assistente Registral
                 </span>
                 <ArrowRight
                   className={`h-3 w-3 shrink-0 opacity-40 transition-transform group-hover:translate-x-0.5 group-hover:opacity-90 ${mutedCls}`}
@@ -746,9 +746,9 @@ export function MinhaMesaClient({
                 </div>
               </div>
               <div className={`text-[10.5px] leading-snug ${mutedCls}`}>
-                Fila do escrevente · Produtividade diária (PDF)
+                Seu apoio na conferência · Produtividade diária (PDF)
               </div>
-              <div className={`mt-auto text-[11px] ${indigoLinkCls}`}>Abrir Mesa →</div>
+              <div className={`mt-auto text-[11px] ${indigoLinkCls}`}>Abrir Assistente →</div>
             </Link>
           )}
 

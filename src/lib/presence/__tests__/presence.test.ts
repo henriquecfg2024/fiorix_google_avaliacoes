@@ -41,6 +41,7 @@ describe('formatters de presença', () => {
   it('traduz rotas conhecidas e faz fallback limpo', () => {
     expect(formatPresencePathLabel('/dashboard')).toBe('Início (Minha Mesa)');
     expect(formatPresencePathLabel('/qualificacao-registral/painel-oficial')).toBe('Painel do Oficial');
+    expect(formatPresencePathLabel('/qualificacao-registral')).toBe('Assistente Registral');
     expect(formatPresencePathLabel('/matricula/12345')).toBe('Ficha da Matrícula');
     expect(formatPresencePathLabel('/minha-it')).toBe('Minha IT');
     expect(formatPresencePathLabel('/minha-conta')).toBe('Minha Conta');

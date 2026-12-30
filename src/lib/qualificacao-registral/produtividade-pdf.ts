@@ -70,7 +70,7 @@ export function gerarRelatorioProdutividadePdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text(
-    pdfSafe(`${dados.escrevente.tenantNome.toUpperCase()}  |  FIORIX - MESA DE QUALIFICACAO`),
+    pdfSafe(`${dados.escrevente.tenantNome.toUpperCase()}  |  FIORIX - ASSISTENTE REGISTRAL`),
     margin,
     10,
   );
