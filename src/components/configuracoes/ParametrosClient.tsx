@@ -23,8 +23,12 @@ import {
   Star,
   Layers,
   ArrowLeft,
+  Server,
+  Mail,
+  MessageSquare,
 } from 'lucide-react';
 import Link from 'next/link';
+import type { PlatformIntegrationsSummaryDTO } from '@/lib/integrations/platform-summary';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TIPOS
@@ -115,6 +119,8 @@ export function ParametrosClient({ initialTab }: Props) {
   // Estado dos dados reais
   const [integrations, setIntegrations] = useState<IntegrationRecord[]>([]);
   const [googleConnection, setGoogleConnection] = useState<GoogleConnectionInfo | null>(null);
+  const [platformIntegrations, setPlatformIntegrations] =
+    useState<PlatformIntegrationsSummaryDTO | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -145,6 +151,7 @@ export function ParametrosClient({ initialTab }: Props) {
       const data = await res.json();
       setIntegrations(data.integrations || []);
       setGoogleConnection(data.googleConnection || null);
+      setPlatformIntegrations(data.platformIntegrations || null);
       setAuditLogs(data.auditLogs || []);
 
       // Sincronizar parâmetros operacionais do NextQS se existir
@@ -353,7 +360,7 @@ export function ParametrosClient({ initialTab }: Props) {
         {activeAba === 'integracoes' && (
           <div className="space-y-4 animate-in fade-in duration-200">
             <p className="text-xs text-slate-400">
-              Gerencie as integrações externas da sua organização. A arquitetura suporta conectores futuros (ERP Cartorário, SMTP, WhatsApp, etc.).
+              Gerencie e acompanhe as integrações ativas da sua serventia (NextQS, Google Avaliações, WebRI/SiplanIA, E-mail corporativo e WhatsApp).
             </p>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -478,16 +485,183 @@ export function ParametrosClient({ initialTab }: Props) {
                 </div>
               </div>
 
-              {/* Card placeholder */}
-              <div className="rounded-[20px] border border-dashed border-white/10 bg-white/[0.01] backdrop-blur-xl p-6 flex flex-col items-center justify-center text-center space-y-3 min-h-[180px]">
-                <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/8">
-                  <Plug className="w-6 h-6 text-slate-500" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-400">Mais integrações em breve</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">ERP Cartorário · SMTP · WhatsApp · Conectores customizados</p>
-                </div>
-              </div>
+              {/* ── Card FIORIX Connector (WebRI · SiplanIA) ── */}
+              {(() => {
+                const conn = platformIntegrations?.connector;
+                const status: IntegrationStatus = conn?.status || 'UNCONFIGURED';
+                return (
+                  <div className="rounded-[20px] border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-6 shadow-xl space-y-4 relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-28 h-28 bg-white/[0.01] rounded-full -mr-8 -mt-8 pointer-events-none" />
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-white/5 border border-white/10">
+                          <Server className="w-5 h-5 text-cyan-400" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-white">
+                            FIORIX Connector (WebRI · SiplanIA)
+                          </h3>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            Leitura segura de ERP cartorário, OCR, PDFs e matrículas (.KEN).
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${STATUS_MAP[status].color}`}
+                      >
+                        {STATUS_MAP[status].icon}
+                        {STATUS_MAP[status].label}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-4 text-[11px] text-slate-400">
+                      <span className="flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3 text-cyan-400" />
+                        Nós online: {conn ? `${conn.onlineCount}/${conn.totalNodes}` : '—'}
+                      </span>
+                      {conn?.activeVersion && (
+                        <span className="flex items-center gap-1 font-mono">
+                          <Shield className="w-3 h-3" />
+                          Versão: {conn.activeVersion}
+                        </span>
+                      )}
+                      {conn?.lastSeenAt && (
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          Último pulso: {timeAgoBR(conn.lastSeenAt)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/6">
+                      <Link
+                        href="/sistema/operacoes"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/20 transition-all"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Gerenciar na Central</span>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* ── Card E-mail Corporativo (SMTP / Resend) ── */}
+              {(() => {
+                const email = platformIntegrations?.email;
+                const status: IntegrationStatus = email?.status || 'UNCONFIGURED';
+                return (
+                  <div className="rounded-[20px] border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-6 shadow-xl space-y-4 relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-28 h-28 bg-white/[0.01] rounded-full -mr-8 -mt-8 pointer-events-none" />
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-white/5 border border-white/10">
+                          <Mail className="w-5 h-5 text-emerald-400" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-white">
+                            E-mail Corporativo (SMTP / Resend)
+                          </h3>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            Ativação de Acesso · Troca de E-mail · Agenda · Alertas.
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${STATUS_MAP[status].color}`}
+                      >
+                        {STATUS_MAP[status].icon}
+                        {STATUS_MAP[status].label}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-4 text-[11px] text-slate-400">
+                      <span className="flex items-center gap-1">
+                        <Plug className="w-3 h-3" />
+                        Provedor: {email?.provider || 'Não definido'}
+                      </span>
+                      {email?.senderLabel && (
+                        <span className="flex items-center gap-1 font-mono">
+                          <Shield className="w-3 h-3" />
+                          {email.senderLabel}
+                        </span>
+                      )}
+                      {email?.source && (
+                        <span className="flex items-center gap-1">
+                          <Settings2 className="w-3 h-3" />
+                          Origem:{' '}
+                          {email.source === 'CENTRAL_OPERACOES'
+                            ? 'Central de Operações'
+                            : 'Servidor'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/6">
+                      <Link
+                        href="/sistema/operacoes"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 transition-all"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Configurar E-mail</span>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* ── Card WhatsApp (Alertas & Notificações) ── */}
+              {(() => {
+                const wa = platformIntegrations?.whatsapp;
+                const status: IntegrationStatus = wa?.status || 'UNCONFIGURED';
+                return (
+                  <div className="rounded-[20px] border border-white/10 bg-[#0B1020]/90 backdrop-blur-xl p-6 shadow-xl space-y-4 relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-28 h-28 bg-white/[0.01] rounded-full -mr-8 -mt-8 pointer-events-none" />
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-white/5 border border-white/10">
+                          <MessageSquare className="w-5 h-5 text-violet-400" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-white">
+                            WhatsApp (Alertas &amp; Notificações)
+                          </h3>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            Evolution API · Z-API · CallMeBot para incidentes críticos.
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${STATUS_MAP[status].color}`}
+                      >
+                        {STATUS_MAP[status].icon}
+                        {STATUS_MAP[status].label}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-4 text-[11px] text-slate-400">
+                      <span className="flex items-center gap-1">
+                        <Plug className="w-3 h-3" />
+                        Provedor: {wa?.provider || 'Não definido'}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Shield className="w-3 h-3" />
+                        Destinatários: {wa ? wa.recipientsCount : 0}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/6">
+                      <Link
+                        href="/sistema/operacoes"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold shadow-lg shadow-violet-600/20 transition-all"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Configurar WhatsApp</span>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}

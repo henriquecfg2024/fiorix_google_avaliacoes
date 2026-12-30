@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth-helpers';
 import { prisma } from '@/lib/prisma';
 import { encryptConfig, decryptConfig } from '@/lib/integration-crypto';
+import { getAlertConfig } from '@/lib/alerts/alert-storage';
+import { buildPlatformIntegrationsSummary } from '@/lib/integrations/platform-summary';
 import {
   assertSafeOutboundUrl,
   UnsafeOutboundUrlError,
@@ -62,10 +64,38 @@ export async function GET() {
       },
     });
 
-    // Verificar status do Google Avaliações via GoogleConnection
-    const googleConn = await prisma.googleConnection.findFirst({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
+    // Buscar status do Google Avaliações, Connector e Alertas (E-mail/WhatsApp) em paralelo
+    const [googleConn, connectors, alertConfig] = await Promise.all([
+      prisma.googleConnection.findFirst({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.connector
+        .findMany({
+          where: {
+            tenantId,
+            enabled: true,
+            NOT: { id: 'substituir_pelo_id_fornecido' },
+          },
+          select: { id: true, version: true, lastSeenAt: true },
+          orderBy: { lastSeenAt: 'desc' },
+          take: 5,
+        })
+        .catch(() => []),
+      getAlertConfig(tenantId).catch(() => null),
+    ]);
+
+    const platformIntegrations = buildPlatformIntegrationsSummary({
+      connectors,
+      alertConfig,
+      envHasResend: Boolean(process.env.RESEND_API_KEY?.trim()),
+      envHasSmtp: Boolean(
+        process.env.SMTP_HOST?.trim() &&
+          process.env.SMTP_USER?.trim() &&
+          process.env.SMTP_PASS?.trim(),
+      ),
+      envSmtpFromOrHost:
+        process.env.SMTP_FROM?.trim() || process.env.SMTP_HOST?.trim() || null,
     });
 
     return NextResponse.json({
@@ -75,6 +105,7 @@ export async function GET() {
         configuredAt: googleConn.createdAt.toISOString(),
         updatedAt: googleConn.updatedAt.toISOString(),
       } : null,
+      platformIntegrations,
       auditLogs,
     });
   } catch (err: unknown) {
