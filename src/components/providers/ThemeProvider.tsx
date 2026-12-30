@@ -35,7 +35,7 @@ function ThemeDocumentSync() {
 
   React.useEffect(() => {
     if (!resolvedTheme) return
-    const mode = normalizeThemeMode(resolvedTheme, "dark")
+    const mode = normalizeThemeMode(resolvedTheme, "light")
     try {
       document.documentElement.classList.toggle("light", mode === "light")
       document.documentElement.classList.toggle("dark", mode !== "light")
@@ -55,7 +55,7 @@ export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
       {...props}
       attribute="class"
       storageKey={FIORIX_THEME_STORAGE_KEY}
-      defaultTheme="dark"
+      defaultTheme="light"
       enableSystem={false}
     >
       <ThemeDocumentSync />

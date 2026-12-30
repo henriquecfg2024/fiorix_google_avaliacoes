@@ -23,10 +23,10 @@ export function ThemeToggleButton({
   }, []);
 
   const currentMode: FiorixThemeMode = !mounted
-    ? 'dark'
-    : resolvedTheme === 'light'
-      ? 'light'
-      : 'dark';
+    ? 'light'
+    : resolvedTheme === 'dark'
+      ? 'dark'
+      : 'light';
   const isDark = currentMode === 'dark';
   const nextMode = getNextThemeMode(currentMode);
   const ariaLabel = isDark ? 'Ativar tema claro global' : 'Ativar tema escuro global';

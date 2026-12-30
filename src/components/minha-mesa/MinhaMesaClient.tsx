@@ -137,7 +137,7 @@ export function MinhaMesaClient({
     }
   }, []);
 
-  const isDark = !themeMounted ? true : resolvedTheme !== 'light';
+  const isDark = !themeMounted ? false : resolvedTheme === 'dark';
 
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark';

@@ -97,10 +97,10 @@ describe('Fase 4B — Selo de atualização dos dados (DataFreshness)', () => {
 });
 
 describe('Fase 4B (Parte 2) — Tema claro/escuro unificado e adoção do Kit UI', () => {
-  it('normaliza, alterna e migra a chave legada da Minha Mesa com padrão escuro', () => {
+  it('normaliza, alterna e migra a chave legada da Minha Mesa com padrão claro', () => {
     expect(normalizeThemeMode('light')).toBe('light');
     expect(normalizeThemeMode(' DARK ')).toBe('dark');
-    expect(normalizeThemeMode('sepia')).toBe('dark');
+    expect(normalizeThemeMode('sepia')).toBe('light');
     expect(getNextThemeMode('dark')).toBe('light');
     expect(getNextThemeMode('light')).toBe('dark');
 
@@ -108,8 +108,11 @@ describe('Fase 4B (Parte 2) — Tema claro/escuro unificado e adoção do Kit UI
       getItem: (k: string) => (k in data ? data[k] : null),
     });
 
-    expect(resolveInitialThemeFromStorage(null)).toBe('dark');
-    expect(resolveInitialThemeFromStorage(makeStorage({}))).toBe('dark');
+    expect(resolveInitialThemeFromStorage(null)).toBe('light');
+    expect(resolveInitialThemeFromStorage(makeStorage({}))).toBe('light');
+    expect(
+      resolveInitialThemeFromStorage(makeStorage({ [LEGACY_MINHA_MESA_THEME_KEY]: 'dark' })),
+    ).toBe('dark');
     expect(
       resolveInitialThemeFromStorage(makeStorage({ [LEGACY_MINHA_MESA_THEME_KEY]: 'light' })),
     ).toBe('light');
@@ -121,6 +124,14 @@ describe('Fase 4B (Parte 2) — Tema claro/escuro unificado e adoção do Kit UI
         }),
       ),
     ).toBe('dark');
+    expect(
+      resolveInitialThemeFromStorage(
+        makeStorage({
+          [FIORIX_THEME_STORAGE_KEY]: 'light',
+          [LEGACY_MINHA_MESA_THEME_KEY]: 'dark',
+        }),
+      ),
+    ).toBe('light');
   });
 
   it('remove trava forcedTheme e conecta shell, gráficos, Minha Mesa e Agenda ao tema global', () => {
@@ -129,10 +140,12 @@ describe('Fase 4B (Parte 2) — Tema claro/escuro unificado e adoção do Kit UI
     const provider = read('src/components/providers/ThemeProvider.tsx');
     expect(provider).not.toContain('forcedTheme');
     expect(provider).toContain('FIORIX_THEME_STORAGE_KEY');
+    expect(provider).toContain('defaultTheme="light"');
 
     const rootLayout = read('src/app/layout.tsx');
     expect(rootLayout).not.toContain('forcedTheme');
     expect(rootLayout).toContain('BUILD_THEME_INIT_SCRIPT');
+    expect(rootLayout).toContain('defaultTheme="light"');
 
     const chartHook = read('src/hooks/useChartTheme.ts');
     expect(chartHook).toContain('useTheme()');

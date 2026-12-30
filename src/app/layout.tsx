@@ -10,7 +10,7 @@ import { BUILD_THEME_INIT_SCRIPT } from "@/lib/ui/theme";
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
 
 export const viewport = {
-  themeColor: "#050B14",
+  themeColor: "#F8FAFC",
 };
 
 export const metadata: Metadata = {
@@ -39,7 +39,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning className={cn("font-sans dark", inter.variable)}>
+    <html lang="pt-BR" suppressHydrationWarning className={cn("font-sans light", inter.variable)}>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -50,7 +50,7 @@ export default function RootLayout({
       <body className={`${inter.variable} bg-slate-50 text-slate-900 dark:bg-[#050B14] dark:text-[#f8fafc]`}>
         <ThemeProvider
           attribute="class"
-          defaultTheme="dark"
+          defaultTheme="light"
           enableSystem={false}
         >
           <TooltipProvider>

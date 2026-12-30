@@ -15,7 +15,7 @@ export function useChartTheme() {
     setMounted(true);
   }, []);
 
-  const isDark = !mounted ? true : resolvedTheme !== 'light';
+  const isDark = !mounted ? false : resolvedTheme === 'dark';
 
   return {
     isDark,
