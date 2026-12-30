@@ -20,8 +20,11 @@ import {
   FileText,
   FolderArchive,
   History,
+  Mail,
   MapPin,
+  MessageSquare,
   Moon,
+  Plug,
   Scale,
   Search,
   Server,
@@ -29,6 +32,7 @@ import {
   Sparkles,
   Star,
   Sun,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -69,6 +73,42 @@ function formatServerStatusShort(status: string): string {
   if (status === 'CRITICAL') return 'Crítico';
   if (status === 'OFFLINE') return 'Offline';
   return 'Sem dados';
+}
+
+function getIntegrationBadgeMeta(
+  status: string,
+  isDark: boolean,
+): { label: string; className: string } {
+  if (status === 'CONNECTED') {
+    return {
+      label: 'Conectada',
+      className: isDark
+        ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+        : 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    };
+  }
+  if (status === 'ATTENTION') {
+    return {
+      label: 'Atenção',
+      className: isDark
+        ? 'border-amber-500/30 bg-amber-500/15 text-amber-300'
+        : 'border-amber-200 bg-amber-50 text-amber-700',
+    };
+  }
+  if (status === 'DISCONNECTED') {
+    return {
+      label: 'Inativa',
+      className: isDark
+        ? 'border-rose-500/30 bg-rose-500/15 text-rose-300'
+        : 'border-rose-200 bg-rose-50 text-rose-700',
+    };
+  }
+  return {
+    label: 'Não config.',
+    className: isDark
+      ? 'border-white/15 bg-white/5 text-slate-300'
+      : 'border-slate-200 bg-slate-100 text-slate-600',
+  };
 }
 
 function fmtDateBr(iso: string | null | undefined): string {
@@ -1124,6 +1164,7 @@ export function MinhaMesaClient({
 
   const rhTilesCount = snapshot.rh
     ? (snapshot.rh.canGestaoComunicados ? 2 : 0) +
+      Number(snapshot.rh.canRhAtivacaoAcesso) +
       Number(snapshot.rh.canRhHolerites) +
       Number(snapshot.rh.canAprendaMais)
     : 0;
@@ -1134,7 +1175,9 @@ export function MinhaMesaClient({
         ? 'grid-cols-2'
         : rhTilesCount === 3
           ? 'grid-cols-1 sm:grid-cols-3'
-          : 'grid-cols-2 sm:grid-cols-4';
+          : rhTilesCount === 4
+            ? 'grid-cols-2 sm:grid-cols-4'
+            : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5';
 
   const RhWidget = snapshot.rh ? (
     <div className={`rounded-2xl border p-5 space-y-4 ${cardCls}`}>
@@ -1151,14 +1194,28 @@ export function MinhaMesaClient({
           </div>
           <div>
             <h2 className={`text-sm font-bold ${titleCls}`}>Pessoas, RH & Aprenda Mais</h2>
-            <p className={`text-[11px] ${mutedCls}`}>Ciências da equipe, férias e competência atual</p>
+            <p className={`text-[11px] ${mutedCls}`}>Ciências da equipe, acessos, férias e competência atual</p>
           </div>
         </div>
-        {snapshot.rh.canGestaoComunicados && (
-          <Link href="/sistema/pessoas/comunicados" className={`text-xs whitespace-nowrap ${indigoLinkCls}`}>
-            Comunicados →
-          </Link>
-        )}
+        <div className="flex items-center gap-3">
+          {snapshot.rh.canGestaoComunicados && (
+            <Link href="/sistema/pessoas/comunicados" className={`text-xs whitespace-nowrap ${indigoLinkCls}`}>
+              Comunicados →
+            </Link>
+          )}
+          {snapshot.rh.canRhAtivacaoAcesso && (
+            <Link
+              href="/sistema/pessoas/ativacao-acesso"
+              className={`text-xs whitespace-nowrap ${
+                isDark
+                  ? 'font-semibold text-violet-300 hover:text-violet-200'
+                  : 'font-semibold text-violet-700 hover:text-violet-800'
+              }`}
+            >
+              Ativação →
+            </Link>
+          )}
+        </div>
       </div>
 
       {rhTilesCount > 0 && (
@@ -1186,6 +1243,37 @@ export function MinhaMesaClient({
               <div className={`text-[10px] font-mono uppercase ${mutedCls}`}>Ciências Equipe</div>
               <div className={`text-lg font-black font-mono mt-0.5 ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
                 {snapshot.rh.cienciasPendentesEquipe}
+              </div>
+            </Link>
+          )}
+          {snapshot.rh.canRhAtivacaoAcesso && (
+            <Link
+              href="/sistema/pessoas/ativacao-acesso"
+              className={`rounded-xl border p-3 transition block ${tileCls} ${
+                isDark ? 'hover:border-violet-400/40 hover:bg-white/[0.05]' : 'hover:border-violet-400/60 hover:bg-white'
+              }`}
+            >
+              <div className={`flex items-center gap-1 text-[10px] font-mono uppercase ${mutedCls}`}>
+                <UserCheck className="h-3 w-3 shrink-0" />
+                <span className="truncate">Ativação</span>
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+                <span className={`text-lg font-black font-mono ${isDark ? 'text-violet-300' : 'text-violet-700'}`}>
+                  {snapshot.rh.ativacaoPendentesCount}
+                </span>
+                {snapshot.rh.trocasEmailPendentesCount > 0 ? (
+                  <span
+                    className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold whitespace-nowrap ${
+                      isDark
+                        ? 'border-amber-500/30 bg-amber-500/15 text-amber-300'
+                        : 'border-amber-200 bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    +{snapshot.rh.trocasEmailPendentesCount} aprov.
+                  </span>
+                ) : (
+                  <span className={`text-[10px] ${mutedCls}`}>pend.</span>
+                )}
               </div>
             </Link>
           )}
@@ -1238,6 +1326,136 @@ export function MinhaMesaClient({
       )}
     </div>
   ) : null;
+
+  const IntegracoesWidget = snapshot.integracoes ? (() => {
+    const intg = snapshot.integracoes;
+    const opsOrParamsHref = intg.canCentralOperacoes
+      ? '/sistema/operacoes'
+      : '/configuracoes/parametros';
+    const items = [
+      {
+        key: 'nextqs',
+        label: 'NextQS',
+        href: '/configuracoes/parametros',
+        status: intg.nextqs.status,
+        detail: intg.nextqs.lastSyncAt
+          ? `Sinc. ${fmtDateBr(intg.nextqs.lastSyncAt)}`
+          : 'Filas & senhas',
+        icon: Sparkles,
+        iconCls: isDark ? 'text-violet-300' : 'text-violet-700',
+        hoverCls: isDark ? 'hover:border-violet-400/40' : 'hover:border-violet-400/60',
+      },
+      {
+        key: 'google',
+        label: 'Google Avaliações',
+        href: '/configuracoes',
+        status: intg.google.status,
+        detail: 'OAuth & reputação',
+        icon: Star,
+        iconCls: isDark ? 'text-amber-300' : 'text-amber-600',
+        hoverCls: isDark ? 'hover:border-amber-400/40' : 'hover:border-amber-400/60',
+      },
+      {
+        key: 'connector',
+        label: 'Connector',
+        href: opsOrParamsHref,
+        status: intg.connector.status,
+        detail:
+          intg.connector.totalNodes > 0
+            ? `${intg.connector.activeVersion ? `${intg.connector.activeVersion} · ` : ''}${intg.connector.onlineCount}/${intg.connector.totalNodes} online`
+            : 'WebRI & SiplanIA',
+        icon: Server,
+        iconCls: isDark ? 'text-cyan-300' : 'text-cyan-700',
+        hoverCls: isDark ? 'hover:border-cyan-400/40' : 'hover:border-cyan-500/60',
+      },
+      {
+        key: 'email',
+        label: 'E-mail',
+        href: opsOrParamsHref,
+        status: intg.email.status,
+        detail: intg.email.provider ?? 'Não definido',
+        icon: Mail,
+        iconCls: isDark ? 'text-indigo-300' : 'text-indigo-700',
+        hoverCls: isDark ? 'hover:border-indigo-400/40' : 'hover:border-indigo-400/60',
+      },
+      {
+        key: 'whatsapp',
+        label: 'WhatsApp',
+        href: opsOrParamsHref,
+        status: intg.whatsapp.status,
+        detail:
+          intg.whatsapp.provider || intg.whatsapp.recipientsCount > 0
+            ? `${intg.whatsapp.provider ?? 'Alertas'} · ${intg.whatsapp.recipientsCount} dest.`
+            : 'Não configurado',
+        icon: MessageSquare,
+        iconCls: isDark ? 'text-emerald-300' : 'text-emerald-700',
+        hoverCls: isDark ? 'hover:border-emerald-400/40' : 'hover:border-emerald-500/60',
+      },
+    ];
+
+    return (
+      <div className={`rounded-2xl border p-5 space-y-4 ${cardCls}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                isDark
+                  ? 'border-cyan-500/25 bg-cyan-500/10 text-cyan-300'
+                  : 'border-cyan-200 bg-cyan-50 text-cyan-700'
+              }`}
+            >
+              <Plug className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className={`text-sm font-bold ${titleCls}`}>Integrações da Serventia</h2>
+              <p className={`text-[11px] ${mutedCls}`}>
+                NextQS · Google · WebRI/SiplanIA · E-mail · WhatsApp
+              </p>
+            </div>
+          </div>
+          <Link href="/configuracoes/parametros" className={`text-xs whitespace-nowrap ${cyanLinkCls}`}>
+            Parâmetros →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const badge = getIntegrationBadgeMeta(item.status, isDark);
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                className={`group rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${tileCls} ${
+                  isDark ? 'hover:bg-white/[0.05]' : 'hover:bg-white'
+                } ${item.hoverCls}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Icon className={`h-3.5 w-3.5 shrink-0 ${item.iconCls}`} />
+                    <span className={`text-[11px] font-bold truncate ${titleCls}`}>
+                      {item.label}
+                    </span>
+                  </div>
+                  <ArrowRight className={`h-3 w-3 shrink-0 transition group-hover:translate-x-0.5 ${mutedCls}`} />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${badge.className}`}
+                  >
+                    {badge.label}
+                  </span>
+                  <span className={`text-[10px] font-mono truncate ${mutedCls}`}>
+                    {item.detail}
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    );
+  })() : null;
 
   const PendenciasWidget = (
     <div className={`rounded-2xl border p-5 space-y-3.5 ${cardCls}`}>
@@ -1753,6 +1971,7 @@ export function MinhaMesaClient({
             {DocumentalWidget}
             {renderPairRow(RegistralWidget, RhWidget)}
             {renderPairRow(PendenciasWidget, AgendaWidget)}
+            {IntegracoesWidget}
             {GoogleWidget}
             {ShortcutsWidget}
           </div>

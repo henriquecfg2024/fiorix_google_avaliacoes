@@ -13,6 +13,11 @@ import { addDaysToLocalDate, getZonedParts } from '@/lib/agenda/timezone';
 import { queryProtocolosEmAtrasoAtivo } from '@/lib/fichas/protocolo-atraso-ativo';
 import { readLv2OcrBackupManifest } from '@/lib/qualificacao-registral/lv2-ocr-backup-storage';
 import { contarProtocolosDisponiveisConferencia } from '@/lib/qualificacao-registral/fila-snapshot-server';
+import { getAlertConfig } from '@/lib/alerts/alert-storage';
+import {
+  buildPlatformIntegrationsSummary,
+  type PlatformIntegrationStatus,
+} from '@/lib/integrations/platform-summary';
 
 export type MinhaMesaPersona =
   | 'ADMIN_MASTER'
@@ -269,10 +274,39 @@ export interface MinhaMesaRhSummary {
   }>;
   holeritesMesCount: number;
   temasAprendaMaisCount: number;
+  ativacaoPendentesCount: number;
+  trocasEmailPendentesCount: number;
   canGestaoComunicados: boolean;
   canRhFerias: boolean;
   canRhHolerites: boolean;
+  canRhAtivacaoAcesso: boolean;
   canAprendaMais: boolean;
+}
+
+export interface MinhaMesaIntegracoesSummary {
+  canCentralOperacoes: boolean;
+  nextqs: {
+    status: PlatformIntegrationStatus;
+    lastSyncAt: string | null;
+  };
+  google: {
+    status: PlatformIntegrationStatus;
+  };
+  connector: {
+    status: PlatformIntegrationStatus;
+    onlineCount: number;
+    totalNodes: number;
+    activeVersion: string | null;
+  };
+  email: {
+    status: PlatformIntegrationStatus;
+    provider: 'Resend' | 'SMTP' | null;
+  };
+  whatsapp: {
+    status: PlatformIntegrationStatus;
+    provider: 'Evolution API' | 'Z-API' | 'CallMeBot' | null;
+    recipientsCount: number;
+  };
 }
 
 export interface MinhaMesaGoogleSummary {
@@ -304,7 +338,33 @@ export interface MinhaMesaSnapshot {
   documental: MinhaMesaDocumentalSummary | null;
   registral: MinhaMesaRegistralSummary | null;
   rh: MinhaMesaRhSummary | null;
+  integracoes: MinhaMesaIntegracoesSummary | null;
   google: MinhaMesaGoogleSummary | null;
+}
+
+export function avaliarVisibilidadeNovosCardsMinhaMesa(params: {
+  role: string | null | undefined;
+  allowedIds: ReadonlySet<string>;
+}): {
+  canIntegracoes: boolean;
+  canRhAtivacaoAcesso: boolean;
+} {
+  const roleUpper = String(params.role || 'USER').trim().toUpperCase();
+  const canIntegracoes =
+    params.allowedIds.has('configuracoes') &&
+    (roleUpper === 'MASTER' || roleUpper === 'ADMIN');
+  const canRhAtivacaoAcesso =
+    params.allowedIds.has('rh_ativacao_acesso') &&
+    (roleUpper === 'MASTER' || roleUpper === 'ADMIN' || roleUpper === 'RH');
+  return { canIntegracoes, canRhAtivacaoAcesso };
+}
+
+function normalizeIntegrationStatus(raw: string | null | undefined): PlatformIntegrationStatus {
+  const st = String(raw || '').trim().toUpperCase();
+  if (st === 'CONNECTED' || st === 'ACTIVE' || st === 'OK') return 'CONNECTED';
+  if (st === 'ATTENTION' || st === 'WARNING' || st === 'ERROR' || st === 'DEGRADED') return 'ATTENTION';
+  if (st === 'DISCONNECTED' || st === 'INACTIVE' || st === 'DISABLED') return 'DISCONNECTED';
+  return 'UNCONFIGURED';
 }
 
 export function resolveMinhaMesaPersona(role: string | null | undefined): MinhaMesaPersona {
@@ -340,6 +400,7 @@ const PREFERRED_SHORTCUTS: Record<MinhaMesaPersona, string[]> = {
   ],
   RH_FINANCEIRO: [
     'gestao_comunicados',
+    'rh_ativacao_acesso',
     'rh_ferias',
     'rh_holerites',
     'aprenda_mais_hub',
@@ -467,11 +528,15 @@ export async function loadMinhaMesaData(
     canQualificacaoModelos ||
     canQualificacaoBaseIa ||
     canQualificacaoPainelOficial;
+  const { canIntegracoes, canRhAtivacaoAcesso } = avaliarVisibilidadeNovosCardsMinhaMesa({
+    role: roleUpper,
+    allowedIds,
+  });
   const canGestaoComunicados = allowedIds.has('gestao_comunicados');
   const canRhFerias = allowedIds.has('rh_ferias');
   const canRhHolerites = allowedIds.has('rh_holerites');
   const canAprendaMais = allowedIds.has('aprenda_mais_hub');
-  const canRh = canGestaoComunicados || canRhFerias || canRhHolerites;
+  const canRh = canGestaoComunicados || canRhFerias || canRhHolerites || canRhAtivacaoAcesso;
   const canAvaliacoes = allowedIds.has('avaliacoes');
   const canEstatisticas = allowedIds.has('estatisticas');
   const canConfiguracoes = allowedIds.has('configuracoes');
@@ -483,7 +548,7 @@ export async function loadMinhaMesaData(
   const startOfMonth = new Date(Date.UTC(brtYear, brtMonth - 1, 1, 3, 0, 0));
   const next45Days = new Date(`${addDaysToLocalDate(todayStr, 45)}T23:59:59.000Z`);
 
-  const [pendencias, agenda, infra, operacao, qualificacao, documental, registral, rh, google] = await Promise.all([
+  const [pendencias, agenda, infra, operacao, qualificacao, documental, registral, rh, integracoes, google] = await Promise.all([
     loadUnifiedPendenciasForUser(authUser, now).catch(() => ({
       items: [],
       counts: {
@@ -944,7 +1009,15 @@ export async function loadMinhaMesaData(
 
     canRh
       ? (async (): Promise<MinhaMesaRhSummary> => {
-          const [comunicados, usuariosAtivos, feriasRaw, holeritesMesCount, temasAprendaMaisCount] =
+          const [
+            comunicados,
+            usuariosAtivos,
+            feriasRaw,
+            holeritesMesCount,
+            temasAprendaMaisCount,
+            ativacaoPendentesCount,
+            trocasEmailPendentesCount,
+          ] =
             await Promise.all([
               canGestaoComunicados
                 ? prisma.fiorixComunicado
@@ -990,6 +1063,30 @@ export async function loadMinhaMesaData(
                     .count({ where: { tenantId, status: 'PUBLICADO' } })
                     .catch(() => 0)
                 : Promise.resolve(0),
+              canRhAtivacaoAcesso
+                ? prisma
+                    .$queryRawUnsafe<Array<{ total: number }>>(
+                      `SELECT COUNT(*)::int AS total
+                       FROM public."User"
+                       WHERE "tenantId" = $1
+                         AND COALESCE(status, 'ativo') = 'pendente_ativacao'`,
+                      tenantId,
+                    )
+                    .then((rows) => Number(rows[0]?.total ?? 0))
+                    .catch(() => 0)
+                : Promise.resolve(0),
+              canRhAtivacaoAcesso
+                ? prisma
+                    .$queryRawUnsafe<Array<{ total: number }>>(
+                      `SELECT COUNT(*)::int AS total
+                       FROM public.fiorix_email_change_requests
+                       WHERE tenant_id = $1
+                         AND status = 'PENDING_APPROVAL'`,
+                      tenantId,
+                    )
+                    .then((rows) => Number(rows[0]?.total ?? 0))
+                    .catch(() => 0)
+                : Promise.resolve(0),
             ]);
 
           const cienciasPendentesEquipe = comunicados.reduce((acc, c) => {
@@ -1008,10 +1105,98 @@ export async function loadMinhaMesaData(
             })),
             holeritesMesCount,
             temasAprendaMaisCount,
+            ativacaoPendentesCount,
+            trocasEmailPendentesCount,
             canGestaoComunicados,
             canRhFerias,
             canRhHolerites,
+            canRhAtivacaoAcesso,
             canAprendaMais,
+          };
+        })().catch(() => null)
+      : Promise.resolve(null),
+
+    canIntegracoes
+      ? (async (): Promise<MinhaMesaIntegracoesSummary> => {
+          const [nextqs, googleConn, connectors, alertConfig] = await Promise.all([
+            prisma.integrationConfig
+              .findFirst({
+                where: { tenantId, integrationId: 'nextqs' },
+                select: { status: true, isActive: true, lastSyncAt: true },
+              })
+              .catch(() => null),
+            prisma.googleConnection
+              .findFirst({
+                where: { tenantId },
+                orderBy: { createdAt: 'desc' },
+                select: { expiresAt: true },
+              })
+              .catch(() => null),
+            prisma.connector
+              .findMany({
+                where: {
+                  tenantId,
+                  enabled: true,
+                  NOT: { id: 'substituir_pelo_id_fornecido' },
+                },
+                select: { id: true, version: true, lastSeenAt: true },
+                orderBy: { lastSeenAt: 'desc' },
+                take: 5,
+              })
+              .catch(() => []),
+            getAlertConfig(tenantId).catch(() => null),
+          ]);
+
+          const platform = buildPlatformIntegrationsSummary({
+            connectors,
+            alertConfig,
+            envHasResend: Boolean(process.env.RESEND_API_KEY?.trim()),
+            envHasSmtp: Boolean(
+              process.env.SMTP_HOST?.trim() &&
+                process.env.SMTP_USER?.trim() &&
+                process.env.SMTP_PASS?.trim(),
+            ),
+            envSmtpFromOrHost:
+              process.env.SMTP_FROM?.trim() || process.env.SMTP_HOST?.trim() || null,
+            nowMs: now.getTime(),
+          });
+
+          const googleStatus: PlatformIntegrationStatus = googleConn
+            ? new Date(googleConn.expiresAt).getTime() > now.getTime()
+              ? 'CONNECTED'
+              : 'ATTENTION'
+            : 'UNCONFIGURED';
+
+          const nextqsStatus: PlatformIntegrationStatus = !nextqs
+            ? 'UNCONFIGURED'
+            : nextqs.isActive
+              ? normalizeIntegrationStatus(nextqs.status)
+              : 'DISCONNECTED';
+
+          return {
+            canCentralOperacoes,
+            nextqs: {
+              status: nextqsStatus,
+              lastSyncAt: nextqs?.lastSyncAt ? nextqs.lastSyncAt.toISOString() : null,
+            },
+            google: {
+              status: googleStatus,
+            },
+            connector: {
+              status: platform.connector.status,
+              onlineCount: platform.connector.onlineCount,
+              totalNodes: platform.connector.totalNodes,
+              activeVersion: platform.connector.activeVersion,
+            },
+            email: {
+              status: platform.email.status,
+              provider: platform.email.provider,
+            },
+            whatsapp: {
+              status: platform.whatsapp.status,
+              provider: platform.whatsapp.provider,
+              recipientsCount: platform.whatsapp.recipientsCount,
+            },
           };
         })().catch(() => null)
       : Promise.resolve(null),
@@ -1074,6 +1259,7 @@ export async function loadMinhaMesaData(
     documental,
     registral,
     rh,
+    integracoes,
     google,
   };
 }

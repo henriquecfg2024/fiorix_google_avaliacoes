@@ -19,6 +19,7 @@ import { formatConnectorVersionTag } from '@/lib/infra-briefing/engine';
 import { formatMapaRegistralStatus } from '@/lib/minha-mesa/formatters';
 import {
   alinharVersaoConnectorEmHighlights,
+  avaliarVisibilidadeNovosCardsMinhaMesa,
   buildQuickShortcutsForPersona,
   consolidarContadoresQualificacaoMinhaMesa,
 } from '@/lib/minha-mesa/service';
@@ -174,5 +175,72 @@ describe('formatConnectorVersionTag e alinharVersaoConnectorEmHighlights', () =>
     const original = ['SRVFILES (10.0.0.40) com Connector v2.6.58 estável e discos com folga.'];
     expect(alinharVersaoConnectorEmHighlights(original, null)).toEqual(original);
     expect(alinharVersaoConnectorEmHighlights(original, '   ')).toEqual(original);
+  });
+});
+
+describe('avaliarVisibilidadeNovosCardsMinhaMesa — RBAC dos novos cards na tela Início', () => {
+  it('libera Integrações e Ativação de Acesso para MASTER/ADMIN quando possuem permissão', () => {
+    const allowed = new Set(['configuracoes', 'rh_ativacao_acesso']);
+    expect(avaliarVisibilidadeNovosCardsMinhaMesa({ role: 'MASTER', allowedIds: allowed })).toEqual({
+      canIntegracoes: true,
+      canRhAtivacaoAcesso: true,
+    });
+    expect(avaliarVisibilidadeNovosCardsMinhaMesa({ role: 'admin', allowedIds: allowed })).toEqual({
+      canIntegracoes: true,
+      canRhAtivacaoAcesso: true,
+    });
+  });
+
+  it('oculta Integrações se ADMIN não tiver permissão configuracoes', () => {
+    expect(
+      avaliarVisibilidadeNovosCardsMinhaMesa({
+        role: 'ADMIN',
+        allowedIds: new Set(['rh_ativacao_acesso']),
+      }),
+    ).toEqual({
+      canIntegracoes: false,
+      canRhAtivacaoAcesso: true,
+    });
+  });
+
+  it('libera Ativação de Acesso para RH com permissão, mas nunca Integrações', () => {
+    expect(
+      avaliarVisibilidadeNovosCardsMinhaMesa({
+        role: 'RH',
+        allowedIds: new Set(['configuracoes', 'rh_ativacao_acesso']),
+      }),
+    ).toEqual({
+      canIntegracoes: false,
+      canRhAtivacaoAcesso: true,
+    });
+    expect(
+      avaliarVisibilidadeNovosCardsMinhaMesa({
+        role: 'RH',
+        allowedIds: new Set(['gestao_comunicados']),
+      }),
+    ).toEqual({
+      canIntegracoes: false,
+      canRhAtivacaoAcesso: false,
+    });
+  });
+
+  it('bloqueia ambos os cards para perfis operacionais/visitante mesmo se IDs estiverem presentes', () => {
+    const allIds = new Set(['configuracoes', 'rh_ativacao_acesso']);
+    for (const role of ['COLABORADOR', 'USER', 'SUBSTITUTO', 'VISITANTE', 'FINANCEIRO']) {
+      expect(avaliarVisibilidadeNovosCardsMinhaMesa({ role, allowedIds: allIds })).toEqual({
+        canIntegracoes: false,
+        canRhAtivacaoAcesso: false,
+      });
+    }
+  });
+
+  it('garante links e rótulos corretos dos novos cards em MinhaMesaClient.tsx', () => {
+    const uiSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/minha-mesa/MinhaMesaClient.tsx'),
+      'utf8',
+    );
+    expect(uiSrc).toContain('Integrações da Serventia');
+    expect(uiSrc).toContain('/sistema/pessoas/ativacao-acesso');
+    expect(uiSrc).toContain('/configuracoes/parametros');
   });
 });
