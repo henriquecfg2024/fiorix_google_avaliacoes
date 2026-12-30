@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildPlatformIntegrationsSummary } from '@/lib/integrations/platform-summary';
+import {
+  buildPlatformIntegrationsSummary,
+  resolveGoogleIntegrationStatus,
+} from '@/lib/integrations/platform-summary';
 
 describe('buildPlatformIntegrationsSummary', () => {
   const nowMs = Date.parse('2026-12-30T15:00:00.000Z');
@@ -123,5 +126,76 @@ describe('buildPlatformIntegrationsSummary', () => {
     expect(uiSrc).toContain('FIORIX Connector (WebRI · SiplanIA)');
     expect(uiSrc).toContain('E-mail Corporativo (SMTP / Resend)');
     expect(uiSrc).toContain('WhatsApp (Alertas &amp; Notificações)');
+  });
+});
+
+describe('resolveGoogleIntegrationStatus', () => {
+  const nowMs = Date.parse('2026-12-30T15:00:00.000Z');
+
+  it('retorna UNCONFIGURED quando não existe conexão Google', () => {
+    expect(resolveGoogleIntegrationStatus({ connection: null, nowMs })).toBe('UNCONFIGURED');
+  });
+
+  it('retorna CONNECTED quando accessToken expirou há mais de 1h mas há refreshToken e último sync COMPLETED', () => {
+    expect(
+      resolveGoogleIntegrationStatus({
+        connection: {
+          expiresAt: new Date(nowMs - 2 * 60 * 60_000),
+          refreshToken: 'encrypted-refresh-token',
+        },
+        latestSync: { status: 'COMPLETED', errorMessage: null },
+        nowMs,
+      }),
+    ).toBe('CONNECTED');
+  });
+
+  it('retorna CONNECTED quando há refreshToken válido mesmo sem registro prévio de sync', () => {
+    expect(
+      resolveGoogleIntegrationStatus({
+        connection: {
+          expiresAt: new Date(nowMs - 30 * 60_000),
+          refreshToken: 'encrypted-refresh-token',
+        },
+        latestSync: null,
+        nowMs,
+      }),
+    ).toBe('CONNECTED');
+  });
+
+  it('retorna ATTENTION quando accessToken expirou e não há refreshToken', () => {
+    expect(
+      resolveGoogleIntegrationStatus({
+        connection: {
+          expiresAt: new Date(nowMs - 5 * 60_000),
+          refreshToken: '',
+        },
+        latestSync: { status: 'COMPLETED', errorMessage: null },
+        nowMs,
+      }),
+    ).toBe('ATTENTION');
+  });
+
+  it('retorna ATTENTION quando o último sync falhou (ex.: invalid_grant ou falha real)', () => {
+    expect(
+      resolveGoogleIntegrationStatus({
+        connection: {
+          expiresAt: new Date(nowMs + 30 * 60_000),
+          refreshToken: 'encrypted-refresh-token',
+        },
+        latestSync: { status: 'FAILED', errorMessage: 'invalid_grant' },
+        nowMs,
+      }),
+    ).toBe('ATTENTION');
+
+    expect(
+      resolveGoogleIntegrationStatus({
+        connection: {
+          expiresAt: new Date(nowMs + 30 * 60_000),
+          refreshToken: 'encrypted-refresh-token',
+        },
+        latestSync: { status: 'FAILED', errorMessage: 'timeout ao consultar API' },
+        nowMs,
+      }),
+    ).toBe('ATTENTION');
   });
 });

@@ -199,3 +199,33 @@ export function buildPlatformIntegrationsSummary(input: {
     },
   };
 }
+
+/**
+ * Avalia o status sanitizado da conexão OAuth2 do Google Avaliações sem expor tokens.
+ * No OAuth2, o accessToken expira naturalmente a cada ~1 hora e é renovado via refreshToken.
+ */
+export function resolveGoogleIntegrationStatus(input: {
+  connection: { expiresAt: Date | string; refreshToken?: string | null } | null;
+  latestSync?: { status?: string | null; errorMessage?: string | null } | null;
+  nowMs?: number;
+}): PlatformIntegrationStatus {
+  if (!input.connection) {
+    return 'UNCONFIGURED';
+  }
+
+  const latestStatus = String(input.latestSync?.status ?? '').trim().toUpperCase();
+  if (latestStatus === 'FAILED') {
+    return 'ATTENTION';
+  }
+
+  const nowMs = input.nowMs ?? Date.now();
+  const hasRefreshToken = Boolean(String(input.connection.refreshToken ?? '').trim());
+  const expiresMs = new Date(input.connection.expiresAt).getTime();
+  const isAccessTokenExpired = !Number.isFinite(expiresMs) || expiresMs <= nowMs;
+
+  if (!hasRefreshToken && isAccessTokenExpired) {
+    return 'ATTENTION';
+  }
+
+  return 'CONNECTED';
+}

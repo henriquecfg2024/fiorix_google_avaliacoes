@@ -16,6 +16,7 @@ import { contarProtocolosDisponiveisConferencia } from '@/lib/qualificacao-regis
 import { getAlertConfig } from '@/lib/alerts/alert-storage';
 import {
   buildPlatformIntegrationsSummary,
+  resolveGoogleIntegrationStatus,
   type PlatformIntegrationStatus,
 } from '@/lib/integrations/platform-summary';
 
@@ -1118,7 +1119,7 @@ export async function loadMinhaMesaData(
 
     canIntegracoes
       ? (async (): Promise<MinhaMesaIntegracoesSummary> => {
-          const [nextqs, googleConn, connectors, alertConfig] = await Promise.all([
+          const [nextqs, googleConn, latestGoogleSync, connectors, alertConfig] = await Promise.all([
             prisma.integrationConfig
               .findFirst({
                 where: { tenantId, integrationId: 'nextqs' },
@@ -1129,7 +1130,14 @@ export async function loadMinhaMesaData(
               .findFirst({
                 where: { tenantId },
                 orderBy: { createdAt: 'desc' },
-                select: { expiresAt: true },
+                select: { expiresAt: true, refreshToken: true },
+              })
+              .catch(() => null),
+            prisma.syncLog
+              .findFirst({
+                where: { tenantId },
+                orderBy: { createdAt: 'desc' },
+                select: { status: true, errorMessage: true },
               })
               .catch(() => null),
             prisma.connector
@@ -1161,11 +1169,11 @@ export async function loadMinhaMesaData(
             nowMs: now.getTime(),
           });
 
-          const googleStatus: PlatformIntegrationStatus = googleConn
-            ? new Date(googleConn.expiresAt).getTime() > now.getTime()
-              ? 'CONNECTED'
-              : 'ATTENTION'
-            : 'UNCONFIGURED';
+          const googleStatus = resolveGoogleIntegrationStatus({
+            connection: googleConn,
+            latestSync: latestGoogleSync,
+            nowMs: now.getTime(),
+          });
 
           const nextqsStatus: PlatformIntegrationStatus = !nextqs
             ? 'UNCONFIGURED'
