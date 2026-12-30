@@ -12,6 +12,7 @@ import { getAgendaDashboardData } from '@/lib/agenda/service';
 import { addDaysToLocalDate, getZonedParts } from '@/lib/agenda/timezone';
 import { queryProtocolosEmAtrasoAtivo } from '@/lib/fichas/protocolo-atraso-ativo';
 import { readLv2OcrBackupManifest } from '@/lib/qualificacao-registral/lv2-ocr-backup-storage';
+import { contarProtocolosDisponiveisConferencia } from '@/lib/qualificacao-registral/fila-snapshot-server';
 
 export type MinhaMesaPersona =
   | 'ADMIN_MASTER'
@@ -170,13 +171,7 @@ export interface MinhaMesaQualificacaoSummary {
   canModelos: boolean;
   canBaseIa: boolean;
   canPainelOficial: boolean;
-  totalPreAnalisados: number;
-  aptosCount: number;
-  exigenciasCount: number;
-  preAptoCount: number;
-  preExigenciaCount: number;
-  confVisualCount: number;
-  bloqueioCount: number;
+  disponiveisConferenciaCount: number;
   dossiesTotalAtivosCount: number;
   dossiesAprovadosCount: number;
   dossiesDevolvidosCount: number;
@@ -215,37 +210,15 @@ export function alinharVersaoConnectorEmHighlights(
 }
 
 export function consolidarContadoresQualificacaoMinhaMesa(params: {
-  vereditosRows: ReadonlyArray<{ veredito: string; cnt: number }>;
+  disponiveisConferenciaCount: number;
   dossiesRows: ReadonlyArray<{ statusCanonico: string; count: number }>;
 }): {
-  aptosCount: number;
-  exigenciasCount: number;
-  totalPreAnalisados: number;
-  preAptoCount: number;
-  preExigenciaCount: number;
-  confVisualCount: number;
-  bloqueioCount: number;
+  disponiveisConferenciaCount: number;
   dossiesAprovadosCount: number;
   dossiesDevolvidosCount: number;
   dossiesEmAnaliseCount: number;
   dossiesTotalAtivosCount: number;
 } {
-  let preAptoCount = 0;
-  let preExigenciaCount = 0;
-  let confVisualCount = 0;
-  let bloqueioCount = 0;
-  for (const row of params.vereditosRows) {
-    const cnt = Number(row.cnt || 0);
-    if (row.veredito === 'APTO_PARA_REVISAO') preAptoCount += cnt;
-    else if (row.veredito === 'EXIGENCIAS_DETECTADAS') preExigenciaCount += cnt;
-    else if (row.veredito === 'PENDENTE_CONFERENCIA_VISUAL') confVisualCount += cnt;
-    else if (row.veredito === 'BLOQUEIO_PRIORIDADE_OU_ONUS') bloqueioCount += cnt;
-  }
-
-  const aptosCount = preAptoCount;
-  const exigenciasCount = preExigenciaCount + confVisualCount + bloqueioCount;
-  const totalPreAnalisados = aptosCount + exigenciasCount;
-
   let dossiesAprovadosCount = 0;
   let dossiesDevolvidosCount = 0;
   let dossiesEmAnaliseCount = 0;
@@ -262,13 +235,10 @@ export function consolidarContadoresQualificacaoMinhaMesa(params: {
   }
 
   return {
-    aptosCount,
-    exigenciasCount,
-    totalPreAnalisados,
-    preAptoCount,
-    preExigenciaCount,
-    confVisualCount,
-    bloqueioCount,
+    disponiveisConferenciaCount: Math.max(
+      0,
+      Math.trunc(Number(params.disponiveisConferenciaCount || 0)),
+    ),
     dossiesAprovadosCount,
     dossiesDevolvidosCount,
     dossiesEmAnaliseCount,
@@ -771,7 +741,7 @@ export async function loadMinhaMesaData(
     canQualificacao
       ? (async (): Promise<MinhaMesaQualificacaoSummary> => {
           const [
-            vereditosRows,
+            filaResumo,
             dossiesRows,
             aguardPgtoRows,
             modelosNotaAtivosCount,
@@ -779,21 +749,16 @@ export async function loadMinhaMesaData(
             aprendizadosWebriRows,
           ] = await Promise.all([
               canQualificacaoMesa
-                ? prisma
-                    .$queryRawUnsafe<Array<{ veredito: string; cnt: number }>>(
-                      `SELECT pq.veredito, COUNT(*)::int AS cnt
-                       FROM fiorix_ia.ia_pre_qualificacao_fila pq
-                       LEFT JOIN public.fiorix_qualificacao_dossies d
-                         ON d.tenant_id = pq.tenant_id
-                        AND d.recepcao_processo_id = pq.recepcao_processo_id
-                       WHERE pq.tenant_id = $1
-                         AND COALESCE(d.status_canonico, '') NOT IN ('HOMOLOGADO_PARA_WEBRI', 'CONCLUIDO_WEBRI', 'DEVOLVIDO_NOTA')
-                         AND COALESCE(pq.resultado_json->'resumoWebri'->>'situacao', '') NOT IN ('REGISTRADO', 'CANCELADO', 'EXPIRADO', 'RETIRADO_EM_EXIGENCIA')
-                       GROUP BY pq.veredito`,
-                      tenantId,
-                    )
-                    .catch(() => [])
-                : Promise.resolve([]),
+                ? contarProtocolosDisponiveisConferencia(tenantId).catch(() => ({
+                    disponiveisConferenciaCount: 0,
+                    origem: 'FALLBACK_FILA_IA' as const,
+                    atualizadoEm: null,
+                  }))
+                : Promise.resolve({
+                    disponiveisConferenciaCount: 0,
+                    origem: 'FALLBACK_FILA_IA' as const,
+                    atualizadoEm: null,
+                  }),
               canQualificacaoPainelOficial
                 ? prisma.fiorixQualificacaoDossie
                     .groupBy({
@@ -861,7 +826,7 @@ export async function loadMinhaMesaData(
             ]);
 
           const contadores = consolidarContadoresQualificacaoMinhaMesa({
-            vereditosRows,
+            disponiveisConferenciaCount: filaResumo.disponiveisConferenciaCount,
             dossiesRows: dossiesRows.map((d) => ({
               statusCanonico: String(d.statusCanonico || ''),
               count: Number(d._count._all || 0),

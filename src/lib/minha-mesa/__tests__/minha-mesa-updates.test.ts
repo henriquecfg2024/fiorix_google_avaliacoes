@@ -22,6 +22,10 @@ import {
   buildQuickShortcutsForPersona,
   consolidarContadoresQualificacaoMinhaMesa,
 } from '@/lib/minha-mesa/service';
+import {
+  normalizarItensSnapshotFilaConferencia,
+  reconciliarDisponiveisConferenciaSnapshot,
+} from '@/lib/qualificacao-registral/fila-snapshot-server';
 import { ALL_NAV_CATALOG_ITEMS } from '@/lib/nav-permissions/catalog';
 
 describe('formatMapaRegistralStatus', () => {
@@ -68,14 +72,9 @@ describe('buildQuickShortcutsForPersona — inclusão segura de Gestão Document
 });
 
 describe('consolidarContadoresQualificacaoMinhaMesa — alinhamento às regras da Mesa', () => {
-  it('unifica Exigências (sem Pré-Apto/Bloqueio) e exclui AGUARDANDO_QUALIFICACAO de em conferência', () => {
+  it('exibe somente o total disponível para conferência (sem juízo de valor) e exclui AGUARDANDO_QUALIFICACAO de em conferência', () => {
     const res = consolidarContadoresQualificacaoMinhaMesa({
-      vereditosRows: [
-        { veredito: 'APTO_PARA_REVISAO', cnt: 68 },
-        { veredito: 'EXIGENCIAS_DETECTADAS', cnt: 140 },
-        { veredito: 'PENDENTE_CONFERENCIA_VISUAL', cnt: 91 },
-        { veredito: 'BLOQUEIO_PRIORIDADE_OU_ONUS', cnt: 62 },
-      ],
+      disponiveisConferenciaCount: 95,
       dossiesRows: [
         { statusCanonico: 'HOMOLOGADO_PARA_WEBRI', count: 2 },
         { statusCanonico: 'DEVOLVIDO_NOTA', count: 2 },
@@ -84,9 +83,7 @@ describe('consolidarContadoresQualificacaoMinhaMesa — alinhamento às regras d
       ],
     });
 
-    expect(res.aptosCount).toBe(68);
-    expect(res.exigenciasCount).toBe(293); // 140 + 91 + 62
-    expect(res.totalPreAnalisados).toBe(361);
+    expect(res.disponiveisConferenciaCount).toBe(95);
     expect(res.dossiesAprovadosCount).toBe(2);
     expect(res.dossiesDevolvidosCount).toBe(2);
     expect(res.dossiesEmAnaliseCount).toBe(2); // exclui os 4 estornados/aguardando
@@ -98,9 +95,48 @@ describe('consolidarContadoresQualificacaoMinhaMesa — alinhamento às regras d
     );
     expect(uiSrc).not.toContain('Pré-Apto:');
     expect(uiSrc).not.toContain('Bloq.:');
-    expect(uiSrc).toContain('Aptos: {snapshot.qualificacao.aptosCount}');
-    expect(uiSrc).toContain('Exigências: {snapshot.qualificacao.exigenciasCount}');
+    expect(uiSrc).not.toContain('Aptos:');
+    expect(uiSrc).not.toContain('Exigências:');
+    expect(uiSrc).not.toContain('análises IA ativas na fila');
+    expect(uiSrc).toContain('snapshot.qualificacao.disponiveisConferenciaCount');
+    expect(uiSrc).toContain('disponíveis para conferência');
     expect(uiSrc).toContain('Conferidos: {snapshot.qualificacao.dossiesAprovadosCount}');
+  });
+});
+
+describe('fila-snapshot-server — normalização e reconciliação da fila aberta', () => {
+  it('deduplica itens por recepcaoProcessoId e por protocolo quando id <= 0', () => {
+    const itens = normalizarItensSnapshotFilaConferencia([
+      { id: 101, numeroProtocoloExterno: '654.835' },
+      { id: 101, numeroProtocoloExterno: '654835' },
+      { id: 0, protocoloLocal: 654834 },
+      { id: 0, numeroProtocoloExterno: '654834' },
+      { id: 102, numeroProtocoloExterno: '654833' },
+    ]);
+
+    expect(itens).toEqual([
+      { recepcaoProcessoId: 101, protocolo: '654835' },
+      { recepcaoProcessoId: 0, protocolo: '654834' },
+      { recepcaoProcessoId: 102, protocolo: '654833' },
+    ]);
+  });
+
+  it('subtrai dossiês finalizados pós-snapshot (por id ou protocolo) e saídas do WebRI preservando os abertos', () => {
+    const itens = [
+      { recepcaoProcessoId: 1, protocolo: '654835' },
+      { recepcaoProcessoId: 2, protocolo: '654834' },
+      { recepcaoProcessoId: 3, protocolo: '654833' },
+      { recepcaoProcessoId: 4, protocolo: '654832' },
+    ];
+
+    const restantes = reconciliarDisponiveisConferenciaSnapshot({
+      itens,
+      dossiesFinalizadosRecepcaoIds: new Set([1]),
+      dossiesFinalizadosProtocolos: new Set(['654834']),
+      protocolosForaFilaWebri: new Set(['654833']),
+    });
+
+    expect(restantes).toBe(1);
   });
 });
 

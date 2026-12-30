@@ -32,6 +32,7 @@ import {
   sha256Hex,
 } from './dossie-server';
 import { deveOcultarNaFilaPadraoAberta } from './dossie-workspace';
+import { salvarSnapshotFilaAbertaConferencia } from './fila-snapshot-server';
 import { classifyRoboStatusBucket } from './fila-sort';
 import {
   PRE_ANALISE_MOTOR_VERSAO,
@@ -484,6 +485,30 @@ export async function executarCicloAgenteNoturnoQualificacao(params: {
       webriWorkflowPorProtocolo[key] = merged;
     }
   }
+
+  const itensAbertosConferencia = filaItems.filter((item) => {
+    const protoKey = normalizarProtocoloChave(
+      item.numeroProtocoloExterno || item.protocoloLocal,
+    );
+    const existing =
+      dossieById.get(item.id) ?? (protoKey ? dossieByProto.get(protoKey) : undefined) ?? null;
+    const wf = protoKey ? webriWorkflowPorProtocolo[protoKey] : undefined;
+
+    return !deveOcultarNaFilaPadraoAberta({
+      statusCanonico: existing?.statusCanonico as
+        | Parameters<typeof deveOcultarNaFilaPadraoAberta>[0]['statusCanonico']
+        | undefined,
+      webriFaseCodigo: wf?.faseCodigo,
+      webriSituacao: item.webriResumo?.situacao,
+      webriDataUltimaReentrada: item.webriResumo?.dataUltimaReentrada ?? null,
+      dossieUltimaAtividadeEm: existing?.ultimaAtividadeEm?.toISOString() ?? null,
+    });
+  });
+
+  await salvarSnapshotFilaAbertaConferencia({
+    tenantId: params.tenantId,
+    items: itensAbertosConferencia,
+  }).catch(() => undefined);
 
   let puladosHumano = 0;
   let puladosFinalizadosWebri = 0;

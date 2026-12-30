@@ -700,7 +700,7 @@ export function MinhaMesaClient({
             <div>
               <h2 className={`text-sm font-bold ${titleCls}`}>Qualificação Registral</h2>
               <p className={`text-[11px] ${mutedCls}`}>
-                Mesa do Escrevente · Qualificação IA 7º RI · Produtividade & Acervo
+                Mesa do Escrevente · Conferência Registral · Produtividade & Acervo
               </p>
             </div>
           </div>
@@ -737,32 +737,16 @@ export function MinhaMesaClient({
               </div>
               <div>
                 <div className={`text-2xl font-black font-mono leading-none ${titleCls}`}>
-                  {snapshot.qualificacao.totalPreAnalisados}
+                  {snapshot.qualificacao.disponiveisConferenciaCount}
                 </div>
-                <div className={`text-[11px] mt-1 ${mutedCls}`}>análises IA ativas na fila</div>
-              </div>
-              <div className="flex flex-wrap gap-1 pt-0.5">
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
-                    isDark
-                      ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
-                      : 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                  }`}
-                >
-                  Aptos: {snapshot.qualificacao.aptosCount}
-                </span>
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
-                    isDark
-                      ? 'border-amber-500/35 bg-amber-500/15 text-amber-200'
-                      : 'border-amber-300 bg-amber-50 text-amber-900'
-                  }`}
-                >
-                  Exigências: {snapshot.qualificacao.exigenciasCount}
-                </span>
+                <div className={`text-[11px] mt-1 ${mutedCls}`}>
+                  {snapshot.qualificacao.disponiveisConferenciaCount === 1
+                    ? 'protocolo disponível para conferência'
+                    : 'protocolos disponíveis para conferência'}
+                </div>
               </div>
               <div className={`text-[10.5px] leading-snug ${mutedCls}`}>
-                Produtividade diária (PDF) · WebRI ao vivo
+                Fila do escrevente · Produtividade diária (PDF)
               </div>
               <div className={`mt-auto text-[11px] ${indigoLinkCls}`}>Abrir Mesa →</div>
             </Link>

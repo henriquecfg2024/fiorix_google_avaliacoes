@@ -17,6 +17,7 @@ import {
   normalizarNaturezaTitulo,
   resolverNaturezaTituloFila,
 } from '@/lib/qualificacao-registral/fila-sort';
+import { salvarSnapshotFilaAbertaConferencia } from '@/lib/qualificacao-registral/fila-snapshot-server';
 import {
   QualificacaoAccessError,
   requireQualificacaoAccess,
@@ -346,6 +347,13 @@ export async function GET(req: Request) {
             dossieUltimaAtividadeEm: dossiesPorProcesso[item.id]?.ultimaAtividadeEm ?? null,
           });
         });
+
+        if (filaRes.ok && !cursorRaw && !roboStatus) {
+          await salvarSnapshotFilaAbertaConferencia({
+            tenantId: ctx.tenantId,
+            items: filaItems,
+          }).catch(() => undefined);
+        }
       }
     } catch {
       // Fallback resiliente caso a migration ainda não esteja aplicada no ambiente
