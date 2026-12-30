@@ -825,10 +825,16 @@ html.light [data-fiorix-shell="dashboard"] [class*="bg-[#070D1E]"]:not([data-the
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#0E1528]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#140e06]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
 html.light [data-fiorix-shell="dashboard"] [class*="bg-[#171208]"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
-html.light [data-fiorix-shell="dashboard"] [class*="bg-slate-900"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
-html.light [data-fiorix-shell="dashboard"] [class*="bg-slate-950"]:not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
+html.light [data-fiorix-shell="dashboard"] [class*="bg-slate-900"]:not(.fixed):not([aria-modal="true"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *),
+html.light [data-fiorix-shell="dashboard"] [class*="bg-slate-950"]:not(.fixed):not([aria-modal="true"]):not([data-theme-surface="dark-locked"]):not([data-theme-surface="dark-locked"] *) {
   background-color: #f8fafc;
   border-color: #cbd5e1;
+}
+
+/* Preserva véu translúcido dos overlays de modal no Tema Claro */
+html.light [data-fiorix-shell="dashboard"] .fixed[aria-modal="true"]:is([class*="bg-slate-950/"], [class*="bg-slate-900/"]) {
+  background-color: rgba(15, 23, 42, 0.55);
+  border-color: transparent;
 }
 
 /* Campos de busca e formulário escuros no Tema Claro (preservando bordas de destaque) */

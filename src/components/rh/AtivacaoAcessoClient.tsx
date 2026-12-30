@@ -793,6 +793,7 @@ export function AtivacaoAcessoClient({
   }, [painel.actorRole]);
 
   return (
+    <>
     <div className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6">
       {/* Cabeçalho */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
@@ -1433,13 +1434,14 @@ export function AtivacaoAcessoClient({
           </div>
         </div>
       )}
+    </div>
 
       {/* Modal: Corrigir e-mail (Pendente) / Solicitar troca (Ativada) */}
       {alvoEmail && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) fecharModalEmail();
           }}
@@ -1623,7 +1625,7 @@ export function AtivacaoAcessoClient({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget && !processandoDecisao) setSolicitacaoAlvo(null);
           }}
@@ -1714,7 +1716,7 @@ export function AtivacaoAcessoClient({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget && !criandoNovo) setModalNovoAberto(false);
           }}
@@ -1854,7 +1856,7 @@ export function AtivacaoAcessoClient({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget && !enviandoLote) setModalLoteAberto(false);
           }}
@@ -1938,7 +1940,7 @@ export function AtivacaoAcessoClient({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) setResultadoLote(null);
           }}
@@ -2023,7 +2025,7 @@ export function AtivacaoAcessoClient({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget && !enviandoReset) setAlvoReset(null);
           }}
@@ -2101,7 +2103,7 @@ export function AtivacaoAcessoClient({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget && !salvandoStatus) setAlvoStatus(null);
           }}
@@ -2260,7 +2262,7 @@ export function AtivacaoAcessoClient({
       )}
       {modalPrepararAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-preparar-legadas-titulo"
@@ -2431,6 +2433,6 @@ export function AtivacaoAcessoClient({
           }}
         />
       )}
-    </div>
+    </>
   );
 }
