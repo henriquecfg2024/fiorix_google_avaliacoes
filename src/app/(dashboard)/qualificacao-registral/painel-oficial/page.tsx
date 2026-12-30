@@ -61,6 +61,7 @@ export default async function PainelOficialPage() {
       painelInicial={painelInicial}
       outorgasInicial={outorgasInicial}
       podeGerenciarOutorgas={canGerenciarOutorgasRegistrais(ctx)}
+      currentUserId={ctx.user.id}
       papelSistema={ctx.papelSistema}
       papelRegistral={ctx.papelRegistral}
       canHomologarGate={ctx.canHomologarGate}

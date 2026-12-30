@@ -77,6 +77,7 @@ import {
   FATORES_EXIGENCIA_META,
   MOTIVOS_DESISTENCIA_SUGERIDOS,
   MOTIVOS_ESTORNO_CONFERIDO_SUGERIDOS,
+  MOTIVOS_ESTORNO_EXIGENCIAS_SUGERIDOS,
   STATUS_EDITAVEIS_SEM_GATE,
   TIPO_ANOTACAO_META,
   criarChecklistPadrao,
@@ -84,6 +85,7 @@ import {
   montarTextoNotaDevolutivaLimpa,
   podeDesistirConferenciaDossie,
   podeEstornarConferidoDossie,
+  podeEstornarDecisaoDossie,
   statusCanonicoMeta,
   statusSeloCorClasses,
   type AnotacaoQualificacaoDTO,
@@ -687,6 +689,7 @@ export function MesaQualificacaoClient({
   const [estornoAlvo, setEstornoAlvo] = useState<{
     recepcaoProcessoId: number;
     numeroProtocolo: string;
+    tipo: 'CONFERIDO' | 'EXIGENCIAS';
     ehEstornoGerencial: boolean;
     gateUsuarioNome: string | null;
     origem: 'fila' | 'estudio';
@@ -2278,13 +2281,14 @@ export function MesaQualificacaoClient({
     if (!estornoAlvo || enviandoEstorno) return;
     setEnviandoEstorno(true);
     setFeedbackFiorix(null);
+    const ehExigencias = estornoAlvo.tipo === 'EXIGENCIAS';
     try {
       const res = await fetch('/api/qualificacao-registral/dossie-fiorix', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           recepcaoProcessoId: estornoAlvo.recepcaoProcessoId,
-          acao: 'ESTORNAR_CONFERIDO',
+          acao: ehExigencias ? 'ESTORNAR_EXIGENCIAS' : 'ESTORNAR_CONFERIDO',
           motivoEstorno: motivoEstornoDraft.trim() || undefined,
           destinoEstorno:
             estornoAlvo.origem === 'fila' ? 'AGUARDANDO_QUALIFICACAO' : 'EM_QUALIFICACAO',
@@ -2294,7 +2298,10 @@ export function MesaQualificacaoClient({
       if (!res.ok || !body?.ok || !body?.dossie) {
         showFiorixFeedback(
           'err',
-          body?.error || 'Não foi possível estornar o status Conferido.',
+          body?.error ||
+            (ehExigencias
+              ? 'Não foi possível estornar as exigências.'
+              : 'Não foi possível estornar o status Conferido.'),
         );
         return;
       }
@@ -2334,12 +2341,21 @@ export function MesaQualificacaoClient({
       setMotivoEstornoDraft('');
       showFiorixFeedback(
         'ok',
-        veioDaFila
-          ? `Status Conferido do protocolo ${protoNum} estornado. Ele voltou para a fila em aberto.`
-          : `Status Conferido do protocolo ${protoNum} estornado e reaberto para qualificação.`,
+        ehExigencias
+          ? veioDaFila
+            ? `Exigências do protocolo ${protoNum} estornadas. Ele voltou para a fila em aberto.`
+            : `Exigências do protocolo ${protoNum} estornadas e protocolo reaberto para qualificação.`
+          : veioDaFila
+            ? `Status Conferido do protocolo ${protoNum} estornado. Ele voltou para a fila em aberto.`
+            : `Status Conferido do protocolo ${protoNum} estornado e reaberto para qualificação.`,
       );
     } catch {
-      showFiorixFeedback('err', 'Erro de rede ao estornar status Conferido.');
+      showFiorixFeedback(
+        'err',
+        ehExigencias
+          ? 'Erro de rede ao estornar exigências.'
+          : 'Erro de rede ao estornar status Conferido.',
+      );
     } finally {
       setEnviandoEstorno(false);
     }
@@ -4125,7 +4141,7 @@ export function MesaQualificacaoClient({
                           })
                         : null;
                       const permissaoEstornar = dossieResumo
-                        ? podeEstornarConferidoDossie({
+                        ? podeEstornarDecisaoDossie({
                             statusCanonico: dossieResumo.statusCanonico,
                             qualificadorAtualId: dossieResumo.qualificadorAtualId ?? null,
                             gateUsuarioId: dossieResumo.gateUsuarioId ?? null,
@@ -4194,15 +4210,20 @@ export function MesaQualificacaoClient({
                                   </span>
                                 </button>
                               )}
-                              {dossieResumo && permissaoEstornar?.permitido && (
+                              {dossieResumo && permissaoEstornar?.permitido && permissaoEstornar.tipoEstorno && (
                                 <button
                                   type="button"
-                                  title="Estornar status Conferido e devolver protocolo para a fila em aberto"
+                                  title={
+                                    permissaoEstornar.tipoEstorno === 'EXIGENCIAS'
+                                      ? 'Estornar exigências e devolver protocolo para a fila em aberto'
+                                      : 'Estornar status Conferido e devolver protocolo para a fila em aberto'
+                                  }
                                   onClick={() => {
                                     setMotivoEstornoDraft('');
                                     setEstornoAlvo({
                                       recepcaoProcessoId: item.id,
                                       numeroProtocolo: String(protoLabel),
+                                      tipo: permissaoEstornar.tipoEstorno ?? 'CONFERIDO',
                                       ehEstornoGerencial: permissaoEstornar.ehEstornoGerencial,
                                       gateUsuarioNome:
                                         dossieResumo.gateUsuarioNome ??
@@ -4270,7 +4291,7 @@ export function MesaQualificacaoClient({
                       })
                     : null;
                   const permissaoEstornar = dossieResumo
-                    ? podeEstornarConferidoDossie({
+                    ? podeEstornarDecisaoDossie({
                         statusCanonico: dossieResumo.statusCanonico,
                         qualificadorAtualId: dossieResumo.qualificadorAtualId ?? null,
                         gateUsuarioId: dossieResumo.gateUsuarioId ?? null,
@@ -4309,15 +4330,20 @@ export function MesaQualificacaoClient({
                               </span>
                             </button>
                           )}
-                          {dossieResumo && permissaoEstornar?.permitido && (
+                          {dossieResumo && permissaoEstornar?.permitido && permissaoEstornar.tipoEstorno && (
                             <button
                               type="button"
-                              title="Estornar status Conferido e devolver protocolo para a fila em aberto"
+                              title={
+                                permissaoEstornar.tipoEstorno === 'EXIGENCIAS'
+                                  ? 'Estornar exigências e devolver protocolo para a fila em aberto'
+                                  : 'Estornar status Conferido e devolver protocolo para a fila em aberto'
+                              }
                               onClick={() => {
                                 setMotivoEstornoDraft('');
                                 setEstornoAlvo({
                                   recepcaoProcessoId: item.id,
                                   numeroProtocolo: String(protoLabel),
+                                  tipo: permissaoEstornar.tipoEstorno ?? 'CONFERIDO',
                                   ehEstornoGerencial: permissaoEstornar.ehEstornoGerencial,
                                   gateUsuarioNome:
                                     dossieResumo.gateUsuarioNome ??
@@ -4857,7 +4883,7 @@ export function MesaQualificacaoClient({
                         papelSistema,
                         papelRegistral,
                       });
-                      const permEstornarEstudio = podeEstornarConferidoDossie({
+                      const permEstornarEstudio = podeEstornarDecisaoDossie({
                         statusCanonico: dossieFiorix.statusCanonico,
                         qualificadorAtualId: dossieFiorix.qualificadorAtualId,
                         gateUsuarioId: dossieFiorix.gateUsuarioId ?? null,
@@ -4880,16 +4906,21 @@ export function MesaQualificacaoClient({
                           >
                             {statusCanonicoMeta(dossieFiorix.statusCanonico).shortLabel}
                           </span>
-                          {permEstornarEstudio.permitido && (
+                          {permEstornarEstudio.permitido && permEstornarEstudio.tipoEstorno && (
                             <button
                               type="button"
                               disabled={savingFiorix || enviandoEstorno}
-                              title="Estornar status Conferido e reabrir protocolo para qualificação"
+                              title={
+                                permEstornarEstudio.tipoEstorno === 'EXIGENCIAS'
+                                  ? 'Estornar exigências e reabrir protocolo para qualificação'
+                                  : 'Estornar status Conferido e reabrir protocolo para qualificação'
+                              }
                               onClick={() => {
                                 setMotivoEstornoDraft('');
                                 setEstornoAlvo({
                                   recepcaoProcessoId: dossie.processo.id,
                                   numeroProtocolo: protoEstudio,
+                                  tipo: permEstornarEstudio.tipoEstorno ?? 'CONFERIDO',
                                   ehEstornoGerencial: permEstornarEstudio.ehEstornoGerencial,
                                   gateUsuarioNome:
                                     dossieFiorix.gateUsuarioNome ??
@@ -4901,7 +4932,11 @@ export function MesaQualificacaoClient({
                               className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 transition hover:border-amber-600 hover:bg-amber-600 hover:text-white disabled:opacity-60 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:border-amber-500 dark:hover:bg-amber-500 dark:hover:text-white"
                             >
                               <Undo2 className="h-3 w-3" />
-                              <span>Estornar Conferido</span>
+                              <span>
+                                {permEstornarEstudio.tipoEstorno === 'EXIGENCIAS'
+                                  ? 'Estornar Exigências'
+                                  : 'Estornar Conferido'}
+                              </span>
                             </button>
                           )}
                           {dossieFiorix.statusCanonico === 'AGUARDANDO_QUALIFICACAO' && (
@@ -6687,6 +6722,7 @@ export function MesaQualificacaoClient({
                                             dossie.processo.protocoloLocal ||
                                             dossie.processo.id,
                                         ),
+                                        tipo: 'CONFERIDO',
                                         ehEstornoGerencial: perm.ehEstornoGerencial,
                                         gateUsuarioNome:
                                           dossieFiorix.gateUsuarioNome ??
@@ -6789,6 +6825,46 @@ export function MesaQualificacaoClient({
                                   >
                                     <span>Abrir Nota Dev. / Reexame →</span>
                                   </button>
+                                  {(() => {
+                                    const permEstornarExig = podeEstornarDecisaoDossie({
+                                      statusCanonico: dossieFiorix.statusCanonico,
+                                      qualificadorAtualId: dossieFiorix.qualificadorAtualId,
+                                      gateUsuarioId: dossieFiorix.gateUsuarioId ?? null,
+                                      usuarioAtualId: currentUserId,
+                                      papelSistema,
+                                      papelRegistral,
+                                      canHomologarGate,
+                                    });
+                                    if (!permEstornarExig.permitido) return null;
+                                    return (
+                                      <button
+                                        type="button"
+                                        disabled={savingFiorix || enviandoEstorno}
+                                        onClick={() => {
+                                          setMotivoEstornoDraft('');
+                                          setEstornoAlvo({
+                                            recepcaoProcessoId: dossie.processo.id,
+                                            numeroProtocolo: String(
+                                              dossie.processo.numeroProtocoloExterno ||
+                                                dossie.processo.protocoloLocal ||
+                                                dossie.processo.id,
+                                            ),
+                                            tipo: 'EXIGENCIAS',
+                                            ehEstornoGerencial: permEstornarExig.ehEstornoGerencial,
+                                            gateUsuarioNome:
+                                              dossieFiorix.gateUsuarioNome ??
+                                              dossieFiorix.qualificadorAtualNome ??
+                                              null,
+                                            origem: 'estudio',
+                                          });
+                                        }}
+                                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 transition hover:border-amber-600 hover:bg-amber-600 hover:text-white disabled:opacity-60 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:border-amber-500 dark:hover:bg-amber-500 dark:hover:text-white"
+                                      >
+                                        <Undo2 className="h-3.5 w-3.5" />
+                                        <span>Estornar Exigências</span>
+                                      </button>
+                                    );
+                                  })()}
                                 </div>
                               </div>
                             );
@@ -7713,7 +7789,7 @@ export function MesaQualificacaoClient({
                                   );
                                 })()}
                                 {(() => {
-                                  const permEstornarDossie = podeEstornarConferidoDossie({
+                                  const permEstornarDossie = podeEstornarDecisaoDossie({
                                     statusCanonico: dossieFiorix.statusCanonico,
                                     qualificadorAtualId: dossieFiorix.qualificadorAtualId,
                                     gateUsuarioId: dossieFiorix.gateUsuarioId ?? null,
@@ -7722,7 +7798,8 @@ export function MesaQualificacaoClient({
                                     papelRegistral,
                                     canHomologarGate,
                                   });
-                                  if (!permEstornarDossie.permitido) return null;
+                                  if (!permEstornarDossie.permitido || !permEstornarDossie.tipoEstorno) return null;
+                                  const tipoEstorno = permEstornarDossie.tipoEstorno;
                                   const protoDossie = String(
                                     dossie.processo.numeroProtocoloExterno ||
                                       dossie.processo.protocoloLocal ||
@@ -7737,6 +7814,7 @@ export function MesaQualificacaoClient({
                                         setEstornoAlvo({
                                           recepcaoProcessoId: dossie.processo.id,
                                           numeroProtocolo: protoDossie,
+                                          tipo: tipoEstorno,
                                           ehEstornoGerencial: permEstornarDossie.ehEstornoGerencial,
                                           gateUsuarioNome:
                                             dossieFiorix.gateUsuarioNome ??
@@ -7748,7 +7826,11 @@ export function MesaQualificacaoClient({
                                       className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 transition hover:border-amber-600 hover:bg-amber-600 hover:text-white disabled:opacity-60 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:border-amber-500 dark:hover:bg-amber-500 dark:hover:text-white"
                                     >
                                       <Undo2 className="h-3.5 w-3.5" />
-                                      <span>Estornar Conferido e reabrir qualificação</span>
+                                      <span>
+                                        {tipoEstorno === 'EXIGENCIAS'
+                                          ? 'Estornar Exigências e reabrir qualificação'
+                                          : 'Estornar Conferido e reabrir qualificação'}
+                                      </span>
                                     </button>
                                   );
                                 })()}
@@ -10269,6 +10351,7 @@ export function MesaQualificacaoClient({
                                           dossie.processo.protocoloLocal ||
                                           dossie.processo.id,
                                       ),
+                                      tipo: 'CONFERIDO',
                                       ehEstornoGerencial: perm.ehEstornoGerencial,
                                       gateUsuarioNome:
                                         dossieFiorix.gateUsuarioNome ??
@@ -11576,6 +11659,47 @@ export function MesaQualificacaoClient({
                             )}
                             <span>Exportar .docx</span>
                           </button>
+                          {dossieFiorix?.statusCanonico === 'DEVOLVIDO_NOTA' &&
+                            (() => {
+                              const permEstornarNota = podeEstornarDecisaoDossie({
+                                statusCanonico: dossieFiorix.statusCanonico,
+                                qualificadorAtualId: dossieFiorix.qualificadorAtualId,
+                                gateUsuarioId: dossieFiorix.gateUsuarioId ?? null,
+                                usuarioAtualId: currentUserId,
+                                papelSistema,
+                                papelRegistral,
+                                canHomologarGate,
+                              });
+                              if (!permEstornarNota.permitido) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={savingFiorix || enviandoEstorno}
+                                  onClick={() => {
+                                    setMotivoEstornoDraft('');
+                                    setEstornoAlvo({
+                                      recepcaoProcessoId: dossie.processo.id,
+                                      numeroProtocolo: String(
+                                        dossie.processo.numeroProtocoloExterno ||
+                                          dossie.processo.protocoloLocal ||
+                                          dossie.processo.id,
+                                      ),
+                                      tipo: 'EXIGENCIAS',
+                                      ehEstornoGerencial: permEstornarNota.ehEstornoGerencial,
+                                      gateUsuarioNome:
+                                        dossieFiorix.gateUsuarioNome ??
+                                        dossieFiorix.qualificadorAtualNome ??
+                                        null,
+                                      origem: 'estudio',
+                                    });
+                                  }}
+                                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 transition hover:border-amber-600 hover:bg-amber-600 hover:text-white disabled:opacity-60 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:border-amber-500 dark:hover:bg-amber-500 dark:hover:text-white"
+                                >
+                                  <Undo2 className="h-3.5 w-3.5" />
+                                  <span>Estornar Exigências</span>
+                                </button>
+                              );
+                            })()}
                         </div>
                       </div>
                     )}
@@ -12153,11 +12277,15 @@ export function MesaQualificacaoClient({
                     id="modal-estorno-titulo"
                     className="text-sm font-bold text-slate-900 dark:text-white"
                   >
-                    Estornar Conferido — Protocolo {estornoAlvo.numeroProtocolo}
+                    {estornoAlvo.tipo === 'EXIGENCIAS'
+                      ? `Estornar Exigências — Protocolo ${estornoAlvo.numeroProtocolo}`
+                      : `Estornar Conferido — Protocolo ${estornoAlvo.numeroProtocolo}`}
                   </h3>
                   {estornoAlvo.ehEstornoGerencial && estornoAlvo.gateUsuarioNome && (
                     <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                      Homologação anterior registrada por: {estornoAlvo.gateUsuarioNome}
+                      {estornoAlvo.tipo === 'EXIGENCIAS'
+                        ? `Registro anterior efetuado por: ${estornoAlvo.gateUsuarioNome}`
+                        : `Homologação anterior registrada por: ${estornoAlvo.gateUsuarioNome}`}
                     </p>
                   )}
                 </div>
@@ -12177,9 +12305,13 @@ export function MesaQualificacaoClient({
             </div>
 
             <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              {estornoAlvo.origem === 'fila'
-                ? 'Ao estornar, o protocolo deixa de constar como Conferido no FIORIX e volta para a fila em aberto. Checklist, minuta e todo o histórico de auditoria continuam preservados; nada é alterado no WebRI. A confirmação do contraditório ao vivo será zerada para nova conferência.'
-                : 'Ao estornar, o protocolo deixa de constar como Conferido no FIORIX e é reaberto em qualificação para edição. Checklist, minuta e todo o histórico de auditoria continuam preservados; nada é alterado no WebRI. A confirmação do contraditório ao vivo será zerada para nova conferência.'}
+              {estornoAlvo.tipo === 'EXIGENCIAS'
+                ? estornoAlvo.origem === 'fila'
+                  ? 'Ao estornar, o protocolo deixa de constar como Devolvido com Nota de Exigências no FIORIX e volta para a fila em aberto. Exigências, texto da nota, checklist e todo o histórico de auditoria continuam preservados; nada é alterado no WebRI. A confirmação do contraditório ao vivo será zerada para nova conferência.'
+                  : 'Ao estornar, o protocolo deixa de constar como Devolvido com Nota de Exigências no FIORIX e é reaberto em qualificação para revisão. Exigências, texto da nota, checklist e todo o histórico de auditoria continuam preservados; nada é alterado no WebRI. A confirmação do contraditório ao vivo será zerada para nova conferência.'
+                : estornoAlvo.origem === 'fila'
+                  ? 'Ao estornar, o protocolo deixa de constar como Conferido no FIORIX e volta para a fila em aberto. Checklist, minuta e todo o histórico de auditoria continuam preservados; nada é alterado no WebRI. A confirmação do contraditório ao vivo será zerada para nova conferência.'
+                  : 'Ao estornar, o protocolo deixa de constar como Conferido no FIORIX e é reaberto em qualificação para edição. Checklist, minuta e todo o histórico de auditoria continuam preservados; nada é alterado no WebRI. A confirmação do contraditório ao vivo será zerada para nova conferência.'}
             </p>
 
             <div className="mt-4 space-y-2">
@@ -12187,7 +12319,10 @@ export function MesaQualificacaoClient({
                 Sugestões rápidas de motivo (opcional)
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {MOTIVOS_ESTORNO_CONFERIDO_SUGERIDOS.map((sugestao) => {
+                {(estornoAlvo.tipo === 'EXIGENCIAS'
+                  ? MOTIVOS_ESTORNO_EXIGENCIAS_SUGERIDOS
+                  : MOTIVOS_ESTORNO_CONFERIDO_SUGERIDOS
+                ).map((sugestao) => {
                   const selecionado = motivoEstornoDraft.trim() === sugestao;
                   return (
                     <button
@@ -12224,7 +12359,11 @@ export function MesaQualificacaoClient({
                 disabled={enviandoEstorno}
                 value={motivoEstornoDraft}
                 onChange={(e) => setMotivoEstornoDraft(e.target.value)}
-                placeholder="Ex.: Protocolo homologado antes de conferir novo anexo ou ajuste na minuta."
+                placeholder={
+                  estornoAlvo.tipo === 'EXIGENCIAS'
+                    ? 'Ex.: Protocolo devolvido por engano ou exigências cumpridas.'
+                    : 'Ex.: Protocolo homologado antes de conferir novo anexo ou ajuste na minuta.'
+                }
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
               />
               <div className="text-right font-mono text-[10px] text-slate-400">

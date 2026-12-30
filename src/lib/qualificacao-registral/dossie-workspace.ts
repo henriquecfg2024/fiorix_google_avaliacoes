@@ -33,6 +33,10 @@ export const STATUS_PERMITIDOS_ESTORNO_CONFERIDO: readonly StatusCanonicoQualifi
   'CONCLUIDO_WEBRI',
 ] as const;
 
+export const STATUS_PERMITIDOS_ESTORNO_EXIGENCIAS: readonly StatusCanonicoQualificacao[] = [
+  'DEVOLVIDO_NOTA',
+] as const;
+
 export const STATUS_EDITAVEIS_SEM_GATE: readonly StatusCanonicoQualificacao[] = [
   'EM_QUALIFICACAO',
   'PENDENTE_CONFERENCIA_VISUAL',
@@ -600,6 +604,121 @@ export function podeEstornarConferidoDossie(params: {
     motivoBloqueio:
       'Apenas o responsável pela homologação ou usuário com outorga/perfil gerencial pode estornar o status Conferido.',
     ehEstornoGerencial: false,
+  };
+}
+
+export const MOTIVOS_ESTORNO_EXIGENCIAS_SUGERIDOS: readonly string[] = [
+  'Devolvido por engano',
+  'Exigências já cumpridas / título apto',
+  'Revisão da Nota Devolutiva',
+  'Reentrada do título',
+] as const;
+
+export function podeEstornarExigenciasDossie(params: {
+  statusCanonico: string | null | undefined;
+  qualificadorAtualId?: string | null | undefined;
+  gateUsuarioId?: string | null | undefined;
+  usuarioAtualId: string | null | undefined;
+  papelSistema: string | null | undefined;
+  papelRegistral?: string | null | undefined;
+  canHomologarGate?: boolean | null | undefined;
+}): {
+  permitido: boolean;
+  motivoBloqueio: string | null;
+  ehEstornoGerencial: boolean;
+} {
+  const status = String(params.statusCanonico || '').trim().toUpperCase();
+  if (
+    !STATUS_PERMITIDOS_ESTORNO_EXIGENCIAS.includes(
+      status as StatusCanonicoQualificacao,
+    )
+  ) {
+    return {
+      permitido: false,
+      motivoBloqueio:
+        'Apenas protocolos devolvidos com Nota de Exigências podem ter as exigências estornadas.',
+      ehEstornoGerencial: false,
+    };
+  }
+
+  const userId = (params.usuarioAtualId || '').trim();
+  const gateId = (params.gateUsuarioId || '').trim();
+  const qualifId = (params.qualificadorAtualId || '').trim();
+
+  if (
+    userId &&
+    ((gateId && gateId === userId) || (!gateId && qualifId && qualifId === userId))
+  ) {
+    return {
+      permitido: true,
+      motivoBloqueio: null,
+      ehEstornoGerencial: false,
+    };
+  }
+
+  const papelSys = String(params.papelSistema || '').trim().toUpperCase();
+  const papelReg = String(params.papelRegistral || '').trim().toUpperCase();
+  if (
+    PAPEIS_SISTEMA_LIBERACAO_GERENCIAL.has(papelSys) ||
+    PAPEIS_REGISTRAIS_LIBERACAO_GERENCIAL.has(papelReg) ||
+    Boolean(params.canHomologarGate)
+  ) {
+    return {
+      permitido: true,
+      motivoBloqueio: null,
+      ehEstornoGerencial: true,
+    };
+  }
+
+  return {
+    permitido: false,
+    motivoBloqueio:
+      'Apenas o responsável pela nota de exigências, escrevente autorizado ou Oficial/Substituto/Admin pode estornar este status.',
+    ehEstornoGerencial: false,
+  };
+}
+
+export function podeEstornarDecisaoDossie(params: {
+  statusCanonico: string | null | undefined;
+  qualificadorAtualId?: string | null | undefined;
+  gateUsuarioId?: string | null | undefined;
+  usuarioAtualId: string | null | undefined;
+  papelSistema: string | null | undefined;
+  papelRegistral?: string | null | undefined;
+  canHomologarGate?: boolean | null | undefined;
+}): {
+  permitido: boolean;
+  motivoBloqueio: string | null;
+  ehEstornoGerencial: boolean;
+  tipoEstorno: 'CONFERIDO' | 'EXIGENCIAS' | null;
+} {
+  const status = String(params.statusCanonico || '').trim().toUpperCase();
+  if (
+    STATUS_PERMITIDOS_ESTORNO_CONFERIDO.includes(
+      status as StatusCanonicoQualificacao,
+    )
+  ) {
+    return {
+      ...podeEstornarConferidoDossie(params),
+      tipoEstorno: 'CONFERIDO',
+    };
+  }
+  if (
+    STATUS_PERMITIDOS_ESTORNO_EXIGENCIAS.includes(
+      status as StatusCanonicoQualificacao,
+    )
+  ) {
+    return {
+      ...podeEstornarExigenciasDossie(params),
+      tipoEstorno: 'EXIGENCIAS',
+    };
+  }
+  return {
+    permitido: false,
+    motivoBloqueio:
+      'Apenas protocolos conferidos ou devolvidos com exigências podem ser estornados.',
+    ehEstornoGerencial: false,
+    tipoEstorno: null,
   };
 }
 

@@ -49,6 +49,8 @@ import {
   normalizarExigencias,
   podeDesistirConferenciaDossie,
   podeEstornarConferidoDossie,
+  podeEstornarDecisaoDossie,
+  podeEstornarExigenciasDossie,
   statusCanonicoMeta,
   statusSeloCorClasses,
 } from '@/lib/qualificacao-registral/dossie-workspace';
@@ -1855,6 +1857,125 @@ describe('Mesa de Qualificação Registral — Fatia Vertical', () => {
     expect(mesaSrc).toContain('modal-estorno-titulo');
     expect(mesaSrc).toContain('Confirmar estorno');
     expect(mesaSrc).toContain('Estornar Conferido');
+  });
+
+  it('Estornar Exigências (DEVOLVIDO_NOTA) — valida RBAC, status permitidos e trilha de auditoria sem delete', () => {
+    // Responsável próprio pode estornar DEVOLVIDO_NOTA
+    expect(
+      podeEstornarExigenciasDossie({
+        statusCanonico: 'DEVOLVIDO_NOTA',
+        qualificadorAtualId: 'user-1',
+        gateUsuarioId: null,
+        usuarioAtualId: 'user-1',
+        papelSistema: 'COLABORADOR',
+        papelRegistral: 'AUXILIAR',
+        canHomologarGate: false,
+      }),
+    ).toEqual({
+      permitido: true,
+      motivoBloqueio: null,
+      ehEstornoGerencial: false,
+    });
+
+    // Perfil gerencial / outorga pode estornar exigências de outro usuário
+    for (const overrides of [
+      { papelSistema: 'MASTER', papelRegistral: 'AUXILIAR', canHomologarGate: false },
+      { papelSistema: 'ADMIN', papelRegistral: 'AUXILIAR', canHomologarGate: false },
+      { papelSistema: 'COLABORADOR', papelRegistral: 'OFICIAL_SUBSTITUTO', canHomologarGate: false },
+      { papelSistema: 'COLABORADOR', papelRegistral: 'ESCREVENTE_AUTORIZADO', canHomologarGate: true },
+    ]) {
+      expect(
+        podeEstornarExigenciasDossie({
+          statusCanonico: 'DEVOLVIDO_NOTA',
+          qualificadorAtualId: 'user-1',
+          gateUsuarioId: 'user-1',
+          usuarioAtualId: 'user-2',
+          ...overrides,
+        }),
+      ).toEqual({
+        permitido: true,
+        motivoBloqueio: null,
+        ehEstornoGerencial: true,
+      });
+    }
+
+    // Terceiro sem outorga é bloqueado
+    expect(
+      podeEstornarExigenciasDossie({
+        statusCanonico: 'DEVOLVIDO_NOTA',
+        qualificadorAtualId: 'user-1',
+        gateUsuarioId: 'user-1',
+        usuarioAtualId: 'user-2',
+        papelSistema: 'COLABORADOR',
+        papelRegistral: 'AUXILIAR',
+        canHomologarGate: false,
+      }).permitido,
+    ).toBe(false);
+
+    // Status não devolvidos são bloqueados em podeEstornarExigenciasDossie
+    for (const status of [
+      'AGUARDANDO_QUALIFICACAO',
+      'EM_QUALIFICACAO',
+      'HOMOLOGADO_PARA_WEBRI',
+      'CONCLUIDO_WEBRI',
+    ] as const) {
+      expect(
+        podeEstornarExigenciasDossie({
+          statusCanonico: status,
+          qualificadorAtualId: 'user-1',
+          gateUsuarioId: 'user-1',
+          usuarioAtualId: 'user-1',
+          papelSistema: 'MASTER',
+          papelRegistral: 'OFICIAL',
+          canHomologarGate: true,
+        }).permitido,
+      ).toBe(false);
+    }
+
+    // Helper unificado diferencia CONFERIDO e EXIGENCIAS
+    expect(
+      podeEstornarDecisaoDossie({
+        statusCanonico: 'DEVOLVIDO_NOTA',
+        qualificadorAtualId: 'user-1',
+        usuarioAtualId: 'user-1',
+        papelSistema: 'COLABORADOR',
+      }).tipoEstorno,
+    ).toBe('EXIGENCIAS');
+    expect(
+      podeEstornarDecisaoDossie({
+        statusCanonico: 'HOMOLOGADO_PARA_WEBRI',
+        qualificadorAtualId: 'user-1',
+        usuarioAtualId: 'user-1',
+        papelSistema: 'COLABORADOR',
+      }).tipoEstorno,
+    ).toBe('CONFERIDO');
+    expect(
+      podeEstornarDecisaoDossie({
+        statusCanonico: 'EM_QUALIFICACAO',
+        qualificadorAtualId: 'user-1',
+        usuarioAtualId: 'user-1',
+        papelSistema: 'MASTER',
+      }),
+    ).toMatchObject({ permitido: false, tipoEstorno: null });
+
+    const routeSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/app/api/qualificacao-registral/dossie-fiorix/route.ts'),
+      'utf8',
+    );
+    expect(routeSrc).toContain('ESTORNAR_EXIGENCIAS');
+    expect(routeSrc).not.toMatch(/\.delete\s*\(/);
+
+    const mesaSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/MesaQualificacaoClient.tsx'),
+      'utf8',
+    );
+    expect(mesaSrc).toContain('Estornar Exigências');
+
+    const painelSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/qualificacao-registral/PainelOficialClient.tsx'),
+      'utf8',
+    );
+    expect(painelSrc).toContain('ESTORNAR_EXIGENCIAS');
   });
 
   it('Outros atos no Editor WebRI — descreve alerta jurídico não bloqueante e preserva semáforo', () => {
