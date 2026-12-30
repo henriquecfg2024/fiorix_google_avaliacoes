@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import {
   Activity,
@@ -10,7 +9,6 @@ import {
   ArrowRight,
   Bell,
   BookOpen,
-  Building2,
   Calendar,
   CheckCircle2,
   Clock3,
@@ -127,10 +125,7 @@ export function MinhaMesaClient({
   syncError?: string;
   syncedCount?: string;
 }) {
-  const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
-  const [protInput, setProtInput] = useState('');
-  const [matInput, setMatInput] = useState('');
   const [themeMounted, setThemeMounted] = useState(false);
   const trackedViewRef = useRef(false);
 
@@ -189,26 +184,6 @@ export function MinhaMesaClient({
   const amberLinkCls = isDark
     ? 'text-amber-300 hover:underline font-semibold'
     : 'text-amber-700 hover:text-amber-900 hover:underline font-semibold';
-
-  const handleOpenProtocolo = (e: React.FormEvent) => {
-    e.preventDefault();
-    const digits = protInput.replace(/\D+/g, '');
-    if (!digits) return;
-    router.push(`/protocolo/${encodeURIComponent(digits)}`);
-  };
-
-  const handleOpenMatricula = (e: React.FormEvent) => {
-    e.preventDefault();
-    const digits = matInput.replace(/\D+/g, '');
-    if (!digits) return;
-    router.push(`/matricula/${encodeURIComponent(digits)}`);
-  };
-
-  const openCommandPalette = () => {
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('fiorix:open-command-palette'));
-    }
-  };
 
   const InfraWidget = snapshot.infra ? (
     <div className={`rounded-2xl border p-5 flex flex-col gap-4 h-full ${cardCls}`}>
@@ -1822,7 +1797,7 @@ export function MinhaMesaClient({
           </div>
         )}
 
-        {/* Saudação + Barra rápida de salto direto (Protocolo / Matrícula / Ctrl+K) */}
+        {/* Saudação */}
         <div className={`rounded-2xl border p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${cardCls}`}>
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -1846,90 +1821,6 @@ export function MinhaMesaClient({
             <p className={`text-xs mt-1 ${mutedCls}`}>
               Tudo o que exige sua atenção hoje, conectado em 1 clique.
             </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {snapshot.canRastreio && (
-              <form onSubmit={handleOpenProtocolo} className="flex items-center gap-1.5">
-                <div className="relative">
-                  <FileText
-                    className={`h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
-                      isDark ? 'text-amber-300' : 'text-amber-600'
-                    }`}
-                  />
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={protInput}
-                    onChange={(e) => setProtInput(e.target.value)}
-                    placeholder="Nº Protocolo..."
-                    className={`h-9 w-36 sm:w-40 rounded-xl border pl-9 pr-3 text-xs font-mono focus:outline-none focus:ring-2 transition ${
-                      isDark
-                        ? 'border-amber-400/40 bg-[#070B16] text-white placeholder:text-slate-400 focus:border-amber-300 focus:ring-amber-400/25'
-                        : 'border-amber-300 bg-white text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:ring-amber-400/25'
-                    }`}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="h-9 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 text-xs font-bold text-slate-950 hover:from-amber-400 hover:to-orange-400 transition cursor-pointer shadow-sm"
-                >
-                  Buscar
-                </button>
-              </form>
-            )}
-
-            {snapshot.canMatricula && (
-              <form onSubmit={handleOpenMatricula} className="flex items-center gap-1.5">
-                <div className="relative">
-                  <Building2
-                    className={`h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
-                      isDark ? 'text-cyan-300' : 'text-cyan-600'
-                    }`}
-                  />
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={matInput}
-                    onChange={(e) => setMatInput(e.target.value)}
-                    placeholder="Nº Matrícula..."
-                    className={`h-9 w-36 sm:w-40 rounded-xl border pl-9 pr-3 text-xs font-mono focus:outline-none focus:ring-2 transition ${
-                      isDark
-                        ? 'border-cyan-400/40 bg-[#070B16] text-white placeholder:text-slate-400 focus:border-cyan-300 focus:ring-cyan-400/25'
-                        : 'border-cyan-300 bg-white text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 focus:ring-cyan-400/25'
-                    }`}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="h-9 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-3 text-xs font-bold text-white hover:from-cyan-400 hover:to-blue-500 transition cursor-pointer shadow-sm"
-                >
-                  Buscar
-                </button>
-              </form>
-            )}
-
-            <button
-              type="button"
-              onClick={openCommandPalette}
-              className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition cursor-pointer shadow-sm ${
-                isDark
-                  ? 'border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-blue-500/12 to-indigo-500/15 text-slate-100 hover:border-cyan-300/70 hover:text-white'
-                  : 'border-cyan-300 bg-cyan-50 text-cyan-900 hover:bg-cyan-100'
-              }`}
-            >
-              <Search className={`h-3.5 w-3.5 ${isDark ? 'text-cyan-300' : 'text-cyan-700'}`} />
-              <span>Busca Global</span>
-              <kbd
-                className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-bold ${
-                  isDark
-                    ? 'border-cyan-400/40 bg-cyan-500/20 text-cyan-100'
-                    : 'border-cyan-300 bg-white text-cyan-800'
-                }`}
-              >
-                Ctrl K
-              </kbd>
-            </button>
           </div>
         </div>
 

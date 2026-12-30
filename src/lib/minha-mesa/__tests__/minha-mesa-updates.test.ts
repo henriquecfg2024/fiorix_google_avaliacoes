@@ -242,5 +242,8 @@ describe('avaliarVisibilidadeNovosCardsMinhaMesa — RBAC dos novos cards na tel
     expect(uiSrc).toContain('Integrações da Serventia');
     expect(uiSrc).toContain('/sistema/pessoas/ativacao-acesso');
     expect(uiSrc).toContain('/configuracoes/parametros');
+    expect(uiSrc).not.toContain('Nº Protocolo...');
+    expect(uiSrc).not.toContain('Nº Matrícula...');
+    expect(uiSrc).not.toContain('Busca Global');
   });
 });
