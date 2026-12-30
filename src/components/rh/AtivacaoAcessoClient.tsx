@@ -223,6 +223,14 @@ export function AtivacaoAcessoClient({
   const [salvandoStatus, setSalvandoStatus] = useState(false);
   const [erroStatus, setErroStatus] = useState<string | null>(null);
 
+  // Modal Preparar Contas Legadas para 1º Convite (ADMIN/MASTER)
+  const [modalPrepararAberto, setModalPrepararAberto] = useState(false);
+  const [idsPreparar, setIdsPreparar] = useState<string[]>([]);
+  const [senhaPreparar, setSenhaPreparar] = useState('');
+  const [confirmouPreparar, setConfirmouPreparar] = useState(false);
+  const [preparandoLegadas, setPreparandoLegadas] = useState(false);
+  const [erroPreparar, setErroPreparar] = useState<string | null>(null);
+
   const recarregar = useCallback(async () => {
     setAtualizando(true);
     try {
@@ -278,6 +286,76 @@ export function AtivacaoAcessoClient({
       );
     });
   }, [auditoriaPorId, busca, filtroEstado, painel.colaboradores, somenteSuspeitos]);
+
+  const elegiveisLegadasLista = useMemo(
+    () => painel.colaboradores.filter((c) => c.elegivelPreparacaoLegada),
+    [painel.colaboradores],
+  );
+
+  const abrirModalPrepararLegadas = useCallback(() => {
+    setIdsPreparar(elegiveisLegadasLista.map((c) => c.id));
+    setSenhaPreparar('');
+    setConfirmouPreparar(false);
+    setErroPreparar(null);
+    setModalPrepararAberto(true);
+  }, [elegiveisLegadasLista]);
+
+  const togglePrepararId = useCallback((userId: string) => {
+    setIdsPreparar((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    );
+  }, []);
+
+  const handleConfirmarPrepararLegadas = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (preparandoLegadas) return;
+      if (idsPreparar.length === 0) {
+        setErroPreparar('Selecione ao menos uma conta para preparar.');
+        return;
+      }
+      if (!confirmouPreparar) {
+        setErroPreparar('Confirme que revisou a lista antes de prosseguir.');
+        return;
+      }
+      if (!senhaPreparar) {
+        setErroPreparar('Informe sua senha atual de administrador.');
+        return;
+      }
+      setErroPreparar(null);
+      setPreparandoLegadas(true);
+      try {
+        const res = await fetch('/api/rh/ativacao-acesso', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'preparar_contas_legadas_convite',
+            senhaOperador: senhaPreparar,
+            userIds: idsPreparar,
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body?.ok) {
+          setErroPreparar(body?.error || 'Não foi possível preparar as contas selecionadas.');
+          return;
+        }
+        setModalPrepararAberto(false);
+        setSenhaPreparar('');
+        setConfirmouPreparar(false);
+        setIdsPreparar([]);
+        setFeedback({
+          kind: 'ok',
+          text: `${body.preparadasCount ?? 0} conta(s) preparada(s) para o 1º convite com sucesso. Elas agora aparecem como "Não convidado" e prontas para envio de convite individual ou em lote.`,
+        });
+        await recarregar();
+      } catch {
+        setErroPreparar('Erro de rede ao preparar contas legadas.');
+      } finally {
+        setPreparandoLegadas(false);
+      }
+    },
+    [confirmouPreparar, idsPreparar, preparandoLegadas, recarregar, senhaPreparar],
+  );
 
   const selecionadosSuspeitosCount = useMemo(
     () => selecionadosIds.filter((id) => auditoriaPorId.get(id)?.suspeito).length,
@@ -748,6 +826,16 @@ export function AtivacaoAcessoClient({
               <FileSearch className="h-3.5 w-3.5" />
               Conferir lista Zimbra / CSV
             </button>
+            {painel.podePrepararLegadas && painel.resumo.elegiveisLegadasSemAcesso > 0 && (
+              <button
+                type="button"
+                onClick={abrirModalPrepararLegadas}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Preparar contas para 1º convite ({painel.resumo.elegiveisLegadasSemAcesso})
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void recarregar()}
@@ -1127,13 +1215,13 @@ export function AtivacaoAcessoClient({
                         )}
                       </td>
                       <td className="px-4 py-3 text-right align-middle">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1">
                           {c.podeEnviarConvite && (
                             <button
                               type="button"
                               disabled={reenviandoId === c.id}
                               onClick={() => void handleReenviarConvite(c)}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                             >
                               {reenviandoId === c.id ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -1147,7 +1235,7 @@ export function AtivacaoAcessoClient({
                             <button
                               type="button"
                               onClick={() => abrirModalEmail(c)}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200"
+                              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-300 bg-indigo-50 px-2 py-1 text-[10.5px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200"
                             >
                               <Mail className="h-3 w-3" />
                               Corrigir e-mail
@@ -1161,7 +1249,7 @@ export function AtivacaoAcessoClient({
                                 setMotivoReset('');
                                 setErroReset(null);
                               }}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-[11px] font-semibold text-sky-800 transition hover:bg-sky-600 hover:text-white dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200"
+                              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-[10.5px] font-semibold text-sky-800 transition hover:bg-sky-600 hover:text-white dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200"
                             >
                               <KeyRound className="h-3 w-3" />
                               Recuperar senha
@@ -1180,7 +1268,7 @@ export function AtivacaoAcessoClient({
                                 setConfirmouStatus(false);
                                 setErroStatus(null);
                               }}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-600 hover:text-white dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200"
+                              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10.5px] font-semibold text-rose-700 transition hover:bg-rose-600 hover:text-white dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200"
                             >
                               <Ban className="h-3 w-3" />
                               {c.podeSuspender ? 'Suspender / Revogar' : 'Revogar'}
@@ -1196,7 +1284,7 @@ export function AtivacaoAcessoClient({
                                 setConfirmouStatus(false);
                                 setErroStatus(null);
                               }}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-600 hover:text-white dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[10.5px] font-semibold text-emerald-800 transition hover:bg-emerald-600 hover:text-white dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
                             >
                               <RotateCcw className="h-3 w-3" />
                               Restabelecer
@@ -1210,7 +1298,7 @@ export function AtivacaoAcessoClient({
                             !c.podeRestabelecer && (
                               <span
                                 title={c.permissaoEmail.motivoBloqueio || 'Conta protegida'}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400"
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400"
                               >
                                 <Lock className="h-3 w-3" />
                                 Protegida
@@ -2165,6 +2253,169 @@ export function AtivacaoAcessoClient({
                   : alvoStatus.acao === 'SUSPENDER'
                     ? 'Confirmar suspensão'
                     : 'Confirmar revogação'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {modalPrepararAberto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-preparar-legadas-titulo"
+        >
+          <form
+            onSubmit={handleConfirmarPrepararLegadas}
+            className="w-full max-w-2xl space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/15 dark:bg-[#0B1020]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="modal-preparar-legadas-titulo"
+                  className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white"
+                >
+                  <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                  Preparar contas legadas para 1º convite
+                </h2>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Ação exclusiva de ADMIN / MASTER com reautenticação e registro em auditoria.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={preparandoLegadas}
+                onClick={() => setModalPrepararAberto(false)}
+                className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10"
+                aria-label="Fechar modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[11.5px] leading-relaxed text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+              Apenas contas operacionais (<strong>COLABORADOR</strong>, <strong>USER</strong>,{' '}
+              <strong>VISITANTE</strong>) sem nenhum acesso registrado, sem convite aceito, sem
+              histórico de atividade e sem 2FA são listadas. Contas administrativas (
+              <strong>MASTER</strong>, <strong>ADMIN</strong>, <strong>RH</strong>,{' '}
+              <strong>SUBSTITUTO</strong>, <strong>FINANCEIRO</strong>) e contas já utilizadas
+              permanecem 100% intactas. As contas selecionadas terão o status alterado para{' '}
+              <strong>Não convidado</strong> e a senha antiga substituída por um segredo aleatório
+              até que cada colaborador ative seu próprio acesso pelo convite.
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Contas elegíveis ({idsPreparar.length}/{elegiveisLegadasLista.length} selecionadas)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIdsPreparar(elegiveisLegadasLista.map((c) => c.id))}
+                    className="cursor-pointer text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    Marcar todas
+                  </button>
+                  <span className="text-slate-300 dark:text-slate-600">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setIdsPreparar([])}
+                    className="cursor-pointer text-[11px] font-semibold text-slate-500 hover:underline dark:text-slate-400"
+                  >
+                    Limpar
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 dark:border-white/10 dark:bg-white/[0.02]">
+                <table className="w-full text-left text-[11.5px]">
+                  <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
+                    {elegiveisLegadasLista.map((c) => {
+                      const checked = idsPreparar.includes(c.id);
+                      return (
+                        <tr key={c.id} className="hover:bg-white dark:hover:bg-white/[0.03]">
+                          <td className="w-9 px-3 py-2 text-center">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => togglePrepararId(c.id)}
+                              aria-label={`Selecionar ${c.nome} para preparação`}
+                              className="h-3.5 w-3.5 cursor-pointer accent-emerald-600"
+                            />
+                          </td>
+                          <td className="px-2 py-2 font-semibold text-slate-900 dark:text-white">
+                            {c.nome}
+                          </td>
+                          <td className="px-2 py-2 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                            {c.email}
+                          </td>
+                          <td className="px-3 py-2 text-right text-[10.5px] text-slate-500 dark:text-slate-400">
+                            {c.role}
+                            {c.departamento ? ` · ${c.departamento}` : ''}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="senha-preparar-legadas"
+                className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Confirme sua senha atual de administrador ({painel.actorRole})
+              </label>
+              <input
+                id="senha-preparar-legadas"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={senhaPreparar}
+                onChange={(e) => setSenhaPreparar(e.target.value)}
+                placeholder="Digite sua senha atual para autorizar..."
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-700 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={confirmouPreparar}
+                onChange={(e) => setConfirmouPreparar(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-emerald-600"
+              />
+              <span>
+                Confirmo que revisei a lista de <strong>{idsPreparar.length}</strong> conta(s) sem
+                acesso e autorizo prepará-las para o 1º convite oficial.
+              </span>
+            </label>
+
+            {erroPreparar && (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
+                {erroPreparar}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={preparandoLegadas}
+                onClick={() => setModalPrepararAberto(false)}
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={preparandoLegadas || idsPreparar.length === 0}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {preparandoLegadas && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Preparar {idsPreparar.length} conta(s) para 1º convite
               </button>
             </div>
           </form>

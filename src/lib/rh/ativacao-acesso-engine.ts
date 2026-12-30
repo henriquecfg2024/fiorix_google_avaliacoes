@@ -627,3 +627,101 @@ export function sanitizarErroEntregaEmail(raw: string | null | undefined): strin
     .trim();
   return sanitized.length > 240 ? `${sanitized.slice(0, 237)}...` : sanitized;
 }
+
+export function avaliarElegibilidadePreparacaoContaLegada(params: {
+  actorId: string;
+  actorRole: string;
+  actorTenantId: string;
+  targetId: string;
+  targetRole: string;
+  targetEmail: string;
+  targetTenantId: string;
+  statusUsuario: string | null | undefined;
+  possuiConviteAceito: boolean;
+  primeiroAcessoEm: string | Date | null | undefined;
+  possuiAtividadeHistorica: boolean;
+  possuiTotpAtivo: boolean;
+}): { elegivel: boolean; motivoBloqueio: string | null } {
+  const actorRole = String(params.actorRole ?? '').trim().toUpperCase();
+  const targetRole = String(params.targetRole ?? '').trim().toUpperCase();
+  const targetEmail = normalizarEmailSeguro(params.targetEmail);
+  const statusNorm = String(params.statusUsuario ?? 'ativo').trim().toLowerCase();
+
+  if (!PAPEIS_APROVADOR_TROCA_EMAIL.has(actorRole)) {
+    return {
+      elegivel: false,
+      motivoBloqueio:
+        'Apenas ADMIN ou MASTER podem preparar contas legadas para o 1º convite.',
+    };
+  }
+
+  if (
+    !params.actorTenantId ||
+    !params.targetTenantId ||
+    params.actorTenantId !== params.targetTenantId
+  ) {
+    return {
+      elegivel: false,
+      motivoBloqueio: 'Operação não permitida entre serventias diferentes.',
+    };
+  }
+
+  if (params.actorId && params.targetId && params.actorId === params.targetId) {
+    return {
+      elegivel: false,
+      motivoBloqueio: 'Não é permitido preparar a própria conta para 1º convite.',
+    };
+  }
+
+  if (targetRole === 'MASTER' || targetEmail === MASTER_PROTECTED_EMAIL) {
+    return {
+      elegivel: false,
+      motivoBloqueio: 'Conta MASTER protegida — não pode ser preparada para 1º convite.',
+    };
+  }
+
+  if (!PAPEIS_PERMITIDOS_ALVO_RH.has(targetRole)) {
+    return {
+      elegivel: false,
+      motivoBloqueio:
+        'Apenas contas operacionais (COLABORADOR, USER ou VISITANTE) podem ser preparadas.',
+    };
+  }
+
+  if (statusNorm !== 'ativo') {
+    return {
+      elegivel: false,
+      motivoBloqueio: 'Somente contas com status ativo podem ser preparadas para 1º convite.',
+    };
+  }
+
+  if (params.possuiConviteAceito) {
+    return {
+      elegivel: false,
+      motivoBloqueio: 'A conta já possui convite aceito.',
+    };
+  }
+
+  if (params.primeiroAcessoEm) {
+    return {
+      elegivel: false,
+      motivoBloqueio: 'A conta já realizou acesso ao sistema.',
+    };
+  }
+
+  if (params.possuiAtividadeHistorica) {
+    return {
+      elegivel: false,
+      motivoBloqueio: 'A conta já possui histórico de atividade no sistema.',
+    };
+  }
+
+  if (params.possuiTotpAtivo) {
+    return {
+      elegivel: false,
+      motivoBloqueio: 'A conta já possui autenticação em dois fatores (2FA) ativa.',
+    };
+  }
+
+  return { elegivel: true, motivoBloqueio: null };
+}

@@ -16,6 +16,7 @@ import {
   enviarLinkRecuperacaoSenha,
   enviarOuReenviarConviteAtivacao,
   listarPainelAtivacaoAcesso,
+  prepararContasLegadasParaConvite,
   solicitarTrocaEmailContaAtivada,
 } from '@/lib/rh/ativacao-acesso-server';
 
@@ -120,6 +121,11 @@ const postSchema = z.discriminatedUnion('action', [
     motivo: z.string().trim().min(10).max(500),
     autorizacaoRef: z.string().trim().max(200).optional().nullable(),
   }),
+  z.object({
+    action: z.literal('preparar_contas_legadas_convite'),
+    senhaOperador: z.string().min(1).max(128),
+    userIds: z.array(z.string().trim().min(1).max(120)).max(250).optional(),
+  }),
 ]);
 
 export async function GET() {
@@ -195,6 +201,11 @@ export async function POST(req: Request) {
     }
     if (data.action === 'alterar_status_acesso') {
       const res = await alterarStatusAcessoColaborador(user, data, ipOrigem);
+      if (!res.ok) return NextResponse.json(res, { status: res.status || 400 });
+      return NextResponse.json(res);
+    }
+    if (data.action === 'preparar_contas_legadas_convite') {
+      const res = await prepararContasLegadasParaConvite(user, data, ipOrigem);
       if (!res.ok) return NextResponse.json(res, { status: res.status || 400 });
       return NextResponse.json(res);
     }

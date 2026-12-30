@@ -8,6 +8,7 @@ import {
   MASTER_PROTECTED_EMAIL,
   MAX_DAILY_INVITES_PER_USER,
   MAX_DAILY_PASSWORD_RESETS_PER_USER,
+  avaliarElegibilidadePreparacaoContaLegada,
   avaliarPermissaoAlterarStatusAcesso,
   avaliarPermissaoAprovarTrocaEmail,
   avaliarPermissaoGestaoEmailColaborador,
@@ -442,5 +443,82 @@ describe('Ativação de Acesso & Correção de E-mail — motor puro e RBAC', ()
     expect(cleanErr).not.toContain('secret456');
     expect(cleanErr).not.toContain('user:pass');
     expect(cleanErr.length).toBeLessThanOrEqual(240);
+  });
+
+  it('garante elegibilidade estrita para preparação de contas legadas para 1º convite (ADMIN/MASTER)', () => {
+    const base = {
+      actorId: 'admin-1',
+      actorRole: 'ADMIN',
+      actorTenantId: 't1',
+      targetId: 'colab-1',
+      targetRole: 'COLABORADOR',
+      targetEmail: 'colab1@7risp.com.br',
+      targetTenantId: 't1',
+      statusUsuario: 'ativo',
+      possuiConviteAceito: false,
+      primeiroAcessoEm: null,
+      possuiAtividadeHistorica: false,
+      possuiTotpAtivo: false,
+    };
+
+    // Permite ADMIN e MASTER em contas operacionais sem uso
+    for (const actorRole of ['ADMIN', 'MASTER']) {
+      for (const targetRole of ['COLABORADOR', 'USER', 'VISITANTE']) {
+        expect(
+          avaliarElegibilidadePreparacaoContaLegada({ ...base, actorRole, targetRole }),
+        ).toEqual({ elegivel: true, motivoBloqueio: null });
+      }
+    }
+
+    // Bloqueia RH e demais perfis não-aprovadores
+    for (const actorRole of ['RH', 'SUBSTITUTO', 'FINANCEIRO', 'COLABORADOR', 'USER']) {
+      expect(
+        avaliarElegibilidadePreparacaoContaLegada({ ...base, actorRole }).elegivel,
+      ).toBe(false);
+    }
+
+    // Bloqueia perfis protegidos e e-mail MASTER protegido
+    for (const targetRole of ['MASTER', 'ADMIN', 'RH', 'SUBSTITUTO', 'FINANCEIRO']) {
+      expect(
+        avaliarElegibilidadePreparacaoContaLegada({ ...base, targetRole }).elegivel,
+      ).toBe(false);
+    }
+    expect(
+      avaliarElegibilidadePreparacaoContaLegada({
+        ...base,
+        targetEmail: MASTER_PROTECTED_EMAIL,
+      }).elegivel,
+    ).toBe(false);
+
+    // Bloqueia cross-tenant e autoaplicação
+    expect(
+      avaliarElegibilidadePreparacaoContaLegada({ ...base, targetTenantId: 't2' }).elegivel,
+    ).toBe(false);
+    expect(
+      avaliarElegibilidadePreparacaoContaLegada({ ...base, targetId: 'admin-1' }).elegivel,
+    ).toBe(false);
+
+    // Bloqueia contas com uso prévio, 2FA ou status diferente de 'ativo'
+    expect(
+      avaliarElegibilidadePreparacaoContaLegada({
+        ...base,
+        primeiroAcessoEm: '2026-12-01T10:00:00.000Z',
+      }).elegivel,
+    ).toBe(false);
+    expect(
+      avaliarElegibilidadePreparacaoContaLegada({ ...base, possuiConviteAceito: true }).elegivel,
+    ).toBe(false);
+    expect(
+      avaliarElegibilidadePreparacaoContaLegada({ ...base, possuiAtividadeHistorica: true })
+        .elegivel,
+    ).toBe(false);
+    expect(
+      avaliarElegibilidadePreparacaoContaLegada({ ...base, possuiTotpAtivo: true }).elegivel,
+    ).toBe(false);
+    for (const statusUsuario of ['pendente_ativacao', 'suspenso', 'revogado', 'inativo']) {
+      expect(
+        avaliarElegibilidadePreparacaoContaLegada({ ...base, statusUsuario }).elegivel,
+      ).toBe(false);
+    }
   });
 });

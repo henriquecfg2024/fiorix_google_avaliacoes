@@ -25,6 +25,7 @@ import {
   PAPEIS_APROVADOR_TROCA_EMAIL,
   PAPEIS_OPERADOR_ATIVACAO,
   PAPEIS_PERMITIDOS_ALVO_RH,
+  avaliarElegibilidadePreparacaoContaLegada,
   avaliarPermissaoAlterarStatusAcesso,
   avaliarPermissaoAprovarTrocaEmail,
   avaliarPermissaoGestaoEmailColaborador,
@@ -326,6 +327,59 @@ async function findTargetUser(userId: string): Promise<TargetUserRow | null> {
   return rows[0] ?? null;
 }
 
+async function carregarUsuariosComAtividadeHistorica(tenantId: string): Promise<Set<string>> {
+  const [comCiencias, acessoLogs, aprendaCiencias, mensagens, auditLogs] = await Promise.all([
+    prisma
+      .$queryRawUnsafe<Array<{ uid: string }>>(
+        `SELECT DISTINCT usuario_id AS uid
+         FROM public.fiorix_comunicados_ciencia
+         WHERE tenant_id = $1 AND (data_ciencia IS NOT NULL OR data_visualizacao IS NOT NULL)`,
+        tenantId,
+      )
+      .catch(() => []),
+    prisma
+      .$queryRawUnsafe<Array<{ uid: string }>>(
+        `SELECT DISTINCT usuario_id AS uid
+         FROM public.fiorix_acesso_log
+         WHERE tenant_id = $1`,
+        tenantId,
+      )
+      .catch(() => []),
+    prisma
+      .$queryRawUnsafe<Array<{ uid: string }>>(
+        `SELECT DISTINCT usuario_id AS uid
+         FROM public.fiorix_aprenda_mais_ciencias
+         WHERE tenant_id = $1 AND (data_ciencia IS NOT NULL OR data_visualizacao IS NOT NULL)`,
+        tenantId,
+      )
+      .catch(() => []),
+    prisma
+      .$queryRawUnsafe<Array<{ uid: string }>>(
+        `SELECT DISTINCT remetente_id AS uid
+         FROM public.fiorix_mensagens
+         WHERE tenant_id = $1`,
+        tenantId,
+      )
+      .catch(() => []),
+    prisma
+      .$queryRawUnsafe<Array<{ uid: string }>>(
+        `SELECT DISTINCT usuario_id AS uid
+         FROM public.fiorix_audit_logs
+         WHERE tenant_id = $1 AND usuario_id IS NOT NULL`,
+        tenantId,
+      )
+      .catch(() => []),
+  ]);
+
+  const set = new Set<string>();
+  for (const list of [comCiencias, acessoLogs, aprendaCiencias, mensagens, auditLogs]) {
+    for (const row of list) {
+      if (row.uid) set.add(row.uid);
+    }
+  }
+  return set;
+}
+
 async function hasAcceptedInvite(userId: string): Promise<boolean> {
   const rows = await prisma.$queryRawUnsafe<Array<{ existe: boolean }>>(
     `SELECT EXISTS (
@@ -408,6 +462,7 @@ export interface ColaboradorAtivacaoItemDTO {
   podeRevogar: boolean;
   podeRestabelecer: boolean;
   contaProtegida: boolean;
+  elegivelPreparacaoLegada: boolean;
   solicitacaoTrocaAtiva: {
     id: string;
     newEmail: string;
@@ -447,6 +502,7 @@ export interface PainelAtivacaoAcessoDTO {
   serventiaNome: string;
   actorRole: string;
   podeAprovar: boolean;
+  podePrepararLegadas: boolean;
   resumo: {
     pendentesAtivacao: number;
     naoConvidados: number;
@@ -460,6 +516,7 @@ export interface PainelAtivacaoAcessoDTO {
     comPrimeiroAcesso: number;
     elegiveisTotal: number;
     elegiveisConvidados: number;
+    elegiveisLegadasSemAcesso: number;
     aguardandoAprovacao: number;
     aguardandoConfirmacao: number;
   };
@@ -478,7 +535,7 @@ export async function listarPainelAtivacaoAcesso(
   await ensureAtivacaoAcessoTables();
   const serventiaNome = await getTenantName(actor.tenantId);
 
-  const [users, invites, requests, accessStatsRows] = await Promise.all([
+  const [users, invites, requests, accessStatsRows, atividadeSet] = await Promise.all([
     prisma.$queryRawUnsafe<
       Array<{
         id: string;
@@ -490,6 +547,7 @@ export async function listarPainelAtivacaoAcesso(
         departamento: string | null;
         cargo: string | null;
         status: string | null;
+        totp_ativo: boolean | null;
       }>
     >(
       `SELECT
@@ -501,7 +559,8 @@ export async function listarPainelAtivacaoAcesso(
          cpf,
          departamento,
          cargo,
-         COALESCE(status, 'ativo') AS status
+         COALESCE(status, 'ativo') AS status,
+         COALESCE("totpEnabled", false) AS totp_ativo
        FROM public."User"
        WHERE "tenantId" = $1
        ORDER BY
@@ -575,6 +634,7 @@ export async function listarPainelAtivacaoAcesso(
         actor.tenantId,
       )
       .catch(() => []),
+    carregarUsuariosComAtividadeHistorica(actor.tenantId),
   ]);
 
   const acceptedRows = await prisma.$queryRawUnsafe<Array<{ user_id: string }>>(
@@ -628,6 +688,7 @@ export async function listarPainelAtivacaoAcesso(
   let comPrimeiroAcesso = 0;
   let elegiveisTotal = 0;
   let elegiveisConvidados = 0;
+  let elegiveisLegadasSemAcesso = 0;
 
   const colaboradores: ColaboradorAtivacaoItemDTO[] = users.map((u) => {
     const estadoConta = classificarEstadoAtivacaoConta({
@@ -662,11 +723,30 @@ export async function listarPainelAtivacaoAcesso(
     const stats = accessByUser.get(u.id);
     const primeiroAcessoEm = stats ? toIso(stats.first_login_at) : null;
     const ultimoAcessoEm = stats ? toIso(stats.last_login_at) : null;
+    const possuiAtividadeHistorica = atividadeSet.has(u.id);
+    const elegivelPreparacaoLegada = avaliarElegibilidadePreparacaoContaLegada({
+      actorId: actor.id,
+      actorRole,
+      actorTenantId: actor.tenantId,
+      targetId: u.id,
+      targetRole: u.role,
+      targetEmail: u.email,
+      targetTenantId: u.tenantId,
+      statusUsuario: u.status,
+      possuiConviteAceito: acceptedSet.has(u.id),
+      primeiroAcessoEm,
+      possuiAtividadeHistorica,
+      possuiTotpAtivo: Boolean(u.totp_ativo),
+    }).elegivel;
+
+    if (elegivelPreparacaoLegada) {
+      elegiveisLegadasSemAcesso += 1;
+    }
 
     const isEligible = PAPEIS_PERMITIDOS_ALVO_RH.has(String(u.role || '').toUpperCase());
     if (isEligible && estadoConta !== 'REVOGADA' && estadoConta !== 'INATIVA') {
       elegiveisTotal += 1;
-      if (estadoConta === 'ATIVADA' || latestInv) {
+      if (Boolean(latestInv) || Boolean(primeiroAcessoEm) || possuiAtividadeHistorica) {
         elegiveisConvidados += 1;
       }
       if (primeiroAcessoEm) {
@@ -779,6 +859,7 @@ export async function listarPainelAtivacaoAcesso(
       podeRevogar: permRevogar.permitido,
       podeRestabelecer: permRestabelecer.permitido,
       contaProtegida,
+      elegivelPreparacaoLegada,
       solicitacaoTrocaAtiva: openRequestByUser.get(u.id) ?? null,
       permissaoEmail,
     };
@@ -837,6 +918,7 @@ export async function listarPainelAtivacaoAcesso(
     serventiaNome,
     actorRole,
     podeAprovar: PAPEIS_APROVADOR_TROCA_EMAIL.has(actorRole),
+    podePrepararLegadas: PAPEIS_APROVADOR_TROCA_EMAIL.has(actorRole),
     resumo: {
       pendentesAtivacao,
       naoConvidados,
@@ -850,6 +932,7 @@ export async function listarPainelAtivacaoAcesso(
       comPrimeiroAcesso,
       elegiveisTotal,
       elegiveisConvidados,
+      elegiveisLegadasSemAcesso,
       aguardandoAprovacao,
       aguardandoConfirmacao,
     },
@@ -2904,4 +2987,208 @@ export async function alterarStatusAcessoColaborador(
   });
 
   return { ok: true, novoStatus };
+}
+
+export async function prepararContasLegadasParaConvite(
+  actor: AuthenticatedUser,
+  input: { senhaOperador: string; userIds?: string[] },
+  ipOrigem: string | null,
+): Promise<{
+  ok: boolean;
+  status?: number;
+  error?: string;
+  preparadasCount?: number;
+  colaboradoresPreparados?: Array<{ id: string; nome: string; email: string }>;
+}> {
+  const actorRole = String(actor.role || '').trim().toUpperCase();
+  if (!PAPEIS_APROVADOR_TROCA_EMAIL.has(actorRole)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Apenas ADMIN ou MASTER podem preparar contas legadas para o 1º convite.',
+    };
+  }
+
+  const senhaOk = await checkOperatorPassword(actor.id, input.senhaOperador);
+  if (!senhaOk) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Senha do administrador inválida. Confirme sua senha atual para prosseguir.',
+    };
+  }
+
+  await ensureAtivacaoAcessoTables();
+
+  const [users, acceptedRows, accessStatsRows, atividadeSet] = await Promise.all([
+    prisma.$queryRawUnsafe<
+      Array<{
+        id: string;
+        name: string | null;
+        email: string;
+        role: string;
+        tenantId: string;
+        status: string | null;
+        totp_ativo: boolean | null;
+      }>
+    >(
+      `SELECT
+         id,
+         name,
+         email,
+         role::text AS role,
+         "tenantId",
+         COALESCE(status, 'ativo') AS status,
+         COALESCE("totpEnabled", false) AS totp_ativo
+       FROM public."User"
+       WHERE "tenantId" = $1`,
+      actor.tenantId,
+    ),
+    prisma.$queryRawUnsafe<Array<{ user_id: string }>>(
+      `SELECT DISTINCT user_id
+       FROM public.fiorix_user_invites
+       WHERE tenant_id = $1 AND status = 'ACCEPTED'`,
+      actor.tenantId,
+    ),
+    prisma
+      .$queryRawUnsafe<Array<{ user_id: string; first_login_at: Date | string | null }>>(
+        `SELECT user_id, first_login_at
+         FROM public.fiorix_user_access_stats
+         WHERE tenant_id = $1 AND first_login_at IS NOT NULL`,
+        actor.tenantId,
+      )
+      .catch(() => []),
+    carregarUsuariosComAtividadeHistorica(actor.tenantId),
+  ]);
+
+  const acceptedSet = new Set(acceptedRows.map((r) => r.user_id));
+  const firstLoginMap = new Map<string, Date | string | null>();
+  for (const row of accessStatsRows) {
+    firstLoginMap.set(row.user_id, row.first_login_at);
+  }
+  const filtroIds =
+    input.userIds && input.userIds.length > 0 ? new Set(input.userIds) : null;
+
+  const candidatas = users.filter((u) => {
+    if (filtroIds && !filtroIds.has(u.id)) return false;
+    return avaliarElegibilidadePreparacaoContaLegada({
+      actorId: actor.id,
+      actorRole,
+      actorTenantId: actor.tenantId,
+      targetId: u.id,
+      targetRole: u.role,
+      targetEmail: u.email,
+      targetTenantId: u.tenantId,
+      statusUsuario: u.status,
+      possuiConviteAceito: acceptedSet.has(u.id),
+      primeiroAcessoEm: firstLoginMap.get(u.id) ?? null,
+      possuiAtividadeHistorica: atividadeSet.has(u.id),
+      possuiTotpAtivo: Boolean(u.totp_ativo),
+    }).elegivel;
+  });
+
+  if (candidatas.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Nenhuma conta legada elegível encontrada para preparação.',
+    };
+  }
+
+  // Gera hashes aleatórios fortes fora da transação (sem senha previsível antes da ativação)
+  const preparacao = await Promise.all(
+    candidatas.map(async (u) => ({
+      user: u,
+      randomPasswordHash: await bcrypt.hash(crypto.randomBytes(32).toString('base64url'), 10),
+    })),
+  );
+
+  const efetivamentePreparadas: Array<{
+    id: string;
+    nome: string;
+    email: string;
+    role: string;
+  }> = [];
+
+  await prisma.$transaction(async (tx) => {
+    for (const item of preparacao) {
+      const updatedCount = await tx.$executeRawUnsafe(
+        `UPDATE public."User"
+         SET status = 'pendente_ativacao',
+             "passwordHash" = $1,
+             "updatedAt" = NOW()
+         WHERE id = $2
+           AND "tenantId" = $3
+           AND LOWER(COALESCE(status, 'ativo')) = 'ativo'`,
+        item.randomPasswordHash,
+        item.user.id,
+        actor.tenantId,
+      );
+
+      if (Number(updatedCount) > 0) {
+        await tx.$executeRawUnsafe(
+          `UPDATE public.fiorix_user_invites
+           SET status = 'REVOKED',
+               revoked_at = NOW(),
+               revoked_by_id = $3,
+               revoked_reason = 'PREPARACAO_CONTA_LEGADA'
+           WHERE tenant_id = $1 AND user_id = $2 AND status = 'PENDING'`,
+          actor.tenantId,
+          item.user.id,
+          actor.id,
+        );
+        efetivamentePreparadas.push({
+          id: item.user.id,
+          nome: item.user.name?.trim() || item.user.email,
+          email: item.user.email,
+          role: item.user.role,
+        });
+      }
+    }
+  });
+
+  if (efetivamentePreparadas.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Nenhuma conta pôde ser preparada no momento. Atualize a lista e tente novamente.',
+    };
+  }
+
+  for (const u of efetivamentePreparadas) {
+    await revokeAllUserSessions(u.id, { reason: 'legacy_account_prepared_for_invite' });
+    invalidateUserMetaCache(u.id);
+  }
+
+  const serventiaNome = await getTenantName(actor.tenantId);
+
+  await recordAuditLog({
+    modulo: 'USUARIOS',
+    acao: 'ALTERACAO',
+    registroId: actor.tenantId,
+    registroDescricao: `${efetivamentePreparadas.length} conta(s) legada(s) preparada(s) para 1º convite — serventia ${serventiaNome}`,
+    detalhes: {
+      evento: 'CONTAS_LEGADAS_PREPARADAS_CONVITE',
+      serventia: serventiaNome,
+      quantidade: efetivamentePreparadas.length,
+      usuariosAfetados: efetivamentePreparadas.map((u) => ({
+        id: u.id,
+        email: u.email,
+        role: u.role,
+      })),
+      dataHoraIso: new Date().toISOString(),
+    },
+    userOverride: actor,
+    ipOrigem,
+  });
+
+  return {
+    ok: true,
+    preparadasCount: efetivamentePreparadas.length,
+    colaboradoresPreparados: efetivamentePreparadas.map((u) => ({
+      id: u.id,
+      nome: u.nome,
+      email: u.email,
+    })),
+  };
 }
