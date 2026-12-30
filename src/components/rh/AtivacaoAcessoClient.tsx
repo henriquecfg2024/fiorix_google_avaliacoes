@@ -972,7 +972,7 @@ export function AtivacaoAcessoClient({
               Não Convidados
             </span>
             {aba === 'colaboradores' && filtroKpi === 'NAO_CONVIDADO' && (
-              <span className="rounded-full bg-slate-700 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white dark:bg-slate-200 dark:text-slate-900">
+              <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
                 Filtrando
               </span>
             )}
