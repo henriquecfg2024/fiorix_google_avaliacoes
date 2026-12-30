@@ -59,13 +59,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null;
         }
 
-        // Bloqueia imediatamente contas desativadas (status = 'inativo')
+        // Bloqueia imediatamente qualquer conta cujo status seja diferente de 'ativo'
+        // (pendente_ativacao, inativo, suspenso, revogado)
         try {
           const statusRows = await prisma.$queryRawUnsafe<Array<{ status: string }>>(
             `SELECT COALESCE(status, 'ativo') as status FROM public."User" WHERE id = $1 LIMIT 1`,
             user.id
           );
-          if (statusRows[0]?.status?.trim().toLowerCase() === 'inativo') {
+          const accountStatus = String(statusRows[0]?.status ?? 'ativo').trim().toLowerCase();
+          if (accountStatus !== 'ativo') {
             return null;
           }
         } catch {
@@ -108,6 +110,25 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
 
         await clearLoginAttempts(normalizedEmail);
+
+        // Registra primeiro e último acesso (best-effort, sem DDL no hot-path de login)
+        if (user.tenantId) {
+          void prisma
+            .$executeRawUnsafe(
+              `INSERT INTO public.fiorix_user_access_stats (
+                 user_id, tenant_id, first_login_at, last_login_at, login_count, updated_at
+               )
+               VALUES ($1, $2, NOW(), NOW(), 1, NOW())
+               ON CONFLICT (user_id) DO UPDATE SET
+                 first_login_at = COALESCE(public.fiorix_user_access_stats.first_login_at, EXCLUDED.first_login_at),
+                 last_login_at = NOW(),
+                 login_count = public.fiorix_user_access_stats.login_count + 1,
+                 updated_at = NOW()`,
+              user.id,
+              user.tenantId,
+            )
+            .catch(() => undefined);
+        }
 
         return {
           id: user.id,

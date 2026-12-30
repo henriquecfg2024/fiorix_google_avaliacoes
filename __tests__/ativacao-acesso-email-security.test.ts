@@ -1,20 +1,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/auth', () => ({ auth: vi.fn() }));
+vi.mock('@/lib/prisma', () => ({ prisma: {} }));
 import {
   MASTER_PROTECTED_EMAIL,
   MAX_DAILY_INVITES_PER_USER,
+  MAX_DAILY_PASSWORD_RESETS_PER_USER,
+  avaliarPermissaoAlterarStatusAcesso,
   avaliarPermissaoAprovarTrocaEmail,
   avaliarPermissaoGestaoEmailColaborador,
+  avaliarPermissaoRecuperacaoSenha,
+  avaliarRateLimitRecuperacaoSenha,
   avaliarRateLimitReenvio,
   classificarEstadoAtivacaoConta,
   compararCpfCadastrado,
   mascararCpfSeguro,
   mascararEmailSeguro,
   normalizarEmailSeguro,
+  resolverSituacaoExibicaoAcesso,
+  sanitizarErroEntregaEmail,
   validarFormatoEmail,
   validarSenhaAtivacao,
 } from '@/lib/rh/ativacao-acesso-engine';
+import { isBlockedAccountStatus } from '@/lib/auth-helpers';
 
 describe('Ativação de Acesso & Correção de E-mail — motor puro e RBAC', () => {
   it('normaliza e valida formato de e-mail rigorosamente', () => {
@@ -250,9 +260,187 @@ describe('Ativação de Acesso & Correção de E-mail — motor puro e RBAC', ()
       'src/app/api/rh/ativacao-acesso/route.ts',
       'src/app/api/auth/ativar-acesso/route.ts',
       'src/app/api/auth/confirmar-email/route.ts',
+      'src/app/api/auth/recuperar-senha/route.ts',
     ]) {
       const apiSrc = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
       expect(apiSrc, rel).toContain('isSameOriginRequest');
     }
+
+    const authSrc = fs.readFileSync(path.join(process.cwd(), 'src/auth.ts'), 'utf8');
+    expect(authSrc).toContain("accountStatus !== 'ativo'");
+    expect(authSrc).toContain('fiorix_user_access_stats');
+
+    expect(
+      fs.existsSync(path.join(process.cwd(), 'src/app/recuperar-senha/page.tsx')),
+    ).toBe(true);
+  });
+
+  it('cobre estados suspenso/revogado, situação de exibição, recuperação de senha, alteração de status e sanitização de erros', () => {
+    expect(classificarEstadoAtivacaoConta({ statusUsuario: 'suspenso' })).toBe('SUSPENSA');
+    expect(classificarEstadoAtivacaoConta({ statusUsuario: 'revogado' })).toBe('REVOGADA');
+    expect(
+      resolverSituacaoExibicaoAcesso({ estadoConta: 'PENDENTE_ATIVACAO', conviteStatus: null }),
+    ).toBe('NAO_CONVIDADO');
+    expect(
+      resolverSituacaoExibicaoAcesso({
+        estadoConta: 'PENDENTE_ATIVACAO',
+        conviteStatus: 'PENDING',
+        ultimoConviteDeliveryStatus: 'SENT',
+      }),
+    ).toBe('CONVITE_ENVIADO');
+    expect(
+      resolverSituacaoExibicaoAcesso({
+        estadoConta: 'PENDENTE_ATIVACAO',
+        conviteStatus: 'PENDING',
+        ultimoConviteDeliveryStatus: 'FAILED',
+      }),
+    ).toBe('ERRO_ENVIO');
+    expect(
+      resolverSituacaoExibicaoAcesso({
+        estadoConta: 'PENDENTE_ATIVACAO',
+        conviteStatus: 'EXPIRED',
+      }),
+    ).toBe('CONVITE_EXPIRADO');
+    expect(resolverSituacaoExibicaoAcesso({ estadoConta: 'ATIVADA' })).toBe('ATIVO');
+    expect(resolverSituacaoExibicaoAcesso({ estadoConta: 'SUSPENSA' })).toBe('SUSPENSO');
+    expect(resolverSituacaoExibicaoAcesso({ estadoConta: 'REVOGADA' })).toBe('REVOGADO');
+
+    // isBlockedAccountStatus: apenas 'ativo' passa
+    expect(isBlockedAccountStatus('ativo')).toBe(false);
+    expect(isBlockedAccountStatus('ATIVO')).toBe(false);
+    expect(isBlockedAccountStatus('inativo')).toBe(true);
+    expect(isBlockedAccountStatus('suspenso')).toBe(true);
+    expect(isBlockedAccountStatus('revogado')).toBe(true);
+    expect(isBlockedAccountStatus('pendente_ativacao')).toBe(true);
+
+    // Recuperação de senha
+    expect(
+      avaliarPermissaoRecuperacaoSenha({
+        actorId: 'rh-1',
+        actorRole: 'RH',
+        actorTenantId: 't1',
+        targetId: 'colab-1',
+        targetRole: 'COLABORADOR',
+        targetEmail: 'c@7risp.com.br',
+        targetTenantId: 't1',
+        estadoConta: 'ATIVADA',
+      }).permitido,
+    ).toBe(true);
+    expect(
+      avaliarPermissaoRecuperacaoSenha({
+        actorId: 'rh-1',
+        actorRole: 'RH',
+        actorTenantId: 't1',
+        targetId: 'colab-1',
+        targetRole: 'COLABORADOR',
+        targetEmail: 'c@7risp.com.br',
+        targetTenantId: 't1',
+        estadoConta: 'PENDENTE_ATIVACAO',
+      }).permitido,
+    ).toBe(false);
+    expect(
+      avaliarPermissaoRecuperacaoSenha({
+        actorId: 'rh-1',
+        actorRole: 'RH',
+        actorTenantId: 't1',
+        targetId: 'adm-1',
+        targetRole: 'ADMIN',
+        targetEmail: 'adm@7risp.com.br',
+        targetTenantId: 't1',
+        estadoConta: 'ATIVADA',
+      }),
+    ).toMatchObject({ permitido: false, contaProtegida: true });
+    expect(
+      avaliarPermissaoRecuperacaoSenha({
+        actorId: 'adm-1',
+        actorRole: 'ADMIN',
+        actorTenantId: 't1',
+        targetId: 'colab-2',
+        targetRole: 'COLABORADOR',
+        targetEmail: 'c2@outro.com.br',
+        targetTenantId: 't2',
+        estadoConta: 'ATIVADA',
+      }),
+    ).toMatchObject({ permitido: false, contaProtegida: true });
+
+    // Alteração de status de acesso
+    expect(
+      avaliarPermissaoAlterarStatusAcesso({
+        actorId: 'rh-1',
+        actorRole: 'RH',
+        actorTenantId: 't1',
+        targetId: 'colab-1',
+        targetRole: 'COLABORADOR',
+        targetEmail: 'c@7risp.com.br',
+        targetTenantId: 't1',
+        estadoConta: 'ATIVADA',
+        acao: 'SUSPENDER',
+      }).permitido,
+    ).toBe(true);
+    expect(
+      avaliarPermissaoAlterarStatusAcesso({
+        actorId: 'rh-1',
+        actorRole: 'RH',
+        actorTenantId: 't1',
+        targetId: 'colab-1',
+        targetRole: 'COLABORADOR',
+        targetEmail: 'c@7risp.com.br',
+        targetTenantId: 't1',
+        estadoConta: 'REVOGADA',
+        acao: 'RESTABELECER',
+      }).permitido,
+    ).toBe(true);
+    expect(
+      avaliarPermissaoAlterarStatusAcesso({
+        actorId: 'rh-1',
+        actorRole: 'RH',
+        actorTenantId: 't1',
+        targetId: 'sub-1',
+        targetRole: 'SUBSTITUTO',
+        targetEmail: 's@7risp.com.br',
+        targetTenantId: 't1',
+        estadoConta: 'ATIVADA',
+        acao: 'REVOGAR',
+      }),
+    ).toMatchObject({ permitido: false, contaProtegida: true });
+    expect(
+      avaliarPermissaoAlterarStatusAcesso({
+        actorId: 'adm-1',
+        actorRole: 'ADMIN',
+        actorTenantId: 't1',
+        targetId: 'adm-1',
+        targetRole: 'COLABORADOR',
+        targetEmail: 'a@7risp.com.br',
+        targetTenantId: 't1',
+        estadoConta: 'ATIVADA',
+        acao: 'REVOGAR',
+      }),
+    ).toMatchObject({ permitido: false, contaProtegida: true });
+
+    // Rate limit de recuperação de senha
+    const now = Date.now();
+    expect(
+      avaliarRateLimitRecuperacaoSenha({
+        ultimoEnvioEm: new Date(now - 10_000),
+        enviosUltimas24h: 1,
+        agoraMs: now,
+      }).permitido,
+    ).toBe(false);
+    expect(
+      avaliarRateLimitRecuperacaoSenha({
+        ultimoEnvioEm: new Date(now - 120_000),
+        enviosUltimas24h: MAX_DAILY_PASSWORD_RESETS_PER_USER,
+        agoraMs: now,
+      }).permitido,
+    ).toBe(false);
+
+    // Sanitização de erro de entrega de e-mail
+    const rawErr =
+      'Falha SMTP: Bearer sk_live_abc123 token=secret456 https://user:pass@smtp.example.com';
+    const cleanErr = sanitizarErroEntregaEmail(rawErr) ?? '';
+    expect(cleanErr).not.toContain('sk_live_abc123');
+    expect(cleanErr).not.toContain('secret456');
+    expect(cleanErr).not.toContain('user:pass');
+    expect(cleanErr.length).toBeLessThanOrEqual(240);
   });
 });

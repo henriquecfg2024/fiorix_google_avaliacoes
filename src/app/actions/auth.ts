@@ -121,20 +121,35 @@ export async function checkCredentials(email: string, password: string): Promise
       return { valid: false, requires2FA: false, error: 'Credenciais inválidas.' };
     }
 
-    // Bloqueia contas marcadas como inativas pela administração
+    // Bloqueia contas cujo status seja diferente de 'ativo' (inativo, suspenso, revogado, pendente_ativacao)
     try {
       const statusRows = await prisma.$queryRawUnsafe<Array<{ status: string }>>(
         `SELECT COALESCE(status, 'ativo') as status FROM public."User" WHERE id = $1 LIMIT 1`,
         user.id
       );
-      if (statusRows[0]?.status?.trim().toLowerCase() === 'inativo') {
+      const accountStatus = statusRows[0]?.status?.trim().toLowerCase();
+      if (accountStatus === 'inativo') {
         return {
           valid: false,
           requires2FA: false,
           error: 'Sua conta está desativada. Contate a administração do cartório.',
         };
       }
-      if (statusRows[0]?.status?.trim().toLowerCase() === 'pendente_ativacao') {
+      if (accountStatus === 'suspenso') {
+        return {
+          valid: false,
+          requires2FA: false,
+          error: 'Seu acesso está temporariamente suspenso. Procure o RH ou a administração do cartório.',
+        };
+      }
+      if (accountStatus === 'revogado') {
+        return {
+          valid: false,
+          requires2FA: false,
+          error: 'Seu acesso foi revogado. Procure o RH ou a administração do cartório.',
+        };
+      }
+      if (accountStatus === 'pendente_ativacao') {
         return {
           valid: false,
           requires2FA: false,

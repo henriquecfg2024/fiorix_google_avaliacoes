@@ -31,6 +31,26 @@ const USER_META_CACHE_TTL_MS = 30_000; // 30 segundos
 const USER_META_CACHE_MAX_SIZE = 500;
 let revocationTableEnsured = true;
 
+export function isBlockedAccountStatus(status: string | null | undefined): boolean {
+  const normalized = String(status ?? 'ativo').trim().toLowerCase();
+  if (!normalized) return false;
+  return normalized !== 'ativo';
+}
+
+export function formatBlockedStatusError(status: string | null | undefined): string {
+  const normalized = String(status ?? '').trim().toLowerCase();
+  if (normalized === 'suspenso') {
+    return 'Seu acesso está temporariamente suspenso. Procure o RH ou a administração do cartório.';
+  }
+  if (normalized === 'revogado') {
+    return 'Seu acesso foi revogado. Procure o RH ou a administração do cartório.';
+  }
+  if (normalized === 'pendente_ativacao') {
+    return 'Sua conta ainda aguarda ativação. Utilize o link enviado para o seu e-mail.';
+  }
+  return 'Conta desativada: Acesso bloqueado pela administração.';
+}
+
 export function invalidateUserMetaCache(userId?: string): void {
   if (userId) {
     userMetaCache.delete(userId);
@@ -136,8 +156,8 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
     if (!cachedMeta.exists) {
       throw new Error('Não autorizado: Usuário não encontrado ou removido.');
     }
-    if (cachedMeta.status === 'inativo') {
-      throw new Error('Conta desativada: Acesso bloqueado pela administração.');
+    if (isBlockedAccountStatus(cachedMeta.status)) {
+      throw new Error(formatBlockedStatusError(cachedMeta.status));
     }
     assertSessionNotRevoked(sessionAuthAt, cachedMeta.revokedBeforeMs);
     liveRole = cachedMeta.role;
@@ -234,8 +254,8 @@ export async function requireAuth(): Promise<AuthenticatedUser> {
         exp: Date.now() + USER_META_CACHE_TTL_MS,
       });
 
-      if (liveStatus === 'inativo') {
-        throw new Error('Conta desativada: Acesso bloqueado pela administração.');
+      if (isBlockedAccountStatus(liveStatus)) {
+        throw new Error(formatBlockedStatusError(liveStatus));
       }
 
       assertSessionNotRevoked(sessionAuthAt, effectiveRevokedMs);

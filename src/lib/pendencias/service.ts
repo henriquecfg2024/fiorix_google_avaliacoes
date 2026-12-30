@@ -499,18 +499,20 @@ export async function loadUnifiedPendenciasForUser(
       : null;
 
   const canIts = allowedSet ? allowedSet.has('minha_it') || allowedSet.has('gestao_its') : true;
+  const canAprendaMais = allowedSet ? allowedSet.has('aprenda_mais_hub') : true;
   const canHolerites = allowedSet ? allowedSet.has('holerites') : true;
   const canMensagens = allowedSet ? allowedSet.has('mensagens') : true;
+  const canAgenda = allowedSet ? allowedSet.has('agenda_inteligente') : true;
 
   const [comunicados, its, aprendaMais, holerites, mensagens, agenda] = await Promise.all([
     comunicadosHref
       ? loadComunicadosPendencias(tenantId, userId, roleStr, now, comunicadosHref)
       : Promise.resolve([]),
     canIts ? loadItsPendencias(tenantId, userId, now) : Promise.resolve([]),
-    loadAprendaMaisPendencias(authUser, now),
+    canAprendaMais ? loadAprendaMaisPendencias(authUser, now) : Promise.resolve([]),
     canHolerites ? loadHoleritesPendencias(tenantId, userId) : Promise.resolve([]),
     canMensagens ? loadMensagensPendencias(tenantId, userId) : Promise.resolve([]),
-    loadAgendaPendencias(authUser, now),
+    canAgenda ? loadAgendaPendencias(authUser, now) : Promise.resolve([]),
   ]);
 
   return sortAndSummarizePendencias([

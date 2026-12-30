@@ -32,11 +32,32 @@ export const MASTER_PROTECTED_EMAIL = 'admin@fiorix.com.br';
 
 export const INVITE_TTL_HOURS = 24;
 export const EMAIL_CHANGE_TTL_HOURS = 24;
+export const PASSWORD_RESET_TTL_HOURS = 4;
 export const MIN_RESEND_COOLDOWN_SECONDS = 60;
 export const MAX_DAILY_INVITES_PER_USER = 5;
+export const MAX_DAILY_PASSWORD_RESETS_PER_USER = 3;
+export const MAX_BATCH_INVITE_SIZE = 25;
 export const MIN_MOTIVO_TROCA_ATIVA_LENGTH = 10;
+export const MIN_MOTIVO_GESTAO_ACESSO_LENGTH = 10;
 
-export type EstadoAtivacaoConta = 'PENDENTE_ATIVACAO' | 'ATIVADA' | 'INATIVA';
+export type EstadoAtivacaoConta =
+  | 'PENDENTE_ATIVACAO'
+  | 'ATIVADA'
+  | 'SUSPENSA'
+  | 'REVOGADA'
+  | 'INATIVA';
+
+export type SituacaoExibicaoAcesso =
+  | 'NAO_CONVIDADO'
+  | 'CONVITE_ENVIADO'
+  | 'CONVITE_EXPIRADO'
+  | 'ERRO_ENVIO'
+  | 'ATIVO'
+  | 'SUSPENSO'
+  | 'REVOGADO'
+  | 'INATIVO';
+
+export type AcaoStatusAcesso = 'SUSPENDER' | 'REVOGAR' | 'RESTABELECER';
 
 export type ModoGestaoEmail =
   | 'CORRECAO_DIRETA_PENDENTE'
@@ -123,11 +144,31 @@ export function classificarEstadoAtivacaoConta(params: {
   possuiConviteAceito?: boolean;
 }): EstadoAtivacaoConta {
   const st = String(params.statusUsuario ?? 'ativo').trim().toLowerCase();
+  if (st === 'suspenso') return 'SUSPENSA';
+  if (st === 'revogado') return 'REVOGADA';
   if (st === 'inativo') return 'INATIVA';
   if (st === 'pendente_ativacao' && !params.possuiConviteAceito) {
     return 'PENDENTE_ATIVACAO';
   }
   return 'ATIVADA';
+}
+
+export function resolverSituacaoExibicaoAcesso(params: {
+  estadoConta: EstadoAtivacaoConta;
+  conviteStatus?: InviteStatus | null;
+  ultimoConviteDeliveryStatus?: 'SENT' | 'FAILED' | string | null;
+}): SituacaoExibicaoAcesso {
+  if (params.estadoConta === 'SUSPENSA') return 'SUSPENSO';
+  if (params.estadoConta === 'REVOGADA') return 'REVOGADO';
+  if (params.estadoConta === 'INATIVA') return 'INATIVO';
+  if (params.estadoConta === 'ATIVADA') return 'ATIVO';
+
+  // PENDENTE_ATIVACAO
+  const delivery = String(params.ultimoConviteDeliveryStatus ?? '').trim().toUpperCase();
+  if (params.conviteStatus === 'PENDING' && delivery === 'FAILED') return 'ERRO_ENVIO';
+  if (params.conviteStatus === 'EXPIRED') return 'CONVITE_EXPIRADO';
+  if (params.conviteStatus === 'PENDING') return 'CONVITE_ENVIADO';
+  return 'NAO_CONVIDADO';
 }
 
 export function avaliarPermissaoGestaoEmailColaborador(params: {
@@ -208,12 +249,12 @@ export function avaliarPermissaoGestaoEmailColaborador(params: {
     };
   }
 
-  if (params.estadoConta === 'INATIVA') {
+  if (params.estadoConta === 'INATIVA' || params.estadoConta === 'SUSPENSA' || params.estadoConta === 'REVOGADA') {
     return {
       permitido: false,
       modo: null,
       contaProtegida: false,
-      motivoBloqueio: 'Conta inativa. Reative o colaborador antes de alterar o e-mail.',
+      motivoBloqueio: 'Conta indisponível. Restabeleça o acesso do colaborador antes de alterar o e-mail.',
     };
   }
 
@@ -379,4 +420,210 @@ export function avaliarRateLimitReenvio(params: {
     aguardarSegundos: 0,
     motivo: null,
   };
+}
+
+function avaliarProtecaoAlvoOperador(params: {
+  actorId: string;
+  actorRole: string;
+  actorTenantId: string;
+  targetId: string;
+  targetRole: string;
+  targetEmail: string;
+  targetTenantId: string;
+}): {
+  permitido: boolean;
+  contaProtegida: boolean;
+  motivoBloqueio: string | null;
+} {
+  const actorRole = String(params.actorRole ?? '').trim().toUpperCase();
+  const targetRole = String(params.targetRole ?? '').trim().toUpperCase();
+  const targetEmail = normalizarEmailSeguro(params.targetEmail);
+
+  if (!PAPEIS_OPERADOR_ATIVACAO.has(actorRole)) {
+    return {
+      permitido: false,
+      contaProtegida: false,
+      motivoBloqueio: 'Perfil sem permissão para gerenciar acessos de colaboradores.',
+    };
+  }
+  if (
+    !params.actorTenantId ||
+    !params.targetTenantId ||
+    params.actorTenantId !== params.targetTenantId
+  ) {
+    return {
+      permitido: false,
+      contaProtegida: true,
+      motivoBloqueio: 'Operação não permitida entre serventias diferentes.',
+    };
+  }
+  if (targetRole === 'MASTER' || targetEmail === MASTER_PROTECTED_EMAIL) {
+    return {
+      permitido: false,
+      contaProtegida: true,
+      motivoBloqueio: 'Conta MASTER protegida — não pode ser alterada por esta tela.',
+    };
+  }
+  if (params.actorId && params.targetId && params.actorId === params.targetId) {
+    return {
+      permitido: false,
+      contaProtegida: true,
+      motivoBloqueio: 'Não é permitido executar esta ação sobre a própria conta.',
+    };
+  }
+  if (actorRole === 'RH' && !PAPEIS_PERMITIDOS_ALVO_RH.has(targetRole)) {
+    return {
+      permitido: false,
+      contaProtegida: true,
+      motivoBloqueio:
+        'Contas administrativas, de substituição, financeiro ou RH são protegidas e só podem ser gerenciadas pela administração.',
+    };
+  }
+  if (actorRole === 'ADMIN' && targetRole === 'ADMIN') {
+    return {
+      permitido: false,
+      contaProtegida: true,
+      motivoBloqueio: 'Apenas o MASTER da plataforma pode gerenciar outra conta ADMIN.',
+    };
+  }
+  return { permitido: true, contaProtegida: false, motivoBloqueio: null };
+}
+
+export function avaliarPermissaoRecuperacaoSenha(params: {
+  actorId: string;
+  actorRole: string;
+  actorTenantId: string;
+  targetId: string;
+  targetRole: string;
+  targetEmail: string;
+  targetTenantId: string;
+  estadoConta: EstadoAtivacaoConta;
+}): {
+  permitido: boolean;
+  contaProtegida: boolean;
+  motivoBloqueio: string | null;
+} {
+  const base = avaliarProtecaoAlvoOperador(params);
+  if (!base.permitido) return base;
+
+  if (params.estadoConta !== 'ATIVADA') {
+    return {
+      permitido: false,
+      contaProtegida: false,
+      motivoBloqueio: 'A recuperação de senha só está disponível para contas ativas.',
+    };
+  }
+
+  return { permitido: true, contaProtegida: false, motivoBloqueio: null };
+}
+
+export function avaliarPermissaoAlterarStatusAcesso(params: {
+  actorId: string;
+  actorRole: string;
+  actorTenantId: string;
+  targetId: string;
+  targetRole: string;
+  targetEmail: string;
+  targetTenantId: string;
+  estadoConta: EstadoAtivacaoConta;
+  acao: AcaoStatusAcesso;
+}): {
+  permitido: boolean;
+  contaProtegida: boolean;
+  motivoBloqueio: string | null;
+} {
+  const base = avaliarProtecaoAlvoOperador(params);
+  if (!base.permitido) return base;
+
+  if (params.acao === 'SUSPENDER') {
+    if (params.estadoConta !== 'ATIVADA' && params.estadoConta !== 'PENDENTE_ATIVACAO') {
+      return {
+        permitido: false,
+        contaProtegida: false,
+        motivoBloqueio: 'Somente contas ativas ou pendentes de ativação podem ser suspensas.',
+      };
+    }
+  } else if (params.acao === 'REVOGAR') {
+    if (
+      params.estadoConta !== 'ATIVADA' &&
+      params.estadoConta !== 'PENDENTE_ATIVACAO' &&
+      params.estadoConta !== 'SUSPENSA'
+    ) {
+      return {
+        permitido: false,
+        contaProtegida: false,
+        motivoBloqueio: 'Esta conta já está revogada ou inativa.',
+      };
+    }
+  } else if (params.acao === 'RESTABELECER') {
+    if (
+      params.estadoConta !== 'SUSPENSA' &&
+      params.estadoConta !== 'REVOGADA' &&
+      params.estadoConta !== 'INATIVA'
+    ) {
+      return {
+        permitido: false,
+        contaProtegida: false,
+        motivoBloqueio: 'Somente contas suspensas, revogadas ou inativas podem ser restabelecidas.',
+      };
+    }
+  }
+
+  return { permitido: true, contaProtegida: false, motivoBloqueio: null };
+}
+
+export function avaliarRateLimitRecuperacaoSenha(params: {
+  ultimoEnvioEm: Date | string | null | undefined;
+  enviosUltimas24h: number;
+  agoraMs?: number;
+}): {
+  permitido: boolean;
+  aguardarSegundos: number;
+  motivo: string | null;
+} {
+  const agora = params.agoraMs ?? Date.now();
+
+  if (params.enviosUltimas24h >= MAX_DAILY_PASSWORD_RESETS_PER_USER) {
+    return {
+      permitido: false,
+      aguardarSegundos: 0,
+      motivo: `Limite diário atingido (${MAX_DAILY_PASSWORD_RESETS_PER_USER} links de recuperação nas últimas 24 horas).`,
+    };
+  }
+
+  if (params.ultimoEnvioEm) {
+    const lastMs =
+      params.ultimoEnvioEm instanceof Date
+        ? params.ultimoEnvioEm.getTime()
+        : Date.parse(String(params.ultimoEnvioEm));
+    if (Number.isFinite(lastMs)) {
+      const decorridoSeg = Math.floor((agora - lastMs) / 1000);
+      if (decorridoSeg >= 0 && decorridoSeg < MIN_RESEND_COOLDOWN_SECONDS) {
+        const aguardarSegundos = MIN_RESEND_COOLDOWN_SECONDS - decorridoSeg;
+        return {
+          permitido: false,
+          aguardarSegundos,
+          motivo: `Aguarde ${aguardarSegundos}s antes de enviar outro link de recuperação.`,
+        };
+      }
+    }
+  }
+
+  return {
+    permitido: true,
+    aguardarSegundos: 0,
+    motivo: null,
+  };
+}
+
+export function sanitizarErroEntregaEmail(raw: string | null | undefined): string | null {
+  const text = String(raw ?? '').trim();
+  if (!text) return null;
+  const sanitized = text
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [OCULTO]')
+    .replace(/(pass|password|token|apikey|api_key|secret)=([^&\s]+)/gi, '$1=[OCULTO]')
+    .replace(/https?:\/\/[^@\s/]+:[^@\s/]+@/gi, 'https://[OCULTO]@')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return sanitized.length > 240 ? `${sanitized.slice(0, 237)}...` : sanitized;
 }

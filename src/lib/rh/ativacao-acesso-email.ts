@@ -402,3 +402,141 @@ export async function enviarEmailAlertaSegurancaTrocaEmail(params: {
     text,
   });
 }
+
+export async function enviarEmailRecuperacaoSenha(params: {
+  tenantId: string;
+  serventiaNome: string;
+  destinatarioNome: string;
+  destinatarioEmail: string;
+  rawToken: string;
+  exigeCpf: boolean;
+  expiraEm: Date;
+  solicitadoPorNome: string;
+}): Promise<EmailTransactionalResult> {
+  const baseUrl = getSafeBaseUrl();
+  const resetUrl = `${baseUrl}/recuperar-senha?token=${encodeURIComponent(params.rawToken)}`;
+  const validadeLabel = formatExpirationBrt(params.expiraEm);
+  const nome = params.destinatarioNome.trim() || 'Colaborador';
+
+  const subject = `FIORIX | Redefinição de senha — ${params.serventiaNome}`;
+  const html = buildInstitutionalShell({
+    serventiaNome: params.serventiaNome,
+    badgeText: 'RECUPERAÇÃO DE SENHA',
+    badgeBg: 'rgba(99,102,241,0.25)',
+    badgeColor: '#c7d2fe',
+    title: `Redefina sua senha, ${nome}`,
+    bodyHtml: `
+      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
+        O setor autorizado (${escapeHtml(params.solicitadoPorNome)}) enviou um link de redefinição de senha para o seu acesso ao <strong>FIORIX</strong> (${escapeHtml(params.serventiaNome)}).
+      </p>
+      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
+        Clique no botão abaixo para cadastrar uma nova senha pessoal${params.exigeCpf ? ' (mediante confirmação do seu CPF cadastrado)' : ''}. Por segurança, todas as sessões abertas serão encerradas e seu 2FA (TOTP) permanecerá preservado.
+      </p>
+      <p style="margin:0;font-size:12px;color:#475569;">
+        <strong>Validade deste link:</strong> até ${escapeHtml(validadeLabel)} (horário de Brasília) · uso único.
+      </p>
+    `,
+    ctaLabel: 'Redefinir minha senha',
+    ctaUrl: resetUrl,
+    footerNote:
+      'Nenhuma senha é enviada por e-mail. Se você não solicitou a recuperação de senha, ignore esta mensagem e comunique imediatamente o RH ou a administração da serventia.',
+  });
+
+  const text = [
+    `Olá, ${nome}!`,
+    '',
+    `Foi enviado um link para redefinição da sua senha no FIORIX (${params.serventiaNome}) por ${params.solicitadoPorNome}.`,
+    params.exigeCpf
+      ? 'Ao abrir o link, confirme seu CPF cadastrado e defina uma nova senha pessoal.'
+      : 'Ao abrir o link, defina uma nova senha pessoal.',
+    '',
+    `Redefinir senha: ${resetUrl}`,
+    `Validade: até ${validadeLabel} (horário de Brasília) — uso único.`,
+    '',
+    'Por segurança, todas as sessões abertas serão encerradas e seu 2FA (TOTP) será preservado.',
+    'Se você não solicitou esta redefinição, ignore esta mensagem e avise o RH ou a administração.',
+  ].join('\n');
+
+  return dispatchTransactionalEmail({
+    tenantId: params.tenantId,
+    to: params.destinatarioEmail,
+    subject,
+    html,
+    text,
+  });
+}
+
+export async function enviarEmailAvisoStatusAcesso(params: {
+  tenantId: string;
+  serventiaNome: string;
+  destinatarioNome: string;
+  destinatarioEmail: string;
+  acao: 'SUSPENDER' | 'REVOGAR' | 'RESTABELECER';
+}): Promise<EmailTransactionalResult> {
+  const nome = params.destinatarioNome.trim() || 'Colaborador';
+
+  const meta =
+    params.acao === 'SUSPENDER'
+      ? {
+          subject: `FIORIX | Aviso de suspensão temporária de acesso — ${params.serventiaNome}`,
+          badgeText: 'ACESSO SUSPENSO',
+          badgeBg: 'rgba(245,158,11,0.25)',
+          badgeColor: '#fde68a',
+          title: 'Seu acesso ao FIORIX foi suspenso temporariamente',
+          body: `Informamos que seu acesso ao <strong>FIORIX</strong> na serventia <strong>${escapeHtml(params.serventiaNome)}</strong> foi temporariamente suspenso pela equipe autorizada. Eventuais sessões abertas foram encerradas por segurança.`,
+          textLine: `Seu acesso ao FIORIX (${params.serventiaNome}) foi suspenso temporariamente.`,
+        }
+      : params.acao === 'REVOGAR'
+        ? {
+            subject: `FIORIX | Aviso de revogação de acesso — ${params.serventiaNome}`,
+            badgeText: 'ACESSO REVOGADO',
+            badgeBg: 'rgba(244,63,94,0.25)',
+            badgeColor: '#fecdd3',
+            title: 'Seu acesso ao FIORIX foi revogado',
+            body: `Informamos que seu acesso ao <strong>FIORIX</strong> na serventia <strong>${escapeHtml(params.serventiaNome)}</strong> foi revogado pela equipe autorizada. Todas as sessões ativas e links pendentes foram encerrados por segurança.`,
+            textLine: `Seu acesso ao FIORIX (${params.serventiaNome}) foi revogado.`,
+          }
+        : {
+            subject: `FIORIX | Acesso restabelecido — ${params.serventiaNome}`,
+            badgeText: 'ACESSO RESTABELECIDO',
+            badgeBg: 'rgba(16,185,129,0.2)',
+            badgeColor: '#a7f3d0',
+            title: 'Seu acesso ao FIORIX foi restabelecido',
+            body: `Informamos que seu acesso ao <strong>FIORIX</strong> na serventia <strong>${escapeHtml(params.serventiaNome)}</strong> foi restabelecido pela equipe autorizada. Caso ainda não tenha ativado sua senha ou precise redefini-la, procure o RH.`,
+            textLine: `Seu acesso ao FIORIX (${params.serventiaNome}) foi restabelecido.`,
+          };
+
+  const html = buildInstitutionalShell({
+    serventiaNome: params.serventiaNome,
+    badgeText: meta.badgeText,
+    badgeBg: meta.badgeBg,
+    badgeColor: meta.badgeColor,
+    title: meta.title,
+    bodyHtml: `
+      <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#334155;">
+        Olá, <strong>${escapeHtml(nome)}</strong>.
+      </p>
+      <p style="margin:0;font-size:14px;line-height:1.6;color:#334155;">
+        ${meta.body}
+      </p>
+    `,
+    footerNote:
+      'Em caso de dúvida, entre em contato com o setor de Recursos Humanos ou a administração da serventia.',
+  });
+
+  const text = [
+    `Olá, ${nome}.`,
+    '',
+    meta.textLine,
+    '',
+    'Em caso de dúvida, procure o RH ou a administração da serventia.',
+  ].join('\n');
+
+  return dispatchTransactionalEmail({
+    tenantId: params.tenantId,
+    to: params.destinatarioEmail,
+    subject: meta.subject,
+    html,
+    text,
+  });
+}

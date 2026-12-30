@@ -5,12 +5,15 @@ import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowLeft,
+  Ban,
   CheckCircle2,
   Clock,
+  KeyRound,
   Loader2,
   Lock,
   Mail,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   ShieldCheck,
@@ -23,10 +26,13 @@ import type {
   SolicitacaoTrocaEmailDTO,
 } from '@/lib/rh/ativacao-acesso-server';
 import {
+  MAX_BATCH_INVITE_SIZE,
+  MIN_MOTIVO_GESTAO_ACESSO_LENGTH,
   MIN_MOTIVO_TROCA_ATIVA_LENGTH,
+  type AcaoStatusAcesso,
   type EmailChangeStatus,
   type EstadoAtivacaoConta,
-  type InviteStatus,
+  type SituacaoExibicaoAcesso,
 } from '@/lib/rh/ativacao-acesso-engine';
 
 interface AtivacaoAcessoClientProps {
@@ -48,53 +54,62 @@ function formatDateTimeBr(iso: string | null | undefined): string {
   });
 }
 
-function estadoContaBadge(estado: EstadoAtivacaoConta): { label: string; cls: string } {
-  if (estado === 'PENDENTE_ATIVACAO') {
-    return {
-      label: 'Pendente de ativação',
-      cls: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200',
-    };
-  }
-  if (estado === 'INATIVA') {
-    return {
-      label: 'Inativa',
-      cls: 'border-slate-300 bg-slate-100 text-slate-600 dark:border-white/15 dark:bg-white/5 dark:text-slate-400',
-    };
-  }
-  return {
-    label: 'Ativada',
-    cls: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200',
-  };
-}
-
-function conviteBadge(status: InviteStatus | null): { label: string; cls: string } {
-  switch (status) {
-    case 'PENDING':
+function situacaoExibicaoBadge(situacao: SituacaoExibicaoAcesso): { label: string; cls: string } {
+  switch (situacao) {
+    case 'NAO_CONVIDADO':
       return {
-        label: 'Convite pendente',
-        cls: 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200',
+        label: 'Não convidado',
+        cls: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-slate-200',
       };
-    case 'ACCEPTED':
+    case 'CONVITE_ENVIADO':
       return {
-        label: 'Ativado por convite',
-        cls: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200',
+        label: 'Convite enviado',
+        cls: 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200',
       };
-    case 'EXPIRED':
+    case 'CONVITE_EXPIRADO':
       return {
         label: 'Convite expirado',
-        cls: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200',
+        cls: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200',
       };
-    case 'REVOKED':
+    case 'ERRO_ENVIO':
       return {
-        label: 'Convite invalidado',
-        cls: 'border-slate-200 bg-slate-100 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400',
+        label: 'Erro no envio',
+        cls: 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200',
+      };
+    case 'ATIVO':
+      return {
+        label: 'Ativo',
+        cls: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200',
+      };
+    case 'SUSPENSO':
+      return {
+        label: 'Suspenso',
+        cls: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200',
+      };
+    case 'REVOGADO':
+      return {
+        label: 'Revogado',
+        cls: 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200',
       };
     default:
       return {
-        label: 'Acesso direto',
-        cls: 'border-slate-200 bg-slate-50 text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400',
+        label: 'Inativo',
+        cls: 'border-slate-300 bg-slate-100 text-slate-600 dark:border-white/15 dark:bg-white/5 dark:text-slate-400',
       };
   }
+}
+
+interface ResultadoLoteDTO {
+  enviados: number;
+  falhasEntrega: number;
+  ignorados: number;
+  detalhes: Array<{
+    userId: string;
+    nome: string;
+    email: string;
+    status: 'ENVIADO' | 'FALHA_ENTREGA' | 'IGNORADO';
+    mensagem: string;
+  }>;
 }
 
 function solicitacaoStatusBadge(status: EmailChangeStatus): { label: string; cls: string } {
@@ -176,6 +191,29 @@ export function AtivacaoAcessoClient({
   const [criandoNovo, setCriandoNovo] = useState(false);
   const [erroNovo, setErroNovo] = useState<string | null>(null);
 
+  // Seleção e envio de convites em lote
+  const [selecionadosIds, setSelecionadosIds] = useState<string[]>([]);
+  const [modalLoteAberto, setModalLoteAberto] = useState(false);
+  const [enviandoLote, setEnviandoLote] = useState(false);
+  const [resultadoLote, setResultadoLote] = useState<ResultadoLoteDTO | null>(null);
+
+  // Modal Recuperar Senha
+  const [alvoReset, setAlvoReset] = useState<ColaboradorAtivacaoItemDTO | null>(null);
+  const [motivoReset, setMotivoReset] = useState('');
+  const [enviandoReset, setEnviandoReset] = useState(false);
+  const [erroReset, setErroReset] = useState<string | null>(null);
+
+  // Modal Suspender / Revogar / Restabelecer
+  const [alvoStatus, setAlvoStatus] = useState<{
+    colab: ColaboradorAtivacaoItemDTO;
+    acao: AcaoStatusAcesso;
+  } | null>(null);
+  const [motivoStatus, setMotivoStatus] = useState('');
+  const [autorizacaoRef, setAutorizacaoRef] = useState('');
+  const [confirmouStatus, setConfirmouStatus] = useState(false);
+  const [salvandoStatus, setSalvandoStatus] = useState(false);
+  const [erroStatus, setErroStatus] = useState<string | null>(null);
+
   const recarregar = useCallback(async () => {
     setAtualizando(true);
     try {
@@ -206,6 +244,163 @@ export function AtivacaoAcessoClient({
       );
     });
   }, [busca, filtroEstado, painel.colaboradores]);
+
+  const elegiveisLoteVisiveis = useMemo(
+    () => colaboradoresFiltrados.filter((c) => c.podeEnviarConvite),
+    [colaboradoresFiltrados],
+  );
+
+  const selecionadosDetalhes = useMemo(
+    () => painel.colaboradores.filter((c) => selecionadosIds.includes(c.id)),
+    [painel.colaboradores, selecionadosIds],
+  );
+
+  const toggleSelecionado = useCallback((userId: string) => {
+    setSelecionadosIds((prev) => {
+      if (prev.includes(userId)) return prev.filter((id) => id !== userId);
+      if (prev.length >= MAX_BATCH_INVITE_SIZE) {
+        setFeedback({
+          kind: 'err',
+          text: `Selecione no máximo ${MAX_BATCH_INVITE_SIZE} colaboradores por lote.`,
+        });
+        return prev;
+      }
+      return [...prev, userId];
+    });
+  }, []);
+
+  const selecionarPendentesVisiveis = useCallback(() => {
+    const ids = elegiveisLoteVisiveis.slice(0, MAX_BATCH_INVITE_SIZE).map((c) => c.id);
+    setSelecionadosIds(ids);
+    if (elegiveisLoteVisiveis.length > MAX_BATCH_INVITE_SIZE) {
+      setFeedback({
+        kind: 'ok',
+        text: `Primeiros ${MAX_BATCH_INVITE_SIZE} colaboradores elegíveis selecionados (limite seguro por lote).`,
+      });
+    }
+  }, [elegiveisLoteVisiveis]);
+
+  const handleConfirmarEnvioLote = useCallback(async () => {
+    if (enviandoLote || selecionadosIds.length === 0) return;
+    setEnviandoLote(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/rh/ativacao-acesso', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'enviar_convites_lote', userIds: selecionadosIds }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.ok) {
+        setFeedback({ kind: 'err', text: body?.error || 'Falha ao enviar convites em lote.' });
+        return;
+      }
+      setModalLoteAberto(false);
+      setSelecionadosIds([]);
+      setResultadoLote({
+        enviados: Number(body.enviados || 0),
+        falhasEntrega: Number(body.falhasEntrega || 0),
+        ignorados: Number(body.ignorados || 0),
+        detalhes: Array.isArray(body.detalhes) ? body.detalhes : [],
+      });
+      await recarregar();
+    } catch {
+      setFeedback({ kind: 'err', text: 'Erro de rede ao enviar convites em lote.' });
+    } finally {
+      setEnviandoLote(false);
+    }
+  }, [enviandoLote, recarregar, selecionadosIds]);
+
+  const handleEnviarRecuperacaoSenha = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!alvoReset || enviandoReset) return;
+      setErroReset(null);
+      setEnviandoReset(true);
+      try {
+        const res = await fetch('/api/rh/ativacao-acesso', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'enviar_recuperacao_senha',
+            userId: alvoReset.id,
+            motivo: motivoReset.trim(),
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body?.ok) {
+          setErroReset(body?.error || 'Não foi possível enviar o link de recuperação.');
+          return;
+        }
+        const destino = alvoReset.email;
+        setAlvoReset(null);
+        setMotivoReset('');
+        setFeedback({
+          kind: body.emailEnviado ? 'ok' : 'err',
+          text: body.emailEnviado
+            ? `Link de recuperação de senha (uso único, 4h) enviado para ${destino}.`
+            : `Link gerado, mas houve falha no envio de e-mail: ${body.avisoEmail || 'verifique SMTP/Resend.'}`,
+        });
+      } catch {
+        setErroReset('Erro de rede ao enviar link de recuperação.');
+      } finally {
+        setEnviandoReset(false);
+      }
+    },
+    [alvoReset, enviandoReset, motivoReset],
+  );
+
+  const handleConfirmarStatusAcesso = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!alvoStatus || salvandoStatus) return;
+      if (!confirmouStatus) {
+        setErroStatus('Confirme que está ciente da alteração antes de prosseguir.');
+        return;
+      }
+      setErroStatus(null);
+      setSalvandoStatus(true);
+      try {
+        const res = await fetch('/api/rh/ativacao-acesso', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'alterar_status_acesso',
+            userId: alvoStatus.colab.id,
+            acao: alvoStatus.acao,
+            motivo: motivoStatus.trim(),
+            autorizacaoRef: autorizacaoRef.trim() || undefined,
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body?.ok) {
+          setErroStatus(body?.error || 'Não foi possível alterar o status de acesso.');
+          return;
+        }
+        const nome = alvoStatus.colab.nome;
+        const acaoLabel =
+          alvoStatus.acao === 'SUSPENDER'
+            ? 'suspenso'
+            : alvoStatus.acao === 'REVOGAR'
+              ? 'revogado'
+              : 'restabelecido';
+        setAlvoStatus(null);
+        setMotivoStatus('');
+        setAutorizacaoRef('');
+        setConfirmouStatus(false);
+        setFeedback({
+          kind: 'ok',
+          text: `Acesso de ${nome} ${acaoLabel} com sucesso e registrado na auditoria.`,
+        });
+        await recarregar();
+      } catch {
+        setErroStatus('Erro de rede ao alterar status de acesso.');
+      } finally {
+        setSalvandoStatus(false);
+      }
+    },
+    [alvoStatus, autorizacaoRef, confirmouStatus, motivoStatus, recarregar, salvandoStatus],
+  );
 
   const abrirModalEmail = useCallback((colab: ColaboradorAtivacaoItemDTO) => {
     setAlvoEmail(colab);
@@ -487,8 +682,8 @@ export function AtivacaoAcessoClient({
               Ativação de Acesso dos Colaboradores
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Convites com link único (hash SHA-256), correção segura de e-mail antes da ativação
-              e dupla alçada para contas já ativadas.
+              Convites individuais ou em lote (link único de uso único), correção segura de e-mail,
+              recuperação de senha, suspensão/revogação e acompanhamento de acessos.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -553,40 +748,99 @@ export function AtivacaoAcessoClient({
       )}
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm dark:border-amber-500/25 dark:bg-[#0B1020]">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-            Pendentes de Ativação
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+            Não Convidados
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
-            {painel.resumo.pendentesAtivacao}
+            {painel.resumo.naoConvidados}
           </div>
         </div>
-        <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm dark:border-emerald-500/25 dark:bg-[#0B1020]">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-            Contas Ativadas
+        <div className="rounded-2xl border border-indigo-200 bg-white p-3.5 shadow-sm dark:border-indigo-500/25 dark:bg-[#0B1020]">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+            Convite Enviado
+          </div>
+          <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
+            {painel.resumo.conviteEnviado}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-emerald-200 bg-white p-3.5 shadow-sm dark:border-emerald-500/25 dark:bg-[#0B1020]">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+            Ativos
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
             {painel.resumo.ativadas}
           </div>
         </div>
-        <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm dark:border-indigo-500/25 dark:bg-[#0B1020]">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
-            Aguardando Aprovação
+        <div className="rounded-2xl border border-amber-200 bg-white p-3.5 shadow-sm dark:border-amber-500/25 dark:bg-[#0B1020]">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+            Susp. / Revog.
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
-            {painel.resumo.aguardandoAprovacao}
+            {painel.resumo.suspensas + painel.resumo.revogadas + painel.resumo.inativas}
           </div>
         </div>
-        <div className="rounded-2xl border border-sky-200 bg-white p-4 shadow-sm dark:border-sky-500/25 dark:bg-[#0B1020]">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
-            Aguardando Confirmação
+        <div className="rounded-2xl border border-rose-200 bg-white p-3.5 shadow-sm dark:border-rose-500/25 dark:bg-[#0B1020]">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">
+            Erros / Expirados
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
-            {painel.resumo.aguardandoConfirmacao}
+            {painel.resumo.errosEnvio + painel.resumo.conviteExpirado}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-sky-200 bg-white p-3.5 shadow-sm dark:border-sky-500/25 dark:bg-[#0B1020]">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+            Trocas E-mail
+          </div>
+          <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
+            {painel.resumo.aguardandoAprovacao + painel.resumo.aguardandoConfirmacao}
           </div>
         </div>
       </div>
+
+      {/* Faixa de Metas de Adoção (Fase 01) */}
+      {(() => {
+        const total = Math.max(0, painel.resumo.elegiveisTotal);
+        const pctConvidados = total > 0 ? Math.round((painel.resumo.elegiveisConvidados / total) * 100) : 0;
+        const pctAcessos = total > 0 ? Math.round((painel.resumo.comPrimeiroAcesso / total) * 100) : 0;
+        return (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#0B1020]">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Elegíveis convidados (meta: 100%)
+                </span>
+                <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300">
+                  {painel.resumo.elegiveisConvidados}/{total} ({pctConvidados}%)
+                </span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                <div
+                  className="h-full rounded-full bg-indigo-600 transition-all"
+                  style={{ width: `${Math.min(100, pctConvidados)}%` }}
+                />
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#0B1020]">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Primeiros acessos concluídos (meta sugerida: 95%)
+                </span>
+                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                  {painel.resumo.comPrimeiroAcesso}/{total} ({pctAcessos}%)
+                </span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all"
+                  style={{ width: `${Math.min(100, pctAcessos)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Abas */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2 dark:border-white/10">
@@ -634,39 +888,91 @@ export function AtivacaoAcessoClient({
             >
               <option value="TODOS">Todos os estados</option>
               <option value="PENDENTE_ATIVACAO">Pendentes de ativação</option>
-              <option value="ATIVADA">Contas ativadas</option>
-              <option value="INATIVA">Inativas</option>
+              <option value="ATIVADA">Ativos</option>
+              <option value="SUSPENSA">Suspensos</option>
+              <option value="REVOGADA">Revogados</option>
+              <option value="INATIVA">Inativos</option>
             </select>
+            {elegiveisLoteVisiveis.length > 0 && (
+              <button
+                type="button"
+                onClick={selecionarPendentesVisiveis}
+                className="cursor-pointer rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+              >
+                Selecionar pendentes (máx. {MAX_BATCH_INVITE_SIZE})
+              </button>
+            )}
           </div>
+
+          {selecionadosIds.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50/80 px-4 py-2.5 text-xs dark:border-indigo-500/30 dark:bg-indigo-500/10">
+              <span className="font-semibold text-indigo-900 dark:text-indigo-200">
+                {selecionadosIds.length} colaborador(es) selecionado(s) para envio de convite
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelecionadosIds([])}
+                  className="cursor-pointer rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+                >
+                  Limpar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalLoteAberto(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Enviar convite em lote ({selecionadosIds.length})
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
-                  <th className="px-4 py-3">Colaborador</th>
-                  <th className="px-4 py-3">E-mail Cadastrado</th>
-                  <th className="px-4 py-3">Perfil / Setor</th>
-                  <th className="px-4 py-3">Estado</th>
-                  <th className="px-4 py-3">Convite</th>
+                  <th className="w-9 px-3 py-3 text-center">Sel.</th>
+                  <th className="px-3 py-3">Colaborador</th>
+                  <th className="px-3 py-3">E-mail Cadastrado</th>
+                  <th className="px-3 py-3">Perfil / Setor</th>
+                  <th className="px-3 py-3">Situação</th>
+                  <th className="px-3 py-3">Acesso</th>
                   <th className="px-4 py-3 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                 {colaboradoresFiltrados.map((c) => {
-                  const est = estadoContaBadge(c.estadoConta);
-                  const conv = conviteBadge(c.conviteStatus);
+                  const sit = situacaoExibicaoBadge(c.situacaoExibicao);
+                  const isSel = selecionadosIds.includes(c.id);
                   return (
                     <tr
                       key={c.id}
-                      className="transition hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
+                      className={`transition hover:bg-slate-50/70 dark:hover:bg-white/[0.02] ${
+                        isSel ? 'bg-indigo-50/40 dark:bg-indigo-500/5' : ''
+                      }`}
                     >
-                      <td className="px-4 py-3 align-middle">
+                      <td className="px-3 py-3 text-center align-middle">
+                        {c.podeEnviarConvite ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Selecionar ${c.nome}`}
+                            checked={isSel}
+                            onChange={() => toggleSelecionado(c.id)}
+                            className="h-4 w-4 cursor-pointer accent-indigo-600"
+                          />
+                        ) : (
+                          <span className="text-slate-300 dark:text-slate-600">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 align-middle">
                         <div className="font-semibold text-slate-900 dark:text-white">{c.nome}</div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {c.cpfMascarado ? `CPF ${c.cpfMascarado}` : 'CPF não informado'}
                         </div>
                       </td>
-                      <td className="px-4 py-3 align-middle font-mono text-[11.5px] text-slate-700 dark:text-slate-200">
+                      <td className="px-3 py-3 align-middle font-mono text-[11.5px] text-slate-700 dark:text-slate-200">
                         {c.email}
                         {c.solicitacaoTrocaAtiva && (
                           <div className="mt-0.5 font-sans text-[10.5px] font-medium text-indigo-600 dark:text-indigo-300">
@@ -674,7 +980,7 @@ export function AtivacaoAcessoClient({
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 align-middle">
+                      <td className="px-3 py-3 align-middle">
                         <span className="inline-flex rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
                           {c.role}
                         </span>
@@ -682,58 +988,126 @@ export function AtivacaoAcessoClient({
                           {c.departamento || '—'}
                         </div>
                       </td>
-                      <td className="px-4 py-3 align-middle">
-                        <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${est.cls}`}>
-                          {est.label}
+                      <td className="px-3 py-3 align-middle">
+                        <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${sit.cls}`}>
+                          {sit.label}
                         </span>
-                      </td>
-                      <td className="px-4 py-3 align-middle">
-                        <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${conv.cls}`}>
-                          {conv.label}
-                        </span>
-                        {c.ultimoConviteEm && (
+                        {c.conviteDeliveryError && (
+                          <div
+                            title={c.conviteDeliveryError}
+                            className="mt-0.5 max-w-[180px] truncate text-[10px] text-rose-600 dark:text-rose-300"
+                          >
+                            {c.conviteDeliveryError}
+                          </div>
+                        )}
+                        {!c.conviteDeliveryError && c.ultimoConviteEm && c.estadoConta === 'PENDENTE_ATIVACAO' && (
                           <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-                            {formatDateTimeBr(c.ultimoConviteEm)}
+                            Env.: {formatDateTimeBr(c.ultimoConviteEm)}
                           </div>
                         )}
                       </td>
+                      <td className="px-3 py-3 align-middle text-[10.5px] text-slate-600 dark:text-slate-300">
+                        {c.primeiroAcessoEm ? (
+                          <div className="space-y-0.5">
+                            <div>1º: {formatDateTimeBr(c.primeiroAcessoEm)}</div>
+                            <div className="text-slate-400">
+                              Últ.: {formatDateTimeBr(c.ultimoAcessoEm)}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">Ainda não acessou</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-right align-middle">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {c.permissaoEmail.permitido ? (
-                            <>
-                              {c.permissaoEmail.modo === 'CORRECAO_DIRETA_PENDENTE' && (
-                                <button
-                                  type="button"
-                                  disabled={reenviandoId === c.id}
-                                  onClick={() => void handleReenviarConvite(c)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
-                                >
-                                  {reenviandoId === c.id ? (
-                                    <Loader2 className="h-3 w-3 animate-spin" />
-                                  ) : (
-                                    <Send className="h-3 w-3" />
-                                  )}
-                                  Reenviar
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => abrirModalEmail(c)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200"
-                              >
-                                <Mail className="h-3 w-3" />
-                                Corrigir e-mail
-                              </button>
-                            </>
-                          ) : (
-                            <span
-                              title={c.permissaoEmail.motivoBloqueio || 'Conta protegida'}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400"
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {c.podeEnviarConvite && (
+                            <button
+                              type="button"
+                              disabled={reenviandoId === c.id}
+                              onClick={() => void handleReenviarConvite(c)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                             >
-                              <Lock className="h-3 w-3" />
-                              Protegida
-                            </span>
+                              {reenviandoId === c.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Send className="h-3 w-3" />
+                              )}
+                              {c.conviteStatus ? 'Reenviar' : 'Enviar convite'}
+                            </button>
                           )}
+                          {c.permissaoEmail.permitido && (
+                            <button
+                              type="button"
+                              onClick={() => abrirModalEmail(c)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-800 transition hover:bg-indigo-600 hover:text-white dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200"
+                            >
+                              <Mail className="h-3 w-3" />
+                              Corrigir e-mail
+                            </button>
+                          )}
+                          {c.podeRecuperarSenha && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAlvoReset(c);
+                                setMotivoReset('');
+                                setErroReset(null);
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-[11px] font-semibold text-sky-800 transition hover:bg-sky-600 hover:text-white dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200"
+                            >
+                              <KeyRound className="h-3 w-3" />
+                              Recuperar senha
+                            </button>
+                          )}
+                          {(c.podeSuspender || c.podeRevogar) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAlvoStatus({
+                                  colab: c,
+                                  acao: c.podeSuspender ? 'SUSPENDER' : 'REVOGAR',
+                                });
+                                setMotivoStatus('');
+                                setAutorizacaoRef('');
+                                setConfirmouStatus(false);
+                                setErroStatus(null);
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-600 hover:text-white dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200"
+                            >
+                              <Ban className="h-3 w-3" />
+                              {c.podeSuspender ? 'Suspender / Revogar' : 'Revogar'}
+                            </button>
+                          )}
+                          {c.podeRestabelecer && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAlvoStatus({ colab: c, acao: 'RESTABELECER' });
+                                setMotivoStatus('');
+                                setAutorizacaoRef('');
+                                setConfirmouStatus(false);
+                                setErroStatus(null);
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-600 hover:text-white dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Restabelecer
+                            </button>
+                          )}
+                          {!c.podeEnviarConvite &&
+                            !c.permissaoEmail.permitido &&
+                            !c.podeRecuperarSenha &&
+                            !c.podeSuspender &&
+                            !c.podeRevogar &&
+                            !c.podeRestabelecer && (
+                              <span
+                                title={c.permissaoEmail.motivoBloqueio || 'Conta protegida'}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400"
+                              >
+                                <Lock className="h-3 w-3" />
+                                Protegida
+                              </span>
+                            )}
                         </div>
                       </td>
                     </tr>
@@ -741,7 +1115,7 @@ export function AtivacaoAcessoClient({
                 })}
                 {colaboradoresFiltrados.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-xs text-slate-500">
+                    <td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-500">
                       Nenhum colaborador encontrado com os filtros aplicados.
                     </td>
                   </tr>
@@ -1273,6 +1647,394 @@ export function AtivacaoAcessoClient({
               >
                 {criandoNovo && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Cadastrar e enviar convite
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Confirmação de envio de convites em lote */}
+      {modalLoteAberto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !enviandoLote) setModalLoteAberto(false);
+          }}
+        >
+          <div className="w-full max-w-lg space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#0F172A]">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Confirmar envio de convites em lote ({selecionadosDetalhes.length})
+              </h2>
+              <button
+                type="button"
+                disabled={enviandoLote}
+                onClick={() => setModalLoteAberto(false)}
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Cada destinatário abaixo receberá um link individual de uso único (validade 24h).
+              Nenhuma senha será enviada por e-mail e eventuais convites pendentes anteriores serão
+              invalidados automaticamente.
+            </p>
+            <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-white/10 dark:bg-white/5">
+              {selecionadosDetalhes.map((c) => (
+                <div key={c.id} className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-slate-800 dark:text-slate-100">
+                    {c.nome}
+                  </span>
+                  <span className="truncate font-mono text-[11px] text-slate-500">{c.email}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={enviandoLote}
+                onClick={() => setModalLoteAberto(false)}
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={enviandoLote}
+                onClick={() => void handleConfirmarEnvioLote()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {enviandoLote && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Disparar convites
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Relatório do envio em lote */}
+      {resultadoLote && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setResultadoLote(null);
+          }}
+        >
+          <div className="w-full max-w-lg space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#0F172A]">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              Resultado do envio em lote
+            </h2>
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                <div className="font-mono text-lg font-black text-emerald-700 dark:text-emerald-300">
+                  {resultadoLote.enviados}
+                </div>
+                <div className="text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-200">
+                  Enviados
+                </div>
+              </div>
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 dark:border-rose-500/30 dark:bg-rose-500/10">
+                <div className="font-mono text-lg font-black text-rose-700 dark:text-rose-300">
+                  {resultadoLote.falhasEntrega}
+                </div>
+                <div className="text-[10.5px] font-semibold text-rose-800 dark:text-rose-200">
+                  Falhas entrega
+                </div>
+              </div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 dark:border-amber-500/30 dark:bg-amber-500/10">
+                <div className="font-mono text-lg font-black text-amber-700 dark:text-amber-300">
+                  {resultadoLote.ignorados}
+                </div>
+                <div className="text-[10.5px] font-semibold text-amber-800 dark:text-amber-200">
+                  Ignorados
+                </div>
+              </div>
+            </div>
+            <div className="max-h-60 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-white/10 dark:bg-white/5">
+              {resultadoLote.detalhes.map((d) => (
+                <div
+                  key={`${d.userId}-${d.status}`}
+                  className="flex flex-col gap-0.5 border-b border-slate-200/70 pb-1.5 last:border-b-0 last:pb-0 dark:border-white/10"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-slate-900 dark:text-white">
+                      {d.nome}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold ${
+                        d.status === 'ENVIADO'
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : d.status === 'FALHA_ENTREGA'
+                            ? 'text-rose-700 dark:text-rose-300'
+                            : 'text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {d.status === 'ENVIADO'
+                        ? 'ENVIADO'
+                        : d.status === 'FALHA_ENTREGA'
+                          ? 'FALHA'
+                          : 'IGNORADO'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {d.email} — {d.mensagem}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setResultadoLote(null)}
+                className="cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                Fechar relatório
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Recuperar senha */}
+      {alvoReset && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !enviandoReset) setAlvoReset(null);
+          }}
+        >
+          <form
+            onSubmit={handleEnviarRecuperacaoSenha}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#0F172A]"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Enviar link de recuperação de senha
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {alvoReset.nome} · {alvoReset.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={enviandoReset}
+                onClick={() => setAlvoReset(null)}
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-[11.5px] text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
+              O colaborador receberá um link de uso único (validade de <strong>4 horas</strong>)
+              para cadastrar uma nova senha pessoal. Todas as sessões abertas serão encerradas e o
+              2FA (TOTP) permanecerá preservado.
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                Motivo / solicitação (obrigatório — mín. {MIN_MOTIVO_GESTAO_ACESSO_LENGTH} caracteres)
+              </label>
+              <textarea
+                rows={2}
+                required
+                maxLength={500}
+                value={motivoReset}
+                onChange={(e) => setMotivoReset(e.target.value)}
+                placeholder="Ex.: Colaborador solicitou redefinição por esquecimento de senha."
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+              />
+            </div>
+            {erroReset && (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
+                {erroReset}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={enviandoReset}
+                onClick={() => setAlvoReset(null)}
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={enviandoReset}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+              >
+                {enviandoReset && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Enviar link seguro
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Suspender / Revogar / Restabelecer */}
+      {alvoStatus && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !salvandoStatus) setAlvoStatus(null);
+          }}
+        >
+          <form
+            onSubmit={handleConfirmarStatusAcesso}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#0F172A]"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {alvoStatus.acao === 'RESTABELECER'
+                    ? 'Restabelecer acesso do colaborador'
+                    : 'Suspender ou revogar acesso'}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {alvoStatus.colab.nome} · {alvoStatus.colab.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={salvandoStatus}
+                onClick={() => setAlvoStatus(null)}
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {alvoStatus.acao !== 'RESTABELECER' &&
+              alvoStatus.colab.podeSuspender &&
+              alvoStatus.colab.podeRevogar && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAlvoStatus({ colab: alvoStatus.colab, acao: 'SUSPENDER' })
+                    }
+                    className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      alvoStatus.acao === 'SUSPENDER'
+                        ? 'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-500/50 dark:bg-amber-500/20 dark:text-amber-200'
+                        : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                    }`}
+                  >
+                    Suspender (afastamento)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAlvoStatus({ colab: alvoStatus.colab, acao: 'REVOGAR' })
+                    }
+                    className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      alvoStatus.acao === 'REVOGAR'
+                        ? 'border-rose-400 bg-rose-50 text-rose-900 dark:border-rose-500/50 dark:bg-rose-500/20 dark:text-rose-200'
+                        : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                    }`}
+                  >
+                    Revogar (desligamento)
+                  </button>
+                </div>
+              )}
+
+            <div
+              className={`rounded-xl border p-3 text-[11.5px] ${
+                alvoStatus.acao === 'RESTABELECER'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200'
+                  : 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200'
+              }`}
+            >
+              {alvoStatus.acao === 'RESTABELECER'
+                ? 'O acesso será restabelecido apenas se o colaborador já tiver definido senha anteriormente; caso contrário, retornará para Pendente de Ativação.'
+                : 'Todas as sessões abertas e links pendentes (convites ou recuperação de senha) serão encerrados imediatamente por segurança.'}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                Justificativa (obrigatório — mín. {MIN_MOTIVO_GESTAO_ACESSO_LENGTH} caracteres)
+              </label>
+              <textarea
+                rows={2}
+                required
+                maxLength={500}
+                value={motivoStatus}
+                onChange={(e) => setMotivoStatus(e.target.value)}
+                placeholder="Descreva o motivo para trilha de auditoria..."
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+              />
+            </div>
+
+            {alvoStatus.acao === 'RESTABELECER' &&
+              (alvoStatus.colab.estadoConta === 'REVOGADA' ||
+                alvoStatus.colab.estadoConta === 'INATIVA') &&
+              painel.actorRole === 'RH' && (
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                    Autorização da Direção / Administração (obrigatório para conta revogada)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={200}
+                    value={autorizacaoRef}
+                    onChange={(e) => setAutorizacaoRef(e.target.value)}
+                    placeholder="Ex.: Autorizado por Oficial Substituto em 30/12/2026"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  />
+                </div>
+              )}
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={confirmouStatus}
+                onChange={(e) => setConfirmouStatus(e.target.checked)}
+                className="h-4 w-4 accent-indigo-600"
+              />
+              Confirmo esta alteração e sei que ela será registrada na auditoria.
+            </label>
+
+            {erroStatus && (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
+                {erroStatus}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={salvandoStatus}
+                onClick={() => setAlvoStatus(null)}
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={salvandoStatus}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-60 ${
+                  alvoStatus.acao === 'RESTABELECER'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : alvoStatus.acao === 'SUSPENDER'
+                      ? 'bg-amber-600 hover:bg-amber-700'
+                      : 'bg-rose-600 hover:bg-rose-700'
+                }`}
+              >
+                {salvandoStatus && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {alvoStatus.acao === 'RESTABELECER'
+                  ? 'Confirmar restabelecimento'
+                  : alvoStatus.acao === 'SUSPENDER'
+                    ? 'Confirmar suspensão'
+                    : 'Confirmar revogação'}
               </button>
             </div>
           </form>

@@ -7,10 +7,13 @@ import {
   isRouteAllowedForUser,
 } from '@/lib/nav-permissions/service';
 import {
+  alterarStatusAcessoColaborador,
   cancelarSolicitacaoTrocaEmail,
   corrigirEmailColaboradorPendente,
   criarColaboradorComConvite,
   decidirSolicitacaoTrocaEmail,
+  enviarConvitesEmLote,
+  enviarLinkRecuperacaoSenha,
   enviarOuReenviarConviteAtivacao,
   listarPainelAtivacaoAcesso,
   solicitarTrocaEmailContaAtivada,
@@ -101,6 +104,22 @@ const postSchema = z.discriminatedUnion('action', [
     action: z.literal('cancelar_solicitacao'),
     requestId: z.string().trim().min(1).max(120),
   }),
+  z.object({
+    action: z.literal('enviar_convites_lote'),
+    userIds: z.array(z.string().trim().min(1).max(120)).min(1).max(25),
+  }),
+  z.object({
+    action: z.literal('enviar_recuperacao_senha'),
+    userId: z.string().trim().min(1).max(120),
+    motivo: z.string().trim().min(10).max(500),
+  }),
+  z.object({
+    action: z.literal('alterar_status_acesso'),
+    userId: z.string().trim().min(1).max(120),
+    acao: z.enum(['SUSPENDER', 'REVOGAR', 'RESTABELECER']),
+    motivo: z.string().trim().min(10).max(500),
+    autorizacaoRef: z.string().trim().max(200).optional().nullable(),
+  }),
 ]);
 
 export async function GET() {
@@ -161,6 +180,21 @@ export async function POST(req: Request) {
     }
     if (data.action === 'cancelar_solicitacao') {
       const res = await cancelarSolicitacaoTrocaEmail(user, data.requestId, ipOrigem);
+      if (!res.ok) return NextResponse.json(res, { status: res.status || 400 });
+      return NextResponse.json(res);
+    }
+    if (data.action === 'enviar_convites_lote') {
+      const res = await enviarConvitesEmLote(user, data.userIds, ipOrigem);
+      if (!res.ok) return NextResponse.json(res, { status: res.status || 400 });
+      return NextResponse.json(res);
+    }
+    if (data.action === 'enviar_recuperacao_senha') {
+      const res = await enviarLinkRecuperacaoSenha(user, data, ipOrigem);
+      if (!res.ok) return NextResponse.json(res, { status: res.status || 400 });
+      return NextResponse.json(res);
+    }
+    if (data.action === 'alterar_status_acesso') {
+      const res = await alterarStatusAcessoColaborador(user, data, ipOrigem);
       if (!res.ok) return NextResponse.json(res, { status: res.status || 400 });
       return NextResponse.json(res);
     }

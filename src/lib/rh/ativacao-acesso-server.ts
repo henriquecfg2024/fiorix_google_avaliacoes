@@ -18,12 +18,18 @@ import {
   EMAIL_CHANGE_TTL_HOURS,
   INVITE_TTL_HOURS,
   MASTER_PROTECTED_EMAIL,
+  MAX_BATCH_INVITE_SIZE,
+  MIN_MOTIVO_GESTAO_ACESSO_LENGTH,
   MIN_MOTIVO_TROCA_ATIVA_LENGTH,
+  PASSWORD_RESET_TTL_HOURS,
   PAPEIS_APROVADOR_TROCA_EMAIL,
   PAPEIS_OPERADOR_ATIVACAO,
   PAPEIS_PERMITIDOS_ALVO_RH,
+  avaliarPermissaoAlterarStatusAcesso,
   avaliarPermissaoAprovarTrocaEmail,
   avaliarPermissaoGestaoEmailColaborador,
+  avaliarPermissaoRecuperacaoSenha,
+  avaliarRateLimitRecuperacaoSenha,
   avaliarRateLimitReenvio,
   classificarEstadoAtivacaoConta,
   compararCpfCadastrado,
@@ -31,17 +37,23 @@ import {
   mascararEmailSeguro,
   normalizarDigitosCpf,
   normalizarEmailSeguro,
+  resolverSituacaoExibicaoAcesso,
+  sanitizarErroEntregaEmail,
   validarFormatoEmail,
   validarSenhaAtivacao,
+  type AcaoStatusAcesso,
   type EmailChangeStatus,
   type EstadoAtivacaoConta,
   type InviteStatus,
   type ModoGestaoEmail,
+  type SituacaoExibicaoAcesso,
 } from './ativacao-acesso-engine';
 import {
   enviarEmailAlertaSegurancaTrocaEmail,
+  enviarEmailAvisoStatusAcesso,
   enviarEmailConfirmacaoTrocaEmail,
   enviarEmailConviteAtivacao,
+  enviarEmailRecuperacaoSenha,
 } from './ativacao-acesso-email';
 
 const EMAIL_INDISPONIVEL_MSG =
@@ -69,7 +81,26 @@ export async function ensureAtivacaoAcessoTables(): Promise<void> {
   const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === 'test');
   if (isTestEnv) return;
 
-  if (await allPublicTablesExist(['fiorix_user_invites', 'fiorix_email_change_requests'])) {
+  const tablesOk = await allPublicTablesExist([
+    'fiorix_user_invites',
+    'fiorix_email_change_requests',
+    'fiorix_password_reset_tokens',
+    'fiorix_user_access_stats',
+  ]);
+  const colRows = tablesOk
+    ? await prisma
+        .$queryRawUnsafe<Array<{ column_name: string }>>(
+          `SELECT column_name
+           FROM information_schema.columns
+           WHERE table_schema = 'public'
+             AND table_name = 'fiorix_user_invites'
+             AND column_name = 'delivery_status'
+           LIMIT 1`,
+        )
+        .catch(() => [])
+    : [];
+
+  if (tablesOk && colRows.length > 0) {
     tablesEnsured = true;
     return;
   }
@@ -89,8 +120,15 @@ export async function ensureAtivacaoAcessoTables(): Promise<void> {
       revoked_by_id TEXT NULL,
       revoked_reason TEXT NULL,
       accepted_at TIMESTAMPTZ NULL,
+      delivery_status TEXT NULL,
+      delivery_error TEXT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `);
+  await prisma.$executeRawUnsafe(`
+    ALTER TABLE public.fiorix_user_invites
+      ADD COLUMN IF NOT EXISTS delivery_status TEXT NULL,
+      ADD COLUMN IF NOT EXISTS delivery_error TEXT NULL;
   `);
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS idx_fiorix_user_invites_tenant_user
@@ -128,6 +166,46 @@ export async function ensureAtivacaoAcessoTables(): Promise<void> {
       ON public.fiorix_email_change_requests (tenant_id, status, created_at DESC);
   `);
 
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS public.fiorix_password_reset_tokens (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      expires_at TIMESTAMPTZ NOT NULL,
+      requested_by_id TEXT NOT NULL,
+      requested_by_name TEXT NOT NULL,
+      motivo TEXT NOT NULL,
+      delivery_status TEXT NULL,
+      delivery_error TEXT NULL,
+      used_at TIMESTAMPTZ NULL,
+      revoked_at TIMESTAMPTZ NULL,
+      revoked_reason TEXT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS idx_fiorix_password_reset_tenant_user
+      ON public.fiorix_password_reset_tokens (tenant_id, user_id, created_at DESC);
+  `);
+
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS public.fiorix_user_access_stats (
+      user_id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL,
+      first_login_at TIMESTAMPTZ NULL,
+      last_login_at TIMESTAMPTZ NULL,
+      login_count INT NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS idx_fiorix_user_access_stats_tenant
+      ON public.fiorix_user_access_stats (tenant_id);
+  `);
+
   // RLS estrito SEM FORCE (Prisma conecta como owner postgres)
   await prisma.$executeRawUnsafe(`
     DO $$
@@ -135,7 +213,12 @@ export async function ensureAtivacaoAcessoTables(): Promise<void> {
       v_tbl TEXT;
       v_pol TEXT;
     BEGIN
-      FOREACH v_tbl IN ARRAY ARRAY['fiorix_user_invites', 'fiorix_email_change_requests'] LOOP
+      FOREACH v_tbl IN ARRAY ARRAY[
+        'fiorix_user_invites',
+        'fiorix_email_change_requests',
+        'fiorix_password_reset_tokens',
+        'fiorix_user_access_stats'
+      ] LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', v_tbl);
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated;', v_tbl);
         v_pol := 'rls_' || v_tbl || '_deny_external';
@@ -155,6 +238,46 @@ export async function ensureAtivacaoAcessoTables(): Promise<void> {
   `);
 
   tablesEnsured = true;
+}
+
+async function persistInviteDeliveryStatus(
+  inviteId: string,
+  success: boolean,
+  errorMessage: string | null | undefined,
+): Promise<void> {
+  const safeErr = success ? null : sanitizarErroEntregaEmail(errorMessage);
+  await prisma
+    .$executeRawUnsafe(
+      `UPDATE public.fiorix_user_invites
+       SET delivery_status = $2, delivery_error = $3
+       WHERE id = $1`,
+      inviteId,
+      success ? 'SENT' : 'FAILED',
+      safeErr,
+    )
+    .catch(() => undefined);
+}
+
+async function checkPasswordResetRateLimit(tenantId: string, userId: string): Promise<{
+  permitido: boolean;
+  motivo: string | null;
+}> {
+  const rows = await prisma.$queryRawUnsafe<
+    Array<{ ultimo_envio: Date | string | null; qtd_24h: number }>
+  >(
+    `SELECT
+       MAX(created_at) AS ultimo_envio,
+       COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS qtd_24h
+     FROM public.fiorix_password_reset_tokens
+     WHERE tenant_id = $1 AND user_id = $2`,
+    tenantId,
+    userId,
+  );
+  const res = avaliarRateLimitRecuperacaoSenha({
+    ultimoEnvioEm: rows[0]?.ultimo_envio ?? null,
+    enviosUltimas24h: Number(rows[0]?.qtd_24h || 0),
+  });
+  return { permitido: res.permitido, motivo: res.motivo };
 }
 
 async function getTenantName(tenantId: string): Promise<string> {
@@ -271,9 +394,20 @@ export interface ColaboradorAtivacaoItemDTO {
   cpfMascarado: string | null;
   possuiCpf: boolean;
   estadoConta: EstadoAtivacaoConta;
+  situacaoExibicao: SituacaoExibicaoAcesso;
   conviteStatus: InviteStatus | null;
+  conviteDeliveryStatus: 'SENT' | 'FAILED' | null;
+  conviteDeliveryError: string | null;
   conviteExpiraEm: string | null;
   ultimoConviteEm: string | null;
+  primeiroAcessoEm: string | null;
+  ultimoAcessoEm: string | null;
+  podeEnviarConvite: boolean;
+  podeRecuperarSenha: boolean;
+  podeSuspender: boolean;
+  podeRevogar: boolean;
+  podeRestabelecer: boolean;
+  contaProtegida: boolean;
   solicitacaoTrocaAtiva: {
     id: string;
     newEmail: string;
@@ -315,8 +449,17 @@ export interface PainelAtivacaoAcessoDTO {
   podeAprovar: boolean;
   resumo: {
     pendentesAtivacao: number;
+    naoConvidados: number;
+    conviteEnviado: number;
+    conviteExpirado: number;
+    errosEnvio: number;
     ativadas: number;
+    suspensas: number;
+    revogadas: number;
     inativas: number;
+    comPrimeiroAcesso: number;
+    elegiveisTotal: number;
+    elegiveisConvidados: number;
     aguardandoAprovacao: number;
     aguardandoConfirmacao: number;
   };
@@ -335,7 +478,7 @@ export async function listarPainelAtivacaoAcesso(
   await ensureAtivacaoAcessoTables();
   const serventiaNome = await getTenantName(actor.tenantId);
 
-  const [users, invites, requests] = await Promise.all([
+  const [users, invites, requests, accessStatsRows] = await Promise.all([
     prisma.$queryRawUnsafe<
       Array<{
         id: string;
@@ -362,7 +505,13 @@ export async function listarPainelAtivacaoAcesso(
        FROM public."User"
        WHERE "tenantId" = $1
        ORDER BY
-         CASE WHEN COALESCE(status, 'ativo') = 'pendente_ativacao' THEN 0 WHEN COALESCE(status, 'ativo') = 'ativo' THEN 1 ELSE 2 END,
+         CASE
+           WHEN COALESCE(status, 'ativo') = 'pendente_ativacao' THEN 0
+           WHEN COALESCE(status, 'ativo') = 'ativo' THEN 1
+           WHEN COALESCE(status, 'ativo') = 'suspenso' THEN 2
+           WHEN COALESCE(status, 'ativo') = 'revogado' THEN 3
+           ELSE 4
+         END,
          COALESCE(name, email) ASC`,
       actor.tenantId,
     ),
@@ -372,10 +521,12 @@ export async function listarPainelAtivacaoAcesso(
         status: string;
         expires_at: Date | string;
         created_at: Date | string;
+        delivery_status: string | null;
+        delivery_error: string | null;
       }>
     >(
       `SELECT DISTINCT ON (user_id)
-         user_id, status, expires_at, created_at
+         user_id, status, expires_at, created_at, delivery_status, delivery_error
        FROM public.fiorix_user_invites
        WHERE tenant_id = $1
        ORDER BY user_id, created_at DESC`,
@@ -409,6 +560,21 @@ export async function listarPainelAtivacaoAcesso(
        LIMIT 100`,
       actor.tenantId,
     ),
+    prisma
+      .$queryRawUnsafe<
+        Array<{
+          user_id: string;
+          first_login_at: Date | string | null;
+          last_login_at: Date | string | null;
+          login_count: number;
+        }>
+      >(
+        `SELECT user_id, first_login_at, last_login_at, login_count
+         FROM public.fiorix_user_access_stats
+         WHERE tenant_id = $1`,
+        actor.tenantId,
+      )
+      .catch(() => []),
   ]);
 
   const acceptedRows = await prisma.$queryRawUnsafe<Array<{ user_id: string }>>(
@@ -416,6 +582,11 @@ export async function listarPainelAtivacaoAcesso(
     actor.tenantId,
   );
   const acceptedSet = new Set(acceptedRows.map((r) => r.user_id));
+
+  const accessByUser = new Map<string, (typeof accessStatsRows)[number]>();
+  for (const row of accessStatsRows) {
+    accessByUser.set(row.user_id, row);
+  }
 
   const latestInviteByUser = new Map<string, (typeof invites)[number]>();
   for (const inv of invites) {
@@ -446,18 +617,23 @@ export async function listarPainelAtivacaoAcesso(
   }
 
   let pendentesAtivacao = 0;
+  let naoConvidados = 0;
+  let conviteEnviado = 0;
+  let conviteExpirado = 0;
+  let errosEnvio = 0;
   let ativadas = 0;
+  let suspensas = 0;
+  let revogadas = 0;
   let inativas = 0;
+  let comPrimeiroAcesso = 0;
+  let elegiveisTotal = 0;
+  let elegiveisConvidados = 0;
 
   const colaboradores: ColaboradorAtivacaoItemDTO[] = users.map((u) => {
     const estadoConta = classificarEstadoAtivacaoConta({
       statusUsuario: u.status,
       possuiConviteAceito: acceptedSet.has(u.id),
     });
-    if (estadoConta === 'PENDENTE_ATIVACAO') pendentesAtivacao += 1;
-    else if (estadoConta === 'INATIVA') inativas += 1;
-    else ativadas += 1;
-
     const latestInv = latestInviteByUser.get(u.id);
     let conviteStatus: InviteStatus | null = null;
     if (latestInv) {
@@ -467,6 +643,51 @@ export async function listarPainelAtivacaoAcesso(
       } else {
         conviteStatus = latestInv.status as InviteStatus;
       }
+    }
+
+    const rawDelivery = String(latestInv?.delivery_status ?? '').trim().toUpperCase();
+    const conviteDeliveryStatus: 'SENT' | 'FAILED' | null =
+      rawDelivery === 'SENT' ? 'SENT' : rawDelivery === 'FAILED' ? 'FAILED' : null;
+    const conviteDeliveryError =
+      conviteDeliveryStatus === 'FAILED'
+        ? sanitizarErroEntregaEmail(latestInv?.delivery_error)
+        : null;
+
+    const situacaoExibicao = resolverSituacaoExibicaoAcesso({
+      estadoConta,
+      conviteStatus,
+      ultimoConviteDeliveryStatus: conviteDeliveryStatus,
+    });
+
+    const stats = accessByUser.get(u.id);
+    const primeiroAcessoEm = stats ? toIso(stats.first_login_at) : null;
+    const ultimoAcessoEm = stats ? toIso(stats.last_login_at) : null;
+
+    const isEligible = PAPEIS_PERMITIDOS_ALVO_RH.has(String(u.role || '').toUpperCase());
+    if (isEligible && estadoConta !== 'REVOGADA' && estadoConta !== 'INATIVA') {
+      elegiveisTotal += 1;
+      if (estadoConta === 'ATIVADA' || latestInv) {
+        elegiveisConvidados += 1;
+      }
+      if (primeiroAcessoEm) {
+        comPrimeiroAcesso += 1;
+      }
+    }
+
+    if (estadoConta === 'PENDENTE_ATIVACAO') {
+      pendentesAtivacao += 1;
+      if (situacaoExibicao === 'NAO_CONVIDADO') naoConvidados += 1;
+      else if (situacaoExibicao === 'CONVITE_ENVIADO') conviteEnviado += 1;
+      else if (situacaoExibicao === 'CONVITE_EXPIRADO') conviteExpirado += 1;
+      else if (situacaoExibicao === 'ERRO_ENVIO') errosEnvio += 1;
+    } else if (estadoConta === 'SUSPENSA') {
+      suspensas += 1;
+    } else if (estadoConta === 'REVOGADA') {
+      revogadas += 1;
+    } else if (estadoConta === 'INATIVA') {
+      inativas += 1;
+    } else {
+      ativadas += 1;
     }
 
     const permissaoEmail = avaliarPermissaoGestaoEmailColaborador({
@@ -480,6 +701,58 @@ export async function listarPainelAtivacaoAcesso(
       estadoConta,
     });
 
+    const permReset = avaliarPermissaoRecuperacaoSenha({
+      actorId: actor.id,
+      actorRole,
+      actorTenantId: actor.tenantId,
+      targetId: u.id,
+      targetRole: u.role,
+      targetEmail: u.email,
+      targetTenantId: u.tenantId,
+      estadoConta,
+    });
+
+    const permSuspender = avaliarPermissaoAlterarStatusAcesso({
+      actorId: actor.id,
+      actorRole,
+      actorTenantId: actor.tenantId,
+      targetId: u.id,
+      targetRole: u.role,
+      targetEmail: u.email,
+      targetTenantId: u.tenantId,
+      estadoConta,
+      acao: 'SUSPENDER',
+    });
+
+    const permRevogar = avaliarPermissaoAlterarStatusAcesso({
+      actorId: actor.id,
+      actorRole,
+      actorTenantId: actor.tenantId,
+      targetId: u.id,
+      targetRole: u.role,
+      targetEmail: u.email,
+      targetTenantId: u.tenantId,
+      estadoConta,
+      acao: 'REVOGAR',
+    });
+
+    const permRestabelecer = avaliarPermissaoAlterarStatusAcesso({
+      actorId: actor.id,
+      actorRole,
+      actorTenantId: actor.tenantId,
+      targetId: u.id,
+      targetRole: u.role,
+      targetEmail: u.email,
+      targetTenantId: u.tenantId,
+      estadoConta,
+      acao: 'RESTABELECER',
+    });
+
+    const contaProtegida =
+      permissaoEmail.contaProtegida || permSuspender.contaProtegida || permRevogar.contaProtegida;
+    const podeEnviarConvite =
+      permissaoEmail.permitido && permissaoEmail.modo === 'CORRECAO_DIRETA_PENDENTE';
+
     const cpfMascarado = mascararCpfSeguro(u.cpf);
 
     return {
@@ -492,9 +765,20 @@ export async function listarPainelAtivacaoAcesso(
       cpfMascarado,
       possuiCpf: Boolean(cpfMascarado),
       estadoConta,
+      situacaoExibicao,
       conviteStatus,
+      conviteDeliveryStatus,
+      conviteDeliveryError,
       conviteExpiraEm: latestInv ? toIso(latestInv.expires_at) : null,
       ultimoConviteEm: latestInv ? toIso(latestInv.created_at) : null,
+      primeiroAcessoEm,
+      ultimoAcessoEm,
+      podeEnviarConvite,
+      podeRecuperarSenha: permReset.permitido,
+      podeSuspender: permSuspender.permitido,
+      podeRevogar: permRevogar.permitido,
+      podeRestabelecer: permRestabelecer.permitido,
+      contaProtegida,
       solicitacaoTrocaAtiva: openRequestByUser.get(u.id) ?? null,
       permissaoEmail,
     };
@@ -555,8 +839,17 @@ export async function listarPainelAtivacaoAcesso(
     podeAprovar: PAPEIS_APROVADOR_TROCA_EMAIL.has(actorRole),
     resumo: {
       pendentesAtivacao,
+      naoConvidados,
+      conviteEnviado,
+      conviteExpirado,
+      errosEnvio,
       ativadas,
+      suspensas,
+      revogadas,
       inativas,
+      comPrimeiroAcesso,
+      elegiveisTotal,
+      elegiveisConvidados,
       aguardandoAprovacao,
       aguardandoConfirmacao,
     },
@@ -704,6 +997,7 @@ export async function criarColaboradorComConvite(
     exigeCpf: Boolean(formattedCpf),
     expiraEm: expiresAt,
   });
+  await persistInviteDeliveryStatus(inviteId, emailRes.success, emailRes.errorMessage);
 
   await recordAuditLog({
     modulo: 'USUARIOS',
@@ -818,6 +1112,7 @@ export async function enviarOuReenviarConviteAtivacao(
     exigeCpf: normalizarDigitosCpf(target.cpf).length === 11,
     expiraEm: expiresAt,
   });
+  await persistInviteDeliveryStatus(inviteId, emailRes.success, emailRes.errorMessage);
 
   await recordAuditLog({
     modulo: 'USUARIOS',
@@ -1008,6 +1303,7 @@ export async function corrigirEmailColaboradorPendente(
       exigeCpf: normalizarDigitosCpf(target.cpf).length === 11,
       expiraEm: expiresAt,
     });
+    await persistInviteDeliveryStatus(inviteId, res.success, res.errorMessage);
     emailEnviado = res.success;
     avisoEmail = res.success ? null : res.errorMessage;
   }
@@ -1955,4 +2251,657 @@ export async function concluirConfirmacaoTrocaEmail(
   });
 
   return { ok: true, novoEmail: reqRow.new_email };
+}
+
+/**
+ * Envio de convites de ativação em lote (máx. MAX_BATCH_INVITE_SIZE por requisição).
+ * Reutiliza integralmente RBAC, isolamento multi-tenant, revogação e rate-limit de enviarOuReenviarConviteAtivacao.
+ */
+export async function enviarConvitesEmLote(
+  actor: AuthenticatedUser,
+  userIdsRaw: string[],
+  ipOrigem: string | null,
+): Promise<{
+  ok: boolean;
+  status?: number;
+  error?: string;
+  enviados?: number;
+  falhasEntrega?: number;
+  ignorados?: number;
+  detalhes?: Array<{
+    userId: string;
+    nome: string;
+    email: string;
+    status: 'ENVIADO' | 'FALHA_ENTREGA' | 'IGNORADO';
+    mensagem: string;
+  }>;
+}> {
+  const actorRole = String(actor.role || '').trim().toUpperCase();
+  if (!PAPEIS_OPERADOR_ATIVACAO.has(actorRole)) {
+    return { ok: false, status: 403, error: 'Sem permissão para enviar convites em lote.' };
+  }
+
+  const uniqueIds = Array.from(
+    new Set(userIdsRaw.map((id) => String(id ?? '').trim()).filter(Boolean)),
+  );
+  if (uniqueIds.length === 0) {
+    return { ok: false, status: 400, error: 'Selecione ao menos um colaborador.' };
+  }
+  if (uniqueIds.length > MAX_BATCH_INVITE_SIZE) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Limite máximo de ${MAX_BATCH_INVITE_SIZE} convites por lote para proteção do servidor de e-mail.`,
+    };
+  }
+
+  await ensureAtivacaoAcessoTables();
+  const serventiaNome = await getTenantName(actor.tenantId);
+
+  let enviados = 0;
+  let falhasEntrega = 0;
+  let ignorados = 0;
+  const detalhes: Array<{
+    userId: string;
+    nome: string;
+    email: string;
+    status: 'ENVIADO' | 'FALHA_ENTREGA' | 'IGNORADO';
+    mensagem: string;
+  }> = [];
+
+  for (const userId of uniqueIds) {
+    const target = await findTargetUser(userId);
+    const nome = target?.name?.trim() || target?.email || userId;
+    const email = target?.email || '—';
+
+    if (!target || target.tenantId !== actor.tenantId) {
+      ignorados += 1;
+      detalhes.push({
+        userId,
+        nome,
+        email,
+        status: 'IGNORADO',
+        mensagem: 'Colaborador não encontrado nesta serventia.',
+      });
+      continue;
+    }
+
+    const res = await enviarOuReenviarConviteAtivacao(actor, userId, ipOrigem);
+    if (!res.ok) {
+      ignorados += 1;
+      detalhes.push({
+        userId,
+        nome,
+        email,
+        status: 'IGNORADO',
+        mensagem: res.error || 'Não elegível para envio.',
+      });
+    } else if (res.emailEnviado) {
+      enviados += 1;
+      detalhes.push({
+        userId,
+        nome,
+        email,
+        status: 'ENVIADO',
+        mensagem: 'Convite enviado com sucesso.',
+      });
+    } else {
+      falhasEntrega += 1;
+      detalhes.push({
+        userId,
+        nome,
+        email,
+        status: 'FALHA_ENTREGA',
+        mensagem:
+          sanitizarErroEntregaEmail(res.avisoEmail) || 'Falha na entrega pelo servidor de e-mail.',
+      });
+    }
+  }
+
+  await recordAuditLog({
+    modulo: 'USUARIOS',
+    acao: 'ALTERACAO',
+    registroId: actor.tenantId,
+    registroDescricao: `Envio de convites em lote concluído (${enviados} enviados, ${falhasEntrega} falhas de entrega, ${ignorados} ignorados) — serventia ${serventiaNome}`,
+    detalhes: {
+      evento: 'CONVITES_ATIVACAO_LOTE',
+      serventia: serventiaNome,
+      totalSolicitados: uniqueIds.length,
+      enviados,
+      falhasEntrega,
+      ignorados,
+      dataHoraIso: new Date().toISOString(),
+    },
+    userOverride: actor,
+    ipOrigem,
+  });
+
+  return { ok: true, enviados, falhasEntrega, ignorados, detalhes };
+}
+
+/**
+ * Envia link individual de recuperação de senha (uso único, 4h) para contas ativas.
+ * Nunca envia senha por e-mail; bloqueia contas protegidas contra RH.
+ */
+export async function enviarLinkRecuperacaoSenha(
+  actor: AuthenticatedUser,
+  input: { userId: string; motivo: string },
+  ipOrigem: string | null,
+): Promise<{
+  ok: boolean;
+  status?: number;
+  error?: string;
+  emailEnviado?: boolean;
+  avisoEmail?: string | null;
+}> {
+  const motivo = String(input.motivo || '').trim();
+  if (motivo.length < MIN_MOTIVO_GESTAO_ACESSO_LENGTH) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Informe uma justificativa com pelo menos ${MIN_MOTIVO_GESTAO_ACESSO_LENGTH} caracteres.`,
+    };
+  }
+
+  await ensureAtivacaoAcessoTables();
+  const target = await findTargetUser(input.userId);
+  if (!target) return { ok: false, status: 404, error: 'Colaborador não encontrado.' };
+
+  const estadoConta = classificarEstadoAtivacaoConta({
+    statusUsuario: target.status,
+    possuiConviteAceito: await hasAcceptedInvite(target.id),
+  });
+  const perm = avaliarPermissaoRecuperacaoSenha({
+    actorId: actor.id,
+    actorRole: String(actor.role),
+    actorTenantId: actor.tenantId,
+    targetId: target.id,
+    targetRole: target.role,
+    targetEmail: target.email,
+    targetTenantId: target.tenantId,
+    estadoConta,
+  });
+  if (!perm.permitido) {
+    return {
+      ok: false,
+      status: perm.contaProtegida ? 403 : 409,
+      error: perm.motivoBloqueio || 'Operação não permitida para este colaborador.',
+    };
+  }
+
+  const rl = await checkPasswordResetRateLimit(actor.tenantId, target.id);
+  if (!rl.permitido) {
+    return { ok: false, status: 429, error: rl.motivo || 'Limite de envio atingido.' };
+  }
+
+  const serventiaNome = await getTenantName(actor.tenantId);
+  const { rawToken, tokenHash } = generateSecureToken();
+  const resetId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_HOURS * 60 * 60 * 1000);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(
+      `UPDATE public.fiorix_password_reset_tokens
+       SET status = 'REVOKED',
+           revoked_at = NOW(),
+           revoked_reason = 'NOVO_LINK_SOLICITADO'
+       WHERE tenant_id = $1 AND user_id = $2 AND status = 'PENDING'`,
+      actor.tenantId,
+      target.id,
+    );
+
+    await tx.$executeRawUnsafe(
+      `INSERT INTO public.fiorix_password_reset_tokens (
+         id, tenant_id, user_id, email, token_hash, status, expires_at,
+         requested_by_id, requested_by_name, motivo, created_at
+       )
+       VALUES ($1, $2, $3, $4, $5, 'PENDING', $6::timestamptz, $7, $8, $9, NOW())`,
+      resetId,
+      actor.tenantId,
+      target.id,
+      normalizarEmailSeguro(target.email),
+      tokenHash,
+      expiresAt.toISOString(),
+      actor.id,
+      actor.name || actor.email || 'Operador RH',
+      motivo,
+    );
+  });
+
+  const emailRes = await enviarEmailRecuperacaoSenha({
+    tenantId: actor.tenantId,
+    serventiaNome,
+    destinatarioNome: target.name || target.email,
+    destinatarioEmail: target.email,
+    rawToken,
+    exigeCpf: normalizarDigitosCpf(target.cpf).length === 11,
+    expiraEm: expiresAt,
+    solicitadoPorNome: actor.name || actor.email || 'RH',
+  });
+
+  await prisma
+    .$executeRawUnsafe(
+      `UPDATE public.fiorix_password_reset_tokens
+       SET delivery_status = $2, delivery_error = $3
+       WHERE id = $1`,
+      resetId,
+      emailRes.success ? 'SENT' : 'FAILED',
+      emailRes.success ? null : sanitizarErroEntregaEmail(emailRes.errorMessage),
+    )
+    .catch(() => undefined);
+
+  await recordAuditLog({
+    modulo: 'USUARIOS',
+    acao: 'ALTERACAO',
+    registroId: target.id,
+    registroDescricao: `Link de recuperação de senha enviado para ${target.email} — serventia ${serventiaNome}`,
+    detalhes: {
+      evento: 'RECUPERACAO_SENHA_SOLICITADA',
+      serventia: serventiaNome,
+      targetUserId: target.id,
+      emailDestino: target.email,
+      motivo,
+      emailEnviado: emailRes.success,
+      dataHoraIso: new Date().toISOString(),
+    },
+    userOverride: actor,
+    ipOrigem,
+  });
+
+  return {
+    ok: true,
+    emailEnviado: emailRes.success,
+    avisoEmail: emailRes.success ? null : emailRes.errorMessage,
+  };
+}
+
+/**
+ * Endpoints públicos — Recuperação de Senha (/recuperar-senha)
+ */
+export async function consultarTokenRecuperacaoSenha(rawToken: string): Promise<{
+  ok: boolean;
+  error?: string;
+  colaboradorNome?: string;
+  emailMascarado?: string;
+  serventiaNome?: string;
+  exigeCpf?: boolean;
+  expiraEm?: string | null;
+}> {
+  const token = String(rawToken || '').trim();
+  if (token.length < 20) {
+    return { ok: false, error: 'Link de recuperação inválido.' };
+  }
+
+  await ensureAtivacaoAcessoTables();
+  const tokenHash = sha256Hex(token);
+  const rows = await prisma.$queryRawUnsafe<
+    Array<{
+      id: string;
+      tenant_id: string;
+      user_id: string;
+      email: string;
+      status: string;
+      expires_at: Date | string;
+    }>
+  >(
+    `SELECT id, tenant_id, user_id, email, status, expires_at
+     FROM public.fiorix_password_reset_tokens
+     WHERE token_hash = $1
+     LIMIT 1`,
+    tokenHash,
+  );
+  const resetRow = rows[0];
+  if (!resetRow || resetRow.status !== 'PENDING') {
+    return { ok: false, error: 'Este link de recuperação já foi utilizado ou invalidado.' };
+  }
+  if (new Date(String(resetRow.expires_at)).getTime() <= Date.now()) {
+    return { ok: false, error: 'Este link de recuperação expirou. Solicite um novo ao RH.' };
+  }
+
+  const target = await findTargetUser(resetRow.user_id);
+  if (!target || target.tenantId !== resetRow.tenant_id) {
+    return { ok: false, error: 'Cadastro associado não encontrado.' };
+  }
+  if (String(target.status || 'ativo').trim().toLowerCase() !== 'ativo') {
+    return { ok: false, error: 'Esta conta não está ativa para redefinição de senha.' };
+  }
+  if (normalizarEmailSeguro(target.email) !== normalizarEmailSeguro(resetRow.email)) {
+    return { ok: false, error: 'Este link foi invalidado após alteração de e-mail.' };
+  }
+
+  const serventiaNome = await getTenantName(resetRow.tenant_id);
+  return {
+    ok: true,
+    colaboradorNome: target.name?.trim() || 'Colaborador',
+    emailMascarado: mascararEmailSeguro(target.email),
+    serventiaNome,
+    exigeCpf: normalizarDigitosCpf(target.cpf).length === 11,
+    expiraEm: toIso(resetRow.expires_at),
+  };
+}
+
+export async function concluirRecuperacaoSenha(
+  input: {
+    rawToken: string;
+    cpfConfirmacao?: string | null;
+    novaSenha: string;
+    confirmarSenha: string;
+  },
+  ipOrigem: string | null,
+): Promise<{ ok: boolean; status?: number; error?: string }> {
+  const rateKey = `password-reset:${ipOrigem || 'unknown'}`;
+  const lockout = await checkLoginLockout(rateKey);
+  if (lockout.isLocked) {
+    return {
+      ok: false,
+      status: 429,
+      error: `Muitas tentativas inválidas. Aguarde ${lockout.remainingMinutes ?? 15} minuto(s).`,
+    };
+  }
+
+  const token = String(input.rawToken || '').trim();
+  if (token.length < 20) {
+    await recordFailedLogin(rateKey);
+    return { ok: false, status: 400, error: 'Link de recuperação inválido.' };
+  }
+
+  const passCheck = validarSenhaAtivacao(input.novaSenha);
+  if (!passCheck.valid) return { ok: false, status: 400, error: passCheck.error };
+  if (input.novaSenha !== input.confirmarSenha) {
+    return { ok: false, status: 400, error: 'As senhas informadas não coincidem.' };
+  }
+
+  await ensureAtivacaoAcessoTables();
+  const tokenHash = sha256Hex(token);
+  const rows = await prisma.$queryRawUnsafe<
+    Array<{
+      id: string;
+      tenant_id: string;
+      user_id: string;
+      email: string;
+      status: string;
+      expires_at: Date | string;
+    }>
+  >(
+    `SELECT id, tenant_id, user_id, email, status, expires_at
+     FROM public.fiorix_password_reset_tokens
+     WHERE token_hash = $1
+     LIMIT 1`,
+    tokenHash,
+  );
+  const resetRow = rows[0];
+  if (!resetRow || resetRow.status !== 'PENDING') {
+    await recordFailedLogin(rateKey);
+    return { ok: false, status: 400, error: 'Este link de recuperação não está mais válido.' };
+  }
+  if (new Date(String(resetRow.expires_at)).getTime() <= Date.now()) {
+    await recordFailedLogin(rateKey);
+    return { ok: false, status: 400, error: 'Este link expirou. Solicite um novo ao RH.' };
+  }
+
+  const target = await findTargetUser(resetRow.user_id);
+  if (!target || target.tenantId !== resetRow.tenant_id) {
+    return { ok: false, status: 404, error: 'Cadastro não encontrado.' };
+  }
+  if (String(target.status || 'ativo').trim().toLowerCase() !== 'ativo') {
+    return { ok: false, status: 409, error: 'Esta conta não está ativa para redefinição de senha.' };
+  }
+  if (normalizarEmailSeguro(target.email) !== normalizarEmailSeguro(resetRow.email)) {
+    return { ok: false, status: 409, error: 'Este link foi invalidado após alteração de e-mail.' };
+  }
+
+  if (!compararCpfCadastrado(input.cpfConfirmacao, target.cpf)) {
+    await recordFailedLogin(rateKey);
+    return { ok: false, status: 400, error: 'O CPF informado não confere com o cadastro.' };
+  }
+
+  const passwordHash = await bcrypt.hash(input.novaSenha, 12);
+  const serventiaNome = await getTenantName(resetRow.tenant_id);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(
+      `UPDATE public."User"
+       SET "passwordHash" = $1, "updatedAt" = NOW()
+       WHERE id = $2 AND "tenantId" = $3`,
+      passwordHash,
+      target.id,
+      target.tenantId,
+    );
+
+    await tx.$executeRawUnsafe(
+      `UPDATE public.fiorix_password_reset_tokens
+       SET status = 'USED', used_at = NOW()
+       WHERE id = $1 AND status = 'PENDING'`,
+      resetRow.id,
+    );
+
+    await tx.$executeRawUnsafe(
+      `UPDATE public.fiorix_password_reset_tokens
+       SET status = 'REVOKED',
+           revoked_at = NOW(),
+           revoked_reason = 'SENHA_REDEFINIDA'
+       WHERE tenant_id = $1 AND user_id = $2 AND id <> $3 AND status = 'PENDING'`,
+      resetRow.tenant_id,
+      target.id,
+      resetRow.id,
+    );
+  });
+
+  await revokeAllUserSessions(target.id, { reason: 'password_reset' });
+  await clearLoginAttempts(rateKey).catch(() => undefined);
+  await clearLoginAttempts(target.email).catch(() => undefined);
+  invalidateUserMetaCache(target.id);
+
+  await recordAuditLog({
+    modulo: 'USUARIOS',
+    acao: 'ALTERACAO',
+    registroId: target.id,
+    registroDescricao: `Senha redefinida pelo titular via link de recuperação — serventia ${serventiaNome}`,
+    detalhes: {
+      evento: 'RECUPERACAO_SENHA_CONCLUIDA',
+      serventia: serventiaNome,
+      targetUserId: target.id,
+      email: target.email,
+      sessoesRevogadas: true,
+      totpPreservado: true,
+      dataHoraIso: new Date().toISOString(),
+    },
+    userOverride: {
+      id: target.id,
+      name: target.name,
+      email: target.email,
+      role: target.role,
+      tenantId: target.tenantId,
+    },
+    ipOrigem,
+  });
+
+  return { ok: true };
+}
+
+/**
+ * Suspender, Revogar ou Restabelecer acesso pelo RH/ADMIN/MASTER com justificativa obrigatória,
+ * revogação imediata de sessões e trilha de auditoria.
+ */
+export async function alterarStatusAcessoColaborador(
+  actor: AuthenticatedUser,
+  input: {
+    userId: string;
+    acao: AcaoStatusAcesso;
+    motivo: string;
+    autorizacaoRef?: string | null;
+  },
+  ipOrigem: string | null,
+): Promise<{
+  ok: boolean;
+  status?: number;
+  error?: string;
+  novoStatus?: string;
+}> {
+  const actorRole = String(actor.role || '').trim().toUpperCase();
+  const motivo = String(input.motivo || '').trim();
+  const autorizacaoRef = String(input.autorizacaoRef || '').trim() || null;
+
+  if (motivo.length < MIN_MOTIVO_GESTAO_ACESSO_LENGTH) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Informe uma justificativa com pelo menos ${MIN_MOTIVO_GESTAO_ACESSO_LENGTH} caracteres.`,
+    };
+  }
+
+  await ensureAtivacaoAcessoTables();
+  const target = await findTargetUser(input.userId);
+  if (!target) return { ok: false, status: 404, error: 'Colaborador não encontrado.' };
+
+  const statusAnterior = String(target.status || 'ativo').trim().toLowerCase();
+  const possuiConviteAceito = await hasAcceptedInvite(target.id);
+  const estadoConta = classificarEstadoAtivacaoConta({
+    statusUsuario: statusAnterior,
+    possuiConviteAceito,
+  });
+
+  const perm = avaliarPermissaoAlterarStatusAcesso({
+    actorId: actor.id,
+    actorRole,
+    actorTenantId: actor.tenantId,
+    targetId: target.id,
+    targetRole: target.role,
+    targetEmail: target.email,
+    targetTenantId: target.tenantId,
+    estadoConta,
+    acao: input.acao,
+  });
+  if (!perm.permitido) {
+    return {
+      ok: false,
+      status: perm.contaProtegida ? 403 : 409,
+      error: perm.motivoBloqueio || 'Operação não permitida para este colaborador.',
+    };
+  }
+
+  // Para restabelecer após revogação/inativação, RH precisa informar referência de autorização
+  if (
+    input.acao === 'RESTABELECER' &&
+    (estadoConta === 'REVOGADA' || estadoConta === 'INATIVA') &&
+    actorRole === 'RH' &&
+    (!autorizacaoRef || autorizacaoRef.length < 3)
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Informe o responsável ou referência da autorização para restabelecer acesso revogado/inativo.',
+    };
+  }
+
+  let novoStatus: string;
+  if (input.acao === 'SUSPENDER') {
+    novoStatus = 'suspenso';
+  } else if (input.acao === 'REVOGAR') {
+    novoStatus = 'revogado';
+  } else {
+    // RESTABELECER: nunca ativa diretamente quem foi convidado mas nunca definiu senha
+    const [invRows, statsRows] = await Promise.all([
+      prisma
+        .$queryRawUnsafe<Array<{ existe: boolean }>>(
+          `SELECT EXISTS (
+             SELECT 1 FROM public.fiorix_user_invites
+             WHERE tenant_id = $1 AND user_id = $2
+           ) AS existe`,
+          actor.tenantId,
+          target.id,
+        )
+        .catch(() => [{ existe: false }]),
+      prisma
+        .$queryRawUnsafe<Array<{ first_login_at: Date | string | null }>>(
+          `SELECT first_login_at FROM public.fiorix_user_access_stats WHERE user_id = $1 LIMIT 1`,
+          target.id,
+        )
+        .catch(() => []),
+    ]);
+    const jaTeveConvite = Boolean(invRows[0]?.existe);
+    const jaFezLogin = Boolean(statsRows[0]?.first_login_at);
+    novoStatus =
+      possuiConviteAceito || jaFezLogin || !jaTeveConvite ? 'ativo' : 'pendente_ativacao';
+  }
+
+  const serventiaNome = await getTenantName(actor.tenantId);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(
+      `UPDATE public."User"
+       SET status = $1, "updatedAt" = NOW()
+       WHERE id = $2 AND "tenantId" = $3`,
+      novoStatus,
+      target.id,
+      target.tenantId,
+    );
+
+    if (input.acao === 'SUSPENDER' || input.acao === 'REVOGAR') {
+      const reasonCode =
+        input.acao === 'SUSPENDER' ? 'CONTA_SUSPENSA' : 'CONTA_REVOGADA';
+      await tx.$executeRawUnsafe(
+        `UPDATE public.fiorix_user_invites
+         SET status = 'REVOKED',
+             revoked_at = NOW(),
+             revoked_by_id = $3,
+             revoked_reason = $4
+         WHERE tenant_id = $1 AND user_id = $2 AND status = 'PENDING'`,
+        actor.tenantId,
+        target.id,
+        actor.id,
+        reasonCode,
+      );
+      await tx.$executeRawUnsafe(
+        `UPDATE public.fiorix_password_reset_tokens
+         SET status = 'REVOKED',
+             revoked_at = NOW(),
+             revoked_reason = $3
+         WHERE tenant_id = $1 AND user_id = $2 AND status = 'PENDING'`,
+        actor.tenantId,
+        target.id,
+        reasonCode,
+      );
+    }
+  });
+
+  if (input.acao === 'SUSPENDER' || input.acao === 'REVOGAR') {
+    await revokeAllUserSessions(target.id, {
+      reason: input.acao === 'SUSPENDER' ? 'account_suspended' : 'account_revoked',
+    });
+  }
+  invalidateUserMetaCache(target.id);
+
+  // Notificação informativa best-effort (não bloqueia a alteração de status)
+  void enviarEmailAvisoStatusAcesso({
+    tenantId: actor.tenantId,
+    serventiaNome,
+    destinatarioNome: target.name || target.email,
+    destinatarioEmail: target.email,
+    acao: input.acao,
+  }).catch(() => undefined);
+
+  await recordAuditLog({
+    modulo: 'USUARIOS',
+    acao: 'ALTERACAO',
+    registroId: target.id,
+    registroDescricao: `Acesso de "${target.name || target.email}" alterado (${statusAnterior} → ${novoStatus}, ação ${input.acao}) — serventia ${serventiaNome}`,
+    detalhes: {
+      evento: 'STATUS_ACESSO_ALTERADO',
+      serventia: serventiaNome,
+      targetUserId: target.id,
+      email: target.email,
+      acao: input.acao,
+      statusAnterior,
+      novoStatus,
+      motivo,
+      autorizacaoRef,
+      sessoesRevogadas: input.acao === 'SUSPENDER' || input.acao === 'REVOGAR',
+      dataHoraIso: new Date().toISOString(),
+    },
+    userOverride: actor,
+    ipOrigem,
+  });
+
+  return { ok: true, novoStatus };
 }
