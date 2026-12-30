@@ -182,9 +182,9 @@ export default function LoginPage() {
         <div className="login-header">
           <div className="login-brand">
             <FiorixBrandLogo
-              variant="dark"
+              variant="light"
               size="lg"
-              className="filter drop-shadow-[0_8px_24px_rgba(79,70,229,0.28)]"
+              className="filter drop-shadow-[0_6px_18px_rgba(79,70,229,0.16)]"
             />
           </div>
           <h1 className="login-title">Bem-vindo de volta</h1>
@@ -200,7 +200,7 @@ export default function LoginPage() {
               <div className="form-group">
                 <label htmlFor="email">E-mail Corporativo</label>
                 <div className="input-wrap">
-                  <Mail className="input-icon" />
+                  <Mail className="pointer-events-none absolute left-3.5 h-[18px] w-[18px] text-slate-400 transition-colors" />
                   <input
                     id="email"
                     type="email"
@@ -221,7 +221,7 @@ export default function LoginPage() {
               <div className="form-group">
                 <label htmlFor="password">Senha</label>
                 <div className="input-wrap">
-                  <Lock className="input-icon" />
+                  <Lock className="pointer-events-none absolute left-3.5 h-[18px] w-[18px] text-slate-400 transition-colors" />
                   <input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
@@ -239,7 +239,11 @@ export default function LoginPage() {
                     tabIndex={-1}
                     title={showPassword ? 'Ocultar senha' : 'Exibir senha'}
                   >
-                    {showPassword ? <EyeOff className="eye-icon" /> : <Eye className="eye-icon" />}
+                    {showPassword ? (
+                      <EyeOff className="h-[18px] w-[18px]" />
+                    ) : (
+                      <Eye className="h-[18px] w-[18px]" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -259,7 +263,7 @@ export default function LoginPage() {
                   className="forgot-password"
                   onClick={(e) => {
                     e.preventDefault();
-                    alert('Entre em contato com o administrador do cartório para redefinir sua senha.');
+                    alert('Procure o RH ou a administração do cartório para receber um link seguro de redefinição de senha.');
                   }}
                 >
                   Esqueceu a senha?
@@ -269,12 +273,12 @@ export default function LoginPage() {
               <button type="submit" className="login-button" disabled={isLoading}>
                 {isLoading ? (
                   <>
-                    <Loader2 className="button-icon animate-spin" />
+                    <Loader2 className="h-[18px] w-[18px] animate-spin" />
                     <span>Verificando credenciais...</span>
                   </>
                 ) : (
                   <>
-                    <LogIn className="button-icon" />
+                    <LogIn className="h-[18px] w-[18px]" />
                     <span>Entrar no Painel</span>
                   </>
                 )}
@@ -286,7 +290,7 @@ export default function LoginPage() {
               <div className="totp-header">
                 {isSetup2FA && qrCodeDataUrl ? (
                   <>
-                    <div style={{ padding: 10, background: '#ffffff', borderRadius: 16, width: 'fit-content', margin: '0 auto', boxShadow: '0 8px 24px rgba(0,0,0,0.4)' }}>
+                    <div style={{ padding: 10, background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, width: 'fit-content', margin: '0 auto', boxShadow: '0 8px 24px rgba(15,23,42,0.08)' }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={qrCodeDataUrl} alt="QR Code Google Authenticator" style={{ width: 160, height: 160, display: 'block' }} />
                     </div>
@@ -295,15 +299,15 @@ export default function LoginPage() {
                       Escaneie o QR Code no app e digite os 6 dígitos:
                     </p>
                     {totpSecretKey && (
-                      <p style={{ fontSize: 11, color: '#9ca3af', margin: '2px 0 0' }}>
-                        Chave manual: <strong style={{ color: '#a78bfa', fontFamily: 'monospace' }}>{totpSecretKey}</strong>
+                      <p style={{ fontSize: 11, color: '#475569', margin: '2px 0 0' }}>
+                        Chave manual: <strong style={{ color: '#4f46e5', fontFamily: 'monospace' }}>{totpSecretKey}</strong>
                       </p>
                     )}
                   </>
                 ) : (
                   <>
                     <div className="totp-icon-wrap">
-                      <Smartphone style={{ width: 32, height: 32, color: '#7c3aed' }} />
+                      <Smartphone style={{ width: 32, height: 32, color: '#4f46e5' }} />
                     </div>
                     <h2 className="totp-title">Verificação em duas etapas</h2>
                     <p className="totp-subtitle">
@@ -335,12 +339,12 @@ export default function LoginPage() {
               <button type="submit" className="login-button" disabled={isLoading || totpCode.join('').length !== 6}>
                 {isLoading ? (
                   <>
-                    <Loader2 className="button-icon animate-spin" />
+                    <Loader2 className="h-[18px] w-[18px] animate-spin" />
                     <span>Validando código...</span>
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="button-icon" />
+                    <ShieldCheck className="h-[18px] w-[18px]" />
                     <span>{isSetup2FA ? 'Confirmar e Ativar 2FA' : 'Verificar e Entrar'}</span>
                   </>
                 )}
@@ -377,38 +381,39 @@ export default function LoginPage() {
           justify-content: center;
           position: relative;
           overflow: hidden;
-          background-color: #0a0a0f;
+          background-color: #f4f6fb;
+          color-scheme: light;
           padding: 24px;
         }
 
-        /* Ambient Glows */
+        /* Ambient Glows sutis (Tema Claro) */
         .login-ambient-purple {
           position: absolute;
-          width: 520px;
-          height: 520px;
+          width: 560px;
+          height: 560px;
           border-radius: 999px;
-          filter: blur(120px);
-          opacity: 0.18;
-          background: radial-gradient(circle, #7c3aed 0%, transparent 70%);
-          left: -120px;
-          top: -80px;
+          filter: blur(110px);
+          opacity: 0.14;
+          background: radial-gradient(circle, #6366f1 0%, transparent 70%);
+          left: -140px;
+          top: -100px;
           pointer-events: none;
         }
 
         .login-ambient-amber {
           position: absolute;
-          width: 480px;
-          height: 480px;
+          width: 520px;
+          height: 520px;
           border-radius: 999px;
-          filter: blur(130px);
-          opacity: 0.12;
-          background: radial-gradient(circle, #f59e0b 0%, transparent 70%);
-          right: -100px;
-          bottom: -80px;
+          filter: blur(120px);
+          opacity: 0.10;
+          background: radial-gradient(circle, #10b981 0%, transparent 70%);
+          right: -120px;
+          bottom: -100px;
           pointer-events: none;
         }
 
-        /* Card Central Dark Premium */
+        /* Card Central Claro Executivo */
         .login-card {
           position: relative;
           z-index: 10;
@@ -416,11 +421,11 @@ export default function LoginPage() {
           max-width: 440px;
           padding: 36px 32px;
           border-radius: 24px;
-          background: #16161f;
-          border: 1px solid #2a2a3a;
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
           box-shadow:
-            0 24px 70px rgba(0, 0, 0, 0.55),
-            0 0 1px 1px rgba(255, 255, 255, 0.05);
+            0 20px 50px rgba(15, 23, 42, 0.08),
+            0 4px 12px rgba(15, 23, 42, 0.04);
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -493,21 +498,21 @@ export default function LoginPage() {
         .brand-text {
           font-size: 26px;
           font-weight: 900;
-          color: #ffffff;
+          color: #0f172a;
           letter-spacing: -0.03em;
         }
 
         .login-title {
           font-size: 26px;
           font-weight: 800;
-          color: #ffffff;
+          color: #0f172a;
           margin-bottom: 8px;
           letter-spacing: -0.03em;
         }
 
         .login-subtitle {
           font-size: 14px;
-          color: #9ca3af;
+          color: #475569;
           line-height: 1.45;
         }
 
@@ -528,7 +533,7 @@ export default function LoginPage() {
         .form-group label {
           font-size: 13px;
           font-weight: 600;
-          color: #e5e7eb;
+          color: #1e293b;
         }
 
         .input-wrap {
@@ -537,45 +542,31 @@ export default function LoginPage() {
           align-items: center;
         }
 
-        .input-icon {
-          position: absolute;
-          left: 14px;
-          width: 18px;
-          height: 18px;
-          color: #6b7280;
-          pointer-events: none;
-          transition: color 0.2s ease;
-        }
-
         .form-group input {
           width: 100%;
           padding: 13px 44px 13px 44px;
           border-radius: 12px;
-          border: 1px solid #2a2a3a;
-          background: #1e1e2a;
+          border: 1px solid #cbd5e1;
+          background: #f8fafc;
           font-size: 14px;
-          color: #ffffff;
-          caret-color: #ffffff;
+          color: #0f172a;
+          caret-color: #4f46e5;
           outline: none;
           transition: all 0.2s ease;
         }
 
         .form-group input::placeholder {
-          color: #64748b;
+          color: #94a3b8;
         }
 
         .form-group input:hover {
-          border-color: #3b3b4f;
+          border-color: #94a3b8;
         }
 
         .form-group input:focus {
-          border-color: #7c3aed;
-          box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.2);
-          background: #232332;
-        }
-
-        .input-wrap:focus-within .input-icon {
-          color: #a78bfa;
+          border-color: #6366f1;
+          box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+          background: #ffffff;
         }
 
         .toggle-password {
@@ -583,7 +574,7 @@ export default function LoginPage() {
           right: 12px;
           background: none;
           border: none;
-          color: #6b7280;
+          color: #64748b;
           cursor: pointer;
           padding: 4px;
           display: flex;
@@ -594,12 +585,7 @@ export default function LoginPage() {
         }
 
         .toggle-password:hover {
-          color: #e5e7eb;
-        }
-
-        .eye-icon {
-          width: 18px;
-          height: 18px;
+          color: #0f172a;
         }
 
         /* Opções (Lembrar-me e Esqueceu Senha) */
@@ -616,7 +602,7 @@ export default function LoginPage() {
           display: flex;
           align-items: center;
           gap: 8px;
-          color: #9ca3af;
+          color: #475569;
           cursor: pointer;
           user-select: none;
           font-weight: 500;
@@ -625,24 +611,24 @@ export default function LoginPage() {
         .remember-me input {
           width: 16px;
           height: 16px;
-          accent-color: #7c3aed;
+          accent-color: #4f46e5;
           cursor: pointer;
           border-radius: 4px;
         }
 
         .forgot-password {
-          color: #a78bfa;
+          color: #4f46e5;
           text-decoration: none;
-          font-weight: 500;
+          font-weight: 600;
           transition: color 0.2s;
         }
 
         .forgot-password:hover {
-          color: #c4b5fd;
+          color: #4338ca;
           text-decoration: underline;
         }
 
-        /* Botão de Login Gradiente Roxo -> Âmbar */
+        /* Botão de Login Gradiente Índigo -> Violeta */
         .login-button {
           margin-top: 8px;
           display: inline-flex;
@@ -650,7 +636,7 @@ export default function LoginPage() {
           justify-content: center;
           gap: 10px;
           width: 100%;
-          background: linear-gradient(135deg, #7c3aed 0%, #a855f7 50%, #f59e0b 100%);
+          background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
           color: #ffffff;
           border: none;
           padding: 14px;
@@ -659,18 +645,13 @@ export default function LoginPage() {
           font-weight: 700;
           cursor: pointer;
           transition: all 0.22s ease;
-          box-shadow: 0 10px 24px rgba(124, 58, 237, 0.3);
-        }
-
-        .button-icon {
-          width: 18px;
-          height: 18px;
+          box-shadow: 0 10px 24px rgba(79, 70, 229, 0.28);
         }
 
         .login-button:hover:not(:disabled) {
           transform: translateY(-1px);
-          box-shadow: 0 14px 28px rgba(124, 58, 237, 0.4);
-          filter: brightness(1.05);
+          box-shadow: 0 14px 28px rgba(79, 70, 229, 0.36);
+          filter: brightness(1.04);
         }
 
         .login-button:disabled {
@@ -682,9 +663,9 @@ export default function LoginPage() {
         /* Mensagem de Erro */
         .login-error {
           padding: 12px 14px;
-          background: rgba(239, 68, 68, 0.12);
-          color: #f87171;
-          border: 1px solid rgba(239, 68, 68, 0.3);
+          background: #fef2f2;
+          color: #b91c1c;
+          border: 1px solid #fecaca;
           border-radius: 10px;
           font-size: 13px;
           text-align: center;
@@ -694,7 +675,7 @@ export default function LoginPage() {
         /* Rodapé Institucional */
         .login-footer {
           margin-top: 28px;
-          color: #6b7280;
+          color: #64748b;
           font-size: 12px;
           text-align: center;
           z-index: 10;
@@ -714,8 +695,8 @@ export default function LoginPage() {
           width: 64px;
           height: 64px;
           border-radius: 16px;
-          background: rgba(124, 58, 237, 0.1);
-          border: 1px solid rgba(124, 58, 237, 0.25);
+          background: #eef2ff;
+          border: 1px solid #c7d2fe;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -723,26 +704,26 @@ export default function LoginPage() {
         }
 
         @keyframes pulse2fa {
-          0%, 100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.2); }
-          50% { box-shadow: 0 0 0 8px rgba(124, 58, 237, 0); }
+          0%, 100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.18); }
+          50% { box-shadow: 0 0 0 8px rgba(79, 70, 229, 0); }
         }
 
         .totp-title {
           font-size: 20px;
           font-weight: 700;
-          color: #ffffff;
+          color: #0f172a;
           margin: 0;
         }
 
         .totp-subtitle {
           font-size: 13px;
-          color: #9ca3af;
+          color: #475569;
           line-height: 1.5;
           margin: 0;
         }
 
         .totp-subtitle strong {
-          color: #e5e7eb;
+          color: #0f172a;
         }
 
         .totp-inputs {
@@ -758,24 +739,24 @@ export default function LoginPage() {
           text-align: center;
           font-size: 24px;
           font-weight: 700;
-          color: #ffffff;
-          background: #1e1e2a;
-          border: 1.5px solid #2a2a3a;
+          color: #0f172a;
+          background: #f8fafc;
+          border: 1.5px solid #cbd5e1;
           border-radius: 12px;
           outline: none;
-          caret-color: #7c3aed;
+          caret-color: #4f46e5;
           transition: all 0.2s ease;
         }
 
         .totp-digit:focus {
-          border-color: #7c3aed;
-          box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.25);
-          background: #232332;
+          border-color: #6366f1;
+          box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+          background: #ffffff;
         }
 
         .totp-digit:not(:placeholder-shown),
         .totp-digit:not([value=""]) {
-          border-color: #4c3a8a;
+          border-color: #6366f1;
         }
 
         .totp-back {
@@ -785,7 +766,7 @@ export default function LoginPage() {
           gap: 6px;
           background: none;
           border: none;
-          color: #9ca3af;
+          color: #475569;
           font-size: 13px;
           font-weight: 500;
           cursor: pointer;
@@ -795,7 +776,7 @@ export default function LoginPage() {
         }
 
         .totp-back:hover {
-          color: #e5e7eb;
+          color: #0f172a;
         }
 
         @media (max-width: 640px) {
