@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -161,7 +161,18 @@ export function AtivacaoAcessoClient({
   const [painel, setPainel] = useState<PainelAtivacaoAcessoDTO>(painelInicial);
   const [aba, setAba] = useState<'colaboradores' | 'solicitacoes'>('colaboradores');
   const [filtroEstado, setFiltroEstado] = useState<'TODOS' | EstadoAtivacaoConta>('TODOS');
+  const [filtroKpi, setFiltroKpi] = useState<
+    | 'NAO_CONVIDADO'
+    | 'CONVITE_ENVIADO'
+    | 'ATIVO'
+    | 'SUSP_REVOG'
+    | 'ERRO_EXPIRADO'
+    | 'ELEGIVEIS_CONVIDADOS'
+    | 'PRIMEIROS_ACESSOS'
+    | null
+  >(null);
   const [somenteSuspeitos, setSomenteSuspeitos] = useState(false);
+  const tabelaRef = useRef<HTMLDivElement | null>(null);
   const [modalZimbraAberto, setModalZimbraAberto] = useState(false);
   const [busca, setBusca] = useState('');
   const [atualizando, setAtualizando] = useState(false);
@@ -272,10 +283,62 @@ export function AtivacaoAcessoClient({
     return count;
   }, [auditoriaPorId]);
 
+  const ativarFiltroKpi = useCallback(
+    (
+      kpi:
+        | 'NAO_CONVIDADO'
+        | 'CONVITE_ENVIADO'
+        | 'ATIVO'
+        | 'SUSP_REVOG'
+        | 'ERRO_EXPIRADO'
+        | 'ELEGIVEIS_CONVIDADOS'
+        | 'PRIMEIROS_ACESSOS',
+    ) => {
+      setAba('colaboradores');
+      setSomenteSuspeitos(false);
+      setFiltroEstado('TODOS');
+      setFiltroKpi((prev) => (prev === kpi ? null : kpi));
+      requestAnimationFrame(() => {
+        tabelaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    },
+    [],
+  );
+
+  const abrirAbaSolicitacoesPeloCard = useCallback(() => {
+    setFiltroKpi(null);
+    setAba((prev) => (prev === 'solicitacoes' ? 'colaboradores' : 'solicitacoes'));
+    requestAnimationFrame(() => {
+      tabelaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }, []);
+
   const colaboradoresFiltrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return painel.colaboradores.filter((c) => {
-      if (filtroEstado !== 'TODOS' && c.estadoConta !== filtroEstado) return false;
+      if (filtroKpi === 'NAO_CONVIDADO' && c.situacaoExibicao !== 'NAO_CONVIDADO') return false;
+      if (filtroKpi === 'CONVITE_ENVIADO' && c.situacaoExibicao !== 'CONVITE_ENVIADO') return false;
+      if (filtroKpi === 'ATIVO' && c.estadoConta !== 'ATIVADA') return false;
+      if (
+        filtroKpi === 'SUSP_REVOG' &&
+        c.estadoConta !== 'SUSPENSA' &&
+        c.estadoConta !== 'REVOGADA' &&
+        c.estadoConta !== 'INATIVA'
+      ) {
+        return false;
+      }
+      if (
+        filtroKpi === 'ERRO_EXPIRADO' &&
+        c.situacaoExibicao !== 'ERRO_ENVIO' &&
+        c.situacaoExibicao !== 'CONVITE_EXPIRADO'
+      ) {
+        return false;
+      }
+      if (filtroKpi === 'ELEGIVEIS_CONVIDADOS' && !c.elegivelConvidado) return false;
+      if (filtroKpi === 'PRIMEIROS_ACESSOS' && (!c.elegivelAdocao || !c.primeiroAcessoEm)) {
+        return false;
+      }
+      if (!filtroKpi && filtroEstado !== 'TODOS' && c.estadoConta !== filtroEstado) return false;
       if (somenteSuspeitos && !auditoriaPorId.get(c.id)?.suspeito) return false;
       if (!q) return true;
       return (
@@ -285,7 +348,7 @@ export function AtivacaoAcessoClient({
         c.role.toLowerCase().includes(q)
       );
     });
-  }, [auditoriaPorId, busca, filtroEstado, painel.colaboradores, somenteSuspeitos]);
+  }, [auditoriaPorId, busca, filtroEstado, filtroKpi, painel.colaboradores, somenteSuspeitos]);
 
   const elegiveisLegadasLista = useMemo(
     () => painel.colaboradores.filter((c) => c.elegivelPreparacaoLegada),
@@ -890,67 +953,207 @@ export function AtivacaoAcessoClient({
         </div>
       )}
 
-      {/* KPIs */}
+      {/* KPIs clicáveis */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-white/10 dark:bg-[#0B1020]">
-          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
-            Não Convidados
+        <button
+          type="button"
+          aria-pressed={aba === 'colaboradores' && filtroKpi === 'NAO_CONVIDADO'}
+          onClick={() => ativarFiltroKpi('NAO_CONVIDADO')}
+          className={`group cursor-pointer rounded-2xl border p-3.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 ${
+            aba === 'colaboradores' && filtroKpi === 'NAO_CONVIDADO'
+              ? 'border-slate-500 bg-slate-100 ring-2 ring-slate-400/70 shadow-sm dark:border-slate-400 dark:bg-white/10'
+              : 'border-slate-200 bg-white shadow-sm hover:border-slate-400 dark:border-white/10 dark:bg-[#0B1020] dark:hover:border-white/25'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+              Não Convidados
+            </span>
+            {aba === 'colaboradores' && filtroKpi === 'NAO_CONVIDADO' && (
+              <span className="rounded-full bg-slate-700 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white dark:bg-slate-200 dark:text-slate-900">
+                Filtrando
+              </span>
+            )}
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
             {painel.resumo.naoConvidados}
           </div>
-        </div>
-        <div className="rounded-2xl border border-indigo-200 bg-white p-3.5 shadow-sm dark:border-indigo-500/25 dark:bg-[#0B1020]">
-          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
-            Convite Enviado
+          <div className="mt-1 text-[10px] font-medium text-slate-500 transition group-hover:text-slate-700 dark:text-slate-400 dark:group-hover:text-slate-200">
+            {aba === 'colaboradores' && filtroKpi === 'NAO_CONVIDADO'
+              ? 'Clique para limpar'
+              : 'Filtrar lista →'}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={aba === 'colaboradores' && filtroKpi === 'CONVITE_ENVIADO'}
+          onClick={() => ativarFiltroKpi('CONVITE_ENVIADO')}
+          className={`group cursor-pointer rounded-2xl border p-3.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            aba === 'colaboradores' && filtroKpi === 'CONVITE_ENVIADO'
+              ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/50 shadow-sm dark:border-indigo-400 dark:bg-indigo-500/15'
+              : 'border-indigo-200 bg-white shadow-sm hover:border-indigo-400 dark:border-indigo-500/25 dark:bg-[#0B1020] dark:hover:border-indigo-400/60'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+              Convite Enviado
+            </span>
+            {aba === 'colaboradores' && filtroKpi === 'CONVITE_ENVIADO' && (
+              <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                Filtrando
+              </span>
+            )}
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
             {painel.resumo.conviteEnviado}
           </div>
-        </div>
-        <div className="rounded-2xl border border-emerald-200 bg-white p-3.5 shadow-sm dark:border-emerald-500/25 dark:bg-[#0B1020]">
-          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-            Ativos
+          <div className="mt-1 text-[10px] font-medium text-indigo-600/80 transition group-hover:text-indigo-700 dark:text-indigo-300/80 dark:group-hover:text-indigo-200">
+            {aba === 'colaboradores' && filtroKpi === 'CONVITE_ENVIADO'
+              ? 'Clique para limpar'
+              : 'Filtrar lista →'}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={aba === 'colaboradores' && filtroKpi === 'ATIVO'}
+          onClick={() => ativarFiltroKpi('ATIVO')}
+          className={`group cursor-pointer rounded-2xl border p-3.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            aba === 'colaboradores' && filtroKpi === 'ATIVO'
+              ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/50 shadow-sm dark:border-emerald-400 dark:bg-emerald-500/15'
+              : 'border-emerald-200 bg-white shadow-sm hover:border-emerald-400 dark:border-emerald-500/25 dark:bg-[#0B1020] dark:hover:border-emerald-400/60'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+              Ativos
+            </span>
+            {aba === 'colaboradores' && filtroKpi === 'ATIVO' && (
+              <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                Filtrando
+              </span>
+            )}
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
             {painel.resumo.ativadas}
           </div>
-        </div>
-        <div className="rounded-2xl border border-amber-200 bg-white p-3.5 shadow-sm dark:border-amber-500/25 dark:bg-[#0B1020]">
-          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-            Susp. / Revog.
+          <div className="mt-1 text-[10px] font-medium text-emerald-700/80 transition group-hover:text-emerald-800 dark:text-emerald-300/80 dark:group-hover:text-emerald-200">
+            {aba === 'colaboradores' && filtroKpi === 'ATIVO'
+              ? 'Clique para limpar'
+              : 'Filtrar lista →'}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={aba === 'colaboradores' && filtroKpi === 'SUSP_REVOG'}
+          onClick={() => ativarFiltroKpi('SUSP_REVOG')}
+          className={`group cursor-pointer rounded-2xl border p-3.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+            aba === 'colaboradores' && filtroKpi === 'SUSP_REVOG'
+              ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-500/50 shadow-sm dark:border-amber-400 dark:bg-amber-500/15'
+              : 'border-amber-200 bg-white shadow-sm hover:border-amber-400 dark:border-amber-500/25 dark:bg-[#0B1020] dark:hover:border-amber-400/60'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+              Susp. / Revog.
+            </span>
+            {aba === 'colaboradores' && filtroKpi === 'SUSP_REVOG' && (
+              <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                Filtrando
+              </span>
+            )}
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
             {painel.resumo.suspensas + painel.resumo.revogadas + painel.resumo.inativas}
           </div>
-        </div>
-        <div className="rounded-2xl border border-rose-200 bg-white p-3.5 shadow-sm dark:border-rose-500/25 dark:bg-[#0B1020]">
-          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">
-            Erros / Expirados
+          <div className="mt-1 text-[10px] font-medium text-amber-700/80 transition group-hover:text-amber-800 dark:text-amber-300/80 dark:group-hover:text-amber-200">
+            {aba === 'colaboradores' && filtroKpi === 'SUSP_REVOG'
+              ? 'Clique para limpar'
+              : 'Filtrar lista →'}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={aba === 'colaboradores' && filtroKpi === 'ERRO_EXPIRADO'}
+          onClick={() => ativarFiltroKpi('ERRO_EXPIRADO')}
+          className={`group cursor-pointer rounded-2xl border p-3.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
+            aba === 'colaboradores' && filtroKpi === 'ERRO_EXPIRADO'
+              ? 'border-rose-500 bg-rose-50 ring-2 ring-rose-500/50 shadow-sm dark:border-rose-400 dark:bg-rose-500/15'
+              : 'border-rose-200 bg-white shadow-sm hover:border-rose-400 dark:border-rose-500/25 dark:bg-[#0B1020] dark:hover:border-rose-400/60'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">
+              Erros / Expirados
+            </span>
+            {aba === 'colaboradores' && filtroKpi === 'ERRO_EXPIRADO' && (
+              <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                Filtrando
+              </span>
+            )}
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
             {painel.resumo.errosEnvio + painel.resumo.conviteExpirado}
           </div>
-        </div>
-        <div className="rounded-2xl border border-sky-200 bg-white p-3.5 shadow-sm dark:border-sky-500/25 dark:bg-[#0B1020]">
-          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
-            Trocas E-mail
+          <div className="mt-1 text-[10px] font-medium text-rose-700/80 transition group-hover:text-rose-800 dark:text-rose-300/80 dark:group-hover:text-rose-200">
+            {aba === 'colaboradores' && filtroKpi === 'ERRO_EXPIRADO'
+              ? 'Clique para limpar'
+              : 'Filtrar lista →'}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={aba === 'solicitacoes'}
+          onClick={abrirAbaSolicitacoesPeloCard}
+          className={`group cursor-pointer rounded-2xl border p-3.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+            aba === 'solicitacoes'
+              ? 'border-sky-500 bg-sky-50 ring-2 ring-sky-500/50 shadow-sm dark:border-sky-400 dark:bg-sky-500/15'
+              : 'border-sky-200 bg-white shadow-sm hover:border-sky-400 dark:border-sky-500/25 dark:bg-[#0B1020] dark:hover:border-sky-400/60'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+              Trocas E-mail
+            </span>
+            {aba === 'solicitacoes' && (
+              <span className="rounded-full bg-sky-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                Aberta
+              </span>
+            )}
           </div>
           <div className="mt-1 font-mono text-2xl font-black text-slate-900 dark:text-white">
             {painel.resumo.aguardandoAprovacao + painel.resumo.aguardandoConfirmacao}
           </div>
-        </div>
+          <div className="mt-1 text-[10px] font-medium text-sky-700/80 transition group-hover:text-sky-800 dark:text-sky-300/80 dark:group-hover:text-sky-200">
+            {aba === 'solicitacoes' ? 'Voltar aos colaboradores' : 'Ver solicitações →'}
+          </div>
+        </button>
       </div>
 
-      {/* Faixa de Metas de Adoção (Fase 01) */}
+      {/* Faixa de Metas de Adoção (Fase 01) — clicáveis */}
       {(() => {
         const total = Math.max(0, painel.resumo.elegiveisTotal);
         const pctConvidados = total > 0 ? Math.round((painel.resumo.elegiveisConvidados / total) * 100) : 0;
         const pctAcessos = total > 0 ? Math.round((painel.resumo.comPrimeiroAcesso / total) * 100) : 0;
+        const selConvidados = aba === 'colaboradores' && filtroKpi === 'ELEGIVEIS_CONVIDADOS';
+        const selAcessos = aba === 'colaboradores' && filtroKpi === 'PRIMEIROS_ACESSOS';
         return (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#0B1020]">
-              <div className="flex items-center justify-between text-xs">
+            <button
+              type="button"
+              aria-pressed={selConvidados}
+              onClick={() => ativarFiltroKpi('ELEGIVEIS_CONVIDADOS')}
+              className={`group cursor-pointer rounded-xl border px-4 py-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                selConvidados
+                  ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/45 shadow-sm dark:border-indigo-400 dark:bg-indigo-500/15'
+                  : 'border-slate-200 bg-white hover:border-indigo-300 dark:border-white/10 dark:bg-[#0B1020] dark:hover:border-indigo-400/50'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-slate-700 dark:text-slate-200">
                   Elegíveis convidados (meta: 100%)
                 </span>
@@ -964,9 +1167,21 @@ export function AtivacaoAcessoClient({
                   style={{ width: `${Math.min(100, pctConvidados)}%` }}
                 />
               </div>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#0B1020]">
-              <div className="flex items-center justify-between text-xs">
+              <div className="mt-1.5 text-[10px] font-medium text-indigo-600/80 transition group-hover:text-indigo-700 dark:text-indigo-300/80">
+                {selConvidados ? 'Filtrando elegíveis convidados · clique para limpar' : 'Clique para filtrar →'}
+              </div>
+            </button>
+            <button
+              type="button"
+              aria-pressed={selAcessos}
+              onClick={() => ativarFiltroKpi('PRIMEIROS_ACESSOS')}
+              className={`group cursor-pointer rounded-xl border px-4 py-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                selAcessos
+                  ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/45 shadow-sm dark:border-emerald-400 dark:bg-emerald-500/15'
+                  : 'border-slate-200 bg-white hover:border-emerald-300 dark:border-white/10 dark:bg-[#0B1020] dark:hover:border-emerald-400/50'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-slate-700 dark:text-slate-200">
                   Primeiros acessos concluídos (meta sugerida: 95%)
                 </span>
@@ -980,13 +1195,19 @@ export function AtivacaoAcessoClient({
                   style={{ width: `${Math.min(100, pctAcessos)}%` }}
                 />
               </div>
-            </div>
+              <div className="mt-1.5 text-[10px] font-medium text-emerald-700/80 transition group-hover:text-emerald-800 dark:text-emerald-300/80">
+                {selAcessos ? 'Filtrando primeiros acessos · clique para limpar' : 'Clique para filtrar →'}
+              </div>
+            </button>
           </div>
         );
       })()}
 
       {/* Abas */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2 dark:border-white/10">
+      <div
+        ref={tabelaRef}
+        className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2 dark:border-white/10"
+      >
         <button
           type="button"
           onClick={() => setAba('colaboradores')}
@@ -1026,7 +1247,10 @@ export function AtivacaoAcessoClient({
             </div>
             <select
               value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value as 'TODOS' | EstadoAtivacaoConta)}
+              onChange={(e) => {
+                setFiltroKpi(null);
+                setFiltroEstado(e.target.value as 'TODOS' | EstadoAtivacaoConta);
+              }}
               className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
             >
               <option value="TODOS">Todos os estados</option>
@@ -1038,7 +1262,10 @@ export function AtivacaoAcessoClient({
             </select>
             <button
               type="button"
-              onClick={() => setSomenteSuspeitos((prev) => !prev)}
+              onClick={() => {
+                setFiltroKpi(null);
+                setSomenteSuspeitos((prev) => !prev);
+              }}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                 somenteSuspeitos
                   ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
@@ -1060,6 +1287,38 @@ export function AtivacaoAcessoClient({
               </button>
             )}
           </div>
+
+          {filtroKpi && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2 text-xs dark:border-white/10 dark:bg-white/[0.03]">
+              <span className="font-medium text-slate-700 dark:text-slate-200">
+                Filtro ativo pelo card:{' '}
+                <strong className="font-bold text-slate-900 dark:text-white">
+                  {filtroKpi === 'NAO_CONVIDADO'
+                    ? 'Não Convidados'
+                    : filtroKpi === 'CONVITE_ENVIADO'
+                      ? 'Convite Enviado'
+                      : filtroKpi === 'ATIVO'
+                        ? 'Ativos'
+                        : filtroKpi === 'SUSP_REVOG'
+                          ? 'Susp. / Revog.'
+                          : filtroKpi === 'ERRO_EXPIRADO'
+                            ? 'Erros / Expirados'
+                            : filtroKpi === 'ELEGIVEIS_CONVIDADOS'
+                              ? 'Elegíveis convidados'
+                              : 'Primeiros acessos concluídos'}
+                </strong>{' '}
+                ({colaboradoresFiltrados.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setFiltroKpi(null)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                <X className="h-3 w-3" />
+                Limpar filtro
+              </button>
+            </div>
+          )}
 
           {selecionadosIds.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50/80 px-4 py-2.5 text-xs dark:border-indigo-500/30 dark:bg-indigo-500/10">

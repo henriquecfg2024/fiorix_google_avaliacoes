@@ -463,6 +463,8 @@ export interface ColaboradorAtivacaoItemDTO {
   podeRestabelecer: boolean;
   contaProtegida: boolean;
   elegivelPreparacaoLegada: boolean;
+  elegivelAdocao: boolean;
+  elegivelConvidado: boolean;
   solicitacaoTrocaAtiva: {
     id: string;
     newEmail: string;
@@ -744,9 +746,13 @@ export async function listarPainelAtivacaoAcesso(
     }
 
     const isEligible = PAPEIS_PERMITIDOS_ALVO_RH.has(String(u.role || '').toUpperCase());
-    if (isEligible && estadoConta !== 'REVOGADA' && estadoConta !== 'INATIVA') {
+    const elegivelAdocao = isEligible && estadoConta !== 'REVOGADA' && estadoConta !== 'INATIVA';
+    const elegivelConvidado =
+      elegivelAdocao &&
+      (Boolean(latestInv) || Boolean(primeiroAcessoEm) || possuiAtividadeHistorica);
+    if (elegivelAdocao) {
       elegiveisTotal += 1;
-      if (Boolean(latestInv) || Boolean(primeiroAcessoEm) || possuiAtividadeHistorica) {
+      if (elegivelConvidado) {
         elegiveisConvidados += 1;
       }
       if (primeiroAcessoEm) {
@@ -860,6 +866,8 @@ export async function listarPainelAtivacaoAcesso(
       podeRestabelecer: permRestabelecer.permitido,
       contaProtegida,
       elegivelPreparacaoLegada,
+      elegivelAdocao,
+      elegivelConvidado,
       solicitacaoTrocaAtiva: openRequestByUser.get(u.id) ?? null,
       permissaoEmail,
     };
